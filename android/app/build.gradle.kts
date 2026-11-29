@@ -9,8 +9,7 @@ plugins {
 }
 
 // Release signing — credentials live in android/key.properties (gitignored).
-// See android/RELEASE_SIGNING.md for setup. Falls back to debug signing if the
-// file is missing (so contributors without the keystore can still build).
+// Contributors can build using debug signing if that file is absent.
 val keystoreProperties = Properties().apply {
     val keystoreFile = rootProject.file("key.properties")
     if (keystoreFile.exists()) {
