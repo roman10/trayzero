@@ -1,0 +1,60 @@
+import 'entities/entities.dart';
+import 'import/import_plan.dart' show normalizeContextName;
+
+/// Whether naming a context [name] would clash with another of [contexts].
+/// Names compare as importers and restore match them: ignoring case, extra
+/// spaces and a leading `@` ([normalizeContextName]). While [editing] an
+/// existing context, a name that already clashed may stay, so a context
+/// from an older pair (e.g. `@Home` beside `@home`) can still change its
+/// icon or color, but it may not become exactly the other's name.
+bool isContextNameTaken(
+  String name,
+  Iterable<GtdContext> contexts, {
+  GtdContext? editing,
+}) {
+  final key = normalizeContextName(name);
+  if (key.isEmpty) return false;
+  final others = contexts.where((c) => c.id != editing?.id);
+  if (editing != null && normalizeContextName(editing.name) == key) {
+    return others.any((c) => c.name.trim() == name.trim());
+  }
+  return others.any((c) => normalizeContextName(c.name) == key);
+}
+
+/// Which [contexts] to merge away, mapped to the id of the context each one
+/// merges into.
+///
+/// Through 1.0.10 a restore onto a fresh install kept the seeded contexts
+/// beside the backup's, so each name was listed twice. Only names that are
+/// exactly equal once trimmed are merged: every context picker shows just
+/// the name, so such contexts cannot be told apart and nothing the user
+/// meant is lost. Names that differ only in case or a leading `@` stay
+/// separate, because the user could have meant them as different contexts.
+///
+/// In each group the context on the most Items ([itemCounts] by context id)
+/// survives, then the lowest sort order, then the lowest id. The survivor
+/// keeps its own name, icon and color.
+Map<String, String> planDuplicateContextMerge(
+  Iterable<GtdContext> contexts,
+  Map<String, int> itemCounts,
+) {
+  final groups = <String, List<GtdContext>>{};
+  for (final c in contexts) {
+    (groups[c.name.trim()] ??= []).add(c);
+  }
+  int uses(GtdContext c) => itemCounts[c.id] ?? 0;
+  final merges = <String, String>{};
+  for (final group in groups.values) {
+    if (group.length < 2) continue;
+    group.sort((a, b) {
+      final byUse = uses(b).compareTo(uses(a));
+      if (byUse != 0) return byUse;
+      final bySort = a.sortOrder.compareTo(b.sortOrder);
+      return bySort != 0 ? bySort : a.id.compareTo(b.id);
+    });
+    for (final c in group.skip(1)) {
+      merges[c.id] = group.first.id;
+    }
+  }
+  return merges;
+}

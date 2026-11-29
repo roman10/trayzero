@@ -1,0 +1,143 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:drift/drift.dart';
+
+import '../../domain/entities/entities.dart';
+import '../../domain/import/import_plan.dart';
+import '../db/database.dart';
+
+/// A snapshot of one successful import, kept so the latest import from each
+/// source can still be undone after its result screen closes (ADR 0008).
+/// SQLite commits it alongside the rows. Store only digests for edit
+/// detection, so notes are never copied to history; task titles are kept
+/// only for Mindwtr, whose receipt lists them.
+class ImportHistory {
+  const ImportHistory(
+    this.source,
+    this.importedAt,
+    this.titlesByStatus,
+    this.hashes,
+  );
+
+  final ImportSourceApp source;
+  final DateTime importedAt;
+  final Map<ItemStatus, List<String>> titlesByStatus;
+  final Map<ImportRowGroup, Map<String, String>> hashes;
+
+  String encode() => jsonEncode({
+    // First, so [sourceOf] can tell the source from the head alone.
+    'source': source.name,
+    'at': importedAt.millisecondsSinceEpoch,
+    'titles': {for (final e in titlesByStatus.entries) e.key.name: e.value},
+    'hashes': {for (final e in hashes.entries) e.key.name: e.value},
+  });
+
+  /// Enough leading characters of an encoded history for [sourceOf].
+  static const headLength = 64;
+
+  /// The source of an encoded history from its first [headLength]
+  /// characters, without decoding the (possibly large) rest. Histories from
+  /// before every source kept one have no source and are Mindwtr's. Null
+  /// for a source this version doesn't know.
+  static ImportSourceApp? sourceOf(String head) {
+    final match = _sourceHead.matchAsPrefix(head);
+    if (match == null) return ImportSourceApp.mindwtr;
+    return ImportSourceApp.values.asNameMap()[match.group(1)];
+  }
+
+  static final _sourceHead = RegExp(r'\{"source":"(\w+)"');
+
+  factory ImportHistory.decode(String encoded) {
+    final json = jsonDecode(encoded) as Map<String, dynamic>;
+    final titles = json['titles'] as Map<String, dynamic>;
+    final hashes = json['hashes'] as Map<String, dynamic>;
+    final source = json['source'] as String?;
+    return ImportHistory(
+      source == null
+          ? ImportSourceApp.mindwtr
+          : ImportSourceApp.values.byName(source),
+      DateTime.fromMillisecondsSinceEpoch(json['at'] as int),
+      {
+        for (final e in titles.entries)
+          ItemStatus.values.byName(e.key): List<String>.from(e.value as List),
+      },
+      {
+        // Groups added later are absent from older receipts.
+        for (final group in ImportRowGroup.values)
+          group: Map<String, String>.from(hashes[group.name] as Map? ?? {}),
+      },
+    );
+  }
+}
+
+enum ImportRowGroup {
+  items('items'),
+  projects('projects'),
+  projectSections('project_sections'),
+  areas('areas'),
+  contexts('contexts'),
+  tags('tags');
+
+  const ImportRowGroup(this.table);
+  final String table;
+}
+
+/// Hash the persisted representation rather than the input: e.g. SQLite
+/// timestamp precision can differ from a CSV's timestamps. Include edits
+/// outside the item row (labels, attachments, and reference filing).
+Future<Map<ImportRowGroup, Map<String, String>>> importRowHashes(
+  AppDatabase db,
+  Map<ImportRowGroup, List<String>> ids,
+) async {
+  final result = <ImportRowGroup, Map<String, String>>{};
+  for (final group in ImportRowGroup.values) {
+    final hashes = result[group] = {};
+    final keys = ids[group] ?? const [];
+    for (var start = 0; start < keys.length; start += 500) {
+      final chunk = keys.sublist(start, min(keys.length, start + 500));
+      final variables = [for (final id in chunk) Variable.withString(id)];
+      final slots = List.filled(chunk.length, '?').join(',');
+      final links = <String, List<Object?>>{};
+      if (group == ImportRowGroup.items) {
+        for (final (table, column) in [
+          ('item_tags', 'tag_id'),
+          ('attachments', 'id'),
+          ('reference_filings', 'section_id'),
+        ]) {
+          final rows = await db
+              .customSelect(
+                'SELECT item_id, $column FROM $table WHERE item_id IN ($slots) ORDER BY item_id, $column',
+                variables: variables,
+              )
+              .get();
+          for (final row in rows) {
+            (links[row.read<String>('item_id')] ??= []).add([
+              table,
+              row.read<String>(column),
+            ]);
+          }
+        }
+      }
+      final rows = await db
+          .customSelect(
+            'SELECT * FROM ${group.table} WHERE id IN ($slots)',
+            variables: variables,
+          )
+          .get();
+      for (final row in rows) {
+        final id = row.read<String>('id');
+        // Calendar sync and search indexing are device bookkeeping.
+        final fields = Map.of(row.data)
+          ..remove('calendar_event_id')
+          ..remove('search_text');
+        // Rows imported before sections existed hash without the column.
+        if (fields['section_id'] == null) fields.remove('section_id');
+        final encoded = jsonEncode([fields, links[id]]);
+        hashes[id] = sha256.convert(utf8.encode(encoded)).toString();
+      }
+    }
+  }
+  return result;
+}

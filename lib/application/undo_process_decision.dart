@@ -1,3 +1,4 @@
+import '../data/repositories/reference_section_repository.dart';
 import '../domain/entities/entities.dart';
 import 'complete_item.dart';
 import 'process_inbox_decision.dart';
@@ -14,13 +15,16 @@ final class UndoProcessDecision {
     required SaveItem saveItem,
     required RestoreTrashedItem restoreTrashedItem,
     required UndoComplete undoComplete,
+    required ReferenceSectionRepository referenceSections,
   })  : _saveItem = saveItem,
         _restoreTrashedItem = restoreTrashedItem,
-        _undoComplete = undoComplete;
+        _undoComplete = undoComplete,
+        _referenceSections = referenceSections;
 
   final SaveItem _saveItem;
   final RestoreTrashedItem _restoreTrashedItem;
   final UndoComplete _undoComplete;
+  final ReferenceSectionRepository _referenceSections;
 
   /// [spawnedRecurrenceId] is the value `ProcessInboxDecisionUseCase`
   /// returned for [DoItNowDecision].
@@ -42,8 +46,14 @@ final class UndoProcessDecision {
         await _saveItem(original);
       case ToProjectDecision():
         break;
-      case ReferenceDecision() ||
-          SomedayDecision() ||
+      case ReferenceDecision(:final newSection):
+        await _saveItem.saveReferenceFiling(original, null);
+        // Clarify may have created the section just for this item; take it
+        // back unless something else has been filed there since.
+        if (newSection != null) {
+          await _referenceSections.removeIfEmpty(newSection);
+        }
+      case SomedayDecision() ||
           WaitingDecision() ||
           ToCalendarDecision() ||
           ToNextActionDecision():

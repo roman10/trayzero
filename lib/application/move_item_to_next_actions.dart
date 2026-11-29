@@ -11,6 +11,12 @@ import 'save_item.dart';
 /// "Ready:" reminder is reconciled away and the status/date invariant is
 /// enforced. One-off items clear their defer. Repeating items retain their
 /// elapsed anchor so activating a Ready item cannot silently end its series.
+///
+/// An item that also has a deadline (`dueAt`) is filed in Calendar instead:
+/// a next action cannot carry a hard date, and this runs headless from a
+/// notification button, so there is no sheet to ask the person whether to
+/// drop it (compare `askAboutDeadlines`). Keeping the date and its Due:
+/// reminder is the safe default; the item still becomes active work.
 final class MoveItemToNextActions {
   MoveItemToNextActions({
     required ItemRepository items,
@@ -26,7 +32,9 @@ final class MoveItemToNextActions {
     if (item == null) return;
     await _saveItem(
       item.copyWith(
-        status: ItemStatus.nextAction,
+        status: item.dueAt == null
+            ? ItemStatus.nextAction
+            : ItemStatus.calendar,
         clearDeferUntil: item.recurrence == null,
       ),
     );

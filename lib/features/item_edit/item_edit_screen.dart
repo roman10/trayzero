@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../application/complete_item.dart' show ItemCompletion;
 import '../../application/providers.dart';
 import '../../core/clock.dart';
 import '../../core/haptic_feedback.dart';
@@ -11,7 +12,13 @@ import '../../core/notification_scheduler.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/item_invariants.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/area_picker.dart';
+import '../common/complete_with_undo.dart';
+import '../common/deadline_choice_sheet.dart';
 import '../common/error_view.dart';
+import '../common/priority_selector.dart';
+import '../common/project_section_field.dart';
+import '../common/reference_section_field.dart';
 import '../common/exact_alarm_permission_recovery.dart';
 import '../common/notification_permission_recovery.dart';
 import '../common/localized_entity_labels.dart';
@@ -23,6 +30,7 @@ import 'attachments_section.dart';
 import 'item_edit_controller.dart';
 import 'recurrence_section.dart';
 import 'sections.dart';
+import '../settings/settings_controller.dart';
 
 class ItemEditScreen extends ConsumerStatefulWidget {
   const ItemEditScreen({required this.itemId, this.leading, super.key});
@@ -46,13 +54,23 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
   bool _changingStatus = false;
   Timer? _debounce;
 
+  /// The title when the title field gained focus. An Item always has a
+  /// title, so while the field is empty the draft keeps this one (and
+  /// leaving the field puts it back) instead of the last character standing.
+  String? _titleBeforeEdit;
+  bool _titleEmpty = false;
+
   @override
   void initState() {
     super.initState();
     _title = TextEditingController();
     _notes = TextEditingController();
     _waitingOn = TextEditingController();
-    _titleFocus = FocusNode()..addListener(_onFocusChange);
+    // Registered first so an emptied title is restored before the blur
+    // commit runs.
+    _titleFocus = FocusNode()
+      ..addListener(_onTitleFocusChange)
+      ..addListener(_onFocusChange);
     _notesFocus = FocusNode()..addListener(_onFocusChange);
     _waitingFocus = FocusNode()..addListener(_onFocusChange);
   }
@@ -67,6 +85,30 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     _notesFocus.dispose();
     _waitingFocus.dispose();
     super.dispose();
+  }
+
+  void _onTitleFocusChange() {
+    if (_titleFocus.hasFocus) {
+      _titleBeforeEdit =
+          ref.read(itemEditControllerProvider(widget.itemId)).valueOrNull?.title ??
+          _titleBeforeEdit;
+      return;
+    }
+    if (!_titleEmpty || !mounted) return;
+    final previous = _titleBeforeEdit;
+    if (previous == null) return;
+    _title.text = previous;
+    setState(() => _titleEmpty = false);
+    _updateDraft((c) => c.copyWith(title: previous));
+  }
+
+  void _onTitleChanged(String value) {
+    final title = value.trim();
+    final empty = title.isEmpty;
+    if (empty != _titleEmpty) setState(() => _titleEmpty = empty);
+    _updateDraft(
+      (c) => c.copyWith(title: empty ? (_titleBeforeEdit ?? c.title) : title),
+    );
   }
 
   void _onFocusChange() {
@@ -218,32 +260,65 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     Navigator.of(context).pop();
   }
 
-  Future<void> _onComplete() {
-    // Resolved before the screen pops: the snackbar outlives this widget.
+  Future<void> _onComplete() async {
+    // Resolved before the screen pops: the snackbar and the next-step prompt
+    // outlive this widget.
     final undo = ref.read(undoCompleteProvider);
+    final findNextProjectStep = ref.read(findNextProjectStepProvider);
+    final findProjectNeedingNextStep = ref.read(
+      findProjectNeedingNextStepProvider,
+    );
+    final changeProjectStatus = ref.read(changeProjectStatusProvider);
+    final navigator = Navigator.of(context);
+    final l10n = AppLocalizations.of(context);
     final id = widget.itemId;
-    String? spawnedId;
+    ItemCompletion? completed;
+    String? closedProjectId;
+    Future<void> onUndo() async {
+      await undo(id, spawnedRecurrenceId: completed?.spawnedRecurrenceId);
+      // The step is open again, so the project the prompt closed is not.
+      final projectId = closedProjectId;
+      if (projectId != null) {
+        await changeProjectStatus(projectId, ProjectStatus.active);
+      }
+    }
+
     final snackBar = undoSnackBar(
       context,
-      message: AppLocalizations.of(context).completed,
-      onUndo: () => undo(id, spawnedRecurrenceId: spawnedId),
+      message: l10n.completed,
+      onUndo: onUndo,
     );
-    return _runStatusAction((n) async {
+    await _runStatusAction((n) async {
+      final nextStep = await findNextProjectStep.before(id);
       final completion = await n.complete();
       if (completion == null) return null;
-      spawnedId = completion.spawnedRecurrenceId;
-      if (mounted) playHaptic(ref, HapticCue.taskCompleted);
-      return snackBar;
-    }, onError: AppLocalizations.of(context).completeError);
+      completed = completion;
+      final nextUp = await nextStep();
+      if (!mounted) return snackBar;
+      playHaptic(ref, HapticCue.taskCompleted);
+      return nextUp == null
+          ? snackBar
+          : undoSnackBar(
+              context,
+              message: l10n.completedNextUp(nextUp.title),
+              onUndo: onUndo,
+            );
+    }, onError: l10n.completeError);
+    // A recurring step just spawned its next occurrence: still an open step.
+    final completion = completed;
+    if (completion == null || completion.spawnedRecurrenceId != null) return;
+    closedProjectId = await promptForNextStep(
+      navigator,
+      null,
+      findProjectNeedingNextStep,
+      id,
+    );
   }
 
-  Future<void> _onReopen() => _runStatusAction(
-    (n) async {
-      await n.reopen();
-      return null;
-    },
-    onError: AppLocalizations.of(context).reopenError,
-  );
+  Future<void> _onReopen() => _runStatusAction((n) async {
+    await n.reopen();
+    return null;
+  }, onError: AppLocalizations.of(context).reopenError);
 
   /// Runs a terminal status change (complete / reopen) and always leaves the
   /// screen — popping on success, or popping with a SnackBar on failure.
@@ -285,6 +360,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
   void _seedControllers(Item item) {
     if (_controllersSeeded) return;
     _title.text = item.title;
+    _titleBeforeEdit = item.title;
     _notes.text = item.notes ?? '';
     _waitingOn.text = item.waitingOn ?? '';
     _controllersSeeded = true;
@@ -326,10 +402,9 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
             notesFocus: _notesFocus,
             waitingFocus: _waitingFocus,
             justSaved: _justSaved,
+            restoredTitle: _titleEmpty ? _titleBeforeEdit : null,
             onTextChange: _scheduleDebouncedCommit,
-            onTitleChanged: (v) => _updateDraft(
-              (c) => c.copyWith(title: v.trim().isEmpty ? c.title : v.trim()),
-            ),
+            onTitleChanged: _onTitleChanged,
             onNotesChanged: (v) => _updateDraft(
               (c) => c.copyWith(
                 notes: v.trim().isEmpty ? null : v.trim(),
@@ -365,6 +440,7 @@ class _ItemEditView extends ConsumerWidget {
     required this.notesFocus,
     required this.waitingFocus,
     required this.justSaved,
+    required this.restoredTitle,
     required this.onTextChange,
     required this.onTitleChanged,
     required this.onNotesChanged,
@@ -385,6 +461,9 @@ class _ItemEditView extends ConsumerWidget {
   final FocusNode notesFocus;
   final FocusNode waitingFocus;
   final bool justSaved;
+
+  /// Set while the title field is empty: the title that leaving restores.
+  final String? restoredTitle;
   final VoidCallback onTextChange;
   final ValueChanged<String> onTitleChanged;
   final ValueChanged<String> onNotesChanged;
@@ -400,7 +479,9 @@ class _ItemEditView extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final contexts = ref.watch(contextsProvider).valueOrNull ?? const [];
-    final projects = ref.watch(activeProjectsProvider).valueOrNull ?? const [];
+    final projects =
+        ref.watch(projectChoicesProvider(item.projectId)).valueOrNull ??
+        const <Project>[];
     return Scaffold(
       appBar: AppBar(
         leading: leading,
@@ -454,7 +535,14 @@ class _ItemEditView extends ConsumerWidget {
               controller: title,
               focusNode: titleFocus,
               textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(labelText: l10n.titleLabel),
+              decoration: InputDecoration(
+                labelText: l10n.titleLabel,
+                errorText: switch (restoredTitle) {
+                  final title? => l10n.titleRequiredKeepsPrevious(title),
+                  null => null,
+                },
+                errorMaxLines: 4,
+              ),
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
               onChanged: (v) {
                 onTitleChanged(v);
@@ -479,6 +567,16 @@ class _ItemEditView extends ConsumerWidget {
             StatusSelector(
               current: item.status,
               onChanged: (s) async {
+                // A next action cannot hold a hard date; ask before the
+                // deadline (and its reminder) is dropped.
+                if (s == ItemStatus.nextAction) {
+                  final choice = await askAboutDeadlines(context, [item]);
+                  if (choice == null || !context.mounted) return;
+                  if (choice == DeadlineChoice.keepInCalendar) {
+                    s = ItemStatus.calendar;
+                    if (item.status == s) return;
+                  }
+                }
                 DateTime? due;
                 if (s == ItemStatus.calendar && item.dueAt == null) {
                   due = await pickDateTime(context, ref);
@@ -488,6 +586,10 @@ class _ItemEditView extends ConsumerWidget {
                 await commitNow();
               },
             ),
+            if (item.status == ItemStatus.reference) ...[
+              const SizedBox(height: 12),
+              ItemReferenceSectionField(itemId: item.id, title: item.title),
+            ],
             if (item.status == ItemStatus.nextAction ||
                 item.status == ItemStatus.someday) ...[
               const SizedBox(height: 20),
@@ -549,6 +651,24 @@ class _ItemEditView extends ConsumerWidget {
                 ],
               ),
             ],
+            if (item.status == ItemStatus.nextAction &&
+                ref.watch(actionPriorityModeProvider) !=
+                    ActionPriorityMode.disabled) ...[
+              const SizedBox(height: 20),
+              SectionHeader(l10n.prioritySection),
+              PrioritySelector(
+                value: item.priority,
+                onChanged: (value) async {
+                  updateDraft(
+                    (c) => c.copyWith(
+                      priority: value,
+                      clearPriority: value == null,
+                    ),
+                  );
+                  await commitNow();
+                },
+              ),
+            ],
             if (item.status == ItemStatus.waiting) ...[
               const SizedBox(height: 20),
               SectionHeader(l10n.waitingOnSection),
@@ -564,14 +684,42 @@ class _ItemEditView extends ConsumerWidget {
               ),
             ],
             const SizedBox(height: 20),
-            SectionHeader(l10n.projectSection),
             ProjectSelector(
+              key: ValueKey(item.id),
               projects: projects,
               currentId: item.projectId,
               onChanged: (id) async {
+                // A section belongs to one project, so a move starts in none.
                 updateDraft(
-                  (c) => c.copyWith(projectId: id, clearProject: id == null),
+                  (c) => c.copyWith(
+                    projectId: id,
+                    clearProject: id == null,
+                    clearSection: id != c.projectId,
+                  ),
                 );
+                await commitNow();
+              },
+            ),
+            // A Reference item has Reference sections (the field above), and
+            // its project lists it apart from the steps that sections group.
+            if (item.projectId case final projectId?
+                when item.status != ItemStatus.reference)
+              ProjectSectionField(
+                key: ValueKey('project-section-$projectId'),
+                projectId: projectId,
+                sectionId: item.sectionId,
+                onChanged: (id) async {
+                  updateDraft(
+                    (c) => c.copyWith(sectionId: id, clearSection: id == null),
+                  );
+                  await commitNow();
+                },
+              ),
+            TaskAreaField(
+              projectId: item.projectId,
+              areaId: item.areaId,
+              onChanged: (id) async {
+                updateDraft((c) => c.copyWith(areaId: id, clearArea: id == null));
                 await commitNow();
               },
             ),

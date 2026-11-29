@@ -15,6 +15,12 @@ import 'method_channel_app_icon_gateway.dart';
 import '../core/notification_scheduler.dart';
 import 'pending_notification_intents.dart';
 
+/// SharedPreferences key holding the last applied [NotificationLabels], so a
+/// headless Snooze re-posts with buttons in the app's language.
+const notificationLabelsKey = 'notification_labels';
+
+const _reminderChannelId = 'cleartray_reminders';
+
 /// Default impl. `flutter_local_notifications` owns scheduling + iOS init;
 /// `permission_handler` owns authorization on BOTH platforms (single code
 /// path, and the only source that can report `permanentlyDenied` on iOS —
@@ -24,9 +30,22 @@ class LocalNotificationScheduler implements NotificationScheduler {
   final _plugin = fln.FlutterLocalNotificationsPlugin();
   final _responses = StreamController<NotificationActionEvent>.broadcast();
   bool _ready = false;
+  NotificationLabels _labels = NotificationLabels.english;
 
   @override
   Stream<NotificationActionEvent> get responses => _responses.stream;
+
+  @override
+  Future<void> setLabels(NotificationLabels labels) async {
+    final changed = labels != _labels;
+    _labels = labels;
+    await _persistLabels(labels);
+    if (!_ready || !changed) return;
+    // iOS reads button titles from the categories registered at
+    // initialization, so register them again in the new language.
+    if (defaultTargetPlatform == TargetPlatform.iOS) await _initialize();
+    await _syncChannel();
+  }
 
   @override
   Future<void> init() async {
@@ -41,6 +60,12 @@ class LocalNotificationScheduler implements NotificationScheduler {
     if (!tz.timeZoneDatabase.isInitialized) {
       tzdata.initializeTimeZones();
     }
+    await _initialize();
+    _ready = true;
+    await _syncChannel();
+  }
+
+  Future<void> _initialize() async {
     // requestAlertPermission:false only stops the FLN plugin from
     // self-requesting during initialize(); permission_handler issues the
     // real UNUserNotificationCenter.requestAuthorization on iOS.
@@ -53,7 +78,7 @@ class LocalNotificationScheduler implements NotificationScheduler {
         // iOS only surfaces action buttons for notifications whose
         // categoryIdentifier was registered here at init time, so every
         // kind that carries actions needs its category up front.
-        notificationCategories: _iosCategories(),
+        notificationCategories: _iosCategories(_labels),
       ),
     );
     await _plugin.initialize(
@@ -61,7 +86,30 @@ class LocalNotificationScheduler implements NotificationScheduler {
       onDidReceiveNotificationResponse: _onForegroundResponse,
       onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
-    _ready = true;
+  }
+
+  /// Android takes a channel's name from the first request ever posted to it
+  /// and shows it in system settings, so rename the channel explicitly.
+  /// Updating an existing channel changes only its name and description;
+  /// the user's sound and importance choices stay.
+  Future<void> _syncChannel() async {
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          fln.AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) return;
+    try {
+      await android.createNotificationChannel(
+        fln.AndroidNotificationChannel(
+          _reminderChannelId,
+          _labels.channelName,
+          description: _labels.channelDescription,
+          importance: fln.Importance.high,
+        ),
+      );
+    } catch (e, st) {
+      debugPrint('[notif] channel rename FAILED: $e\n$st');
+    }
   }
 
   void _onForegroundResponse(fln.NotificationResponse r) {
@@ -125,8 +173,8 @@ class LocalNotificationScheduler implements NotificationScheduler {
     required DateTime at,
     required String title,
     required String body,
-    String channelId = 'cleartray_reminders',
-    String channelName = 'Reminders',
+    String channelId = _reminderChannelId,
+    String? channelName,
     ScheduleRepeat repeat = ScheduleRepeat.once,
     String? payload,
     Duration? timeoutAfter,
@@ -178,9 +226,10 @@ class LocalNotificationScheduler implements NotificationScheduler {
         _detailsFor(
           payload,
           channelId,
-          channelName,
+          channelName ?? _labels.channelName,
           timeoutAfter,
           await _savedAccent(),
+          _labels,
         ),
         androidScheduleMode: mode,
         matchDateTimeComponents: matchComponents,
@@ -245,7 +294,9 @@ class LocalNotificationScheduler implements NotificationScheduler {
 /// scheduled notification to the action buttons registered at init.
 String _iosCategoryId(NotificationKind kind) => 'cleartray.${kind.name}';
 
-List<fln.DarwinNotificationCategory> _iosCategories() {
+List<fln.DarwinNotificationCategory> _iosCategories(
+  NotificationLabels labels,
+) {
   final cats = <fln.DarwinNotificationCategory>[];
   for (final kind in NotificationKind.values) {
     final actions = actionsForKind(kind);
@@ -257,7 +308,7 @@ List<fln.DarwinNotificationCategory> _iosCategories() {
           for (final a in actions)
             fln.DarwinNotificationAction.plain(
               a.id,
-              a.label,
+              labels.actionLabel(a),
               // Snooze is headless (no option); Done opens the app so
               // completion runs through the normal use case.
               options: a.foreground
@@ -274,6 +325,33 @@ List<fln.DarwinNotificationCategory> _iosCategories() {
 /// Android accents follow the OS-selected launcher icon. The custom channel
 /// belongs to the foreground engine, so headless Snooze falls back to the last
 /// confirmed selection. Never let appearance lookup prevent reminder delivery.
+Future<void> _persistLabels(NotificationLabels labels) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = labels.encode();
+    if (prefs.getString(notificationLabelsKey) != encoded) {
+      await prefs.setString(notificationLabelsKey, encoded);
+    }
+  } catch (e) {
+    debugPrint('[notif] Could not save notification labels: $e');
+  }
+}
+
+/// The labels the foreground engine last applied. The headless engine has no
+/// localization, so it reads them back; English if none were ever saved.
+Future<NotificationLabels> _savedLabels() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return NotificationLabels.tryDecode(
+          prefs.getString(notificationLabelsKey),
+        ) ??
+        NotificationLabels.english;
+  } catch (_) {
+    return NotificationLabels.english;
+  }
+}
+
 Future<Color> _savedAccent() async {
   if (defaultTargetPlatform != TargetPlatform.android) {
     return Color(AppPalette.amber.seedArgb);
@@ -313,6 +391,7 @@ fln.NotificationDetails _detailsFor(
   String channelName,
   Duration? timeoutAfter,
   Color accent,
+  NotificationLabels labels,
 ) {
   final decoded = NotificationPayload.tryDecode(payload);
   final actions = decoded == null
@@ -322,7 +401,7 @@ fln.NotificationDetails _detailsFor(
     android: fln.AndroidNotificationDetails(
       channelId,
       channelName,
-      channelDescription: 'Trayzero reminders for tasks and reviews',
+      channelDescription: labels.channelDescription,
       icon: 'ic_stat_trayzero',
       // Android 16 emulator honors this accent for individual notifications;
       // its auto-group header uses a system tint. OPPO/ColorOS may instead
@@ -335,7 +414,7 @@ fln.NotificationDetails _detailsFor(
         for (final a in actions)
           fln.AndroidNotificationAction(
             a.id,
-            a.label,
+            labels.actionLabel(a),
             // Mutation/snooze actions stay headless; only screen actions
             // (Start review / Back up now) open the app. Either way the
             // original notification clears once the button is tapped.
@@ -478,6 +557,7 @@ Future<void> _rescheduleHeadless(int? id, RescheduleAt decision) async {
   if (id == null) return;
   try {
     tzdata.initializeTimeZones();
+    final labels = await _savedLabels();
     final plugin = fln.FlutterLocalNotificationsPlugin();
     await plugin.initialize(
       const fln.InitializationSettings(
@@ -501,10 +581,11 @@ Future<void> _rescheduleHeadless(int? id, RescheduleAt decision) async {
       // never on Soon, so there's no early-warning to retire here).
       _detailsFor(
         decision.payload.encode(),
-        'cleartray_reminders',
-        'Reminders',
+        _reminderChannelId,
+        labels.channelName,
         null,
         await _savedAccent(),
+        labels,
       ),
       androidScheduleMode: fln.AndroidScheduleMode.exactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:

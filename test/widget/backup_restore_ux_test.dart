@@ -292,7 +292,7 @@ void main() {
         snapshots: [_backup(2), _backup(4)],
       );
       expect(
-        find.text('Coming from another device? Restore a backup'),
+        find.text('Restore a Trayzero backup'),
         findsOneWidget,
       );
       // The device has no configured folder, so the user picks one.

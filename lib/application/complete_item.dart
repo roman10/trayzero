@@ -1,5 +1,6 @@
 import '../core/clock.dart';
 import '../core/id_generator.dart';
+import '../core/home_widget_bridge.dart';
 import '../core/notification_scheduler.dart';
 import '../data/repositories/item_repository.dart';
 import '../domain/entities/entities.dart';
@@ -53,13 +54,11 @@ final class CompleteItem {
 
   /// Returns null if the item is missing or already done.
   Future<ItemCompletion?> complete(String id, {DateTime? at}) async {
-    final current = _clock.now();
-    final now = at != null && at.isBefore(current) ? at : current;
+    final now = _completionTime(at);
     final completion = await _items.completeWithSuccessor(
       id,
       now,
-      (current) =>
-          nextRecurrenceOf(current, completedAt: now, newId: _ids.newId()),
+      (item) => _successor(item, now),
     );
     if (completion == null) return null;
     await _scheduler.cancel(notificationIdFor(id, 1));
@@ -69,6 +68,38 @@ final class CompleteItem {
     if (next != null) await _saveItem.reconcileReminders(next);
     return ItemCompletion(spawnedRecurrenceId: next?.id);
   }
+
+  Future<bool> applyWidgetAction(
+    QueuedInboxAction command, {
+    required bool today,
+  }) async {
+    final now = _completionTime(command.at);
+    final affected = await _items.applyWidgetAction(
+      today: today,
+      command: command,
+      completedAt: now,
+      successorOf: (item) => _successor(item, now),
+    );
+    for (final id in affected) {
+      final item = await _items.getById(id);
+      if (item == null) {
+        for (final salt in [1, 2, 3]) {
+          await _scheduler.cancel(notificationIdFor(id, salt));
+        }
+      } else {
+        await _saveItem.reconcileReminders(item);
+      }
+    }
+    return affected.isNotEmpty;
+  }
+
+  DateTime _completionTime(DateTime? at) {
+    final current = _clock.now();
+    return at != null && at.isBefore(current) ? at : current;
+  }
+
+  Item? _successor(Item item, DateTime at) =>
+      nextRecurrenceOf(item, completedAt: at, newId: _ids.newId());
 }
 
 /// Deferred reopen of a previously completed item — e.g. from the item-edit

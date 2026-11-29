@@ -33,6 +33,35 @@ new commitment and is not focused. Focus writes are targeted column updates
 that do not stamp `updatedAt` or touch reminders. Focus is daily planning
 state, not an edit.
 
+**Opt-in (amended 2026-11-28).** Today shipped always on in 1.0.8. It is now off
+by default behind More → Preferences → *Today and daily planning*
+(`today_enabled`, `todayEnabledProvider`). GTD's Engage step is the Calendar
+band followed by Next Actions, and that view already includes the band. The
+star, the daily plan, and carry-over sit on top of it as a planning layer
+that Allen's method does not include (he warns against daily to-do lists).
+While the setting is off:
+
+- the Do tab shows only Next actions, with no segment switch.
+  `effectiveDoViewProvider` ignores a remembered Today view;
+- `ItemCard` hides the star everywhere;
+- `/today/plan` redirects to `/do`. The `today` and `plan` links open Next
+  actions, and item links don't select Today;
+- the Today widget gets an `off` snapshot. Native code checks it before the
+  day, so a widget left idle for days still shows "Today is turned off · Turn
+  on in More" (`cleartray://settings`) and doesn't fall back to "Plan your day".
+
+A one-time startup migration (`migrateTodayOptIn`) keeps Today on for anyone
+who already used it: an Item was ever starred (`focused_at` survives
+completion), a daily plan was finished, or Today was the last Do view. Fresh
+installs and everyone else start with it off. The migration runs only while
+the pref is absent, so a choice made later in More is never overridden.
+
+Turning the setting off keeps `focused_at` data, so turning it back on
+restores the stars. Turning it on also selects the Today view. The Android
+*Today* launcher shortcut is listed only while Today is on. iOS App Shortcuts
+are declared statically, so *Show Today* stays and opens Next actions while
+Today is off.
+
 **Placement.** The Do tab gains a two-segment switch: *Today* and *Next
 actions*. The bottom navigation stays at five tabs. *Next actions* is
 unchanged except for a star on each card. The same star appears wherever

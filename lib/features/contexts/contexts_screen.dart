@@ -4,9 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme.dart';
 import '../../application/providers.dart';
 import '../../core/id_generator.dart';
+import '../../domain/context_names.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_fab.dart';
 import '../common/error_view.dart';
+import '../common/fab_clearance.dart';
 import '../settings/settings_tiles.dart';
 
 const _iconChoices = <String, IconData>{
@@ -51,10 +54,10 @@ class ContextsScreen extends ConsumerWidget {
     final brightness = Theme.of(context).brightness;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.contextsTitle)),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: AdaptiveExtendedFab(
         onPressed: () => _editContext(context, ref),
         icon: const Icon(Icons.add),
-        label: Text(l10n.newContext),
+        label: l10n.newContext,
       ),
       body: ctxs.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -76,7 +79,7 @@ class ContextsScreen extends ConsumerWidget {
             );
           }
           return ListView(
-            padding: const EdgeInsets.only(top: 8, bottom: 96),
+            padding: EdgeInsets.only(top: 8, bottom: fabClearance(context)),
             children: [
               SettingsGroup(
                 children: [
@@ -107,6 +110,9 @@ class ContextsScreen extends ConsumerWidget {
     var icon = existing?.icon ?? 'label';
     var color = existing?.color ?? _colorChoices.first;
     final brightness = Theme.of(context).brightness;
+    final contexts = await ref.read(contextsProvider.future);
+    bool taken() => isContextNameTaken(ctrl.text, contexts, editing: existing);
+    if (!context.mounted) return;
     final result = await showModalBottomSheet<_ContextEdit>(
       context: context,
       isScrollControlled: true,
@@ -117,7 +123,7 @@ class ContextsScreen extends ConsumerWidget {
             padding: EdgeInsets.only(
               bottom: MediaQuery.viewInsetsOf(context).bottom,
             ),
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -134,7 +140,11 @@ class ContextsScreen extends ConsumerWidget {
                   TextField(
                     controller: ctrl,
                     autofocus: true,
-                    decoration: InputDecoration(labelText: l10n.nameLabel),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: l10n.nameLabel,
+                      errorText: taken() ? l10n.contextNameTaken : null,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -237,8 +247,9 @@ class ContextsScreen extends ConsumerWidget {
                       FilledButton.icon(
                         icon: const Icon(Icons.check),
                         label: Text(l10n.save),
-                        onPressed: () =>
-                            Navigator.pop(context, _ContextEdit.save),
+                        onPressed: taken()
+                            ? null
+                            : () => Navigator.pop(context, _ContextEdit.save),
                       ),
                     ],
                   ),

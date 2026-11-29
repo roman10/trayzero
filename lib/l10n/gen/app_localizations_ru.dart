@@ -178,8 +178,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get onboardingSeedTitle => 'Вы готовы';
 
   @override
-  String get onboardingSeedBody =>
-      'Стандартные контексты (@телефон, @компьютер, @поручения, @дом, @офис, @где угодно, @ожидание) уже созданы для вас. Вы можете изменить их в настройках.';
+  String onboardingSeedBody(String more, String contexts) {
+    return 'Стандартные контексты (@телефон, @компьютер, @поручения, @дом, @офис, @где угодно, @ожидание) уже созданы для вас. Вы можете изменить их в разделе $more → $contexts.';
+  }
 
   @override
   String get onboardingSeedSampleLabel => 'Создать пример проекта';
@@ -198,6 +199,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get projectSectionOnHold => 'Приостановленные';
 
   @override
+  String get projectSectionDropped => 'Отменённые';
+
+  @override
   String get sampleProjectTitle => 'Получите максимум от GTD';
 
   @override
@@ -205,8 +209,9 @@ class AppLocalizationsRu extends AppLocalizations {
       'Ежедневно очищать входящие до нуля и проводить еженедельный обзор каждую пятницу.';
 
   @override
-  String get sampleItemReadPrimer =>
-      'Прочитать вводное руководство по GTD в настройках';
+  String sampleItemReadPrimer(String guide, String more) {
+    return 'Прочитать «$guide» в разделе «$more»';
+  }
 
   @override
   String get sampleItemEmptyEmail =>
@@ -324,6 +329,23 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String linkedInboxItemsSnackbar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count пунктов привязаны к проекту и остаются во входящих до прояснения.',
+      many:
+          '$count пунктов привязаны к проекту и остаются во входящих до прояснения.',
+      few:
+          '$count пункта привязаны к проекту и остаются во входящих до прояснения.',
+      one:
+          '$count пункт привязан к проекту и остаётся во входящих до прояснения.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String movedItemsSnackbar(int count, String destination) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -339,6 +361,11 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String selectionCountTitle(int count) {
     return 'Выбрано: $count';
+  }
+
+  @override
+  String captureShowProjects(int count) {
+    return 'Показать все проекты ($count)';
   }
 
   @override
@@ -403,6 +430,49 @@ class AppLocalizationsRu extends AppLocalizations {
   String get actionableYes => 'Да — требует действий';
 
   @override
+  String get thirdTab => 'Третья вкладка';
+
+  @override
+  String get referenceInReview =>
+      'Справочные материалы доступны в разделе «Обзор».';
+
+  @override
+  String get projectsInMore => 'Проекты доступны в разделе «Ещё».';
+
+  @override
+  String get referenceRename => 'Переименовать раздел';
+
+  @override
+  String get referenceRemove => 'Удалить раздел';
+
+  @override
+  String referenceRemoveTitle(String name) {
+    return 'Удалить «$name»?';
+  }
+
+  @override
+  String referenceRemoveBody(int count) {
+    return 'Вернутся в список без раздела: $count.';
+  }
+
+  @override
+  String get referenceNameTaken => 'Раздел с таким названием уже существует.';
+
+  @override
+  String get referenceFindSection => 'Найти раздел';
+
+  @override
+  String get referenceSearchHint => 'Поиск по разделам, записям и заметкам';
+
+  @override
+  String referenceCreateNamed(String name) {
+    return 'Создать «$name»';
+  }
+
+  @override
+  String get referenceFileIn => 'В раздел…';
+
+  @override
   String get actionableReference => 'Нет — оставить как справочный материал';
 
   @override
@@ -436,7 +506,34 @@ class AppLocalizationsRu extends AppLocalizations {
   String get capturedLabel => 'СОБРАНО';
 
   @override
+  String get processEditCaptured => 'Изменить заголовок и заметки';
+
+  @override
   String get engageTitle => 'Сделать сейчас';
+
+  @override
+  String engageUpcomingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count предстоящих действий',
+      many: '$count предстоящих действий',
+      few: '$count предстоящих действия',
+      one: '$count предстоящее действие',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String engageNextAvailable(String date) {
+    return 'Ближайшее действие станет доступно $date.';
+  }
+
+  @override
+  String get engageViewUpcoming => 'Посмотреть предстоящие действия';
+
+  @override
+  String get engageUpcomingTitle => 'Предстоящие действия';
 
   @override
   String get engageEmptyTitle => 'Пока нет следующих действий';
@@ -629,7 +726,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get somedayEmpty => 'Нет пунктов «когда-нибудь / может быть».';
 
   @override
-  String get referenceEmpty => 'Нет справочных материалов.';
+  String get referenceEmpty => 'Справочных материалов пока нет';
+
+  @override
+  String get referenceEmptyMessage =>
+      'Прояснение элемента из входящих как справочного сохранит его здесь, при желании в разделе.';
 
   @override
   String get completedThisWeek => 'Завершено на этой неделе';
@@ -849,6 +950,63 @@ class AppLocalizationsRu extends AppLocalizations {
       'Напоминать мне каждое воскресное утро об экспорте и сохранении.';
 
   @override
+  String notificationDueTitle(String title) {
+    return 'Срок: $title';
+  }
+
+  @override
+  String notificationSoonTitle(String title) {
+    return 'Скоро: $title';
+  }
+
+  @override
+  String notificationReadyTitle(String title) {
+    return 'Можно начинать: $title';
+  }
+
+  @override
+  String get notificationReadyBody => 'Отложенный пункт снова доступен.';
+
+  @override
+  String get notificationWeeklyReviewTitle => 'Время еженедельного обзора';
+
+  @override
+  String get notificationWeeklyReviewBody =>
+      'Пройдитесь по входящим, спискам и проектам, чтобы системе можно было доверять.';
+
+  @override
+  String get notificationBackupTitle =>
+      'Сделайте резервную копию данных Trayzero';
+
+  @override
+  String notificationBackupBody(String more, String backup) {
+    return 'Откройте $more → $backup, чтобы сохранить копию вне этого устройства.';
+  }
+
+  @override
+  String get notificationActionSnooze => 'Отложить на 1 день';
+
+  @override
+  String get notificationActionDone => 'Отметить выполненным';
+
+  @override
+  String get notificationActionMoveToNextActions =>
+      'Перенести в «Следующие действия»';
+
+  @override
+  String get notificationActionStartReview => 'Начать обзор';
+
+  @override
+  String get notificationActionBackUpNow => 'Создать копию';
+
+  @override
+  String get notificationChannelName => 'Напоминания';
+
+  @override
+  String get notificationChannelDescription =>
+      'Напоминания Trayzero о задачах и обзорах';
+
+  @override
   String get importConfirmTitle => 'Импортировать эту резервную копию?';
 
   @override
@@ -904,6 +1062,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get titleLabel => 'Заголовок';
+
+  @override
+  String get titleRequired => 'Введите заголовок';
+
+  @override
+  String titleRequiredKeepsPrevious(String title) {
+    return 'Нужен заголовок. Если выйти, останется «$title».';
+  }
 
   @override
   String get notesLabel => 'Заметки';
@@ -1067,6 +1233,27 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get areaOfFocus => 'Сфера ответственности';
+
+  @override
+  String get useProjectArea => 'Использовать сферу проекта';
+
+  @override
+  String projectAreaName(String name) {
+    return '$name (из проекта)';
+  }
+
+  @override
+  String get filterNoArea => 'Без сферы';
+
+  @override
+  String get filterAllAreas => 'Все сферы';
+
+  @override
+  String get areasUsage =>
+      'Назначайте сферы в сведениях о задачах и проектах. Переключайтесь между ними с помощью фильтра в списке следующих действий.';
+
+  @override
   String get areasTitle => 'Сферы ответственности';
 
   @override
@@ -1077,7 +1264,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get areasEmptyMessage =>
-      'Пока нет сфер ответственности. Сферы — это постоянные области ответственности: здоровье, карьера, семья — которые содержат проекты.';
+      'Создайте сферу, например «Дом», «Учёба» или «Личное», чтобы группировать задачи и проекты.';
 
   @override
   String get areaNameHint => 'напр. Здоровье, Карьера, Семья';
@@ -1089,7 +1276,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get deleteAreaWarning =>
-      'Проекты в этой сфере останутся без сферы (они не будут удалены).';
+      'Задачи и проекты сохранятся. Их привязки к этой сфере будут удалены.';
 
   @override
   String get contextsTitle => 'Контексты';
@@ -1121,6 +1308,9 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get deleteContextWarning =>
       'Пункты, использующие этот контекст, потеряют его.';
+
+  @override
+  String get contextNameTaken => 'Контекст с таким названием уже существует.';
 
   @override
   String get calendarSyncTitle => 'Синхронизация календаря';
@@ -1209,6 +1399,35 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get gtdStage1Body =>
       'Бросайте всё, что занимает ваше внимание, во Входящие — задачи, идеи, тревоги. Без фильтрации и сортировки.';
+
+  @override
+  String get captureHomeScreenTitle => 'Запись с экрана «Домой»';
+
+  @override
+  String get captureAndroidWidgetHelp =>
+      'Добавьте виджет «Входящие», чтобы записать мысль и вернуться на экран «Домой». Чтобы видеть и названия записей, выберите «Список входящих» в галерее виджетов.';
+
+  @override
+  String get captureWidgetManual =>
+      'Нажмите и удерживайте экран «Домой» и выберите «Виджеты» → Trayzero → «Входящие» Trayzero.';
+
+  @override
+  String get captureAddWidget => 'Добавить виджет «Входящие»';
+
+  @override
+  String get captureIosWidgetHelp =>
+      'Нажмите и удерживайте экран «Домой», выберите «Изменить» → «Добавить виджет», найдите Trayzero и выберите виджет «Входящие». Чтобы видеть и названия записей, выберите «Список входящих» в галерее виджетов.';
+
+  @override
+  String get capturePinShortcutHelp =>
+      'Для быстрого доступа создайте команду с действием Trayzero «Добавить во „Входящие“». Для поля «Текст» выберите «Спрашивать каждый раз», затем выберите в меню команды «На экран „Домой“».';
+
+  @override
+  String get captureShortcutsHelp =>
+      'В приложении «Команды» найдите Trayzero и запустите «Добавить во „Входящие“», чтобы сохранить текст без открытия Trayzero.';
+
+  @override
+  String get captureOpenShortcuts => 'Открыть «Команды»';
 
   @override
   String get gtdStage2Body =>
@@ -1426,6 +1645,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get weeklyReviewResume => 'Продолжить еженедельный обзор';
 
   @override
+  String get weeklyReviewStartOver => 'Начать заново';
+
+  @override
+  String get weeklyReviewStartOverTitle => 'Начать еженедельный обзор заново?';
+
+  @override
+  String get weeklyReviewStartOverBody =>
+      'Ваш прогресс в этом обзоре будет сброшен, и вы начнёте с первого шага. Изменения, уже внесённые в пункты и проекты, сохранятся.';
+
+  @override
   String get weeklyReviewProgressSaved =>
       'При выходе ваш прогресс сохраняется.';
 
@@ -1471,6 +1700,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get singleStepProject => 'Нет — это проект';
+
+  @override
+  String projectFirstActionTitle(String title) {
+    return 'Определить следующее действие для «$title»';
+  }
 
   @override
   String get projectRule =>
@@ -1535,6 +1769,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get noProject => 'Без проекта';
+
+  @override
+  String repeatNumberRangeError(int minimum) {
+    return 'Введите число от $minimum до 999.';
+  }
 
   @override
   String get decreaseRepeatInterval => 'Уменьшить интервал повторения';
@@ -2176,6 +2415,23 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String importWarnSectionFlow(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'В $count проекта с последовательными и параллельными разделами все разделы теперь идут по порядку',
+      many:
+          'В $count проектах с последовательными и параллельными разделами все разделы теперь идут по порядку',
+      few:
+          'В $count проектах с последовательными и параллельными разделами все разделы теперь идут по порядку',
+      one:
+          'В $count проекте с последовательными и параллельными разделами все разделы теперь идут по порядку',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String importDoneTitle(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2189,8 +2445,35 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get importLastImport => 'Последний импорт';
+
+  @override
+  String get importUndoConfirmTitle => 'Отменить этот импорт?';
+
+  @override
+  String get importUndoHint =>
+      'При отмене импорта будут удалены задачи, которые остались без изменений. Задачи, которые вы изменили, сохранятся.';
+
+  @override
+  String importUndoKept(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Сохранено изменённых задач: $count.',
+      many: 'Сохранено $count изменённых задач.',
+      few: 'Сохранены $count изменённые задачи.',
+      one: 'Сохранена $count изменённая задача.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get importDoneBody =>
       'Передумали? Отмена удалит ровно то, что добавил этот импорт, и ничего больше.';
+
+  @override
+  String get importPrioritiesTurnedOn =>
+      'Приоритеты действий включены, чтобы импортированные приоритеты были видны. Их можно отключить в разделе «Ещё» › «Рабочий процесс».';
 
   @override
   String get importUndo => 'Отменить импорт';
@@ -2203,6 +2486,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get importUndoneBody => 'Всё, что добавил этот импорт, удалено.';
+
+  @override
+  String get importRemindersBlockedBody =>
+      'Включите уведомления, чтобы получать напоминания об импортированных задачах.';
 
   @override
   String get importRemindersFailed =>
@@ -2219,6 +2506,14 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get importErrorUnreadable =>
       'Не удаётся прочитать файл. Выберите экспорт в виде текста, CSV или ZIP.';
+
+  @override
+  String get importErrorInvalidJson =>
+      'Этот файл Mindwtr повреждён или неполон. Экспортируйте резервную копию ещё раз и повторите попытку.';
+
+  @override
+  String get importErrorEncrypted =>
+      'Этот файл Mindwtr зашифрован, поэтому Trayzero не может его прочитать. В Mindwtr выберите Настройки → Данные → Экспорт резервной копии (JSON) вместо файла синхронизации.';
 
   @override
   String get importErrorWrite => 'Импорт не удался. Ничего не добавлено.';
@@ -2397,7 +2692,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String importWarnDetailsInNotes(int count) {
-    return 'У $count задач сведения о чек-листах или областях сохранены в заметках';
+    return 'У $count задач дополнительные сведения сохранены в заметках';
   }
 
   @override
@@ -2478,7 +2773,31 @@ class AppLocalizationsRu extends AppLocalizations {
       'После шага с правилом двух минут сразу переходить к вопросу об одном действии.';
 
   @override
+  String get todaySettingTitle => '«Сегодня» и план на день';
+
+  @override
+  String get todaySettingDescription =>
+      'Добавляет на вкладку «Выполнить» вид «Сегодня»: отмечайте звёздочкой, на чём сосредоточитесь, и планируйте каждое утро. Необязательно — GTD работает и без этого.';
+
+  @override
   String get moreGroupData => 'Данные';
+
+  @override
+  String get moreGroupWorkflow => 'Рабочий процесс';
+
+  @override
+  String moreRemindersSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count напоминания включено',
+      many: '$count напоминаний включено',
+      few: '$count напоминания включены',
+      one: '$count напоминание включено',
+      zero: 'Все выключены',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get moreOn => 'Вкл.';
@@ -2609,6 +2928,59 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get importSubTickTick => 'CSV-резервная копия';
+
+  @override
+  String importMindwtrRepeatedRows(int count) {
+    return 'Пропущено повторяющихся строк в файле: $count.';
+  }
+
+  @override
+  String importMindwtrAlreadyImported(int count) {
+    return 'Уже импортировано: $count. Эти задачи будут пропущены.';
+  }
+
+  @override
+  String importMindwtrTotal(int imported, int total) {
+    return 'Будет импортировано задач: $imported из $total';
+  }
+
+  @override
+  String importArchivedTask(String title) {
+    return '«$title» в архиве и будет пропущена.';
+  }
+
+  @override
+  String importArchivedTasks(int count) {
+    return 'Архивные задачи будут пропущены ($count)';
+  }
+
+  @override
+  String importCancelledTask(String title) {
+    return '«$title» отменена и будет пропущена.';
+  }
+
+  @override
+  String importCancelledTasks(int count) {
+    return 'Отменённые задачи будут пропущены ($count)';
+  }
+
+  @override
+  String importOneTimeTask(String title) {
+    return '«$title» будет импортирована без повторения.';
+  }
+
+  @override
+  String importOneTimeTasks(int count) {
+    return 'Задачи будут импортированы без повторения ($count)';
+  }
+
+  @override
+  String get importStepMindwtr =>
+      'В Mindwtr откройте Настройки → Данные → Экспорт резервной копии (JSON). Экспорт CSV тоже подходит.';
+
+  @override
+  String get importNoteMindwtr =>
+      'Первый контекст назначается задаче. Остальные сохраняются как теги.';
 
   @override
   String get importSubNirvana => 'Экспорт CSV или JSON';
@@ -2863,6 +3235,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get notificationActionEnable => 'Включить уведомления';
 
   @override
+  String get notificationActionTurnOn => 'Включить';
+
+  @override
   String get notificationActionOpenSettings => 'Открыть настройки';
 
   @override
@@ -2972,6 +3347,92 @@ class AppLocalizationsRu extends AppLocalizations {
   String get projectChangeStatus => 'Изменить статус';
 
   @override
+  String get projectInactiveBanner =>
+      'Действия проекта скрыты в разделе «Выполнить», пока он снова не станет активным.';
+
+  @override
+  String get projectMakeActive => 'Сделать активным';
+
+  @override
+  String projectStatusChanged(String status) {
+    String _temp0 = intl.Intl.selectLogic(status, {
+      'active': 'Проект снова активен',
+      'onHold': 'Проект поставлен на паузу',
+      'someday': 'Проект перенесён в «Когда-нибудь»',
+      'done': 'Проект отмечен как завершённый',
+      'dropped': 'Проект отменён',
+      'other': 'Статус проекта изменён',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get projectModeParallel => 'Параллельно';
+
+  @override
+  String get projectModeSequential => 'По очереди';
+
+  @override
+  String get projectSequentialHint =>
+      'В разделе «Выполнить» виден только первый открытый шаг. Перетаскивайте, чтобы изменить порядок.';
+
+  @override
+  String get projectStepNext => 'Следующий';
+
+  @override
+  String get projectStepQueued => 'В очереди';
+
+  @override
+  String get projectStepsSection => 'Шаги';
+
+  @override
+  String get projectAddSection => 'Добавить раздел';
+
+  @override
+  String get projectSectionNewTitle => 'Новый раздел';
+
+  @override
+  String get projectSectionRename => 'Переименовать';
+
+  @override
+  String get projectSectionRenameTitle => 'Переименовать раздел';
+
+  @override
+  String get projectSectionNameHint => 'Название раздела';
+
+  @override
+  String get projectSectionMoveUp => 'Вверх';
+
+  @override
+  String get projectSectionMoveDown => 'Вниз';
+
+  @override
+  String get projectSectionDelete => 'Удалить раздел';
+
+  @override
+  String projectSectionDeleted(String name) {
+    return 'Раздел «$name» удалён';
+  }
+
+  @override
+  String projectSectionAddAction(String name) {
+    return 'Добавить действие в «$name»';
+  }
+
+  @override
+  String get projectSectionOptions => 'Параметры раздела';
+
+  @override
+  String get projectSequentialSectionsHint =>
+      'В «Выполнить» виден первый открытый шаг каждого раздела. Перетаскивайте, чтобы изменить порядок или раздел.';
+
+  @override
+  String get itemProjectSection => 'Раздел';
+
+  @override
+  String get itemProjectSectionNone => 'Без раздела';
+
+  @override
   String get projectAwaitingTooltip =>
       'Ожидание — движется за счёт ожидающих или запланированных пунктов';
 
@@ -3024,6 +3485,24 @@ class AppLocalizationsRu extends AppLocalizations {
       one: 'Фильтры скрывают $count следующее действие',
     );
     return '$_temp0';
+  }
+
+  @override
+  String engageQueuedStepsHidden(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Скрыто $count шага проекта в очереди',
+      many: 'Скрыто $count шагов проекта в очереди',
+      few: 'Скрыто $count шага проекта в очереди',
+      one: 'Скрыт $count шаг проекта в очереди',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String completedNextUp(String title) {
+    return 'Завершено. Далее: $title';
   }
 
   @override
@@ -3228,8 +3707,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get restoreFolderReading => 'Чтение…';
 
   @override
-  String get onboardingRestoreAction =>
-      'Переходите с другого устройства? Восстановите копию';
+  String get onboardingRestoreAction => 'Восстановить резервную копию Trayzero';
 
   @override
   String folderBackupStale(int days) {
@@ -3590,4 +4068,138 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get sendFeedback => 'Отправить отзыв';
+
+  @override
+  String get referenceBrowse => 'Посмотреть все';
+
+  @override
+  String referenceBrowseCount(int count) {
+    return 'Все справочные материалы ($count)';
+  }
+
+  @override
+  String get referenceNewSection => 'Новый раздел';
+
+  @override
+  String get referenceFile => 'Выбрать раздел';
+
+  @override
+  String get referenceSectionLabel => 'Раздел';
+
+  @override
+  String get referenceAll => 'Все материалы';
+
+  @override
+  String get referenceUnfiled => 'Без раздела';
+
+  @override
+  String get referenceLoadError => 'Не удалось загрузить материалы.';
+
+  @override
+  String backupReferenceSections(int count) {
+    return 'Разделы материалов ($count)';
+  }
+
+  @override
+  String get prioritySection => 'Приоритет';
+
+  @override
+  String get actionPriorities => 'Использовать приоритеты действий';
+
+  @override
+  String get actionPrioritiesDescription =>
+      'Назначайте приоритет при уточнении и сортируйте следующие действия по важности.';
+
+  @override
+  String get highestPriorityFirst => 'Сначала высокий приоритет';
+
+  @override
+  String get usualOrder => 'Обычный порядок';
+
+  @override
+  String get priorityLow => 'Низкий';
+
+  @override
+  String get priorityMedium => 'Средний';
+
+  @override
+  String get priorityHigh => 'Высокий';
+
+  @override
+  String priorityLabel(String level) {
+    return 'Приоритет: $level';
+  }
+
+  @override
+  String nextStepPromptTitle(String project) {
+    return 'Что дальше с проектом «$project»?';
+  }
+
+  @override
+  String get nextStepPromptMessage =>
+      'Это был последний открытый шаг в проекте. Добавьте следующее действие, чтобы проект не застопорился.';
+
+  @override
+  String get nextStepPromptCompleteProject => 'Завершить проект';
+
+  @override
+  String get nextStepPromptNotNow => 'Не сейчас';
+
+  @override
+  String deadlineSheetTitleAll(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'У этих элементов ($count) есть сроки',
+      one: 'У этого элемента есть срок',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deadlineSheetTitleSome(int dated, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      dated,
+      locale: localeName,
+      other: 'У $dated из $total элементов есть сроки',
+      one: 'У 1 из $total элементов есть срок',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineSheetBody => 'У следующих действий не бывает сроков.';
+
+  @override
+  String deadlineKeepInCalendar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Сохранить сроки в Календаре',
+      one: 'Сохранить срок в Календаре',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineKeepInCalendarHint => 'Напоминание сохранится.';
+
+  @override
+  String get deadlineKeepMixedHint =>
+      'Напоминания сохранятся. Элементы без срока станут следующими действиями.';
+
+  @override
+  String deadlineRemove(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Убрать сроки',
+      one: 'Убрать срок',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineRemoveHint =>
+      'Сделать следующим действием и отменить напоминание.';
 }

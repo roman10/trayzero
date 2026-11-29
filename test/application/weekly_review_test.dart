@@ -1,5 +1,6 @@
 import 'package:cleartray/application/backup_service.dart';
 import 'package:cleartray/application/providers.dart';
+import 'package:cleartray/application/start_weekly_review.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/review/weekly_review_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +60,112 @@ void main() {
       );
     },
   );
+
+  test(
+    'a session from more than a week ago starts fresh and is cleared',
+    () async {
+      final c = env.container();
+      final repo = c.read(reviewRepositoryProvider);
+      final old = await c.read(startWeeklyReviewProvider).call();
+      await c
+          .read(saveWeeklyReviewStepProvider)
+          .call(old.id, WeeklyReviewStep.projects);
+      // Seven calendar days later, even late in the day, it still resumes.
+      env.clock.setTo(DateTime(2026, 5, 21, 23, 30));
+      expect((await c.read(startWeeklyReviewProvider).call()).id, old.id);
+
+      // From the eighth day the stale place is dropped for a fresh session.
+      env.clock.setTo(DateTime(2026, 5, 22, 0, 1));
+      final fresh = await c.read(startWeeklyReviewProvider).call();
+      expect(fresh.id, isNot(old.id));
+      expect(fresh.startedAt, env.clock.now());
+      expect(fresh.currentStep, WeeklyReviewStep.capture);
+      expect((await repo.all()).map((r) => r.id), [fresh.id]);
+      expect((await c.read(startWeeklyReviewProvider).call()).id, fresh.id);
+    },
+  );
+
+  test('starting over discards only the unfinished session', () async {
+    final c = env.container();
+    final repo = c.read(reviewRepositoryProvider);
+    final done = await c.read(startWeeklyReviewProvider).call();
+    await c.read(finishWeeklyReviewProvider).call(done.id);
+    env.clock.advance(const Duration(days: 1));
+    final current = await c.read(startWeeklyReviewProvider).call();
+    await c
+        .read(saveWeeklyReviewStepProvider)
+        .call(current.id, WeeklyReviewStep.waiting);
+    // A restored duplicate unfinished session is cleared too.
+    await repo.insert(
+      ReviewLog(
+        id: 'restored',
+        type: ReviewType.weekly,
+        startedAt: env.clock.now().subtract(const Duration(hours: 2)),
+      ),
+    );
+
+    final restarted = await c
+        .read(startWeeklyReviewProvider)
+        .call(startOver: true);
+    expect(restarted.id, isNot(current.id));
+    expect(restarted.currentStep, WeeklyReviewStep.capture);
+    final rows = await repo.all();
+    expect(rows.map((r) => r.id).toSet(), {done.id, restarted.id});
+    expect(rows.firstWhere((r) => r.id == done.id).completedAt, isNotNull);
+    await expectLater(
+      c
+          .read(saveWeeklyReviewStepProvider)
+          .call(current.id, WeeklyReviewStep.actions),
+      throwsStateError,
+    );
+  });
+
+  test('the resumable session expires at midnight a week on', () async {
+    final c = env.container();
+    final sub = c.listen(resumableWeeklyReviewProvider, (_, _) {});
+    addTearDown(sub.close);
+    final review = await c.read(startWeeklyReviewProvider).call();
+    await c.read(incompleteWeeklyReviewProvider.future);
+    await pumpEventQueue();
+    expect(sub.read()?.id, review.id);
+    env.clock.setTo(DateTime(2026, 5, 21, 23, 59));
+    expect(sub.read()?.id, review.id);
+    env.clock.setTo(DateTime(2026, 5, 22));
+    expect(sub.read(), isNull);
+  });
+
+  test('only a recent unfinished weekly session is resumable', () {
+    final now = DateTime(2026, 5, 14, 9);
+    ReviewLog review(DateTime startedAt, {DateTime? completedAt}) => ReviewLog(
+      id: 'r',
+      type: ReviewType.weekly,
+      startedAt: startedAt,
+      completedAt: completedAt,
+    );
+    expect(isResumableWeeklyReview(review(DateTime(2026, 5, 7)), now), isTrue);
+    expect(
+      isResumableWeeklyReview(review(DateTime(2026, 5, 6, 23, 59)), now),
+      isFalse,
+    );
+    expect(
+      isResumableWeeklyReview(
+        review(DateTime(2026, 5, 13), completedAt: now),
+        now,
+      ),
+      isFalse,
+    );
+    expect(
+      isResumableWeeklyReview(
+        ReviewLog(id: 'd', type: ReviewType.daily, startedAt: now),
+        now,
+      ),
+      isFalse,
+    );
+    expect(
+      weeklyReviewStaleBefore(DateTime.utc(2026, 5, 14, 9)),
+      DateTime.utc(2026, 5, 7),
+    );
+  });
 
   test('daily reviews never become the resumable Weekly Review', () async {
     final c = env.container();

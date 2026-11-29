@@ -107,6 +107,20 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
     return result;
   }
 
+  // Open, named headings become their Project's sections, in Things' order
+  // (ADR 0015). A closed heading's tasks are skipped below.
+  final headings = <String, List<String>>{};
+  final headingRows = snapshot['TMTask']!.where((r) => r['type'] == 2).toList()
+    ..sort(
+      (a, b) =>
+          ((a['index'] as num?) ?? 0).compareTo((b['index'] as num?) ?? 0),
+    );
+  for (final h in headingRows) {
+    if (!closed(h) && text(h, 'title').isNotEmpty) {
+      headings.putIfAbsent(text(h, 'project'), () => []).add(text(h, 'title'));
+    }
+  }
+
   final projectNames = <String, String>{};
   final projectStarts = <String, DateTime>{};
   for (final r in snapshot['TMTask']!.where((r) => r['type'] == 1)) {
@@ -137,6 +151,7 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
       status: r['start'] == 2 ? ProjectStatus.someday : ProjectStatus.active,
       area: areas[text(r, 'area')],
       dueAt: due,
+      sections: headings[text(r, 'uuid')] ?? const [],
     );
   }
   final ordered = [...snapshot['TMTask']!]
@@ -160,8 +175,13 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
       continue;
     }
     final notes = metadata(r);
-    if (h != null && text(h, 'title').isNotEmpty) {
-      notes.add('Section: ${text(h, 'title')}');
+    final headingTitle = h == null ? '' : text(h, 'title');
+    final inSection =
+        p != null &&
+        headingTitle.isNotEmpty &&
+        text(h!, 'project') == text(p, 'uuid');
+    if (headingTitle.isNotEmpty && !inSection) {
+      notes.add('Section: $headingTitle');
       builder.warn(ImportWarning.sectionsInNotes);
     }
     final area = areas[text(r, 'area')];
@@ -190,6 +210,7 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
         title: title,
         notes: joinNotes(notes),
         project: p == null ? null : projectNames[text(p, 'uuid')],
+        section: inSection ? headingTitle : null,
         status: someday
             ? ItemStatus.someday
             : (r['start'] == 0 && p == null

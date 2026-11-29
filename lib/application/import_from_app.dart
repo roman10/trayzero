@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 
 import '../core/clock.dart';
+import '../core/defer_time.dart';
 import '../core/id_generator.dart';
 import '../core/things_snapshot_reader.dart';
 import '../data/repositories/area_repository.dart';
@@ -12,12 +13,15 @@ import '../data/db/database.dart';
 import '../data/repositories/context_repository.dart';
 import '../data/repositories/item_repository.dart';
 import '../data/repositories/import_history_repository.dart';
+import '../data/repositories/import_history.dart';
 import '../data/repositories/project_repository.dart';
+import '../data/repositories/project_section_repository.dart';
 import '../data/repositories/tag_repository.dart';
 import '../domain/entities/entities.dart';
 import '../domain/import/import_plan.dart';
 import '../domain/import/google_tasks_parser.dart';
 import '../domain/import/import_resolution.dart';
+import '../domain/import/mindwtr_parser.dart';
 import '../domain/import/nirvana_parser.dart';
 import '../domain/import/taskpaper_parser.dart';
 import '../domain/import/ticktick_parser.dart';
@@ -30,18 +34,33 @@ final class ImportReceipt {
     required this.itemIds,
     required this.projectIds,
     required this.contextIds,
+    this.sectionIds = const [],
     this.tagIds = const [],
     this.areaIds = const [],
     this.remindersFailed = false,
+    this.lastReminderAt,
     this.batchId,
+    this.titlesByStatus = const {},
+    this.history,
+    this.hasPriorities = false,
   });
 
+  /// The saved snapshot that lets this import be undone later, keeping rows
+  /// changed since. Null only when nothing was recorded.
+  final ImportHistory? history;
+
+  /// At least one imported action carries a priority.
+  final bool hasPriorities;
   final List<String> itemIds;
   final String? batchId;
+  final Map<ItemStatus, List<String>> titlesByStatus;
 
   /// Projects and Contexts this import created (not merged ones).
   final List<String> projectIds;
   final List<String> contextIds;
+
+  /// Project sections this import created (ADR 0015).
+  final List<String> sectionIds;
 
   /// Tags this import created (ADR 0010).
   final List<String> tagIds;
@@ -50,6 +69,9 @@ final class ImportReceipt {
   /// Rows are committed but some reminders could not be scheduled; the
   /// launch re-arm will retry them.
   final bool remindersFailed;
+
+  /// Latest due or ready alert among active tasks added by this Mindwtr import.
+  final DateTime? lastReminderAt;
 }
 
 /// Imports another app's export: decode → parse (pure, `domain/import/`) →
@@ -70,6 +92,7 @@ final class ImportFromApp {
   }) : _database = database,
        _thingsReader = thingsReader,
        _areas = AreaRepository(database),
+       _sections = ProjectSectionRepository(database),
        _items = items,
        _projects = projects,
        _contexts = contexts,
@@ -83,6 +106,7 @@ final class ImportFromApp {
   final AppDatabase _database;
   final ThingsSnapshotReader? _thingsReader;
   final AreaRepository _areas;
+  final ProjectSectionRepository _sections;
   final ItemRepository _items;
   final ProjectRepository _projects;
   final ContextRepository _contexts;
@@ -166,6 +190,7 @@ final class ImportFromApp {
         ImportFailure.unrecognized,
       ),
       ImportSourceApp.tickTick => parseTickTick(text),
+      ImportSourceApp.mindwtr => parseMindwtr(text),
       ImportSourceApp.nirvana => parseNirvana(text),
       ImportSourceApp.omniFocus || ImportSourceApp.plainText => parseTaskPaper(
         text,
@@ -179,7 +204,9 @@ final class ImportFromApp {
     source: plan.source,
     projects: plan.projects,
     items: plan.items,
+    areas: plan.areas,
     warnings: plan.warnings,
+    mindwtrDetails: plan.mindwtrDetails,
     fingerprint: sha256.convert(utf8.encode(input)).toString(),
   );
 
@@ -193,27 +220,62 @@ final class ImportFromApp {
 
   /// Writes [plan] in one transaction, then reconciles reminders.
   Future<ImportReceipt> call(ImportPlan plan) async {
+    if (!plan.hasImportableData) {
+      throw const ImportFormatException(ImportFailure.noTasks);
+    }
     late ResolvedImport resolved;
-    final batchId = plan.fingerprint == null ? null : _ids.newId();
+    ImportHistory? history;
+    final titlesByStatus = <ItemStatus, List<String>>{};
+    var batchId = plan.fingerprint == null ? null : _ids.newId();
     await _database.transaction(() async {
       // Re-resolved inside the transaction so names created since the
       // preview still merge instead of duplicating.
       resolved = await _resolve(plan);
+      if (plan.source == ImportSourceApp.mindwtr && resolved.writesNothing) {
+        batchId = null;
+        return;
+      }
+      // Sources read live (Apple Reminders, Microsoft To Do) have no file to
+      // fingerprint, but still get a batch so they can be undone later.
+      batchId ??= _ids.newId();
       for (final area in resolved.newAreas) {
         await _areas.upsert(area);
       }
       await _contexts.upsertAll(resolved.newContexts);
       await _projects.upsertAll(resolved.newProjects);
+      await _sections.upsertAll(resolved.newSections);
       await _items.upsertAll(resolved.items);
       await _tags.upsertAll(resolved.newTags, createdAt: _clock.now());
       await _tags.replaceItemTags(resolved.itemTagIds);
-      if (batchId != null) {
-        await ImportHistoryRepository(
-          _database,
-        ).record(batchId, plan.fingerprint!);
+      if (plan.source == ImportSourceApp.mindwtr) {
+        for (final item in resolved.items) {
+          (titlesByStatus[item.status] ??= []).add(item.title);
+        }
       }
+      history = ImportHistory(
+        plan.source,
+        _clock.now(),
+        titlesByStatus,
+        await importRowHashes(_database, {
+          ImportRowGroup.items: [for (final i in resolved.items) i.id],
+          ImportRowGroup.projects: [for (final p in resolved.newProjects) p.id],
+          ImportRowGroup.projectSections: [
+            for (final s in resolved.newSections) s.id,
+          ],
+          ImportRowGroup.areas: [for (final a in resolved.newAreas) a.id],
+          ImportRowGroup.contexts: [for (final c in resolved.newContexts) c.id],
+          ImportRowGroup.tags: [for (final t in resolved.newTags) t.id],
+        }),
+      );
+      await ImportHistoryRepository(_database).record(
+        batchId!,
+        // Never matches a content hash, so no false "already imported".
+        plan.fingerprint ?? 'unfingerprinted:$batchId',
+        receipt: history!.encode(),
+      );
     });
     var remindersFailed = false;
+    DateTime? lastReminderAt;
     for (final item in resolved.items) {
       if (item.dueAt == null && item.deferUntil == null) continue;
       // Finished or trashed rows have no reminders to arm; skipping them
@@ -223,6 +285,13 @@ final class ImportFromApp {
           item.completedAt != null) {
         continue;
       }
+      if (plan.source == ImportSourceApp.mindwtr) {
+        lastReminderAt = _latestReminder(
+          lastReminderAt,
+          item.dueAt,
+          item.deferUntil,
+        );
+      }
       try {
         await _reconcileReminders?.call(item);
       } catch (_) {
@@ -231,59 +300,172 @@ final class ImportFromApp {
       }
     }
     return ImportReceipt(
+      history: history,
+      hasPriorities: resolved.items.any((i) => i.priority != null),
+      titlesByStatus: titlesByStatus,
       itemIds: [for (final i in resolved.items) i.id],
       areaIds: [for (final a in resolved.newAreas) a.id],
       batchId: batchId,
       projectIds: [for (final p in resolved.newProjects) p.id],
+      sectionIds: [for (final s in resolved.newSections) s.id],
       contextIds: [for (final c in resolved.newContexts) c.id],
       tagIds: [for (final t in resolved.newTags) t.id],
       remindersFailed: remindersFailed,
+      lastReminderAt: lastReminderAt,
     );
   }
 
-  /// Removes what [receipt] created: its Items (with their reminders and
-  /// tag links), and its new Projects, Contexts, and tags unless something
-  /// else now uses them.
-  Future<void> undo(ImportReceipt receipt) async {
-    await _deleteItems(receipt.itemIds);
-    await _database.transaction(() async {
+  DateTime? _latestReminder(
+    DateTime? latest,
+    DateTime? dueAt,
+    DateTime? deferUntil,
+  ) {
+    for (final at in [
+      ?dueAt,
+      if (deferUntil != null) deferReminderAt(deferUntil, _dueMinutesOfDay),
+    ]) {
+      if (latest == null || at.isAfter(latest)) latest = at;
+    }
+    return latest;
+  }
+
+  /// The latest import from [source] that can still be undone, rebuilt from
+  /// its saved receipt, so Undo survives leaving the result screen.
+  Future<ImportReceipt?> latestImport(ImportSourceApp source) async {
+    final row = await ImportHistoryRepository(
+      _database,
+    ).latestWithReceipt(source);
+    if (row == null) return null;
+    final history = ImportHistory.decode(row.receipt!);
+    List<String> ids(ImportRowGroup group) =>
+        history.hashes[group]!.keys.toList();
+    final itemIds = ids(ImportRowGroup.items);
+    DateTime? lastReminderAt;
+    // Matches the live receipt, which warns about reminders for Mindwtr only.
+    if (source == ImportSourceApp.mindwtr) {
+      await for (final dates in _items.activeReminderDates(itemIds)) {
+        lastReminderAt = _latestReminder(
+          lastReminderAt,
+          dates.dueAt,
+          dates.deferUntil,
+        );
+      }
+    }
+    return ImportReceipt(
+      lastReminderAt: lastReminderAt,
+      batchId: row.id,
+      history: history,
+      titlesByStatus: history.titlesByStatus,
+      itemIds: itemIds,
+      projectIds: ids(ImportRowGroup.projects),
+      sectionIds: ids(ImportRowGroup.projectSections),
+      areaIds: ids(ImportRowGroup.areas),
+      contextIds: ids(ImportRowGroup.contexts),
+      tagIds: ids(ImportRowGroup.tags),
+    );
+  }
+
+  /// Removes the batch's rows. With a saved history, compare and delete in
+  /// the same transaction so intervening edits survive undo, and only the
+  /// source's latest import can be undone (a later import may reuse IDs).
+  /// Return the kept task count.
+  Future<int> undo(ImportReceipt receipt) async {
+    final history = receipt.history;
+    if (history == null) await _deleteItems(receipt.itemIds);
+    return _database.transaction(() async {
+      var kept = 0;
+      final eligible = <ImportRowGroup, Set<String>>{};
+      if (history != null) {
+        if (!await ImportHistoryRepository(
+          _database,
+        ).isLatestWithReceipt(receipt.batchId!, history.source)) {
+          throw StateError('This import is no longer available to undo.');
+        }
+        final current = await importRowHashes(_database, {
+          for (final e in history.hashes.entries) e.key: e.value.keys.toList(),
+        });
+        for (final group in ImportRowGroup.values) {
+          final matching = eligible[group] = {};
+          for (final row in current[group]!.entries) {
+            if (history.hashes[group]![row.key] == row.value) {
+              matching.add(row.key);
+            } else if (group == ImportRowGroup.items) {
+              kept++;
+            }
+          }
+        }
+      }
+      List<String> unchanged(ImportRowGroup group, List<String> ids) =>
+          eligible[group]?.toList() ?? ids;
+      if (history != null) {
+        await _deleteItems(unchanged(ImportRowGroup.items, receipt.itemIds));
+      }
       if (receipt.batchId != null) {
         await ImportHistoryRepository(_database).remove(receipt.batchId!);
       }
-      for (final id in receipt.projectIds) {
+      // Sections first: deleting a Project takes its sections with it.
+      for (final id in unchanged(
+        ImportRowGroup.projectSections,
+        receipt.sectionIds,
+      )) {
+        if (!await _items.anyReferencing(sectionId: id)) {
+          await _sections.delete(id);
+        }
+      }
+      for (final id in unchanged(ImportRowGroup.projects, receipt.projectIds)) {
         if (!await _items.anyReferencing(projectId: id)) {
           await _projects.delete(id);
         }
       }
-      for (final id in receipt.areaIds) {
-        if (!(await _projects.watchAll().first).any((p) => p.areaId == id)) {
+      for (final id in unchanged(ImportRowGroup.areas, receipt.areaIds)) {
+        if (!await _items.anyReferencing(areaId: id) &&
+            !(await _projects.watchAll().first).any((p) => p.areaId == id)) {
           await _areas.delete(id);
         }
       }
-      for (final id in receipt.contextIds) {
+      for (final id in unchanged(ImportRowGroup.contexts, receipt.contextIds)) {
         if (!await _items.anyReferencing(contextId: id)) {
           await _contexts.delete(id);
         }
       }
-      for (final id in receipt.tagIds) {
+      for (final id in unchanged(ImportRowGroup.tags, receipt.tagIds)) {
         if (!await _tags.isUsed(id)) await _tags.delete(id);
       }
+      return kept;
     });
   }
 
-  Future<ResolvedImport> _resolve(ImportPlan plan) async => resolveImport(
-    plan,
-    existingContexts: await _contexts.all(),
-    existingAreas: await _areas.watchAll().first,
-    existingProjects: await _projects.watchAll().first,
-    existingTags: await _tags.all(),
-    newId: _ids.newId,
-    now: _clock.now(),
-    dueMinutesOfDay: _dueMinutesOfDay,
-  );
+  Future<ResolvedImport> _resolve(ImportPlan plan) async {
+    // Either Mindwtr format re-parses with the IDs already imported.
+    final csv = plan.mindwtrDetails?.text;
+    if (csv != null) {
+      final ids = [for (final item in plan.items) ?item.stableId];
+      final existing = await _items.existingIds(ids);
+      if (existing.isNotEmpty) plan = parseMindwtr(csv, existingIds: existing);
+    }
+    return resolveImport(
+      plan,
+      existingContexts: await _contexts.all(),
+      lastProjectOrders:
+          plan.source == ImportSourceApp.mindwtr && plan.projects.isNotEmpty
+          ? await _items.lastProjectOrders()
+          : const {},
+      existingAreas: await _areas.watchAll().first,
+      existingProjects: await _projects.watchAll().first,
+      existingSections: plan.items.any((i) => i.section != null)
+          ? await _sections.all()
+          : const [],
+      existingTags: await _tags.all(),
+      newId: _ids.newId,
+      now: _clock.now(),
+      dueMinutesOfDay: _dueMinutesOfDay,
+    );
+  }
 
   static ImportPlan _checked(ImportPlan plan) {
-    if (plan.items.isEmpty && plan.projects.isEmpty) {
+    // A nonempty Mindwtr file can explain exactly why every row was skipped.
+    if (!plan.hasImportableData &&
+        (plan.mindwtrDetails?.sourceRows ?? 0) == 0) {
       throw const ImportFormatException(ImportFailure.noTasks);
     }
     return plan;
@@ -347,6 +529,10 @@ String decodeImportText(List<int> bytes) {
     text = utf8.decode(bytes, allowMalformed: true);
   }
   if (text.startsWith('﻿')) text = text.substring(1);
+  // Mindwtr's encrypted sync files are binary but say what they are.
+  if (text.startsWith('MWENC1')) {
+    throw const ImportFormatException(ImportFailure.encrypted);
+  }
   if (text.contains('\u0000')) {
     throw const ImportFormatException(ImportFailure.unreadable);
   }

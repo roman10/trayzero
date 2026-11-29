@@ -23,8 +23,10 @@ class ProcessInboxState {
     this.defer,
     this.recurrence,
     this.selectedContextId,
+    this.priority,
     this.energy,
     this.timeEstimate,
+    this.selectedAreaId,
     this.selectedProjectId,
     this.doneNow = 0,
     this.filed = 0,
@@ -40,8 +42,10 @@ class ProcessInboxState {
   /// item is filed as a next action. Null = one-off.
   final Recurrence? recurrence;
   final String? selectedContextId;
+  final ActionPriority? priority;
   final Energy? energy;
   final int? timeEstimate;
+  final String? selectedAreaId;
   final String? selectedProjectId;
   final int doneNow;
   final int filed;
@@ -66,10 +70,14 @@ class ProcessInboxState {
     bool clearSelectedContext = false,
     Energy? energy,
     bool clearEnergy = false,
+    ActionPriority? priority,
+    bool clearPriority = false,
     int? timeEstimate,
     bool clearTimeEstimate = false,
     String? selectedProjectId,
     bool clearSelectedProject = false,
+    String? selectedAreaId,
+    bool clearSelectedArea = false,
     int? doneNow,
     int? filed,
     int? trashed,
@@ -85,9 +93,11 @@ class ProcessInboxState {
         selectedContextId: clearSelectedContext
             ? null
             : (selectedContextId ?? this.selectedContextId),
+        priority: clearPriority ? null : (priority ?? this.priority),
         energy: clearEnergy ? null : (energy ?? this.energy),
         timeEstimate:
             clearTimeEstimate ? null : (timeEstimate ?? this.timeEstimate),
+        selectedAreaId: clearSelectedArea ? null : (selectedAreaId ?? this.selectedAreaId),
         selectedProjectId: clearSelectedProject
             ? null
             : (selectedProjectId ?? this.selectedProjectId),
@@ -126,21 +136,25 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
           (list != null && list.isNotEmpty) ? list.first.id : null;
       if (headId == _clarifyingId) return;
       _clarifyingId = headId;
-      state = _fresh(list?.firstOrNull);
+      state = _fresh(list?.firstOrNull, state);
     });
-    return ProcessInboxState(skipDelegation: ref.read(skipDelegationProvider));
+    final head = ref.read(inboxItemsProvider).valueOrNull?.firstOrNull;
+    _clarifyingId = head?.id;
+    return _fresh(head, ProcessInboxState(skipDelegation: ref.read(skipDelegationProvider)));
   }
 
   /// A restarted flow for [head], keeping the session tally. A Context or
   /// Project recognized at capture (ADR 0007) is preselected for the detail
   /// step; the user can still change or clear it there.
-  ProcessInboxState _fresh(Item? head) => ProcessInboxState(
-        skipDelegation: state.skipDelegation,
+  ProcessInboxState _fresh(Item? head, ProcessInboxState session) => ProcessInboxState(
+        skipDelegation: session.skipDelegation,
         selectedContextId: head?.contextId,
+        priority: head?.priority,
         selectedProjectId: head?.projectId,
-        doneNow: state.doneNow,
-        filed: state.filed,
-        trashed: state.trashed,
+        selectedAreaId: head?.areaId,
+        doneNow: session.doneNow,
+        filed: session.filed,
+        trashed: session.trashed,
       );
 
   void advance() {
@@ -163,6 +177,10 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
         selectedContextId: v,
         clearSelectedContext: v == null,
       );
+  void setSelectedArea(String? id) =>
+      state = state.copyWith(selectedAreaId: id, clearSelectedArea: id == null);
+  void setPriority(ActionPriority? v) =>
+      state = state.copyWith(priority: v, clearPriority: v == null);
   void setEnergy(Energy? v) =>
       state = state.copyWith(energy: v, clearEnergy: v == null);
   void setTimeEstimate(int? v) =>
@@ -211,6 +229,22 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
     };
   }
 
+  /// Rewords [current] in place. It stays the head of the inbox, so the build
+  /// listener keeps the step and the draft choices made so far.
+  Future<void> reword(
+    Item current, {
+    required String title,
+    required String? notes,
+  }) async {
+    await ref.read(saveItemProvider).call(
+          current.copyWith(
+            title: title,
+            notes: notes,
+            clearNotes: notes == null,
+          ),
+        );
+  }
+
   /// Re-queues [current] to the back of the inbox. Unlike [decide], skip
   /// leaves the item *in* the inbox, so when it is the only item the head
   /// never changes and the build listener never fires — skip therefore
@@ -221,7 +255,7 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
     // Seed from whatever is at the head now: the skipped item when it is the
     // only one, else the next item (the listener reseeds if the stream has
     // not caught up yet).
-    state = _fresh(ref.read(inboxItemsProvider).valueOrNull?.firstOrNull);
+    state = _fresh(ref.read(inboxItemsProvider).valueOrNull?.firstOrNull, state);
   }
 }
 

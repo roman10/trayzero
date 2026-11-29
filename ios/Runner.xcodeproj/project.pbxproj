@@ -16,6 +16,7 @@
 		069F8A1A51E0F897BB0C5847 /* CleartrayInboxWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 246FC9AF2ACE730360F94E8E /* CleartrayInboxWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		09B7DFF4CBD2057310F2C635 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FEC7E9FF63D0EA6FED420B4F /* UniformTypeIdentifiers.framework */; };
 		09EE23E417FAEBF228B39800 /* TrayzeroTodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAB7CD4C2C8D3CAC19E04B73 /* TrayzeroTodayWidget.swift */; };
+		D9EC250B56A7438490000001 /* TrayzeroInboxListWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9EC250B56A7438490000002 /* TrayzeroInboxListWidget.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		1A68E194750B2F7EBAF700DC /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C3041EFBF13FF49B7D6EFC13 /* Localizable.strings */; };
 		1EC03CCB4A896DF40425E387 /* TrayzeroShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB167667DBB01DDFB1007691 /* TrayzeroShared.swift */; };
@@ -179,6 +180,7 @@
 		E88DD434004B5B35EA822AB4 /* ShareExtension.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
 		E9EBF889C327F4A6221151D4 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		EAB7CD4C2C8D3CAC19E04B73 /* TrayzeroTodayWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrayzeroTodayWidget.swift; sourceTree = "<group>"; };
+		D9EC250B56A7438490000002 /* TrayzeroInboxListWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrayzeroInboxListWidget.swift; sourceTree = "<group>"; };
 		EF176BFF882FA740F94B1F7A /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F18F48C9A6FFF087390AB6AA /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F4FDF8CA27B8DDFCB227330C /* pt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = pt; path = pt.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
@@ -359,6 +361,7 @@
 				CC25CF00B4CCFD9AD09B7301 /* CleartrayInboxWidget.entitlements */,
 				7C74045E6B33D1AEE64BC0A3 /* TrayzeroWidgets.swift */,
 				EAB7CD4C2C8D3CAC19E04B73 /* TrayzeroTodayWidget.swift */,
+				D9EC250B56A7438490000002 /* TrayzeroInboxListWidget.swift */,
 				5EA2C7A52373954B804D4651 /* TrayzeroCaptureControl.swift */,
 				C3041EFBF13FF49B7D6EFC13 /* Localizable.strings */,
 			);
@@ -704,6 +707,7 @@
 				4E8EAF2492AC5B8E85267922 /* CleartrayInboxWidget.swift in Sources */,
 				D2CF4294D7C0CFF2D87E0697 /* TrayzeroWidgets.swift in Sources */,
 				09EE23E417FAEBF228B39800 /* TrayzeroTodayWidget.swift in Sources */,
+				D9EC250B56A7438490000001 /* TrayzeroInboxListWidget.swift in Sources */,
 				D7412674D5AFDF45DCB75B15 /* TrayzeroCaptureControl.swift in Sources */,
 				97F48DD65F2CC65E643BFC4F /* TrayzeroShared.swift in Sources */,
 				43CBA1731381FEA109A91370 /* TrayzeroOpenIntents.swift in Sources */,

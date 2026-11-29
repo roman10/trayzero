@@ -4,6 +4,7 @@
 // bytes on the device side — they reach disk only when the driver writes
 // them. This file is that driver. It saves each capture under
 // `docs/mobile/play-store-listing/screenshots/<name>.png` at the repo root.
+// Localized captures have a locale directory, such as `de-DE/<name>.png`.
 //
 // Output must be a strict 9:16 (1080×1920) — Play Console rejects anything
 // outside 16:9/9:16. The right way to get that is to make the emulator render
@@ -41,11 +42,10 @@ const int _playHeight = 1920;
 Future<void> main() => integrationDriver(
   onScreenshot:
       (String name, List<int> bytes, [Map<String, Object?>? args]) async {
-        final dir = Directory('../docs/mobile/play-store-listing/screenshots');
-        if (!dir.existsSync()) {
-          dir.createSync(recursive: true);
-        }
-        final file = File('${dir.path}/$name.png');
+        final file = File(
+          '../docs/mobile/play-store-listing/screenshots/$name.png',
+        );
+        await file.parent.create(recursive: true);
         final cropped = _cropToPlayAspectRatio(bytes);
         await file.writeAsBytes(cropped, flush: true);
         // ignore: avoid_print

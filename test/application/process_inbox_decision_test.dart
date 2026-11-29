@@ -79,6 +79,20 @@ void main() {
     expect((await items.getById('inbox-1'))?.status, ItemStatus.reference);
   });
 
+  test('Clarify creates and files into a section atomically', () async {
+    final item = await seed();
+    await decide(item, const ReferenceDecision(newSection: 'Songs'));
+    expect((await db.select(db.referenceSections).getSingle()).name, 'Songs');
+    expect((await db.select(db.referenceFilings).getSingle()).itemId, item.id);
+    expect((await items.getById(item.id))?.status, ItemStatus.reference);
+  });
+
+  test('A failed section creation keeps the item in the inbox', () async {
+    final item = await seed();
+    await expectLater(decide(item, const ReferenceDecision(newSection: ' ')), throwsArgumentError);
+    expect((await items.getById(item.id))?.status, ItemStatus.inbox);
+  });
+
   test('Someday moves the item to someday', () async {
     final item = await seed();
     await decide(item, const SomedayDecision());
@@ -116,11 +130,15 @@ void main() {
 
   test('ToProject creates a project and reshapes the item', () async {
     final item = await seed();
-    await decide(item, const ToProjectDecision());
+    await decide(
+      item,
+      const ToProjectDecision(firstActionTitle: 'Nächsten Schritt festlegen'),
+    );
     final fetched = await items.getById('inbox-1');
     expect(fetched?.status, ItemStatus.nextAction);
     expect(fetched?.projectId, 'proj-1');
-    expect(fetched?.title, startsWith('Define next action for'));
+    // The caller's localized title is saved verbatim.
+    expect(fetched?.title, 'Nächsten Schritt festlegen');
     expect(await projects.getById('proj-1'), isNotNull);
   });
 
@@ -144,6 +162,7 @@ void main() {
       const ToNextActionDecision(
         contextId: 'c1',
         energy: Energy.medium,
+        priority: ActionPriority.high,
         timeEstimateMinutes: 30,
       ),
     );
@@ -151,6 +170,7 @@ void main() {
     expect(fetched?.status, ItemStatus.nextAction);
     expect(fetched?.contextId, 'c1');
     expect(fetched?.energy, Energy.medium);
+    expect(fetched?.priority, ActionPriority.high);
     expect(fetched?.timeEstimateMinutes, 30);
   });
 

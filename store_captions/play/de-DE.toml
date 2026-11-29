@@ -1,0 +1,54 @@
+# Google Play de-DE phone screenshot captions.
+# Rendered by mobile/tool/caption_screenshots.py.
+
+source_dir = "docs/mobile/play-store-listing/screenshots/de-DE"
+output_dir = "mobile/fastlane/metadata/android/de-DE/images/phoneScreenshots"
+canvas = [1080, 1920]
+
+[[screens]]
+source = "05-process.png"
+output = "01_process-inbox_de-DE.png"
+headline = "Leere deinen\nPosteingang"
+alt = "Beim Klären des Posteingangs entscheidest du, ob ein Eintrag eine Aktion erfordert."
+
+[[screens]]
+source = "01-inbox.png"
+output = "02_inbox_de-DE.png"
+headline = "Erfasse alles\nan einem Ort"
+alt = "Der Posteingang zeigt erfasste Einträge und die Schaltfläche zum Sammeln."
+
+[[screens]]
+source = "02-engage.png"
+output = "03_next-actions_de-DE.png"
+headline = "Finde den\nnächsten Schritt"
+alt = "Die nächsten Schritte sind mit Kontext, Zeitbedarf und Energie gekennzeichnet."
+
+[[screens]]
+source = "03-projects.png"
+output = "04_projects_de-DE.png"
+headline = "Alle Projekte\nim Überblick"
+alt = "Die Projektliste zeigt aktive und pausierte Projekte mit der Anzahl ihrer Aufgaben."
+
+[[screens]]
+source = "04-project-detail.png"
+output = "05_project-detail_de-DE.png"
+headline = "Ein nächster Schritt\nfür jedes Projekt"
+alt = "Die Projektansicht zeigt das gewünschte Ergebnis, nächste Schritte und offene Rückmeldungen."
+
+[[screens]]
+source = "06-review.png"
+output = "06_review_de-DE.png"
+headline = "Dein wöchentlicher\nRückblick"
+alt = "Die Review-Ansicht enthält den wöchentlichen Rückblick und aufklappbare GTD-Listen."
+
+[[screens]]
+source = "09-import.png"
+output = "07_import_de-DE.png"
+headline = "Importiere deine\nAufgaben"
+alt = "Der Import bietet Microsoft To Do und unterstützte Dateiformate zur Auswahl an."
+
+[[screens]]
+source = "10-backup.png"
+output = "08_backup_de-DE.png"
+headline = "Sichere Aufgaben\nohne Konto"
+alt = "Die Einstellungen bieten automatische Sicherungen, Export und Wiederherstellung."

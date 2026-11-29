@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Captura rápida na sua caixa de entrada do Trayzero</string>
+    <string name="inbox_widget_name">Caixa de entrada do Trayzero</string>
+    <string name="inbox_widget_inbox">Caixa de entrada</string>
+    <string name="inbox_widget_capture">+ Capturar</string>
+    <string name="inbox_widget_captured">Capturas salvas: %1$d</string>
+    <string name="inbox_widget_open">Abrir caixa de entrada. Itens: %1$d</string>
     <string name="today_widget_name">Hoje</string>
     <string name="today_widget_description">Seus itens em foco para hoje. Toque em um círculo para concluir.</string>
     <string name="today_widget_title">Hoje</string>
@@ -9,6 +14,8 @@
     <string name="today_widget_empty">Nada em foco ainda</string>
     <string name="today_widget_all_done">Tudo feito por hoje</string>
     <string name="today_widget_plan">Planejar o dia</string>
+    <string name="today_widget_off">Hoje está desativado</string>
+    <string name="today_widget_turn_on">Ativar em Mais</string>
     <string name="today_widget_complete">Concluir %1$s</string>
     <string name="today_widget_completion_pending">Conclusão pendente para %1$s</string>
     <string name="today_widget_pending">%1$d pendentes</string>
@@ -22,4 +29,13 @@
     <string name="shortcut_today_long">Mostrar Hoje</string>
     <string name="shortcut_process_short">Processar</string>
     <string name="shortcut_process_long">Processar caixa de entrada</string>
+    <string name="widget_capture_hint">O que está na sua cabeça?</string>
+    <string name="widget_capture_submit">Adicionar à caixa</string>
+    <string name="widget_capture_error">Não foi possível salvar as alterações. Tente novamente.</string>
+    <string name="widget_capture_saved">Adicionado à caixa de entrada</string>
+    <string name="inbox_list_widget_name">Lista da caixa de entrada</string>
+    <string name="inbox_list_widget_description">Veja, capture e conclua itens da caixa de entrada.</string>
+    <string name="inbox_list_widget_clear">Caixa de entrada vazia</string>
+    <string name="inbox_list_widget_undo">Desfazer</string>
+    <string name="inbox_list_widget_undo_item">Desfazer a conclusão de “%1$s”</string>
 </resources>

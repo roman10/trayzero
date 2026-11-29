@@ -29,7 +29,13 @@ Use these terms exactly; they match the code.
   `Item.projectId`.
 - **Project** — a multi-step outcome. **ProjectStatus**: `active`, `onHold`,
   `someday`, `done`, `dropped`.
+- **Section** — a named group of one Project's Items (`Item.sectionId`),
+  unrelated to Reference sections. In a sequential Project each Section, and
+  the Items in none, is its own sequence (ADR 0015).
 - **GtdContext** — the "@context" an action can be done in (e.g. @home).
+  Its name is its identity, ignoring case, spaces and a leading `@`: the
+  editor refuses a clash, and importers and restore reuse the matching
+  context. Exact-name duplicates are merged automatically (ADR 0013).
 - **Area** — an Area of Responsibility grouping projects/items.
 - **Review** — a reflection session. **ReviewType**: `daily`, `weekly`.
   A Weekly Review stores a stable **WeeklyReviewStep** (`capture`, `inbox`,

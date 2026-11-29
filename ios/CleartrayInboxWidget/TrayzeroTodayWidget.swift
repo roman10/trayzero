@@ -18,6 +18,8 @@ struct TodayEntry: TimelineEntry {
     let rows: [TodayRow]
     let more: Int
     let done: Int
+    /// Today is turned off in the app's settings.
+    var off = false
     var isPreview = false
 
     var pendingCount: Int {
@@ -36,17 +38,22 @@ enum TodaySnapshotReader {
     }
 
     static func pendingCompletionIds() -> Set<String> {
-        Set(TrayzeroShared.readQueue(TrayzeroShared.todayCompletionsKey).compactMap { $0["id"] as? String })
+        Set(((try? TrayzeroShared.readQueue(TrayzeroShared.todayCompletionsKey)) ?? []).compactMap { $0["id"] as? String })
     }
 
     static func entry(at date: Date) -> TodayEntry {
         var items: [(String, String)] = []
         var snapshotDone = 0
         var snapshotMore = 0
-        if let raw = TrayzeroShared.defaults?.string(forKey: TrayzeroShared.todaySnapshotKey),
-           let data = raw.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           json["day"] as? String == dayString(date) {
+        let json = TrayzeroShared.defaults?.string(forKey: TrayzeroShared.todaySnapshotKey)
+            .flatMap { $0.data(using: .utf8) }
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        // Checked before the day, so the widget keeps saying Today is off
+        // however long the app stays closed.
+        if json?["off"] as? Bool == true {
+            return TodayEntry(date: date, rows: [], more: 0, done: 0, off: true)
+        }
+        if let json, json["day"] as? String == dayString(date) {
             for row in json["items"] as? [[String: Any]] ?? [] {
                 if let id = row["id"] as? String, !id.isEmpty {
                     items.append((id, row["title"] as? String ?? ""))
@@ -138,6 +145,7 @@ struct TrayzeroTodayWidgetView: View {
 
     private static let todayURL = URL(string: "cleartray://today")!
     private static let planURL = URL(string: "cleartray://plan")!
+    private static let settingsURL = URL(string: "cleartray://settings")!
     private static let completionTarget: CGFloat = 44
 
     /// Brand accent, lighter in dark mode (matches the Android widget).
@@ -253,11 +261,11 @@ struct TrayzeroTodayWidgetView: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 8) {
             Spacer(minLength: 0)
-            Text(entry.done > 0 ? "All done for today" : "Nothing focused yet")
+            Text(entry.off ? "Today is turned off" : entry.done > 0 ? "All done for today" : "Nothing focused yet")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            widgetLink(to: Self.planURL) {
-                Text("Plan your day")
+            widgetLink(to: entry.off ? Self.settingsURL : Self.planURL) {
+                Text(entry.off ? "Turn on in More" : "Plan your day")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color(UIColor.systemBackground))
                     .padding(.horizontal, 12)

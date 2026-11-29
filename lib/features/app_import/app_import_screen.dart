@@ -12,7 +12,9 @@ import 'import_source_catalog.dart';
 /// Each row opens that source's page (`AppImportSourceScreen`), which holds
 /// the steps, preview, import and undo.
 class AppImportScreen extends ConsumerWidget {
-  const AppImportScreen({super.key});
+  const AppImportScreen({super.key, this.fromOnboarding = false});
+
+  final bool fromOnboarding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,6 +48,9 @@ class AppImportScreen extends ConsumerWidget {
                   ),
                 ),
                 _SourceGroup(
+                  onSelect: (source) => context.push(
+                    '/settings/import/${source.name}${fromOnboarding ? '?onboarding=1' : ''}',
+                  ),
                   sources: [
                     for (final s in sources)
                       if (importSpec(s).group == group) s,
@@ -65,8 +70,16 @@ class AppImportScreen extends ConsumerWidget {
                   style: const ButtonStyle(
                     minimumSize: WidgetStatePropertyAll(Size(64, 48)),
                   ),
-                  onPressed: () => context.push('/settings/backup'),
-                  child: Text(l10n.importBackupFooterLink),
+                  onPressed: () => context.push(
+                    fromOnboarding
+                        ? '/settings/backup/restore?onboarding=1'
+                        : '/settings/backup',
+                  ),
+                  child: Text(
+                    fromOnboarding
+                        ? l10n.onboardingRestoreAction
+                        : l10n.importBackupFooterLink,
+                  ),
                 ),
               ],
             ),
@@ -79,7 +92,8 @@ class AppImportScreen extends ConsumerWidget {
 
 /// Rounded container of source rows, separated by thin dividers.
 class _SourceGroup extends StatelessWidget {
-  const _SourceGroup({required this.sources});
+  const _SourceGroup({required this.sources, required this.onSelect});
+  final ValueChanged<ImportSourceApp> onSelect;
   final List<ImportSourceApp> sources;
 
   @override
@@ -99,7 +113,7 @@ class _SourceGroup extends StatelessWidget {
                 endIndent: 16,
                 color: scheme.outlineVariant,
               ),
-            _SourceRow(source: sources[i]),
+            _SourceRow(source: sources[i], onTap: () => onSelect(sources[i])),
           ],
         ],
       ),
@@ -108,7 +122,8 @@ class _SourceGroup extends StatelessWidget {
 }
 
 class _SourceRow extends StatelessWidget {
-  const _SourceRow({required this.source});
+  const _SourceRow({required this.source, required this.onTap});
+  final VoidCallback onTap;
   final ImportSourceApp source;
 
   @override
@@ -134,7 +149,7 @@ class _SourceRow extends StatelessWidget {
             backgroundColor: scheme.surfaceContainerHighest,
           );
     return InkWell(
-      onTap: () => context.push('/settings/import/${source.name}'),
+      onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 64),
         child: Padding(

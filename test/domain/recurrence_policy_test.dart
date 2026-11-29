@@ -38,7 +38,8 @@ void main() {
 
   test('daily recurrence advances dueAt by interval days', () {
     final next = nextRecurrenceOf(
-      base(r: Recurrence.daily, interval: 3, dueAt: DateTime(2026, 5, 14, 9)),
+      base(r: Recurrence.daily, interval: 3, dueAt: DateTime(2026, 5, 14, 9))
+          .copyWith(areaId: 'home'),
       completedAt: DateTime(2026, 5, 14, 10),
       newId: 'new-id',
     );
@@ -47,6 +48,7 @@ void main() {
     expect(next.id, 'new-id');
     expect(next.recurrence, Recurrence.daily);
     expect(next.recurrenceInterval, 3);
+    expect(next.areaId, 'home');
   });
 
   test('weekly recurrence advances 7 * interval days', () {

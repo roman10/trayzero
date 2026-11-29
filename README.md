@@ -16,7 +16,8 @@ Trayzero has no ads and requires no Trayzero account.
 ## Features
 
 - **Capture** — floating capture button on every screen, share-sheet intake from
-  any app, voice-to-text, and a home-screen widget for one-tap "add to inbox".
+  any app, voice-to-text, and home-screen widgets for quick capture and Inbox
+  access.
   **Add & continue** saves one Item, clears its title and notes, and returns
   focus to the next capture. **Add to inbox** saves and closes the sheet.
   A saved-item count confirms additions; closing the sheet keeps saved Items.
@@ -24,10 +25,13 @@ Trayzero has no ads and requires no Trayzero account.
   the full GTD decision tree (actionable? two-minute rule? delegate? project?).
 - **Organize** — the canonical lists (Inbox, Next Actions, Projects, Waiting For,
   Someday/Maybe, Calendar, Reference), real Projects with status + next-action
-  warnings, extensible `@`-contexts, and Areas of Responsibility.
+  warnings, extensible `@`-contexts, and Areas of Responsibility. Use project
+  sections to group steps. In a sequential project, each section has its own
+  current step.
 - **Reflect** — an interactive, resumable Weekly Review with live lists, Inbox
   processing, Item editing/completion, and stalled-Project repair.
-- **Engage** — filter next actions by context, energy, and time available.
+- **Engage** — filter next actions by context, energy, and time available. Enable Today
+  in workflow settings to plan your day.
 - **Reminders** — local notifications with action buttons (Done / Snooze / Move
   to Next Actions) that survive reboots; opt-in two-way system-calendar sync.
 - **Attachments** — photos and voice memos on any item.
@@ -40,9 +44,9 @@ Trayzero has no ads and requires no Trayzero account.
   Appearance preferences and native calendar associations stay on the device.
 - **Import from other apps** — Settings → Data → Import from another app.
   Todoist CSV/ZIP, TickTick CSV, Nirvana CSV/JSON, OmniFocus TaskPaper,
-  Google Tasks Takeout JSON, [Things 3 exports](docs/things-import.md), and
-  plain text are supported. On iOS, Apple Reminders imports selected lists
-  directly from the device with preview and Undo. This copies open reminders;
+  Google Tasks Takeout JSON, [Things 3 exports](docs/things-import.md),
+  Mindwtr JSON/CSV, and plain text are supported. On iOS, Apple Reminders imports
+  selected lists directly from the device with preview and Undo. This copies open reminders;
   the source stays unchanged. Apple tags, flags, attachments and subtask
   structure are not copied. See [the mapping and limits](docs/adr/0011-apple-reminders-import.md).
 - **Automatic backups** — opt in to save portable JSON snapshots to a selected

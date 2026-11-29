@@ -2,14 +2,15 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/today_header"
     android:layout_width="match_parent"
-    android:layout_height="@dimen/today_widget_header_height"
+    android:layout_height="wrap_content"
+    android:minHeight="@dimen/today_widget_header_height"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="8dp">
 
     <TextView
         android:layout_width="0dp"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         android:layout_weight="1"
         android:ellipsize="end"
         android:gravity="center_vertical"
@@ -23,7 +24,7 @@
     <TextView
         android:id="@+id/today_status"
         android:layout_width="wrap_content"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:ellipsize="end"
         android:includeFontPadding="false"

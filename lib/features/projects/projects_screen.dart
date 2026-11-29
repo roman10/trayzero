@@ -6,6 +6,9 @@ import 'package:go_router/go_router.dart';
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_fab.dart';
+import '../common/fab_clearance.dart';
+import '../common/project_display_labels.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
 import 'project_movement.dart';
@@ -22,6 +25,7 @@ String _sectionLabel(AppLocalizations l10n, ProjectSection s) {
     ProjectSectionKind.onHold => l10n.projectSectionOnHold,
     ProjectSectionKind.someday => l10n.someday,
     ProjectSectionKind.completed => l10n.completed,
+    ProjectSectionKind.dropped => l10n.projectSectionDropped,
   };
 }
 
@@ -129,11 +133,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: AdaptiveExtendedFab(
         heroTag: 'projects-fab',
         onPressed: () => showNewProjectSheet(context, ref),
         icon: const Icon(Icons.add),
-        label: Text(l10n.newProject),
+        label: l10n.newProject,
       ),
       body: projects.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -162,7 +166,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
               _revealSelection(constraints, secs);
               return ListView(
                 controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: EdgeInsets.fromLTRB(16, 8, 16, fabClearance(context)),
                 children: [
                   for (final s in secs)
                     _Section(
@@ -257,6 +261,15 @@ class _ProjectTile extends ConsumerWidget {
           ),
         ) ??
         const <ItemStatus, int>{};
+    // Active projects already sit beneath their Area heading.
+    final title = project.status == ProjectStatus.active
+        ? project.title
+        : ref.watch(
+                projectDisplayLabelsProvider(
+                  AppLocalizations.of(context),
+                ).select((labels) => labels[project.id]?.text),
+              ) ??
+              project.title;
     final movement = projectMovementOfStatuses(counts.keys);
     final nextCount = projectNextActionCount(counts);
     final waitingCount = counts[ItemStatus.waiting] ?? 0;
@@ -295,7 +308,7 @@ class _ProjectTile extends ConsumerWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          project.title,
+                          title,
                           key: titleKey,
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,

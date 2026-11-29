@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import 'adaptive_fab.dart';
 
 const searchShortcut = SingleActivator(
   LogicalKeyboardKey.keyF,
@@ -72,12 +73,13 @@ class CaptureShortcutButton extends StatelessWidget {
     const icon = Icon(Icons.add);
 
     return extended
-        ? FloatingActionButton.extended(
+        ? AdaptiveExtendedFab(
             heroTag: heroTag,
             onPressed: onPressed,
             icon: icon,
-            label: hint == null
-                ? Text(capture)
+            label: capture,
+            labelWidget: hint == null
+                ? null
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

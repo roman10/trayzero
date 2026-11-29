@@ -28,6 +28,8 @@ enum ItemStatus {
       };
 }
 
+enum ActionPriority { low, medium, high }
+
 enum Energy {
   low,
   medium,

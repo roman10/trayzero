@@ -66,4 +66,57 @@ void main() {
       expect(projectMovement(items), ProjectMovement.healthy);
     });
   });
+
+  group('projectNeedsNextStep', () {
+    Project project(ProjectStatus status) => Project(
+      id: 'p',
+      title: 'Launch',
+      status: status,
+      createdAt: DateTime(2026, 5, 14),
+      updatedAt: DateTime(2026, 5, 14),
+    );
+
+    test('active project with no open steps needs one', () {
+      final items = [
+        anItem(id: '1', status: ItemStatus.someday),
+        anItem(id: '2', status: ItemStatus.reference),
+      ];
+      expect(
+        projectNeedsNextStep(project(ProjectStatus.active), items),
+        isTrue,
+      );
+      expect(
+        projectNeedsNextStep(project(ProjectStatus.active), const <Item>[]),
+        isTrue,
+      );
+    });
+
+    test('any next action, waiting or calendar item is an open step', () {
+      for (final status in [
+        ItemStatus.nextAction,
+        ItemStatus.waiting,
+        ItemStatus.calendar,
+      ]) {
+        expect(
+          projectNeedsNextStep(project(ProjectStatus.active), [
+            anItem(id: '1', status: status),
+          ]),
+          isFalse,
+          reason: status.name,
+        );
+      }
+    });
+
+    test('only active projects need a next step', () {
+      for (final status in ProjectStatus.values.where(
+        (s) => s != ProjectStatus.active,
+      )) {
+        expect(
+          projectNeedsNextStep(project(status), const <Item>[]),
+          isFalse,
+          reason: status.name,
+        );
+      }
+    });
+  });
 }

@@ -8,6 +8,7 @@ import '../../application/providers.dart';
 import '../../app/router.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_workspace.dart';
+import '../settings/settings_controller.dart';
 
 String _navTabLabel(AppLocalizations l, NavTabKey key) {
   switch (key) {
@@ -15,6 +16,8 @@ String _navTabLabel(AppLocalizations l, NavTabKey key) {
       return l.navInbox;
     case NavTabKey.doIt:
       return l.navDo;
+    case NavTabKey.reference:
+      return l.reference;
     case NavTabKey.projects:
       return l.navProjects;
     case NavTabKey.review:
@@ -41,19 +44,26 @@ class AppShell extends ConsumerWidget {
   final double? detailBodyWidth;
   final ValueChanged<String>? onNavigate;
 
-  int get _index {
-    for (var i = 0; i < navTabs.length; i++) {
-      if (location.startsWith(navTabs[i].path)) return i;
-    }
-    return 0;
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final referencePinned = ref.watch(referenceTabEnabledProvider);
+    final tabs = [
+      for (final tab in navTabs)
+        if (tab.labelKey == NavTabKey.projects && referencePinned)
+          referenceTab
+        else
+          tab,
+    ];
+    final activePath = switch (location) {
+      '/projects' when referencePinned => '/settings',
+      '/reference' when !referencePinned => '/review',
+      _ => location,
+    };
+    final index = tabs.indexWhere((tab) => activePath.startsWith(tab.path));
     final inboxCount = ref.watch(inboxCountProvider).valueOrNull ?? 0;
     final l = AppLocalizations.of(context);
     void select(int i) {
-      final target = navTabs[i].path;
+      final target = tabs[i].path;
       if (target == location) return;
       final navigate = onNavigate;
       if (navigate == null) {
@@ -111,22 +121,22 @@ class AppShell extends ConsumerWidget {
                         minWidth: railWidth,
                         labelType: NavigationRailLabelType.all,
                         scrollable: true,
-                        selectedIndex: _index,
+                        selectedIndex: index < 0 ? 0 : index,
                         onDestinationSelected: select,
                         destinations: [
-                          for (var i = 0; i < navTabs.length; i++)
+                          for (var i = 0; i < tabs.length; i++)
                             NavigationRailDestination(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: labelPadding,
                               ),
                               icon: _IconWithBadge(
-                                icon: navTabs[i].icon,
+                                icon: tabs[i].icon,
                                 badge: i == 0 && inboxCount > 0
                                     ? inboxCount
                                     : null,
                               ),
                               selectedIcon: _IconWithBadge(
-                                icon: navTabs[i].filled,
+                                icon: tabs[i].filled,
                                 badge: i == 0 && inboxCount > 0
                                     ? inboxCount
                                     : null,
@@ -134,7 +144,7 @@ class AppShell extends ConsumerWidget {
                               label: SizedBox(
                                 width: railWidth - 2 * labelPadding,
                                 child: Text(
-                                  _navTabLabel(l, navTabs[i].labelKey),
+                                  _navTabLabel(l, tabs[i].labelKey),
                                   textAlign: TextAlign.center,
                                 ),
                               ),
@@ -161,21 +171,21 @@ class AppShell extends ConsumerWidget {
           bottomNavigationBar: rail
               ? null
               : NavigationBar(
-                  selectedIndex: _index,
+                  selectedIndex: index < 0 ? 0 : index,
                   onDestinationSelected: select,
                   destinations: [
-                    for (var i = 0; i < navTabs.length; i++)
+                    for (var i = 0; i < tabs.length; i++)
                       NavigationDestination(
                         icon: _IconWithBadge(
-                          icon: navTabs[i].icon,
+                          icon: tabs[i].icon,
                           badge: i == 0 && inboxCount > 0 ? inboxCount : null,
                         ),
                         selectedIcon: _IconWithBadge(
-                          icon: navTabs[i].filled,
+                          icon: tabs[i].filled,
                           badge: i == 0 && inboxCount > 0 ? inboxCount : null,
                         ),
-                        label: _navTabLabel(l, navTabs[i].labelKey),
-                        tooltip: _navTabLabel(l, navTabs[i].labelKey),
+                        label: _navTabLabel(l, tabs[i].labelKey),
+                        tooltip: _navTabLabel(l, tabs[i].labelKey),
                       ),
                   ],
                 ),
@@ -184,6 +194,9 @@ class AppShell extends ConsumerWidget {
     );
   }
 }
+
+/// Upper bound for the nav badge count's text scale.
+const _maxBadgeTextScale = 1.3;
 
 class _IconWithBadge extends StatelessWidget {
   const _IconWithBadge({required this.icon, this.badge});
@@ -194,6 +207,17 @@ class _IconWithBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final iconWidget = Icon(icon);
     if (badge == null || badge == 0) return iconWidget;
-    return Badge.count(count: badge!, child: iconWidget);
+    // The glyph never scales with text, so the count must not either: an
+    // unclamped label grows past the icon at accessibility sizes. Past this
+    // cap the label stays legible and anchored to the icon's corner.
+    return Badge(
+      label: Text(
+        badge! > 999 ? '999+' : '$badge',
+        textScaler: MediaQuery.textScalerOf(
+          context,
+        ).clamp(maxScaleFactor: _maxBadgeTextScale),
+      ),
+      child: iconWidget,
+    );
   }
 }

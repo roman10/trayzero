@@ -13,7 +13,11 @@ import '../common/delete_with_undo.dart';
 import '../common/focus_star.dart';
 import '../common/gtd_workflow_diagram.dart';
 import '../common/item_card.dart';
+import '../common/localized_entity_labels.dart';
 import '../common/redecide_actions.dart';
+import '../settings/settings_controller.dart';
+
+const _referencePreviewLimit = 3;
 
 class ReviewScreen extends ConsumerWidget {
   const ReviewScreen({super.key});
@@ -104,7 +108,20 @@ class ReviewScreen extends ConsumerWidget {
             icon: Icons.bookmark_outline,
             color: gtd.reference,
             count: reference.length,
-            items: reference,
+            items: reference.take(_referencePreviewLimit).toList(),
+            allowCompletion: false,
+            footerAction: TextButton(
+              onPressed: () => ref.read(referenceTabEnabledProvider)
+                  // The library already lives in its tab; a second copy
+                  // would be a dead-end full-screen page.
+                  ? context.go('/reference')
+                  : context.push('/review/reference'),
+              child: Text(
+                reference.length > _referencePreviewLimit
+                    ? l.referenceBrowseCount(reference.length)
+                    : l.referenceBrowse,
+              ),
+            ),
             emptyMsg: l.referenceEmpty,
           ),
           _Bucket(
@@ -127,73 +144,139 @@ class _WeeklyReviewCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context);
-    final incomplete = ref.watch(incompleteWeeklyReviewProvider).valueOrNull;
+    final resumable = ref.watch(resumableWeeklyReviewProvider);
+    Future<void> open() async {
+      final finished = await context.push<bool>('/review/weekly');
+      if (!context.mounted || finished != true) return;
+      final route = ModalRoute.of(context);
+      final scheduler = ref.read(reviewPromptSchedulerProvider);
+      final bar = ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l.reviewCompleteSnackbar)));
+      scheduler.schedule(
+        ReviewMoment.weeklyReviewFinished,
+        settled: bar.closed.then((_) {}),
+        isRelevant: () => context.mounted && (route?.isCurrent ?? false),
+      );
+    }
+
     return Material(
       color: scheme.primaryContainer,
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: () async {
-          final finished = await context.push<bool>('/review/weekly');
-          if (!context.mounted || finished != true) return;
-          final route = ModalRoute.of(context);
-          final scheduler = ref.read(reviewPromptSchedulerProvider);
-          final bar = ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(l.reviewCompleteSnackbar)));
-          scheduler.schedule(
-            ReviewMoment.weeklyReviewFinished,
-            settled: bar.closed.then((_) {}),
-            isRelevant: () => context.mounted && (route?.isCurrent ?? false),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: scheme.primary,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.refresh, color: scheme.onPrimary),
+        onTap: open,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                resumable == null ? 16 : 0,
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      incomplete == null
-                          ? l.weeklyReviewCardTitle
-                          : l.weeklyReviewResume,
-                      style: TextStyle(
-                        color: scheme.onPrimaryContainer,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      shape: BoxShape.circle,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      l.weeklyReviewCardSubtitle,
-                      style: TextStyle(
-                        color: scheme.onPrimaryContainer
-                            .withValues(alpha: 0.85),
-                        fontSize: 12.5,
-                      ),
+                    child: Icon(Icons.refresh, color: scheme.onPrimary),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          resumable == null
+                              ? l.weeklyReviewCardTitle
+                              : l.weeklyReviewResume,
+                          style: TextStyle(
+                            color: scheme.onPrimaryContainer,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          l.weeklyReviewCardSubtitle,
+                          style: TextStyle(
+                            color: scheme.onPrimaryContainer
+                                .withValues(alpha: 0.85),
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
+                  Icon(Icons.arrow_forward_rounded,
+                      color: scheme.onPrimaryContainer),
+                ],
+              ),
+            ),
+            if (resumable != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: scheme.onPrimaryContainer,
+                    ),
+                    icon: const Icon(Icons.restart_alt),
+                    label: Text(l.weeklyReviewStartOver),
+                    onPressed: () => _startOver(context, ref, open),
+                  ),
                 ),
               ),
-              Icon(Icons.arrow_forward_rounded,
-                  color: scheme.onPrimaryContainer),
-            ],
-          ),
+          ],
         ),
       ),
     );
+  }
+
+  /// Discarding a session loses its place, so it is confirmed first. Changes
+  /// already made to items and projects are kept either way.
+  Future<void> _startOver(
+    BuildContext context,
+    WidgetRef ref,
+    Future<void> Function() open,
+  ) async {
+    final l = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l.weeklyReviewStartOverTitle),
+        content: Text(l.weeklyReviewStartOverBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l.weeklyReviewStartOver),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref.read(startWeeklyReviewProvider).call(startOver: true);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l.weeklyReviewActionError)),
+        );
+      }
+      return;
+    }
+    if (context.mounted) await open();
   }
 }
 
@@ -206,6 +289,8 @@ class _Bucket extends ConsumerWidget {
     required this.items,
     required this.emptyMsg,
     this.readOnly = false,
+    this.allowCompletion = true,
+    this.footerAction,
     this.subtitle,
     this.children,
   });
@@ -220,6 +305,8 @@ class _Bucket extends ConsumerWidget {
   /// delete affordances. Tapping still opens the item (where it can be
   /// reopened).
   final bool readOnly;
+  final bool allowCompletion;
+  final Widget? footerAction;
 
   /// Replaces the "N items" subtitle.
   final String? subtitle;
@@ -230,6 +317,13 @@ class _Bucket extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final l = AppLocalizations.of(context);
+    final qualifiers = taskAreaQualifiers(
+      items,
+      ref.watch(projectsProvider).valueOrNull,
+      ref.watch(areasProvider).valueOrNull,
+      l,
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
@@ -261,7 +355,7 @@ class _Bucket extends ConsumerWidget {
               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
             ),
             subtitle: Text(
-              subtitle ?? AppLocalizations.of(context).bucketCount(count),
+              subtitle ?? l.bucketCount(count),
             ),
             children: [
               ...?children,
@@ -276,8 +370,9 @@ class _Bucket extends ConsumerWidget {
               for (final item in items) ...[
                 ItemCard(
                   item: item,
+                  areaQualifier: qualifiers[item.id],
                   onTap: () => context.push('/item/${item.id}'),
-                  onComplete: readOnly
+                  onComplete: readOnly || !allowCompletion
                       ? null
                       : () => completeWithUndo(context, ref, item.id),
                   onDelete: readOnly
@@ -289,6 +384,11 @@ class _Bucket extends ConsumerWidget {
                 ),
                 const SizedBox(height: 6),
               ],
+              if (footerAction != null)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: footerAction,
+                ),
             ],
           ),
         ),
@@ -308,6 +408,12 @@ class _NeedsReDecisionBucket extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context);
+    final qualifiers = taskAreaQualifiers(
+      items,
+      ref.watch(projectsProvider).valueOrNull,
+      ref.watch(areasProvider).valueOrNull,
+      l,
+    );
     final count = items.length;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -344,11 +450,15 @@ class _NeedsReDecisionBucket extends ConsumerWidget {
               for (final item in items) ...[
                 ItemCard(
                   item: item,
+                  areaQualifier: qualifiers[item.id],
                   onTap: () => context.push('/item/${item.id}'),
                 ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: ReDecideActions(item: item),
+                  child: ReDecideActions(
+                    item: item,
+                    areaQualifier: qualifiers[item.id],
+                  ),
                 ),
               ],
             ],

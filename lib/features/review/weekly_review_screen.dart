@@ -9,11 +9,14 @@ import '../../application/providers.dart';
 import '../../core/haptic_feedback.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/project_movement.dart';
+import '../../domain/project_sequence.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/project_display_labels.dart';
 import '../common/complete_with_undo.dart';
 import '../common/adaptive_workspace.dart';
 import '../common/error_view.dart';
 import '../common/item_card.dart';
+import '../common/localized_entity_labels.dart';
 import '../common/play_haptic.dart';
 import '../common/undo_snack_bar.dart';
 import '../common/localized_dates.dart';
@@ -319,6 +322,10 @@ class _ItemsPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final items = ref.watch(weeklyReviewItemsProvider(step));
+    // The review covers every next action; queued steps say they wait.
+    final queued = step == WeeklyReviewStep.actions
+        ? ref.watch(queuedStepIdsProvider).valueOrNull ?? const <String>{}
+        : const <String>{};
     return items.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, st) => ErrorView(
@@ -326,43 +333,55 @@ class _ItemsPanel extends ConsumerWidget {
         stackTrace: st,
         onRetry: () => ref.invalidate(reviewItemsProvider),
       ),
-      data: (list) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l.bucketCount(list.length),
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 12),
-          if (list.isEmpty) Text(l.weeklyReviewListEmpty),
-          for (final item in list)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: ItemCard(
-                key: ValueKey(item.id),
-                item: item,
-                onTap: () => context.push('/item/${item.id}?review=weekly'),
-                onComplete:
-                    step == WeeklyReviewStep.capture ||
-                        step == WeeklyReviewStep.inbox
-                    ? null
-                    : () async {
-                        try {
-                          await completeWithUndo(context, ref, item.id);
-                        } catch (_) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(l.weeklyReviewActionError),
-                              ),
-                            );
-                          }
-                        }
-                      },
-              ),
+      data: (list) {
+        final qualifiers = taskAreaQualifiers(
+          list,
+          ref.watch(projectsProvider).valueOrNull,
+          ref.watch(areasProvider).valueOrNull,
+          l,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l.bucketCount(list.length),
+              style: Theme.of(context).textTheme.titleSmall,
             ),
-        ],
-      ),
+            const SizedBox(height: 12),
+            if (list.isEmpty) Text(l.weeklyReviewListEmpty),
+            for (final item in list)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: ItemCard(
+                  key: ValueKey(item.id),
+                  item: item,
+                  areaQualifier: qualifiers[item.id],
+                  projectStep: queued.contains(item.id)
+                      ? ProjectStepState.queued
+                      : null,
+                  onTap: () => context.push('/item/${item.id}?review=weekly'),
+                  onComplete:
+                      step == WeeklyReviewStep.capture ||
+                          step == WeeklyReviewStep.inbox
+                      ? null
+                      : () async {
+                          try {
+                            await completeWithUndo(context, ref, item.id);
+                          } catch (_) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(l.weeklyReviewActionError),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -500,6 +519,15 @@ class _ReviewProjectCardState extends ConsumerState<_ReviewProjectCard> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final p = widget.entry.project;
+    final projectLabel = ref.watch(
+      projectDisplayLabelsProvider(l).select((labels) => labels[p.id]),
+    );
+    Text actionLabel(String action) => Text(
+      action,
+      semanticsLabel: projectLabel?.qualified == true
+          ? '$action · ${projectLabel!.text}'
+          : null,
+    );
     final stalled =
         p.status == ProjectStatus.active &&
         widget.entry.movement == ProjectMovement.stalled;
@@ -523,7 +551,10 @@ class _ReviewProjectCardState extends ConsumerState<_ReviewProjectCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(p.title, style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              projectLabel?.text ?? p.title,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             if (p.outcome != null && p.outcome!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -593,31 +624,31 @@ class _ReviewProjectCardState extends ConsumerState<_ReviewProjectCard> {
                   FilledButton.tonalIcon(
                     onPressed: _saving ? null : _markReviewed,
                     icon: const Icon(Icons.check),
-                    label: Text(l.weeklyReviewMarkReviewed),
+                    label: actionLabel(l.weeklyReviewMarkReviewed),
                   ),
                 OutlinedButton(
                   onPressed: _saving
                       ? null
                       : () => context.push('/project/${p.id}'),
-                  child: Text(l.weeklyReviewOpenProject),
+                  child: actionLabel(l.weeklyReviewOpenProject),
                 ),
                 if (stalled) ...[
                   FilledButton.icon(
                     onPressed: _saving ? null : _addAction,
                     icon: const Icon(Icons.add),
-                    label: Text(l.addNextActionTitle),
+                    label: actionLabel(l.addNextActionTitle),
                   ),
                   TextButton(
                     onPressed: _saving
                         ? null
                         : () => _changeStatus(ProjectStatus.onHold),
-                    child: Text(l.projectSectionOnHold),
+                    child: actionLabel(l.projectSectionOnHold),
                   ),
                   TextButton(
                     onPressed: _saving
                         ? null
                         : () => _changeStatus(ProjectStatus.done),
-                    child: Text(l.done),
+                    child: actionLabel(l.done),
                   ),
                 ],
               ],

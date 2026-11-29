@@ -6,6 +6,7 @@ import '../../app/theme.dart';
 import '../../application/current_time.dart';
 import '../../application/providers.dart';
 import '../../core/due_status.dart';
+import '../../domain/daily_plan.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/today_focus.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -15,6 +16,8 @@ import '../common/item_card_appearance.dart';
 import '../common/item_metadata_label.dart';
 import '../common/localized_dates.dart';
 import '../common/localized_due_label.dart';
+import '../common/localized_entity_labels.dart';
+import '../settings/settings_controller.dart';
 import 'today_controller.dart';
 
 /// The short daily plan (ADR 0007): one scrolling screen of suggestions the
@@ -112,6 +115,8 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
     final waiting = ref.watch(waitingForProvider).valueOrNull ?? const [];
     final actions = ref.watch(nextActionsProvider).valueOrNull ?? const [];
 
+    final priorityMode = ref.watch(actionPriorityModeProvider);
+    final showPriority = priorityMode != ActionPriorityMode.disabled;
     final focusedItems = focusedSource.valueOrNull;
     if (focusedItems == null) {
       return Scaffold(
@@ -120,7 +125,7 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
             ? ErrorView(
                 error: focusedSource.error,
                 stackTrace: focusedSource.stackTrace,
-                onRetry: () => ref.invalidate(focusedItemsProvider),
+                onRetry: () => ref.invalidate(focusedItemsSourceProvider),
               )
             : const Center(child: CircularProgressIndicator()),
       );
@@ -153,18 +158,27 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
 
     final unkept = carryOver.where((i) => !isOn(i)).toList();
 
-    Widget rows(List<Item> items) => Column(
-      children: [
-        for (final item in items)
-          _PlanRow(
-            key: ValueKey('plan-${item.id}'),
-            item: live[item.id] ?? item,
-            focused: isOn(item),
-            onOpen: () => context.push('/item/${item.id}'),
-            onToggle: () => _toggle(item, isOn(item)),
-          ),
-      ],
-    );
+    final projects = ref.watch(projectsProvider).valueOrNull;
+    final areas = ref.watch(areasProvider).valueOrNull;
+    Widget rows(List<Item> items, {bool automatic = false}) {
+      final currentItems = [for (final item in items) live[item.id] ?? item];
+      final qualifiers = taskAreaQualifiers(currentItems, projects, areas, l);
+      return Column(
+        children: [
+          for (final item in currentItems)
+            _PlanRow(
+              key: ValueKey('plan-${item.id}'),
+              item: item,
+              areaQualifier: qualifiers[item.id],
+              showPriority: showPriority,
+              automatic: automatic,
+              focused: !automatic && isOn(item),
+              onOpen: () => context.push('/item/${item.id}'),
+              onToggle: automatic ? null : () => _toggle(item, isOn(item)),
+            ),
+        ],
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(title: Text(l.todayPlanCardTitle)),
@@ -198,14 +212,7 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
           ],
           if (plan.calendar.isNotEmpty) ...[
             _SectionHeader(title: l.planSectionCalendar),
-            for (final item in plan.calendar)
-              _PlanRow(
-                key: ValueKey('plan-${item.id}'),
-                item: item,
-                focused: false,
-                automatic: true,
-                onOpen: () => context.push('/item/${item.id}'),
-              ),
+            rows(plan.calendar, automatic: true),
           ],
           if (plan.waiting.isNotEmpty) ...[
             _SectionHeader(title: l.planSectionWaiting),
@@ -217,17 +224,30 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
           ],
           if (plan.nextActions.isNotEmpty) ...[
             _SectionHeader(title: l.doViewNextActions),
-            rows(plan.nextActions),
+            rows(
+              priorityMode == ActionPriorityMode.highestFirst
+                  ? highestPriorityFirst(plan.nextActions)
+                  : plan.nextActions,
+            ),
           ],
           if (carryOver.isEmpty && plan.isEmpty)
             Padding(
               padding: const EdgeInsets.all(32),
-              child: Text(
-                l.planEmpty,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+              child: Column(
+                children: [
+                  Text(
+                    l.planEmpty,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if ((ref.watch(inboxCountProvider).valueOrNull ?? 0) > 0)
+                    TextButton(
+                      onPressed: () => context.push('/process'),
+                      child: Text(l.processInbox),
+                    ),
+                ],
               ),
             ),
         ],
@@ -309,6 +329,8 @@ class _PlanRow extends ConsumerWidget {
   const _PlanRow({
     required this.item,
     required this.focused,
+    required this.areaQualifier,
+    required this.showPriority,
     required this.onOpen,
     this.onToggle,
     this.automatic = false,
@@ -316,7 +338,9 @@ class _PlanRow extends ConsumerWidget {
   });
 
   final Item item;
+  final String? areaQualifier;
   final bool focused;
+  final bool showPriority;
   final bool automatic;
   final VoidCallback onOpen;
   final VoidCallback? onToggle;
@@ -327,10 +351,18 @@ class _PlanRow extends ConsumerWidget {
     final now = ref.watch(currentTimeProvider);
     final entities = ref.watch(dailyPlanEntitiesProvider);
     final project = entities.projects[item.projectId];
+    final sectionId = item.sectionId;
+    final sectionTitle = project == null || sectionId == null
+        ? null
+        : ref.watch(
+            projectSectionTitlesProvider.select(
+              (titles) => titles.valueOrNull?[sectionId],
+            ),
+          );
     final gtdContext = entities.contexts[item.contextId];
     final scheme = Theme.of(context).colorScheme;
-    final metadata = <({String label, IconData icon, Color color})>[];
-    void meta(String label, IconData icon, [Color? color]) => metadata.add((
+    final metadata = <({String label, IconData? icon, Color color})>[];
+    void meta(String label, IconData? icon, [Color? color]) => metadata.add((
       label: label,
       icon: icon,
       color: (color ?? scheme.onSurfaceVariant).foregroundOn(
@@ -389,6 +421,13 @@ class _PlanRow extends ConsumerWidget {
         Icons.event_busy_outlined,
         scheme.error,
       );
+    }
+    if (areaQualifier case final area?) {
+      meta(area, Icons.layers_outlined);
+    }
+    final priority = item.priority;
+    if (showPriority && priority != null) {
+      meta(l.priorityLabel(priority.localizedLabel(l)), null);
     }
     if (gtdContext != null) {
       meta(
@@ -452,6 +491,7 @@ class _PlanRow extends ConsumerWidget {
                       const SizedBox(height: 6),
                       ItemMetadataLabel(
                         text: project.title,
+                        suffix: sectionTitle,
                         icon: Icons.folder_outlined,
                         iconSize: 16,
                         style: metadataStyle.copyWith(color: scheme.primary),

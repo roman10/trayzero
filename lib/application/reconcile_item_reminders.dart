@@ -1,6 +1,7 @@
 import '../core/defer_time.dart';
 import '../core/notification_intent.dart';
 import '../core/notification_scheduler.dart';
+import '../core/notification_strings.dart';
 import '../domain/entities/entities.dart';
 
 /// Reconciles one item's Due:/Soon:/Ready: reminders against its current
@@ -18,9 +19,11 @@ import '../domain/entities/entities.dart';
 /// (`SaveItem` does this before persisting; the re-arm does it read-only) so
 /// a next action's stale `dueAt` is gone and the cancel branch tears down any
 /// "Due:" reminder we'd never honour. [now] anchors the lead-window check.
+/// [strings] is the app-language copy written into each request.
 Future<void> reconcileItemReminders(
   Item item, {
   required NotificationScheduler scheduler,
+  required NotificationStrings strings,
   required DateTime now,
   required int leadTimeMinutes,
   required int deferSurfaceMinutes,
@@ -49,7 +52,7 @@ Future<void> reconcileItemReminders(
   // Soon/Ready branches, which already guard `isAfter(now)` then else-cancel.
   if (!(item.dueAt != null && preserveNotificationIds.contains(dueId))) {
     if (item.dueAt != null && item.dueAt!.isAfter(now)) {
-      final title = 'Due: ${item.title}';
+      final title = strings.dueTitle(item.title);
       final body = item.notes ?? '';
       await scheduler.schedule(
         id: dueId,
@@ -76,7 +79,7 @@ Future<void> reconcileItemReminders(
       leadTimeMinutes > 0 &&
       leadMoment != null &&
       leadMoment.isAfter(now)) {
-    final title = 'Soon: ${item.title}';
+    final title = strings.soonTitle(item.title);
     final body = item.notes ?? '';
     await scheduler.schedule(
       id: soonId,
@@ -103,8 +106,8 @@ Future<void> reconcileItemReminders(
   // Retained recurrence anchors must retire a spent Ready notification.
   if (!(item.deferUntil != null && preserveNotificationIds.contains(deferId))) {
     if (readyAt != null && readyAt.isAfter(now)) {
-      final title = 'Ready: ${item.title}';
-      const body = 'Your deferred item is now available.';
+      final title = strings.readyTitle(item.title);
+      final body = strings.readyBody;
       // Same "retire when Due fires" trick: when a deferred item also carries
       // a dueAt that lands after Ready surfaces, auto-dismiss Ready at dueAt.
       // Without a dueAt (or with dueAt <= readyAt, which shouldn't happen but

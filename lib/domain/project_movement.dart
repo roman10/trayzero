@@ -38,3 +38,10 @@ ProjectMovement projectMovementOfStatuses(Iterable<ItemStatus> statuses) {
   }
   return hasAwaiting ? ProjectMovement.awaiting : ProjectMovement.stalled;
 }
+
+/// Whether [project] is active yet none of its open [items] keeps it moving:
+/// the moment GTD says to decide the next action, instead of letting the
+/// project quietly stall until the Weekly Review.
+bool projectNeedsNextStep(Project project, Iterable<Item> items) =>
+    project.status == ProjectStatus.active &&
+    projectMovement(items) == ProjectMovement.stalled;

@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 import 'package:cleartray/application/automatic_folder_backup.dart';
-import 'package:cleartray/application/providers.dart' show manageTagsProvider;
+import 'package:cleartray/application/providers.dart'
+    show manageTagsProvider, referenceSectionRepositoryProvider;
 import 'package:cleartray/core/folder_backup.dart';
 import 'package:cleartray/data/providers.dart';
 import 'package:cleartray/domain/entities/entities.dart';
@@ -65,6 +66,45 @@ void main() {
       env.clock.advance(const Duration(seconds: 5));
       await pumpEventQueue();
       expect(files.snapshots, hasLength(2));
+    },
+  );
+
+  test(
+    'reference section and filing edits each trigger a folder backup',
+    () async {
+      final env = await TestEnv.create();
+      addTearDown(env.dispose);
+      final files = MemoryFolderBackupFiles()
+        ..selection = const BackupFolder(
+          handle: 'permission',
+          label: 'Backups',
+        );
+      final container = env.container([
+        folderBackupFilesProvider.overrideWithValue(files),
+      ]);
+      await container
+          .read(itemRepositoryProvider)
+          .upsert(
+            anItem(id: 'song', title: 'Teardrop', status: ItemStatus.reference),
+          );
+      await container
+          .read(automaticFolderBackupProvider.notifier)
+          .chooseFolder();
+      Future<Map> nextSnapshot(int count) async {
+        await pumpEventQueue();
+        env.clock.advance(const Duration(seconds: 5));
+        await pumpEventQueue();
+        expect(files.snapshots, hasLength(count));
+        return jsonDecode(files.snapshots.last) as Map;
+      }
+
+      final sections = container.read(referenceSectionRepositoryProvider);
+      final songs = await sections.create('Songs');
+      expect((await nextSnapshot(2))['referenceSections'], [
+        {'id': songs, 'name': 'Songs'},
+      ]);
+      await sections.file('song', songs);
+      expect((await nextSnapshot(3))['items'][0]['referenceSectionId'], songs);
     },
   );
 

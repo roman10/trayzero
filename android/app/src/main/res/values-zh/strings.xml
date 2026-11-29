@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">快速收集到 Trayzero 收件箱</string>
+    <string name="inbox_widget_name">Trayzero 收件箱</string>
+    <string name="inbox_widget_inbox">收件箱</string>
+    <string name="inbox_widget_capture">+ 收集</string>
+    <string name="inbox_widget_captured">已收集 %1$d 项</string>
+    <string name="inbox_widget_open">打开收件箱，共 %1$d 项</string>
     <string name="today_widget_name">今天</string>
     <string name="today_widget_description">今天聚焦的事项。点按圆圈即可完成。</string>
     <string name="today_widget_title">今天</string>
@@ -9,6 +14,8 @@
     <string name="today_widget_empty">尚未聚焦任何事项</string>
     <string name="today_widget_all_done">今天的事项都完成了</string>
     <string name="today_widget_plan">规划今天</string>
+    <string name="today_widget_off">“今天”已关闭</string>
+    <string name="today_widget_turn_on">在“更多”中开启</string>
     <string name="today_widget_complete">完成“%1$s”</string>
     <string name="today_widget_completion_pending">“%1$s”正在等待完成</string>
     <string name="today_widget_pending">%1$d 项待处理</string>
@@ -22,4 +29,13 @@
     <string name="shortcut_today_long">查看今天</string>
     <string name="shortcut_process_short">处理</string>
     <string name="shortcut_process_long">处理收件箱</string>
+    <string name="widget_capture_hint">你在想什么？</string>
+    <string name="widget_capture_submit">加入收件箱</string>
+    <string name="widget_capture_error">无法保存更改，请重试。</string>
+    <string name="widget_capture_saved">已添加到收件箱</string>
+    <string name="inbox_list_widget_name">收件箱列表</string>
+    <string name="inbox_list_widget_description">查看收件箱条目、记录想法并将条目标为完成。</string>
+    <string name="inbox_list_widget_clear">收件箱为空</string>
+    <string name="inbox_list_widget_undo">撤销</string>
+    <string name="inbox_list_widget_undo_item">撤销完成“%1$s”</string>
 </resources>

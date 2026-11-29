@@ -13,10 +13,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app/app.dart';
 import 'app/app_links.dart';
 import 'app/locale_resolution.dart';
+import 'app/notification_strings.dart';
 import 'application/drain_pending_notification_intents.dart';
 import 'application/automatic_folder_backup.dart';
 import 'application/handle_notification_response.dart';
 import 'application/providers.dart';
+import 'application/today_opt_in_migration.dart';
 import 'app/router.dart';
 import 'core/app_review.dart';
 import 'core/appearance_preferences.dart';
@@ -26,6 +28,7 @@ import 'core/home_widget_bridge.dart';
 import 'core/id_generator.dart';
 import 'core/notification_intent.dart';
 import 'core/notification_scheduler.dart';
+import 'core/notification_strings.dart';
 import 'data/seed.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'features/settings/settings_controller.dart';
@@ -78,9 +81,18 @@ Future<void> main() async {
       reviewPromptStoreProvider.overrideWithValue(
         SharedPreferencesReviewPromptStore(prefs),
       ),
+      appNotificationStrings,
       ...defaultInfrastructureOverrides(),
     ],
   );
+
+  // Before anything reads the Today setting (ADR 0007): people who used Today
+  // before it became opt-in keep it.
+  try {
+    await migrateTodayOptIn(prefs, container.read(databaseProvider));
+  } catch (error, stack) {
+    debugPrint('[today] opt-in migration FAILED: $error\n$stack');
+  }
 
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     Future<void> applyHaptics(bool enabled) async {
@@ -125,6 +137,11 @@ Future<void> main() async {
   // that happens on first scheduled reminder).
   final notifications = container.read(notificationSchedulerProvider);
   final homeWidget = container.read(homeWidgetBridgeProvider);
+  // Labels first, so init registers the iOS action categories and the
+  // Android channel name in the app language.
+  await notifications.setLabels(
+    container.read(notificationStringsProvider).labels,
+  );
   await notifications.init();
   await homeWidget.init();
 
@@ -147,13 +164,14 @@ Future<void> main() async {
     }
   }());
 
-  // Mirror inbox count to any installed home-screen widget.
-  container.listen<AsyncValue<int>>(
-    inboxCountProvider,
-    (prev, next) {
-      final n = next.valueOrNull;
-      if (n != null) {
-        homeWidget.publishInboxCount(n);
+  container.listen<AsyncValue<InboxWidgetSnapshot>>(
+    inboxWidgetSnapshotProvider,
+    (_, next) {
+      final snapshot = next.valueOrNull;
+      if (snapshot != null) {
+        unawaited(homeWidget.publishInbox(snapshot).catchError((Object error) {
+          debugPrint('[widget] Inbox snapshot publish FAILED: $error');
+        }));
       }
     },
     fireImmediately: true,
@@ -173,11 +191,6 @@ Future<void> main() async {
     fireImmediately: true,
   );
 
-  // Route links from widgets, the Quick Settings tile, launcher shortcuts,
-  // and App Intents (cleartray://capture, cleartray://today, …) once the
-  // router is alive. Unknown links open the Inbox.
-  homeWidget.widgetTaps.listen((uri) => openAppLink(container, uri));
-
   // Apply widget checkbox taps and Siri captures queued outside the app:
   // at startup, on resume (below), and when native code signals new work
   // while the app is alive.
@@ -188,6 +201,19 @@ Future<void> main() async {
       debugPrint('[widget] external queue drain FAILED: $e\n$st');
     }
   }
+  // Import a widget capture before opening its detail or the guided flow. A newer
+  // launch link can still open its destination while the import finishes.
+  var latestWidgetLink = 0;
+  homeWidget.widgetTaps.listen((uri) async {
+    final link = ++latestWidgetLink;
+    final target = resolveAppLink(uri);
+    if (target.location == '/process' ||
+        (uri.host == 'item' &&
+            (uri.queryParameters['id'] ?? '').startsWith('widget-capture-'))) {
+      await drainExternalQueue();
+    }
+    if (link == latestWidgetLink) openAppLink(container, uri);
+  });
   homeWidget.queueChanged.listen((_) => unawaited(drainExternalQueue()));
   unawaited(drainExternalQueue());
 
@@ -318,6 +344,13 @@ Future<void> main() async {
     }
   });
 
+  relocalizeRemindersOnLanguageChange(container);
+  WidgetsBinding.instance.addObserver(
+    _DeviceLocaleObserver(
+      () => container.invalidate(notificationLocaleProvider),
+    ),
+  );
+
   final app = UncontrolledProviderScope(
     container: container,
     child: const TrayzeroApp(),
@@ -337,4 +370,15 @@ Future<void> main() async {
   } else {
     runApp(app);
   }
+}
+
+/// Re-resolves the reminder language when the device languages change while
+/// the app is running (Android applies this without a restart).
+class _DeviceLocaleObserver with WidgetsBindingObserver {
+  _DeviceLocaleObserver(this._onChange);
+
+  final void Function() _onChange;
+
+  @override
+  void didChangeLocales(List<Locale>? locales) => _onChange();
 }

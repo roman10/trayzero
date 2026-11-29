@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import WidgetKit
 
 /// Delivers `cleartray://` links to Dart over `app.cleartray/launch_link`
 /// (ADR 0009). Sources: scene URLs (widget taps, typed links) at cold and
@@ -51,7 +52,12 @@ final class LaunchLinkRelay: NSObject, FlutterSceneLifeCycleDelegate {
                     let args = call.arguments as? [String: Any]
                     let key = args?["key"] as? String ?? ""
                     let receipts = args?["receipts"] as? [String] ?? []
-                    try TrayzeroShared.acknowledge(Set(receipts), in: key)
+                    let rejected = Set(args?["rejectedTokens"] as? [String] ?? [])
+                    try TrayzeroShared.acknowledge(Set(receipts), in: key, rejectedTokens: rejected)
+                    if key == TrayzeroShared.inboxCapturesKey || key == TrayzeroShared.inboxActionsKey {
+                        WidgetCenter.shared.reloadTimelines(ofKind: TrayzeroShared.inboxWidgetKind)
+                        WidgetCenter.shared.reloadTimelines(ofKind: TrayzeroShared.inboxListWidgetKind)
+                    }
                     result(nil)
                 } catch {
                     result(FlutterError(code: "external_queue_failed", message: error.localizedDescription, details: nil))

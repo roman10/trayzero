@@ -14,6 +14,7 @@ final class BackupPreview {
     required this.items,
     this.attachments = 0,
     this.reviews = 0,
+    this.referenceSections = 0,
   });
   final int contexts;
   final int areas;
@@ -21,8 +22,16 @@ final class BackupPreview {
   final int items;
   final int attachments;
   final int reviews;
+  final int referenceSections;
 
-  int get total => contexts + areas + projects + items + attachments + reviews;
+  int get total =>
+      contexts +
+      areas +
+      projects +
+      items +
+      attachments +
+      reviews +
+      referenceSections;
   bool get isEmpty => total == 0;
 }
 
@@ -95,7 +104,9 @@ final class ImportBackup {
           }
           return Ok(n);
         } on Object catch (e) {
-          return Err(BackupImportError(BackupImportFailure.restoreFailed, '$e'));
+          return Err(
+            BackupImportError(BackupImportFailure.restoreFailed, '$e'),
+          );
         }
     }
   }
@@ -134,6 +145,7 @@ final class ImportBackup {
       'items',
       'attachments',
       'reviews',
+      'referenceSections',
     ];
     if (!keys.any(raw.containsKey)) {
       return const Err(BackupImportError(BackupImportFailure.unrecognized));
@@ -156,6 +168,7 @@ final class ImportBackup {
       items: len('items'),
       attachments: len('attachments'),
       reviews: len('reviews'),
+      referenceSections: len('referenceSections'),
     );
   }
 }

@@ -1,5 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'notification_strings.dart';
+
+export 'notification_strings.dart' show NotificationLabels;
+
 /// Tri-state OS notification authorization.
 ///
 /// The middle state is the one a `bool` could never express and the whole
@@ -57,6 +61,14 @@ enum ScheduleRepeat { once, weekly }
 /// in memory.
 abstract class NotificationScheduler {
   Future<void> init();
+
+  /// Applies localized action labels and the channel name to every later
+  /// [schedule], including headless Snoozes (impls persist them), and to the
+  /// platform registrations that outlive a request (the iOS action
+  /// categories, the Android channel name). Called before [init] at launch
+  /// and again when the app language changes. Already-scheduled requests keep
+  /// their labels until they are re-armed.
+  Future<void> setLabels(NotificationLabels labels);
 
   /// Current authorization, WITHOUT showing any prompt.
   Future<NotificationPermission> permissionStatus();

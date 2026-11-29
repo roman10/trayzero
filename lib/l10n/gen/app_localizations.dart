@@ -443,11 +443,11 @@ abstract class AppLocalizations {
   /// **'You\'re ready'**
   String get onboardingSeedTitle;
 
-  /// No description provided for @onboardingSeedBody.
+  /// First-run note on seeded contexts. {more} is the More tab label (navMore) and {contexts} its Contexts row (contextsLabel).
   ///
   /// In en, this message translates to:
-  /// **'Default contexts (@phone, @computer, @errands, @home, @office, @anywhere, @waiting) are seeded for you. You can add or edit them in Settings.'**
-  String get onboardingSeedBody;
+  /// **'Default contexts (@phone, @computer, @errands, @home, @office, @anywhere, @waiting) are seeded for you. You can add or edit them in {more} → {contexts}.'**
+  String onboardingSeedBody(String more, String contexts);
 
   /// No description provided for @onboardingSeedSampleLabel.
   ///
@@ -479,6 +479,12 @@ abstract class AppLocalizations {
   /// **'On hold'**
   String get projectSectionOnHold;
 
+  /// Projects screen: header for the dropped projects section, listed last so they can be reactivated or deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped'**
+  String get projectSectionDropped;
+
   /// Title of the sample onboarding project
   ///
   /// In en, this message translates to:
@@ -491,11 +497,11 @@ abstract class AppLocalizations {
   /// **'Capture inbox to zero daily and run a Weekly Review every Friday.'**
   String get sampleProjectOutcome;
 
-  /// Sample onboarding next action: read the GTD primer
+  /// Sample onboarding next action: read the GTD primer. {guide} is the More row label (moreHowGtdWorks) and {more} the More tab label (navMore).
   ///
   /// In en, this message translates to:
-  /// **'Read the GTD primer in Settings'**
-  String get sampleItemReadPrimer;
+  /// **'Read “{guide}” in {more}'**
+  String sampleItemReadPrimer(String guide, String more);
 
   /// Sample onboarding next action: empty the email inbox
   ///
@@ -617,6 +623,12 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{Filed 1 into the project.} other{Filed {count} into the project.}}'**
   String filedItemsSnackbar(int count);
 
+  /// Inbox bulk action: the selected items now belong to a project but are still inbox items awaiting clarification.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Linked 1 to the project. It stays in Inbox to clarify.} other{Linked {count} to the project. They stay in Inbox to clarify.}}'**
+  String linkedInboxItemsSnackbar(int count);
+
   /// No description provided for @movedItemsSnackbar.
   ///
   /// In en, this message translates to:
@@ -628,6 +640,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} selected'**
   String selectionCountTitle(int count);
+
+  /// Opens all matching Quick Capture projects.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all {count} projects'**
+  String captureShowProjects(int count);
 
   /// No description provided for @captureTitle.
   ///
@@ -737,6 +755,78 @@ abstract class AppLocalizations {
   /// **'Yes — there is something to do'**
   String get actionableYes;
 
+  /// No description provided for @thirdTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Third tab'**
+  String get thirdTab;
+
+  /// No description provided for @referenceInReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference is available in Review.'**
+  String get referenceInReview;
+
+  /// No description provided for @projectsInMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Projects is available in More.'**
+  String get projectsInMore;
+
+  /// No description provided for @referenceRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename section'**
+  String get referenceRename;
+
+  /// No description provided for @referenceRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove section'**
+  String get referenceRemove;
+
+  /// No description provided for @referenceRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove “{name}”?'**
+  String referenceRemoveTitle(String name);
+
+  /// No description provided for @referenceRemoveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'References that will return to Unfiled: {count}.'**
+  String referenceRemoveBody(int count);
+
+  /// No description provided for @referenceNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'A section with this name already exists.'**
+  String get referenceNameTaken;
+
+  /// No description provided for @referenceFindSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Find section'**
+  String get referenceFindSection;
+
+  /// No description provided for @referenceSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search sections, items, notes'**
+  String get referenceSearchHint;
+
+  /// No description provided for @referenceCreateNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Create “{name}”'**
+  String referenceCreateNamed(String name);
+
+  /// No description provided for @referenceFileIn.
+  ///
+  /// In en, this message translates to:
+  /// **'File in…'**
+  String get referenceFileIn;
+
   /// No description provided for @actionableReference.
   ///
   /// In en, this message translates to:
@@ -803,11 +893,41 @@ abstract class AppLocalizations {
   /// **'CAPTURED'**
   String get capturedLabel;
 
+  /// Clarify: tooltip of the edit button on the captured card and heading of the sheet that rewords the item being clarified.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit title and notes'**
+  String get processEditCaptured;
+
   /// No description provided for @engageTitle.
   ///
   /// In en, this message translates to:
   /// **'Do now'**
   String get engageTitle;
+
+  /// Number of next actions whose start dates are in the future.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 upcoming action} other{{count} upcoming actions}}'**
+  String engageUpcomingCount(int count);
+
+  /// Earliest future start date and optional time for next actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Next available {date}.'**
+  String engageNextAvailable(String date);
+
+  /// No description provided for @engageViewUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'View upcoming actions'**
+  String get engageViewUpcoming;
+
+  /// No description provided for @engageUpcomingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming actions'**
+  String get engageUpcomingTitle;
 
   /// No description provided for @engageEmptyTitle.
   ///
@@ -1136,8 +1256,14 @@ abstract class AppLocalizations {
   /// No description provided for @referenceEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No reference items.'**
+  /// **'No reference items yet'**
   String get referenceEmpty;
+
+  /// No description provided for @referenceEmptyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Clarify an Inbox item as Reference to keep it here, optionally in a section.'**
+  String get referenceEmptyMessage;
 
   /// No description provided for @completedThisWeek.
   ///
@@ -1493,6 +1619,96 @@ abstract class AppLocalizations {
   /// **'Nudge me every Sunday morning to export and save.'**
   String get weeklyBackupReminderDescription;
 
+  /// Notification title when a task is due. {title} is the task title.
+  ///
+  /// In en, this message translates to:
+  /// **'Due: {title}'**
+  String notificationDueTitle(String title);
+
+  /// Notification title shortly before a task is due. {title} is the task title.
+  ///
+  /// In en, this message translates to:
+  /// **'Soon: {title}'**
+  String notificationSoonTitle(String title);
+
+  /// Notification title when a deferred task becomes available. {title} is the task title.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready: {title}'**
+  String notificationReadyTitle(String title);
+
+  /// No description provided for @notificationReadyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your deferred item is now available.'**
+  String get notificationReadyBody;
+
+  /// No description provided for @notificationWeeklyReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekly review time'**
+  String get notificationWeeklyReviewTitle;
+
+  /// No description provided for @notificationWeeklyReviewBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Run through your inbox, lists and projects to keep your system trustworthy.'**
+  String get notificationWeeklyReviewBody;
+
+  /// No description provided for @notificationBackupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up your Trayzero data'**
+  String get notificationBackupTitle;
+
+  /// Weekly backup reminder body. {more} is the More tab label (navMore) and {backup} the Backup & restore row (moreBackupRestore).
+  ///
+  /// In en, this message translates to:
+  /// **'Open {more} → {backup} to save a copy off this device.'**
+  String notificationBackupBody(String more, String backup);
+
+  /// Notification action button that re-posts the reminder one day later.
+  ///
+  /// In en, this message translates to:
+  /// **'Snooze 1 day'**
+  String get notificationActionSnooze;
+
+  /// Notification action button that completes the task.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark done'**
+  String get notificationActionDone;
+
+  /// Notification action button that moves a deferred task to the Next Actions list (nextActionsSection).
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Next Actions'**
+  String get notificationActionMoveToNextActions;
+
+  /// Notification action button that opens the weekly review.
+  ///
+  /// In en, this message translates to:
+  /// **'Start review'**
+  String get notificationActionStartReview;
+
+  /// Notification action button that opens Backup & restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up now'**
+  String get notificationActionBackUpNow;
+
+  /// Android notification channel name, shown in system notification settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders'**
+  String get notificationChannelName;
+
+  /// Android notification channel description, shown in system notification settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero reminders for tasks and reviews'**
+  String get notificationChannelDescription;
+
   /// No description provided for @importConfirmTitle.
   ///
   /// In en, this message translates to:
@@ -1594,6 +1810,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Title'**
   String get titleLabel;
+
+  /// Inline error when a title field is submitted empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a title'**
+  String get titleRequired;
+
+  /// Item editor: inline error while the title field is empty; leaving the field restores the previous title.
+  ///
+  /// In en, this message translates to:
+  /// **'A title is required. Leaving keeps “{title}”.'**
+  String titleRequiredKeepsPrevious(String title);
 
   /// No description provided for @notesLabel.
   ///
@@ -1835,6 +2063,42 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 file} other{{count} files}}'**
   String attachmentFileCount(int count);
 
+  /// No description provided for @areaOfFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'Area of focus'**
+  String get areaOfFocus;
+
+  /// No description provided for @useProjectArea.
+  ///
+  /// In en, this message translates to:
+  /// **'Use project area'**
+  String get useProjectArea;
+
+  /// No description provided for @projectAreaName.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (from project)'**
+  String projectAreaName(String name);
+
+  /// No description provided for @filterNoArea.
+  ///
+  /// In en, this message translates to:
+  /// **'No area'**
+  String get filterNoArea;
+
+  /// No description provided for @filterAllAreas.
+  ///
+  /// In en, this message translates to:
+  /// **'All areas'**
+  String get filterAllAreas;
+
+  /// No description provided for @areasUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Assign areas in task and project details. Use the area filter in Next actions to switch between them.'**
+  String get areasUsage;
+
   /// No description provided for @areasTitle.
   ///
   /// In en, this message translates to:
@@ -1856,7 +2120,7 @@ abstract class AppLocalizations {
   /// No description provided for @areasEmptyMessage.
   ///
   /// In en, this message translates to:
-  /// **'No areas yet. Areas are ongoing spheres of responsibility — Health, Career, Family — that hold projects.'**
+  /// **'Create an area such as Home, School, or Personal to group tasks and projects.'**
   String get areasEmptyMessage;
 
   /// No description provided for @areaNameHint.
@@ -1874,7 +2138,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAreaWarning.
   ///
   /// In en, this message translates to:
-  /// **'Projects in this area will become unfiled (they will not be deleted).'**
+  /// **'Tasks and projects will be kept. Assignments to this area will be cleared.'**
   String get deleteAreaWarning;
 
   /// No description provided for @contextsTitle.
@@ -1930,6 +2194,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Items using this context will lose it.'**
   String get deleteContextWarning;
+
+  /// Inline error in the context editor when the name matches another context, ignoring case, spaces and a leading @.
+  ///
+  /// In en, this message translates to:
+  /// **'A context with this name already exists.'**
+  String get contextNameTaken;
 
   /// No description provided for @calendarSyncTitle.
   ///
@@ -2050,6 +2320,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Throw anything that has your attention into the Inbox — tasks, ideas, worries. No filtering, no organizing yet.'**
   String get gtdStage1Body;
+
+  /// No description provided for @captureHomeScreenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Home Screen capture'**
+  String get captureHomeScreenTitle;
+
+  /// No description provided for @captureAndroidWidgetHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the Inbox widget to capture a thought and return to your Home Screen. To see item titles, choose Inbox list in the widget gallery.'**
+  String get captureAndroidWidgetHelp;
+
+  /// No description provided for @captureWidgetManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Touch and hold your Home Screen, then choose Widgets → Trayzero → Trayzero Inbox.'**
+  String get captureWidgetManual;
+
+  /// No description provided for @captureAddWidget.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Inbox Widget'**
+  String get captureAddWidget;
+
+  /// No description provided for @captureIosWidgetHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Touch and hold your Home Screen, tap Edit → Add Widget, search for Trayzero, then choose Trayzero Inbox. To see item titles, choose Inbox list in the widget gallery.'**
+  String get captureIosWidgetHelp;
+
+  /// No description provided for @capturePinShortcutHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'For one-tap access, create a shortcut with Trayzero’s Add to Inbox action. Set Text to Ask Each Time, then choose Add to Home Screen from the shortcut’s menu.'**
+  String get capturePinShortcutHelp;
+
+  /// No description provided for @captureShortcutsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'In Shortcuts, find Trayzero and run “Add to Inbox” to capture text without opening Trayzero.'**
+  String get captureShortcutsHelp;
+
+  /// No description provided for @captureOpenShortcuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Shortcuts'**
+  String get captureOpenShortcuts;
 
   /// No description provided for @gtdStage2Body.
   ///
@@ -2423,6 +2741,24 @@ abstract class AppLocalizations {
   /// **'Resume weekly review'**
   String get weeklyReviewResume;
 
+  /// Button beside Resume on the weekly review card, and the confirm action: discard the unfinished review and begin again.
+  ///
+  /// In en, this message translates to:
+  /// **'Start over'**
+  String get weeklyReviewStartOver;
+
+  /// Confirm dialog title before discarding an unfinished weekly review.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the weekly review over?'**
+  String get weeklyReviewStartOverTitle;
+
+  /// Confirm dialog body: the saved place is lost, but changes to items and projects stay.
+  ///
+  /// In en, this message translates to:
+  /// **'Your place in this review will be cleared and you’ll begin again from the first step. Changes you’ve already made to items and projects are kept.'**
+  String get weeklyReviewStartOverBody;
+
   /// No description provided for @weeklyReviewProgressSaved.
   ///
   /// In en, this message translates to:
@@ -2506,6 +2842,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No — this is a project'**
   String get singleStepProject;
+
+  /// Title of the first next action created when Clarify turns an inbox item into a project. Saved into the user's data.
+  ///
+  /// In en, this message translates to:
+  /// **'Define next action for \"{title}\"'**
+  String projectFirstActionTitle(String title);
 
   /// No description provided for @projectRule.
   ///
@@ -2620,6 +2962,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No project'**
   String get noProject;
+
+  /// Validation for a repeat interval or occurrence count.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number from {minimum} to 999.'**
+  String repeatNumberRangeError(int minimum);
 
   /// No description provided for @decreaseRepeatInterval.
   ///
@@ -3353,17 +3701,53 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 row without a title skipped} other{{count} rows without a title skipped}}'**
   String importWarnUnreadable(int count);
 
+  /// Projects that mixed sequential and parallel sections now run every section in order.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{In 1 project that mixed sequential and parallel sections, every section now runs in order} other{In {count} projects that mixed sequential and parallel sections, every section now runs in order}}'**
+  String importWarnSectionFlow(int count);
+
   /// Result after importing.
   ///
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 task added} other{{count} tasks added}}'**
   String importDoneTitle(int count);
 
+  /// Card on an import source page that reopens the latest import from that source, where it can be reviewed or undone.
+  ///
+  /// In en, this message translates to:
+  /// **'Last import'**
+  String get importLastImport;
+
+  /// No description provided for @importUndoConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo this import?'**
+  String get importUndoConfirmTitle;
+
+  /// No description provided for @importUndoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo removes tasks that are still as imported. Tasks you’ve changed are kept.'**
+  String get importUndoHint;
+
+  /// No description provided for @importUndoKept.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Kept 1 task you changed.} other{Kept {count} tasks you changed.}}'**
+  String importUndoKept(int count);
+
   /// Result explanation of Undo.
   ///
   /// In en, this message translates to:
   /// **'Changed your mind? Undo removes exactly what this import added, and nothing else.'**
   String get importDoneBody;
+
+  /// Shown on the import result when importing turned the action priorities setting on.
+  ///
+  /// In en, this message translates to:
+  /// **'Action priorities are now on so the imported priorities show. Turn them off in More › Workflow.'**
+  String get importPrioritiesTurnedOn;
 
   /// Button: remove everything the import added.
   ///
@@ -3389,6 +3773,12 @@ abstract class AppLocalizations {
   /// **'Everything this import added has been removed.'**
   String get importUndoneBody;
 
+  /// No description provided for @importRemindersBlockedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on notifications to get reminders for your imported tasks.'**
+  String get importRemindersBlockedBody;
+
   /// Some reminders could not be scheduled yet.
   ///
   /// In en, this message translates to:
@@ -3412,6 +3802,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This file cannot be read. Choose a text, CSV or ZIP export.'**
   String get importErrorUnreadable;
+
+  /// The Mindwtr JSON file cannot be parsed.
+  ///
+  /// In en, this message translates to:
+  /// **'This Mindwtr file is damaged or incomplete. Export the backup again and try again.'**
+  String get importErrorInvalidJson;
+
+  /// The Mindwtr file is end-to-end encrypted.
+  ///
+  /// In en, this message translates to:
+  /// **'This Mindwtr file is encrypted, so Trayzero cannot read it. In Mindwtr, choose Settings → Data → Export Backup (JSON) instead of using the sync file.'**
+  String get importErrorEncrypted;
 
   /// Writing the import failed; nothing was added.
   ///
@@ -3626,7 +4028,7 @@ abstract class AppLocalizations {
   /// No description provided for @importWarnDetailsInNotes.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 task keeps checklist or Area details in notes} other{{count} tasks keep checklist or Area details in notes}}'**
+  /// **'{count, plural, =1{1 task keeps additional details in notes} other{{count} tasks keep additional details in notes}}'**
   String importWarnDetailsInNotes(int count);
 
   /// No description provided for @importWarnThingsRecurrence.
@@ -3749,11 +4151,35 @@ abstract class AppLocalizations {
   /// **'Go straight to the single-action question after the two-minute step.'**
   String get skipDelegationDescription;
 
+  /// No description provided for @todaySettingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Today and daily planning'**
+  String get todaySettingTitle;
+
+  /// No description provided for @todaySettingDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Adds a Today view to Do: star what you’ll focus on and plan each morning. Optional — GTD works without it.'**
+  String get todaySettingDescription;
+
   /// No description provided for @moreGroupData.
   ///
   /// In en, this message translates to:
   /// **'Data'**
   String get moreGroupData;
+
+  /// No description provided for @moreGroupWorkflow.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflow'**
+  String get moreGroupWorkflow;
+
+  /// No description provided for @moreRemindersSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{All off} =1{1 reminder on} other{{count} reminders on}}'**
+  String moreRemindersSummary(int count);
 
   /// No description provided for @moreOn.
   ///
@@ -3976,6 +4402,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Backup CSV'**
   String get importSubTickTick;
+
+  /// No description provided for @importMindwtrRepeatedRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeated rows skipped in this file: {count}.'**
+  String importMindwtrRepeatedRows(int count);
+
+  /// No description provided for @importMindwtrAlreadyImported.
+  ///
+  /// In en, this message translates to:
+  /// **'Already imported: {count}. These tasks will be skipped.'**
+  String importMindwtrAlreadyImported(int count);
+
+  /// No description provided for @importMindwtrTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{imported} of {total, plural, =1{1 task} other{{total} tasks}} will import'**
+  String importMindwtrTotal(int imported, int total);
+
+  /// No description provided for @importArchivedTask.
+  ///
+  /// In en, this message translates to:
+  /// **'“{title}” is archived and will be skipped.'**
+  String importArchivedTask(String title);
+
+  /// No description provided for @importArchivedTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} archived tasks will be skipped'**
+  String importArchivedTasks(int count);
+
+  /// No description provided for @importCancelledTask.
+  ///
+  /// In en, this message translates to:
+  /// **'“{title}” is cancelled and will be skipped.'**
+  String importCancelledTask(String title);
+
+  /// No description provided for @importCancelledTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} cancelled tasks will be skipped'**
+  String importCancelledTasks(int count);
+
+  /// No description provided for @importOneTimeTask.
+  ///
+  /// In en, this message translates to:
+  /// **'“{title}” will import as a one-time task.'**
+  String importOneTimeTask(String title);
+
+  /// No description provided for @importOneTimeTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tasks will import without repeats'**
+  String importOneTimeTasks(int count);
+
+  /// No description provided for @importStepMindwtr.
+  ///
+  /// In en, this message translates to:
+  /// **'In Mindwtr, open Settings → Data → Export Backup (JSON). The CSV export also works.'**
+  String get importStepMindwtr;
+
+  /// No description provided for @importNoteMindwtr.
+  ///
+  /// In en, this message translates to:
+  /// **'The first context becomes the task’s context. Additional contexts become tags.'**
+  String get importNoteMindwtr;
 
   /// Subtitle of the Nirvana source row.
   ///
@@ -4355,6 +4847,12 @@ abstract class AppLocalizations {
   /// **'Enable notifications'**
   String get notificationActionEnable;
 
+  /// Short action on a calm banner that asks for notification permission (primer, then the OS prompt).
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get notificationActionTurnOn;
+
   /// No description provided for @notificationActionOpenSettings.
   ///
   /// In en, this message translates to:
@@ -4541,6 +5039,144 @@ abstract class AppLocalizations {
   /// **'Change status'**
   String get projectChangeStatus;
 
+  /// Project screen: banner body under the status name of a project that is on hold, someday, done or dropped; explains why its actions are missing from the Do tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Its actions are hidden from Do until the project is active again.'**
+  String get projectInactiveBanner;
+
+  /// Project screen: button on the inactive-status banner that sets the project back to Active.
+  ///
+  /// In en, this message translates to:
+  /// **'Make active'**
+  String get projectMakeActive;
+
+  /// Snackbar after changing a project's status on its screen, with Undo. The status is the new ProjectStatus name.
+  ///
+  /// In en, this message translates to:
+  /// **'{status, select, active{Project is active again} onHold{Project put on hold} someday{Project moved to Someday} done{Project marked done} dropped{Project dropped} other{Project status changed}}'**
+  String projectStatusChanged(String status);
+
+  /// Project screen: mode where every next action is available in Do at once.
+  ///
+  /// In en, this message translates to:
+  /// **'Parallel'**
+  String get projectModeParallel;
+
+  /// Project screen: mode where only the first open step is available in Do.
+  ///
+  /// In en, this message translates to:
+  /// **'Sequential'**
+  String get projectModeSequential;
+
+  /// Project screen: explains sequential mode while it is selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the first open step appears in Do. Drag to change the order.'**
+  String get projectSequentialHint;
+
+  /// Project screen: label on the current step of a sequential project.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get projectStepNext;
+
+  /// Project screen and Weekly Review: label on a next action waiting behind an earlier step of a sequential project.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get projectStepQueued;
+
+  /// Project screen: header of the ordered list of every open step of a sequential project.
+  ///
+  /// In en, this message translates to:
+  /// **'Steps'**
+  String get projectStepsSection;
+
+  /// Project screen overflow menu: adds a named section that groups the project's actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Add section'**
+  String get projectAddSection;
+
+  /// Project screen: title of the dialog that names a new section.
+  ///
+  /// In en, this message translates to:
+  /// **'New section'**
+  String get projectSectionNewTitle;
+
+  /// Project section header menu: rename the section.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get projectSectionRename;
+
+  /// Project screen: title of the dialog that renames a section.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename section'**
+  String get projectSectionRenameTitle;
+
+  /// Project screen: hint in the section name field.
+  ///
+  /// In en, this message translates to:
+  /// **'Section name'**
+  String get projectSectionNameHint;
+
+  /// Project section header menu: move the section above the previous one.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get projectSectionMoveUp;
+
+  /// Project section header menu: move the section below the next one.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get projectSectionMoveDown;
+
+  /// Project section header menu: delete the section; its actions stay in the project.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete section'**
+  String get projectSectionDelete;
+
+  /// Snackbar after deleting a project section, with Undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Section “{name}” deleted'**
+  String projectSectionDeleted(String name);
+
+  /// Tooltip of the add button on a project section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Add action to “{name}”'**
+  String projectSectionAddAction(String name);
+
+  /// Tooltip of the menu button on a project section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Section options'**
+  String get projectSectionOptions;
+
+  /// Project screen: explains sequential mode while the project has sections.
+  ///
+  /// In en, this message translates to:
+  /// **'Each section shows its first open step in Do. Drag to change the order or the section.'**
+  String get projectSequentialSectionsHint;
+
+  /// Item editor: row that picks which section of the item's project it belongs to. Shown only when the project has sections.
+  ///
+  /// In en, this message translates to:
+  /// **'Section'**
+  String get itemProjectSection;
+
+  /// Item editor: the item is in none of its project's sections; also the picker option that removes it from its section.
+  ///
+  /// In en, this message translates to:
+  /// **'No section'**
+  String get itemProjectSectionNone;
+
   /// Tooltip on a project that is moving only through waiting/scheduled items.
   ///
   /// In en, this message translates to:
@@ -4582,6 +5218,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 next action is hidden by your filters} other{{count} next actions are hidden by your filters}}'**
   String engageHiddenByFilters(int count);
+
+  /// Do tab: next actions hidden because they wait behind an earlier step of a sequential project.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 queued project step hidden} other{{count} queued project steps hidden}}'**
+  String engageQueuedStepsHidden(int count);
+
+  /// Snackbar after completing the current step of a sequential project; names the step that is now current.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed. Next up: {title}'**
+  String completedNextUp(String title);
 
   /// Do tab: chip that clears all active filters.
   ///
@@ -4796,7 +5444,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingRestoreAction.
   ///
   /// In en, this message translates to:
-  /// **'Coming from another device? Restore a backup'**
+  /// **'Restore a Trayzero backup'**
   String get onboardingRestoreAction;
 
   /// No description provided for @folderBackupStale.
@@ -5350,6 +5998,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Send feedback'**
   String get sendFeedback;
+
+  /// No description provided for @referenceBrowse.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse all'**
+  String get referenceBrowse;
+
+  /// No description provided for @referenceBrowseCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse all {count} references'**
+  String referenceBrowseCount(int count);
+
+  /// No description provided for @referenceNewSection.
+  ///
+  /// In en, this message translates to:
+  /// **'New section'**
+  String get referenceNewSection;
+
+  /// No description provided for @referenceFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose section'**
+  String get referenceFile;
+
+  /// No description provided for @referenceSectionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Section'**
+  String get referenceSectionLabel;
+
+  /// No description provided for @referenceAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All references'**
+  String get referenceAll;
+
+  /// No description provided for @referenceUnfiled.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfiled'**
+  String get referenceUnfiled;
+
+  /// No description provided for @referenceLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load references.'**
+  String get referenceLoadError;
+
+  /// No description provided for @backupReferenceSections.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference sections ({count})'**
+  String backupReferenceSections(int count);
+
+  /// No description provided for @prioritySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Priority'**
+  String get prioritySection;
+
+  /// No description provided for @actionPriorities.
+  ///
+  /// In en, this message translates to:
+  /// **'Use action priorities'**
+  String get actionPriorities;
+
+  /// No description provided for @actionPrioritiesDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Set priorities during Clarify and sort Next Actions by importance.'**
+  String get actionPrioritiesDescription;
+
+  /// No description provided for @highestPriorityFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Highest priority first'**
+  String get highestPriorityFirst;
+
+  /// No description provided for @usualOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Usual order'**
+  String get usualOrder;
+
+  /// No description provided for @priorityLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get priorityLow;
+
+  /// No description provided for @priorityMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get priorityMedium;
+
+  /// No description provided for @priorityHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get priorityHigh;
+
+  /// No description provided for @priorityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Priority: {level}'**
+  String priorityLabel(String level);
+
+  /// Title of the sheet shown after completing the last open step of an active project.
+  ///
+  /// In en, this message translates to:
+  /// **'What’s next for {project}?'**
+  String nextStepPromptTitle(String project);
+
+  /// Explains the sheet: the completed item was the project's last next action, waiting-for or scheduled item.
+  ///
+  /// In en, this message translates to:
+  /// **'That was the last open step in this project. Add the next action to keep it moving.'**
+  String get nextStepPromptMessage;
+
+  /// Sheet button that marks the whole project done.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark project complete'**
+  String get nextStepPromptCompleteProject;
+
+  /// Sheet button that closes it without changes; the project then shows as stalled in Review.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get nextStepPromptNotNow;
+
+  /// Sheet title when every Item being filed as a next action has a deadline.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{This item has a deadline} other{These {count} items have deadlines}}'**
+  String deadlineSheetTitleAll(int count);
+
+  /// Sheet title when some of the Items being filed as next actions have a deadline.
+  ///
+  /// In en, this message translates to:
+  /// **'{dated, plural, =1{1 of {total} items has a deadline} other{{dated} of {total} items have deadlines}}'**
+  String deadlineSheetTitleSome(int dated, int total);
+
+  /// Sheet explanation: filing as a next action would drop the hard date.
+  ///
+  /// In en, this message translates to:
+  /// **'Next actions don\'t carry deadlines.'**
+  String get deadlineSheetBody;
+
+  /// Sheet option: file the dated Items in Calendar instead, keeping their dates.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Keep deadline in Calendar} other{Keep deadlines in Calendar}}'**
+  String deadlineKeepInCalendar(int count);
+
+  /// Subtitle under the keep-in-Calendar option.
+  ///
+  /// In en, this message translates to:
+  /// **'The reminder stays on.'**
+  String get deadlineKeepInCalendarHint;
+
+  /// Subtitle under the keep-in-Calendar option when the batch also has undated Items.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders stay on. Items without a deadline go to Next action.'**
+  String get deadlineKeepMixedHint;
+
+  /// Sheet option: file as next actions and drop the deadlines.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Remove deadline} other{Remove deadlines}}'**
+  String deadlineRemove(int count);
+
+  /// Subtitle under the remove-deadline option.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Next action and cancel the reminder.'**
+  String get deadlineRemoveHint;
 }
 
 class _AppLocalizationsDelegate

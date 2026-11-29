@@ -48,10 +48,8 @@ Future<void> captureIosScreenshots({
       (String name, List<int> bytes, [Map<String, Object?>? args]) async {
         final bucket = _bucketFor(bytes);
         final dir = Directory('$outputRoot/$bucket');
-        if (!dir.existsSync()) {
-          dir.createSync(recursive: true);
-        }
         final file = File('${dir.path}/$name.png');
+        await file.parent.create(recursive: true);
         await file.writeAsBytes(bytes, flush: true);
         // ignore: avoid_print
         print('[screenshot] wrote ${file.path} (${bytes.length} bytes)');

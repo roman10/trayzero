@@ -136,6 +136,13 @@ final Map<ImportSourceApp, ImportSourceSpec> importSourceCatalog = {
     ],
     fallbackHint: (l) => l.importHintTickTick,
   ),
+  ImportSourceApp.mindwtr: ImportSourceSpec(
+    name: (_) => 'Mindwtr',
+    subtitle: (_) => 'JSON, CSV',
+    group: ImportSourceGroup.file,
+    steps: [(l) => l.importStepMindwtr, (l) => l.importStepNirvana2],
+    note: (l) => l.importNoteMindwtr,
+  ),
   ImportSourceApp.nirvana: ImportSourceSpec(
     name: (_) => 'Nirvana',
     subtitle: (l) => l.importSubNirvana,

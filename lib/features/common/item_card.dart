@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../app/theme.dart';
 import '../../application/providers.dart';
 import '../../application/current_time.dart';
 import '../../core/due_status.dart';
+import '../../domain/project_sequence.dart';
 import '../../domain/today_focus.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../settings/settings_controller.dart';
 import 'complete_circle.dart';
 import 'focus_star.dart';
 import 'item_card_appearance.dart';
@@ -19,6 +22,7 @@ import 'localized_due_label.dart';
 import 'localized_entity_labels.dart';
 import 'localized_recurrence.dart';
 import 'notes_text.dart';
+import 'project_display_labels.dart';
 
 const _cardPadding = ItemCardAppearance.padding;
 const _cardBorderWidth = ItemCardAppearance.borderWidth;
@@ -46,14 +50,18 @@ class ItemCard extends ConsumerWidget {
     this.onComplete,
     this.onDelete,
     this.onMoveToProject,
+    this.showPriority = false,
     this.showContext = true,
     this.showProject = true,
+    this.areaQualifier,
     this.selectionMode = false,
     this.highlighted = false,
     this.selected = false,
     this.onToggleSelected,
     this.onToggleFocus,
     this.hiddenTagId,
+    this.projectStep,
+    this.referenceSection,
     super.key,
   });
 
@@ -62,8 +70,13 @@ class ItemCard extends ConsumerWidget {
   final VoidCallback? onComplete;
   final VoidCallback? onDelete;
   final VoidCallback? onMoveToProject;
+  final bool showPriority;
   final bool showContext;
+
+  /// Whether to show the Item's Project as a chip that opens the Project.
+  /// Off on the Project's own screen, which already implies it.
   final bool showProject;
+  final String? areaQualifier;
 
   /// When true the card shows a leading selection indicator, taps toggle
   /// selection instead of opening the item, and the swipe actions are
@@ -76,12 +89,21 @@ class ItemCard extends ConsumerWidget {
   final VoidCallback? onToggleSelected;
 
   /// When set, the card shows a Today star (ADR 0007), filled while the Item
-  /// is focused today. Hidden for Items that cannot be focused.
+  /// is focused today. Hidden for Items that cannot be focused and while
+  /// Today is turned off in settings.
   final VoidCallback? onToggleFocus;
 
   /// A tag the surrounding screen already implies (the person on their own
   /// Agenda), left off the card's tag chips.
   final String? hiddenTagId;
+
+  /// The Item's place in a sequential Project, labelled on the card. A
+  /// queued step is also muted: it is not available in Do yet.
+  final ProjectStepState? projectStep;
+
+  /// Name of the Reference section the Item is filed in, for screens that
+  /// mix Reference with other statuses (Search).
+  final String? referenceSection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -98,20 +120,43 @@ class ItemCard extends ConsumerWidget {
     final summary = ref
         .watch(attachmentSummariesProvider)
         .valueOrNull?[item.id];
-    final projects = ref.watch(projectsProvider).valueOrNull ?? const [];
-    final Project? project = item.projectId == null
+    final projectId = item.projectId;
+    final projectLabel = projectId == null || projectId.isEmpty || !showProject
         ? null
-        : projects.cast<Project?>().firstWhere(
-            (p) => p?.id == item.projectId,
-            orElse: () => null,
+        : ref.watch(
+            projectDisplayLabelsProvider(
+              l10n,
+            ).select((labels) => labels[projectId]),
           );
+    // A step's section reads as part of its Project, hidden until used and
+    // like the editor's Section row not offered for Reference (ADR 0015).
+    final sectionId = item.status == ItemStatus.reference
+        ? null
+        : item.sectionId;
+    final sectionTitle = projectLabel == null || sectionId == null
+        ? null
+        : ref.watch(
+            projectSectionTitlesProvider.select(
+              (titles) => titles.valueOrNull?[sectionId],
+            ),
+          );
+    final actionTitle = [
+      item.title,
+      if (projectLabel?.qualified == true) projectLabel!.text,
+      ?areaQualifier,
+    ].join(' · ');
     final tags = _tagsOf(
       ref.watch(itemTagIdsProvider).valueOrNull?[item.id],
       ref.watch(tagsProvider).valueOrNull ?? const [],
     );
 
     final canComplete = !selectionMode && onComplete != null;
-    final canStar = !selectionMode && onToggleFocus != null && canFocus(item);
+    // The Today star is part of the opt-in Today layer (ADR 0007).
+    final canStar =
+        !selectionMode &&
+        onToggleFocus != null &&
+        ref.watch(todayEnabledProvider) &&
+        canFocus(item);
 
     final body = InkWell(
       onTap: selectionMode ? onToggleSelected : onTap,
@@ -148,7 +193,13 @@ class ItemCard extends ConsumerWidget {
                     height: CompleteCircle.diameter,
                   ),
                 Expanded(
-                  child: Text(item.title, style: ItemCardAppearance.titleStyle),
+                  child: item.status == ItemStatus.reference
+                      ? ReferenceTitle(
+                          item.title,
+                          style: ItemCardAppearance.titleStyle,
+                          enableLinks: !selectionMode,
+                        )
+                      : Text(item.title, style: ItemCardAppearance.titleStyle),
                 ),
                 if (item.isTwoMin)
                   Container(
@@ -194,7 +245,8 @@ class ItemCard extends ConsumerWidget {
                 final meta = _metaItems(
                   context,
                   ctx,
-                  project,
+                  projectLabel?.text,
+                  sectionTitle,
                   scheme,
                   constraints.maxWidth,
                   now,
@@ -216,7 +268,7 @@ class ItemCard extends ConsumerWidget {
     // The circle is an overlay rather than part of the title row: a widget
     // can't receive taps outside its parent's bounds, and the touch target
     // (48dp) is bigger than the row's slot for the ring.
-    final card = !canComplete && !canStar
+    final layered = !canComplete && !canStar
         ? body
         : Stack(
             children: [
@@ -227,7 +279,7 @@ class ItemCard extends ConsumerWidget {
                   top: _cardInset - _circleOverhang,
                   child: CompleteCircle(
                     key: ValueKey(item.id),
-                    title: item.title,
+                    title: actionTitle,
                     onComplete: onComplete!,
                   ),
                 ),
@@ -236,17 +288,20 @@ class ItemCard extends ConsumerWidget {
                   right: _cardInset - _starOverhang,
                   top: _cardInset - _starOverhang,
                   child: FocusStar(
-                    title: item.title,
+                    title: actionTitle,
                     focused: isFocusedToday(item, now),
                     onToggle: onToggleFocus!,
                   ),
                 ),
             ],
           );
+    final card = projectStep == ProjectStepState.queued
+        ? Opacity(opacity: 0.65, child: layered)
+        : layered;
 
     if (selectionMode) {
       return Semantics(
-        label: l10n.selectItem(item.title),
+        label: l10n.selectItem(actionTitle),
         selected: selected,
         button: true,
         child: card,
@@ -305,7 +360,8 @@ class ItemCard extends ConsumerWidget {
   List<Widget> _metaItems(
     BuildContext context,
     GtdContext? ctx,
-    Project? project,
+    String? projectLabel,
+    String? sectionTitle,
     ColorScheme scheme,
     double maxWidth,
     DateTime now,
@@ -314,6 +370,24 @@ class ItemCard extends ConsumerWidget {
   ) {
     final out = <Widget>[];
     final l10n = AppLocalizations.of(context);
+    if (projectStep case final step?) {
+      out.add(
+        _chip(
+          context,
+          switch (step) {
+            ProjectStepState.current => l10n.projectStepNext,
+            ProjectStepState.queued => l10n.projectStepQueued,
+          },
+          step == ProjectStepState.current
+              ? scheme.primary
+              : scheme.onSurfaceVariant,
+          icon: step == ProjectStepState.current
+              ? Icons.play_arrow_rounded
+              : Icons.hourglass_empty_rounded,
+          maxWidth: maxWidth,
+        ),
+      );
+    }
     if (showContext && ctx != null) {
       out.add(
         _chip(
@@ -324,23 +398,54 @@ class ItemCard extends ConsumerWidget {
         ),
       );
     }
-    if (showProject && project != null && project.id.isNotEmpty) {
-      final title = project.title;
+    if (referenceSection case final section?) {
       out.add(
         _chip(
           context,
-          title,
+          section,
+          scheme.onSurfaceVariant,
+          icon: Icons.folder_outlined,
+          maxWidth: maxWidth,
+        ),
+      );
+    }
+    if (projectLabel != null) {
+      final projectId = item.projectId!;
+      out.add(
+        _chip(
+          context,
+          projectLabel,
           scheme.primary,
           icon: Icons.folder,
           // Project titles are free-form and can be long; give them two lines
-          // before ellipsizing, and let a tap reveal the full name.
+          // before ellipsizing, with the full name in the tooltip. With a
+          // section the label keeps to one line. A tap opens the Project.
+          maxLines: 2,
+          suffix: sectionTitle,
+          maxWidth: maxWidth,
+          onTap: () => context.push('/project/$projectId'),
+        ),
+      );
+    }
+    if (areaQualifier case final area?) {
+      out.add(
+        _chip(
+          context,
+          area,
+          scheme.secondary,
+          icon: Icons.layers_outlined,
           maxLines: 2,
           maxWidth: maxWidth,
-          onTap: () {
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(SnackBar(content: Text(title)));
-          },
+        ),
+      );
+    }
+    if (showPriority && item.priority != null) {
+      out.add(
+        Text(
+          l10n.priorityLabel(item.priority!.localizedLabel(l10n)),
+          style: Theme.of(
+            context,
+          ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
         ),
       );
     }
@@ -526,6 +631,7 @@ class ItemCard extends ConsumerWidget {
     Color color, {
     IconData? icon,
     int maxLines = 1,
+    String? suffix,
     required double maxWidth,
     VoidCallback? onTap,
     bool filled = false,
@@ -551,6 +657,7 @@ class ItemCard extends ConsumerWidget {
           text: text,
           icon: icon,
           maxLines: maxLines,
+          suffix: suffix,
           style: TextStyle(
             fontSize: 11.5,
             color: fg,
@@ -560,10 +667,14 @@ class ItemCard extends ConsumerWidget {
       ),
     );
 
-    if (onTap == null) return chip;
-    return Tooltip(
-      message: text,
-      child: GestureDetector(onTap: onTap, child: chip),
+    // In selection mode a tap anywhere on the card toggles its selection.
+    if (onTap == null || selectionMode) return chip;
+    return Semantics(
+      button: true,
+      child: Tooltip(
+        message: ItemMetadataLabel.joined(text, suffix),
+        child: GestureDetector(onTap: onTap, child: chip),
+      ),
     );
   }
 }

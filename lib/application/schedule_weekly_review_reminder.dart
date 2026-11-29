@@ -1,6 +1,7 @@
 import '../core/clock.dart';
 import '../core/notification_intent.dart';
 import '../core/notification_scheduler.dart';
+import '../core/notification_strings.dart';
 
 /// Notification id reserved for the weekly review nudge. Kept stable so
 /// toggling the setting off cancels the same reminder that was scheduled.
@@ -11,27 +12,25 @@ final class ScheduleWeeklyReviewReminder {
   ScheduleWeeklyReviewReminder({
     required NotificationScheduler scheduler,
     required Clock clock,
+    NotificationStrings strings = NotificationStrings.english,
   })  : _scheduler = scheduler,
-        _clock = clock;
+        _clock = clock,
+        _strings = strings;
 
   final NotificationScheduler _scheduler;
   final Clock _clock;
-
-  static const _title = 'Weekly review time';
-  static const _body =
-      'Run through your inbox, lists and projects to keep your system '
-      'trustworthy.';
+  final NotificationStrings _strings;
 
   Future<void> call() => _scheduler.schedule(
         id: weeklyReviewReminderId,
         at: _nextFriday4pm(_clock.now()),
-        title: _title,
-        body: _body,
+        title: _strings.weeklyReviewTitle,
+        body: _strings.weeklyReviewBody,
         repeat: ScheduleRepeat.weekly,
-        payload: const NotificationPayload(
+        payload: NotificationPayload(
           kind: NotificationKind.weeklyReview,
-          title: _title,
-          body: _body,
+          title: _strings.weeklyReviewTitle,
+          body: _strings.weeklyReviewBody,
         ).encode(),
       );
 }

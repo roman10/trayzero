@@ -1,4 +1,5 @@
 import AppIntents
+import WidgetKit
 
 /// "Add to Inbox" from Siri, Shortcuts, Spotlight, or the Action button
 /// (ADR 0009). Runs without opening the app: the text is queued in the App
@@ -31,6 +32,8 @@ struct AddToInboxIntent: AppIntent {
         ) else {
             throw CocoaError(.fileWriteUnknown)
         }
+        WidgetCenter.shared.reloadTimelines(ofKind: TrayzeroShared.inboxWidgetKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: TrayzeroShared.inboxListWidgetKind)
         // Lets a running app drain now rather than on its next resume.
         NotificationCenter.default.post(name: .trayzeroQueueChanged, object: nil)
         return .result(dialog: IntentDialog("Added to your Inbox."))

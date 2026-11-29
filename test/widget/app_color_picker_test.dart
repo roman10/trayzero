@@ -71,6 +71,63 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'Android Appearance zooms both ways with live pages',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final container = await boot(tester);
+      container.read(routerProvider).go('/settings');
+      await tester.pumpAndSettle();
+
+      Iterable<SnapshotWidget> zoomLayers() => tester.widgetList<SnapshotWidget>(
+        find.byType(SnapshotWidget, skipOffstage: false),
+      );
+
+      void expectLiveZoom() {
+        final layers = zoomLayers().toList();
+        expect(layers.length, greaterThanOrEqualTo(2));
+        expect(
+          layers.map((layer) => layer.controller.allowSnapshotting),
+          everyElement(isFalse),
+        );
+      }
+
+      await tester.tap(find.text('Appearance'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final route = ModalRoute.of(tester.element(find.byType(AppearanceScreen)))!;
+      const zoom = ZoomPageTransitionsBuilder();
+      expect(route.transitionDuration, zoom.transitionDuration);
+      expect(route.reverseTransitionDuration, zoom.reverseTransitionDuration);
+      expect(route.animation!.isAnimating, isTrue);
+      expect(route.allowSnapshotting, isFalse);
+      expectLiveZoom();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Dark'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(route.animation!.isAnimating, isTrue);
+      expectLiveZoom();
+      await tester.pumpAndSettle();
+      expect(find.text('Dark · Trayzero amber — Default'), findsOneWidget);
+
+      await tester.tap(find.text('Reminders'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        zoomLayers().any((layer) => layer.controller.allowSnapshotting),
+        isTrue,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets(
       '$platform: selecting a palette updates the screen and persists',
@@ -82,6 +139,10 @@ void main() {
         expect(container.read(appearanceProvider).palette, AppPalette.cyan);
         expect(env.prefs.getString('app_palette'), 'cyan');
         final context = tester.element(find.byType(AppearanceScreen));
+        expect(
+          ModalRoute.of(context)!.allowSnapshotting,
+          platform != TargetPlatform.android,
+        );
         expect(
           Theme.of(context).colorScheme.primary,
           AppTheme.light(palette: AppPalette.cyan).colorScheme.primary,

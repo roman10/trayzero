@@ -11,6 +11,7 @@ class Project {
     this.areaId,
     this.dueAt,
     this.lastReviewedAt,
+    this.sequential = false,
   });
 
   final String id;
@@ -25,6 +26,11 @@ class Project {
   /// Last time this Project was marked reviewed in the Weekly Review.
   final DateTime? lastReviewedAt;
 
+  /// Sequential projects offer only their first open step as a next action;
+  /// later steps wait their turn (`domain/project_sequence.dart`). False =
+  /// parallel: every next action is available at once.
+  final bool sequential;
+
   Project copyWith({
     String? title,
     String? outcome,
@@ -36,6 +42,7 @@ class Project {
     bool clearDueAt = false,
     DateTime? updatedAt,
     DateTime? lastReviewedAt,
+    bool? sequential,
   }) {
     return Project(
       id: id,
@@ -47,6 +54,7 @@ class Project {
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       lastReviewedAt: lastReviewedAt ?? this.lastReviewedAt,
+      sequential: sequential ?? this.sequential,
     );
   }
 }

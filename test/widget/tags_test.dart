@@ -1,3 +1,4 @@
+import 'package:cleartray/application/providers.dart' show areaRepositoryProvider;
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/tag_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
@@ -194,6 +195,39 @@ void main() {
       await settle(tester);
       expect(find.text('Waiting on Alice'), findsOneWidget);
       expect(find.text('Signed lease'), findsOneWidget);
+    });
+
+    testWidgets('same-title Agenda tasks identify Areas across both sections', (
+      tester,
+    ) async {
+      final areas = env.container().read(areaRepositoryProvider);
+      for (final name in ['Home', 'School']) {
+        await areas.upsert(Area(id: name, name: name));
+      }
+      await items.upsert(
+        anItem(
+          id: 'point',
+          title: 'Discuss quote',
+          status: ItemStatus.nextAction,
+        ).copyWith(areaId: 'Home'),
+      );
+      await tag('point', const [Tag(id: 'p', name: 'Lee', isPerson: true)]);
+      await items.upsert(
+        anItem(
+          id: 'wait',
+          title: 'Discuss quote',
+          status: ItemStatus.waiting,
+          waitingOn: 'Lee',
+        ).copyWith(areaId: 'School'),
+      );
+      await pumpApp(tester, const AgendaScreen(tagId: 'p'), env: env);
+      await tester.pumpAndSettle();
+      for (final name in ['Home', 'School']) {
+        expect(
+          find.bySemanticsLabel('Mark Discuss quote · $name done'),
+          findsOneWidget,
+        );
+      }
     });
 
     testWidgets('a deleted person shows a message', (tester) async {

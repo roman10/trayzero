@@ -37,10 +37,9 @@ class AreaRepository {
     });
   }
 
-  Future<void> delete(String id) async {
-    // Detach projects first to avoid orphaned area references.
+  Future<void> delete(String id) => _db.transaction(() async {
     await (_db.update(_db.projects)..where((t) => t.areaId.equals(id)))
         .write(const ProjectsCompanion(areaId: Value(null)));
     await (_db.delete(_db.areas)..where((t) => t.id.equals(id))).go();
-  }
+  });
 }

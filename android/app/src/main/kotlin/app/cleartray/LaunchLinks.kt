@@ -7,18 +7,19 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
+import android.system.Os
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 /**
- * System entry points (ADR 0009). Every tile, shortcut, and widget launch is a
- * `cleartray://` link sent with home_widget's launch action, so it reaches Dart
- * through the same cold/warm-start path as the Inbox widget.
+ * System entry points that open the main app (ADR 0009). Send `cleartray://`
+ * links with home_widget's launch action for both cold and warm starts.
  */
 object LaunchLinks {
     const val CHANNEL = "app.cleartray/launch_link"
@@ -51,21 +52,8 @@ object LaunchLinks {
 object ExternalQueue {
     const val SNAPSHOT_KEY = "today_snapshot"
     const val COMPLETIONS_KEY = "today_completions"
+    const val CAPTURES_KEY = "inbox_captures"
     private const val RECEIPT = "receipt"
-
-    @Synchronized
-    fun appendCompletion(context: Context, id: String, atMillis: Long) {
-        val prefs = HomeWidgetPlugin.getData(context)
-        val queue = readEntries(prefs)
-        if (queue.any { it.optString("id") == id }) return
-        queue.add(JSONObject()
-            .put(RECEIPT, UUID.randomUUID().toString())
-            .put("id", id)
-            .put("at", atMillis))
-        runCatching { persist(prefs, queue) }.onFailure {
-            Log.e("TrayzeroWidget", "Could not persist the completion tap", it)
-        }
-    }
 
     @Synchronized
     fun pendingCompletionIds(context: Context): Set<String> =
@@ -75,7 +63,31 @@ object ExternalQueue {
             .toSet()
 
     @Synchronized
-    fun readQueue(context: Context): String {
+    fun appendCapture(context: Context, text: String) {
+        val file = captureFile(context)
+        val queue = readCaptures(file)
+        queue.put(JSONObject()
+            .put(RECEIPT, UUID.randomUUID().toString())
+            .put("text", text)
+            .put("at", System.currentTimeMillis()))
+        writeCaptures(file, queue)
+    }
+
+    @Synchronized
+    fun pendingCaptures(context: Context): JSONArray = readCaptures(captureFile(context))
+
+    @Synchronized
+    fun readQueue(context: Context, key: String?): String {
+        return when (key) {
+            TodayWidgetActions.KEY -> TodayWidgetActions.read(HomeWidgetPlugin.getData(context))
+            InboxListActions.KEY -> InboxListActions.read(context)
+            CAPTURES_KEY -> readCaptures(captureFile(context)).toString()
+            COMPLETIONS_KEY -> readCompletions(context)
+            else -> "[]"
+        }
+    }
+
+    private fun readCompletions(context: Context): String {
         val prefs = HomeWidgetPlugin.getData(context)
         val queue = readEntries(prefs)
         // Stable receipts also identify each distinct entry queued before upgrade.
@@ -91,11 +103,49 @@ object ExternalQueue {
     }
 
     @Synchronized
-    fun acknowledge(context: Context, receipts: Set<String>) {
+    fun acknowledge(context: Context, key: String?, receipts: Set<String>, rejectedTokens: Set<String> = emptySet()) {
+        when (key) {
+            CAPTURES_KEY -> {
+                val file = captureFile(context)
+                val queue = readCaptures(file)
+                val remaining = JSONArray()
+                for (index in 0 until queue.length()) {
+                    val entry = queue.getJSONObject(index)
+                    if (entry.optString(RECEIPT) !in receipts) remaining.put(entry)
+                }
+                if (remaining.length() != queue.length()) writeCaptures(file, remaining)
+            }
+            TodayWidgetActions.KEY -> TodayWidgetActions.acknowledge(HomeWidgetPlugin.getData(context), receipts, rejectedTokens)
+            InboxListActions.KEY -> InboxListActions.acknowledge(context, receipts, rejectedTokens)
+            COMPLETIONS_KEY -> acknowledgeCompletions(context, receipts)
+        }
+    }
+
+    private fun acknowledgeCompletions(context: Context, receipts: Set<String>) {
         val prefs = HomeWidgetPlugin.getData(context)
         val queue = readEntries(prefs)
         val remaining = queue.filterNot { it.optString(RECEIPT, "") in receipts }
         if (remaining.size != queue.size) persist(prefs, remaining)
+    }
+
+    private fun captureFile(context: Context) =
+        File(context.noBackupFilesDir, "$CAPTURES_KEY.json")
+
+    private fun readCaptures(file: File): JSONArray =
+        if (file.exists()) JSONArray(file.readText()) else JSONArray()
+
+    private fun writeCaptures(file: File, queue: JSONArray) {
+        // The old queue remains readable if writing or replacing it fails.
+        val pending = File(file.parentFile, "${file.name}.tmp")
+        try {
+            FileOutputStream(pending).use { output ->
+                output.write(queue.toString().toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            Os.rename(pending.path, file.path)
+        } finally {
+            pending.delete()
+        }
     }
 
     private fun readEntries(prefs: SharedPreferences): MutableList<JSONObject> {

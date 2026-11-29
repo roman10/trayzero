@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// ios/. This bridge is the only thing Dart code ever talks to.
 abstract class HomeWidgetBridge {
   Future<void> init();
-  Future<void> publishInboxCount(int count);
+  Future<void> publishInbox(InboxWidgetSnapshot snapshot);
 
   /// Publishes Today's focused Items for the Today widget. Implementations
   /// skip the write when the snapshot is unchanged.
@@ -31,27 +31,76 @@ abstract class HomeWidgetBridge {
   Future<ExternalQueue> readQueue();
 
   /// Removes only the acknowledged entries. Native writers may append while
-  /// the app is applying an earlier batch.
+  /// the app is applying an earlier batch. Native feedback for [rejectedTokens]
+  /// is retired immediately when the item is no longer eligible.
   Future<void> acknowledgeQueue({
     List<String> completionReceipts = const [],
     List<String> captureReceipts = const [],
+    List<String> inboxActionReceipts = const [],
+    List<String> todayActionReceipts = const [],
+    List<String> rejectedTokens = const [],
   });
 }
 
 /// A widget checkbox tap: complete Item [id], tapped at [at].
 typedef QueuedCompletion = ({String receipt, String id, DateTime at});
 
-/// Text captured without opening the app (iOS "Add to Inbox" intent).
+enum InboxWidgetAction { complete, undo }
+
+typedef QueuedInboxAction = ({
+  String receipt,
+  String id,
+  String token,
+  DateTime at,
+  InboxWidgetAction action,
+});
+
+/// Text captured outside the main app by the Android widget or iOS Shortcuts.
 typedef QueuedCapture = ({String receipt, String text, DateTime at});
 
 /// Work queued outside the app, drained through the normal use cases.
 class ExternalQueue {
-  const ExternalQueue({this.completions = const [], this.captures = const []});
+  const ExternalQueue({
+    this.completions = const [],
+    this.captures = const [],
+    this.inboxActions = const [],
+    this.todayActions = const [],
+  });
 
   final List<QueuedCompletion> completions;
   final List<QueuedCapture> captures;
 
-  bool get isEmpty => completions.isEmpty && captures.isEmpty;
+  final List<QueuedInboxAction> inboxActions;
+  final List<QueuedInboxAction> todayActions;
+
+  bool get isEmpty =>
+      completions.isEmpty &&
+      captures.isEmpty &&
+      inboxActions.isEmpty &&
+      todayActions.isEmpty;
+}
+
+class InboxWidgetSnapshot {
+  const InboxWidgetSnapshot({
+    required this.count,
+    required this.items,
+    this.appliedCaptureReceipts = const [],
+  });
+
+  /// Receipts already reflected in this database read, even if their rows
+  /// are outside the visible page or have since left the Inbox.
+  final List<String> appliedCaptureReceipts;
+  static const maxRows = 8;
+  final int count;
+  final List<({String id, String title})> items;
+
+  Map<String, Object> toJson() => {
+    'v': 1,
+    'count': count,
+    'items': [
+      for (final i in items) {'id': i.id, 'title': i.title},
+    ],
+  };
 }
 
 /// One row of the Today widget.
@@ -66,7 +115,20 @@ class TodayWidgetSnapshot {
     required this.items,
     required this.more,
     required this.done,
+    this.priorityFirst = false,
+    this.emptyPlan = false,
+    this.off = false,
   });
+
+  /// The snapshot for a device where Today is turned off in settings: no
+  /// rows, and native code shows how to turn it on instead of a plan button.
+  TodayWidgetSnapshot.off(this.day)
+    : items = const [],
+      more = 0,
+      done = 0,
+      priorityFirst = false,
+      emptyPlan = false,
+      off = true;
 
   static const version = 1;
 
@@ -79,6 +141,17 @@ class TodayWidgetSnapshot {
   /// Focused Items completed today.
   final int done;
 
+  /// All planning sources are known and no candidates remain once the current
+  /// focused items are completed.
+  final bool emptyPlan;
+
+  /// Android uses the same ordering when fetching rows beyond this snapshot.
+  final bool priorityFirst;
+
+  /// Today is turned off in settings. Native code checks this before the
+  /// [day], so a widget left alone for days keeps showing the off state.
+  final bool off;
+
   Map<String, Object> toJson() => {
     'v': version,
     'day': _isoDay(day),
@@ -87,6 +160,9 @@ class TodayWidgetSnapshot {
     ],
     'more': more,
     'done': done,
+    if (priorityFirst) 'priorityFirst': true,
+    if (emptyPlan) 'emptyPlan': true,
+    'off': off,
   };
 
   static String _isoDay(DateTime d) =>

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/router.dart';
 import '../../core/microsoft_todo_gateway.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/import/import_plan.dart';
@@ -10,14 +11,22 @@ import '../../domain/import/import_resolution.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/readable_page_body.dart';
+import '../settings/settings_controller.dart';
 import 'app_import_controller.dart';
+import 'import_reminder_warning.dart';
 import 'import_source_catalog.dart';
 
 /// One source's page (`/settings/import/:source`, ADR 0008): its numbered
 /// steps and a pinned primary action, then every later step of the flow
 /// (list choice, preview, import, undo) in place.
 class AppImportSourceScreen extends ConsumerWidget {
-  const AppImportSourceScreen({super.key, required this.source});
+  const AppImportSourceScreen({
+    super.key,
+    required this.source,
+    this.fromOnboarding = false,
+  });
+
+  final bool fromOnboarding;
 
   final ImportSourceApp source;
 
@@ -36,15 +45,48 @@ class AppImportSourceScreen extends ConsumerWidget {
     final inPreview =
         state.step == AppImportStep.preview ||
         state.step == AppImportStep.importing;
+    final finishOnBack =
+        state.viewingHistory ||
+        (fromOnboarding && state.step == AppImportStep.done);
+    Future<void> finish() async {
+      if (state.viewingHistory) {
+        controller.reset();
+      } else if (!fromOnboarding) {
+        context.go('/settings');
+      } else if (state.step == AppImportStep.undone) {
+        context.go('/onboarding');
+      } else {
+        final groups = state.receipt?.titlesByStatus;
+        final destination =
+            groups == null ||
+                groups.isEmpty ||
+                groups.containsKey(ItemStatus.inbox)
+            ? '/inbox'
+            : groups.containsKey(ItemStatus.nextAction)
+            ? '/do'
+            : '/review';
+        // Completing onboarding recreates the router. Navigate on its successor.
+        final container = ProviderScope.containerOf(context, listen: false);
+        await ref.read(onboardingCompleteProvider.notifier).complete();
+        container.read(routerProvider).go(destination);
+      }
+    }
+
     return PopScope(
       // Back from the preview or list choice returns to the source page;
       // nothing is written. Back never interrupts a write in progress.
       canPop:
           !state.busy &&
+          !finishOnBack &&
           state.step != AppImportStep.preview &&
           state.step != AppImportStep.appleLists,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !state.busy) controller.reset();
+        if (didPop || state.busy) return;
+        if (finishOnBack) {
+          finish();
+        } else {
+          controller.reset();
+        }
       },
       child: Scaffold(
         appBar: inPreview
@@ -67,8 +109,8 @@ class AppImportSourceScreen extends ConsumerWidget {
             AppImportStep.preview ||
             AppImportStep.importing => _Preview(state: state),
             AppImportStep.done ||
-            AppImportStep.undoing => _Result(state: state),
-            AppImportStep.undone => const _Undone(),
+            AppImportStep.undoing => _Result(state: state, onFinish: finish),
+            AppImportStep.undone => _Undone(state: state, onFinish: finish),
           },
         ),
       ),
@@ -81,9 +123,6 @@ const _tallButton = ButtonStyle(
   minimumSize: WidgetStatePropertyAll(Size(64, 48)),
 );
 
-/// Finishing returns to the settings screen, past both import pages.
-void _finish(BuildContext context) => context.go('/settings');
-
 String _errorText(AppImportState state, AppLocalizations l10n) =>
     switch (state.error!) {
       AppImportError.unrecognized => l10n.importErrorUnrecognized(
@@ -91,6 +130,8 @@ String _errorText(AppImportState state, AppLocalizations l10n) =>
       ),
       AppImportError.noTasks => l10n.importErrorNoTasks,
       AppImportError.unreadable => l10n.importErrorUnreadable,
+      AppImportError.invalidJson => l10n.importErrorInvalidJson,
+      AppImportError.encrypted => l10n.importErrorEncrypted,
       AppImportError.writeFailed => l10n.importErrorWrite,
       AppImportError.undoFailed => l10n.importErrorUndo,
       AppImportError.microsoftSignIn => l10n.importMicrosoftSignInError,
@@ -116,6 +157,7 @@ String _warningText(ImportWarning w, int n, AppLocalizations l10n) =>
       ImportWarning.notImported => l10n.importWarnNotImported(n),
       ImportWarning.sourceDetailsNotImported => l10n.importWarnSourceDetails(n),
       ImportWarning.unreadableRows => l10n.importWarnUnreadable(n),
+      ImportWarning.sectionFlowSimplified => l10n.importWarnSectionFlow(n),
     };
 
 /// The pinned bottom bar every step of the flow puts its buttons in.
@@ -236,6 +278,26 @@ class _SourceStepsState extends ConsumerState<_SourceSteps> {
                 _ErrorBanner(_errorText(state, l10n)),
                 const SizedBox(height: 8),
               ],
+              if (ref.watch(lastImportProvider(source)).valueOrNull
+                  case final receipt?)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.history),
+                    title: Text(l10n.importLastImport),
+                    subtitle: Text(
+                      [
+                        MaterialLocalizations.of(
+                          context,
+                        ).formatMediumDate(receipt.history!.importedAt),
+                        l10n.importTotalTasks(receipt.itemIds.length),
+                      ].join(' · '),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: reading
+                        ? null
+                        : () => controller.showLastImport(receipt),
+                  ),
+                ),
               if (isThings) ...[
                 Wrap(
                   spacing: 8,
@@ -628,6 +690,18 @@ class _Preview extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final ImportPreview p = state.preview!;
+    final details = p.mindwtrDetails;
+    final notes = p.warnings.entries
+        .where(
+          (entry) =>
+              details == null ||
+              !const {
+                ImportWarning.completedSkipped,
+                ImportWarning.repeatInNotes,
+                ImportWarning.unreadableRows,
+              }.contains(entry.key),
+        )
+        .toList();
     final importing = state.step == AppImportStep.importing;
     final controller = ref.read(appImportControllerProvider.notifier);
     final statusTiles = [
@@ -659,12 +733,18 @@ class _Preview extends ConsumerWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  l10n.importTotalTasks(p.total),
+                  details == null
+                      ? l10n.importTotalTasks(p.total)
+                      : l10n.importMindwtrTotal(p.total, details.sourceRows),
                   style: theme.textTheme.headlineMedium,
                 ),
               ),
               Text(l10n.importPreviewNothingYet),
-              if (state.previouslyImported) ...[
+              if (state.previouslyImported &&
+                  ((details?.alreadyImported ?? 0) == 0 ||
+                      state.plan!.items.any(
+                        (item) => item.stableId == null,
+                      ))) ...[
                 const SizedBox(height: 12),
                 _InfoCard(text: l10n.importDuplicateWarning),
               ],
@@ -675,6 +755,53 @@ class _Preview extends ConsumerWidget {
               if (state.source == ImportSourceApp.appleReminders) ...[
                 const SizedBox(height: 12),
                 _InfoCard(text: l10n.importAppleLimits),
+              ],
+              if (details != null) ...[
+                if (details.repeatedRows > 0) ...[
+                  const SizedBox(height: 8),
+                  _InfoCard(
+                    text: l10n.importMindwtrRepeatedRows(details.repeatedRows),
+                  ),
+                ],
+                if (details.alreadyImported > 0) ...[
+                  const SizedBox(height: 8),
+                  _InfoCard(
+                    text: l10n.importMindwtrAlreadyImported(
+                      details.alreadyImported,
+                    ),
+                  ),
+                ],
+                for (final group in [
+                  (
+                    titles: details.archived,
+                    single: l10n.importArchivedTask,
+                    many: l10n.importArchivedTasks,
+                  ),
+                  (
+                    titles: details.cancelled,
+                    single: l10n.importCancelledTask,
+                    many: l10n.importCancelledTasks,
+                  ),
+                  (
+                    titles: details.oneTime,
+                    single: l10n.importOneTimeTask,
+                    many: l10n.importOneTimeTasks,
+                  ),
+                ])
+                  if (group.titles.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _AffectedTasks(
+                      titles: group.titles,
+                      message: group.titles.length == 1
+                          ? group.single(group.titles.single)
+                          : group.many(group.titles.length),
+                    ),
+                  ],
+                if (p.warnings[ImportWarning.unreadableRows]
+                    case final count?) ...[
+                  const SizedBox(height: 8),
+                  _InfoCard(text: l10n.importWarnUnreadable(count)),
+                ],
               ],
               if (statusTiles.isNotEmpty) ...[
                 const SizedBox(height: 16),
@@ -689,7 +816,10 @@ class _Preview extends ConsumerWidget {
                     p.projects.where((x) => !x.isNew).length,
                   ),
                   initiallyExpanded: true,
-                  child: _ProjectList(projects: p.projects),
+                  child: _ProjectList(
+                    projects: p.projects,
+                    showAreas: details != null,
+                  ),
                 ),
               ],
               if (hasAreas) ...[
@@ -734,15 +864,14 @@ class _Preview extends ConsumerWidget {
                   ),
                 ),
               ],
-              if (p.warnings.isNotEmpty) ...[
+              if (notes.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 _PreviewCard(
                   title: l10n.importGoodToKnow,
-                  summary: l10n.importNotesCount(p.warnings.length),
+                  summary: l10n.importNotesCount(notes.length),
                   child: Column(
                     children: [
-                      for (final MapEntry(key: w, value: n)
-                          in p.warnings.entries)
+                      for (final MapEntry(key: w, value: n) in notes)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Row(
@@ -773,15 +902,23 @@ class _Preview extends ConsumerWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: FilledButton.icon(
-                  style: _tallButton,
-                  onPressed: importing ? null : controller.confirm,
-                  icon: const Icon(Icons.download_done),
-                  label: Text(
-                    l10n.importActionCount(p.total),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
+                child: details != null && p.writesNothing
+                    ? FilledButton.icon(
+                        style: _tallButton,
+                        onPressed: () =>
+                            controller.chooseFile(ImportSourceApp.mindwtr),
+                        icon: const Icon(Icons.folder_open),
+                        label: Text(l10n.importChooseFile),
+                      )
+                    : FilledButton.icon(
+                        style: _tallButton,
+                        onPressed: importing ? null : controller.confirm,
+                        icon: const Icon(Icons.download_done),
+                        label: Text(
+                          l10n.importActionCount(p.total),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
               ),
             ],
           ),
@@ -789,6 +926,71 @@ class _Preview extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// A single consequence is readable immediately. For a batch, keep the
+/// preview compact and build the affected titles on demand as the user scrolls.
+class _AffectedTasks extends StatelessWidget {
+  const _AffectedTasks({required this.titles, required this.message});
+
+  final List<String> titles;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    if (titles.length == 1) return _InfoCard(text: message);
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.secondaryContainer,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        textColor: scheme.onSecondaryContainer,
+        iconColor: scheme.onSecondaryContainer,
+        leading: const Icon(Icons.info_outline, size: 20),
+        title: Text(message),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _showTaskTitles(context, message, titles),
+      ),
+    );
+  }
+}
+
+void _showTaskTitles(
+  BuildContext context,
+  String message,
+  List<String> titles,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      top: false,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Semantics(
+              header: true,
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: ListView.builder(
+              itemCount: titles.length,
+              itemBuilder: (context, index) =>
+                  ListTile(title: Text(titles[index])),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Big-number tiles, three per row (two at large text), wrapping freely.
@@ -888,8 +1090,9 @@ class _PreviewCard extends StatelessWidget {
 
 /// The first three projects, then a button revealing the rest.
 class _ProjectList extends StatefulWidget {
-  const _ProjectList({required this.projects});
-  final List<({String title, int actions, bool isNew})> projects;
+  const _ProjectList({required this.projects, required this.showAreas});
+  final bool showAreas;
+  final List<PreviewProject> projects;
 
   @override
   State<_ProjectList> createState() => _ProjectListState();
@@ -909,7 +1112,9 @@ class _ProjectListState extends State<_ProjectList> {
       children: [
         for (final project in shown)
           _CountRow(
-            label: project.title,
+            label: widget.showAreas
+                ? '${project.area ?? l10n.filterNoArea} › ${project.title}'
+                : project.title,
             value: l10n.importProjectActions(project.actions),
             badge: project.isNew
                 ? l10n.importProjectNew
@@ -964,8 +1169,42 @@ class _NamesBlock extends StatelessWidget {
 }
 
 class _Result extends ConsumerWidget {
-  const _Result({required this.state});
+  const _Result({required this.state, required this.onFinish});
+  final VoidCallback onFinish;
   final AppImportState state;
+
+  Future<void> _undo(BuildContext context, WidgetRef ref) async {
+    if (state.viewingHistory) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          final l10n = AppLocalizations.of(dialogContext);
+          final colors = Theme.of(dialogContext).colorScheme;
+          return AlertDialog(
+            scrollable: true,
+            title: Text(l10n.importUndoConfirmTitle),
+            content: Text(l10n.importUndoHint),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.error,
+                  foregroundColor: colors.onError,
+                ),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(l10n.importUndo),
+              ),
+            ],
+          );
+        },
+      );
+      if (confirmed != true || !context.mounted) return;
+    }
+    await ref.read(appImportControllerProvider.notifier).undo();
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -993,7 +1232,38 @@ class _Result extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Text(l10n.importDoneBody, textAlign: TextAlign.center),
+        if (state.receipt!.lastReminderAt case final at? when !working)
+          ImportReminderWarning(lastReminderAt: at),
+        if (state.receipt!.titlesByStatus.isNotEmpty) ...[
+          for (final status in ItemStatus.values)
+            if (state.receipt!.titlesByStatus[status] case final titles?)
+              ListTile(
+                title: Text(
+                  '${status.localizedLabel(l10n)} (${titles.length})',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: working
+                    ? null
+                    : () => _showTaskTitles(
+                        context,
+                        status.localizedLabel(l10n),
+                        titles,
+                      ),
+              ),
+          const SizedBox(height: 12),
+        ],
+        Text(
+          // Right after importing nothing has changed yet, so Undo removes
+          // exactly what was added. Later, edited tasks are kept.
+          state.viewingHistory || state.source == ImportSourceApp.mindwtr
+              ? l10n.importUndoHint
+              : l10n.importDoneBody,
+          textAlign: TextAlign.center,
+        ),
+        if (state.prioritiesTurnedOn) ...[
+          const SizedBox(height: 8),
+          Text(l10n.importPrioritiesTurnedOn, textAlign: TextAlign.center),
+        ],
         if (state.receipt!.remindersFailed) ...[
           const SizedBox(height: 8),
           Text(l10n.importRemindersFailed, textAlign: TextAlign.center),
@@ -1010,15 +1280,13 @@ class _Result extends ConsumerWidget {
           children: [
             OutlinedButton.icon(
               style: _tallButton,
-              onPressed: working
-                  ? null
-                  : ref.read(appImportControllerProvider.notifier).undo,
+              onPressed: working ? null : () => _undo(context, ref),
               icon: const Icon(Icons.undo),
               label: Text(l10n.importUndo),
             ),
             FilledButton(
               style: _tallButton,
-              onPressed: working ? null : () => _finish(context),
+              onPressed: working ? null : onFinish,
               child: Text(l10n.importFinish),
             ),
           ],
@@ -1029,7 +1297,9 @@ class _Result extends ConsumerWidget {
 }
 
 class _Undone extends StatelessWidget {
-  const _Undone();
+  const _Undone({required this.state, required this.onFinish});
+  final AppImportState state;
+  final VoidCallback onFinish;
 
   @override
   Widget build(BuildContext context) {
@@ -1051,12 +1321,18 @@ class _Undone extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Text(l10n.importUndoneBody, textAlign: TextAlign.center),
+        if (state.keptTasks > 0)
+          Text(
+            l10n.importUndoKept(state.keptTasks),
+            textAlign: TextAlign.center,
+          )
+        else if (state.source != ImportSourceApp.mindwtr)
+          Text(l10n.importUndoneBody, textAlign: TextAlign.center),
         const SizedBox(height: 24),
         Center(
           child: FilledButton(
             style: _tallButton,
-            onPressed: () => _finish(context),
+            onPressed: onFinish,
             child: Text(l10n.importFinish),
           ),
         ),

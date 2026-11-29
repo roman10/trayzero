@@ -60,14 +60,9 @@ void main() {
         ),
       ], now: now);
       expect(p.items.map((i) => i.title), ['Parent', 'Child']);
-      expect(
-        byTitle(p, 'Parent').notes,
-        'Section: Preparation\n\nKeep this note with Parent',
-      );
-      expect(
-        byTitle(p, 'Child').notes,
-        'Section: Preparation\n\nSubtask of: Parent',
-      );
+      expect(p.items.map((i) => i.section), ['Preparation', 'Preparation']);
+      expect(byTitle(p, 'Parent').notes, 'Keep this note with Parent');
+      expect(byTitle(p, 'Child').notes, 'Subtask of: Parent');
       expect(p.warnings, isNot(contains(ImportWarning.unreadableRows)));
     });
 
@@ -99,15 +94,35 @@ void main() {
       expect(call.timeEstimateMinutes, 15);
     });
 
-    test('sections and subtasks are kept in notes', () {
+    test('sections become project sections; subtasks stay in notes', () {
+      expect(plan.projects.single.sections, ['Clear out']);
+      expect(byTitle(plan, 'Call hardware store').section, isNull);
       final sort = byTitle(plan, 'Sort boxes');
-      expect(sort.notes, 'Section: Clear out');
+      expect(sort.section, 'Clear out');
+      expect(sort.notes, isNull);
       final label = byTitle(plan, 'Label the bins');
-      expect(
-        label.notes,
-        'Line one\nLine two\n\nSection: Clear out\n\nSubtask of: Sort boxes',
-      );
+      expect(label.section, 'Clear out');
+      expect(label.notes, 'Line one\nLine two\n\nSubtask of: Sort boxes');
       expect(plan.warnings[ImportWarning.subtasksFlattened], 1);
+      expect(plan.warnings[ImportWarning.sectionsInNotes], isNull);
+    });
+
+    test('empty sections are kept; lists such as Inbox note them', () {
+      const csv =
+          'TYPE,CONTENT\n'
+          'section,Later\n'
+          'section,Now\n'
+          'task,Sweep\n';
+      final p = parseTodoist([
+        (name: 'Garage.csv', text: csv),
+        (name: 'Inbox.csv', text: csv),
+      ], now: now);
+      expect(p.projects.single.sections, ['Later', 'Now']);
+      final [inProject, inInbox] = p.items;
+      expect((inProject.section, inProject.notes), ('Now', null));
+      expect((inInbox.project, inInbox.section), (null, null));
+      expect(inInbox.notes, 'Section: Now');
+      expect(p.warnings[ImportWarning.sectionsInNotes], 1);
     });
 
     test('DATE becomes the start date when a DEADLINE exists', () {
@@ -125,11 +140,11 @@ void main() {
 
       final cafe = byTitle(plan, 'Café Größe 日本語');
       expect(cafe.repeat, isNull);
-      expect(cafe.notes, 'Section: Clear out\n\nRepeats: every 2nd tue');
+      expect(cafe.notes, 'Repeats: every 2nd tue');
       expect(plan.warnings[ImportWarning.repeatInNotes], 1);
 
       final gutters = byTitle(plan, 'Check gutters');
-      expect(gutters.notes, 'Section: Clear out\n\nDate: someday soonish');
+      expect(gutters.notes, 'Date: someday soonish');
       expect(plan.warnings[ImportWarning.unparsedDate], 1);
     });
 
@@ -190,8 +205,7 @@ void main() {
       expect(paint.tags, ['@errands', 'weekend']);
       expect(
         paint.notes,
-        'Colours: white, grey\nCheck the ceiling\n\nFolder: Home\n\n'
-        'Section: Prep',
+        'Colours: white, grey\nCheck the ceiling\n\nFolder: Home',
       );
       expect(plan.warnings[ImportWarning.notImported], 1);
     });
@@ -211,6 +225,30 @@ void main() {
         byTitle(plan, 'Buy brushes').notes,
         'Folder: Home\n\nSubtask of: Paint the hallway',
       );
+    });
+
+    test('columns become sections of the list project (ADR 0015)', () {
+      expect(plan.projects.first.sections, ['Prep']);
+      expect(byTitle(plan, 'Paint the hallway').section, 'Prep');
+      // A subtask sits in its parent's column.
+      expect(byTitle(plan, 'Buy brushes').section, 'Prep');
+      expect(byTitle(plan, 'Paint codes').section, isNull);
+
+      const header =
+          'Folder Name,List Name,Title,Kind,Status,Column Name,Column Order';
+      final p = parseTickTick(
+        '$header\n'
+        ',Garage,Sweep,TEXT,0,Later,20\n'
+        ',Garage,Sort,TEXT,0,Now,10\n'
+        ',Garage,Done,TEXT,2,Archive,0\n'
+        ',Garage,Manual,NOTE,0,Docs,5\n'
+        ',Inbox,Call,TEXT,0,Today,1\n',
+      );
+      expect(p.projects.single.sections, ['Now', 'Later']);
+      expect(byTitle(p, 'Manual').notes, 'Section: Docs');
+      expect(byTitle(p, 'Call').notes, 'Section: Today');
+      expect(byTitle(p, 'Call').section, isNull);
+      expect(p.warnings[ImportWarning.sectionsInNotes], 2);
     });
 
     test('all-day and floating values keep their wall date across offsets', () {
@@ -391,6 +429,34 @@ void main() {
         ('Pay rent', null, ItemStatus.inbox),
       ]);
       expect(p.projects.map((x) => x.outcome), [null, null]);
+    });
+
+    test('a heading directly inside a project is a section (ADR 0015)', () {
+      final p = parseTaskPaper(
+        'Kitchen:\n'
+        '\tPrep:\n'
+        '\t\t- Measure walls\n'
+        '\t\tDeep:\n'
+        '\t\t\t- Buy tape\n'
+        '\t- Pick colour\n'
+        '\tEmpty:\n'
+        '\tDone part: @done\n'
+        '\t\t- Old\n'
+        'Inbox:\n'
+        '\tLater:\n'
+        '\t\t- Sort mail\n',
+        source: ImportSourceApp.plainText,
+        now: now,
+      );
+      expect(p.projects.single.sections, ['Prep', 'Empty']);
+      expect(p.items.map((i) => (i.title, i.project, i.section, i.notes)), [
+        ('Measure walls', 'Kitchen', 'Prep', null),
+        ('Buy tape', 'Kitchen', 'Prep', 'Section: Deep'),
+        ('Pick colour', 'Kitchen', null, null),
+        ('Sort mail', null, null, 'Section: Later'),
+      ]);
+      expect(p.warnings[ImportWarning.sectionsInNotes], 2);
+      expect(p.warnings[ImportWarning.completedSkipped], 1);
     });
 
     test('blank input has nothing to import', () {

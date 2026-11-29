@@ -5,4 +5,5 @@
     <dimen name="today_widget_header_height">26dp</dimen>
     <dimen name="today_widget_overflow_height">24dp</dimen>
     <dimen name="today_widget_row_height">48dp</dimen>
+    <dimen name="inbox_list_horizontal_padding">6dp</dimen>
 </resources>

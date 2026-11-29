@@ -13,6 +13,8 @@
 "All done for today" = "Tout est fait pour aujourd’hui";
 "Nothing focused yet" = "Rien en focus pour l’instant";
 "Plan your day" = "Planifier ma journée";
+"Today is turned off" = "Aujourd’hui est désactivé";
+"Turn on in More" = "Activer dans Plus";
 "Your focused items for today. Tap a circle to complete." = "Vos éléments en focus pour aujourd’hui. Touchez un cercle pour terminer.";
 "Complete Item" = "Terminer l’élément";
 "Item" = "Élément";
@@ -21,8 +23,15 @@
 "Opens Trayzero's quick capture sheet." = "Ouvre la capture rapide de Trayzero.";
 "Show Today" = "Afficher Aujourd’hui";
 "Opens the items you focused for today." = "Ouvre vos éléments en focus pour aujourd’hui.";
-"item in Inbox" = "élément dans la boîte";
-"items in Inbox" = "éléments dans la boîte";
-"+ Capture" = "+ Capturer";
 "Trayzero Inbox" = "Boîte Trayzero";
 "See your unprocessed inbox count and capture in one tap." = "Voyez le nombre d’éléments à traiter et capturez d’un geste.";
+"Inbox" = "Boîte de réception";
+"Capture" = "Capturer";
+"%lld captured" = "Captures enregistrées : %lld";
+"Open Inbox" = "Ouvrir la boîte de réception";
+"Process Inbox" = "Traiter la boîte";
+"Inbox list" = "Liste de réception";
+"See your inbox items and capture new ones." = "Consultez les éléments de la boîte de réception et ajoutez-en de nouveaux.";
+"Inbox clear" = "Boîte de réception vide";
+"Undo" = "Annuler";
+"Undo completion of %@" = "Annuler la validation de « %@ »";

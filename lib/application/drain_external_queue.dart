@@ -7,9 +7,9 @@ import 'capture_item.dart';
 import 'complete_item.dart';
 
 /// Applies work queued outside the app (ADR 0009): Today widget checkbox
-/// taps and iOS "Add to Inbox" captures. Extensions and widgets cannot
-/// open the database, so they append to a shared queue; this use case runs
-/// each entry through the same use case an in-app action would hit.
+/// taps and quick captures from Android's widget or iOS Shortcuts. The
+/// entry points append to a shared queue so the main app can apply each
+/// entry through the same use case an in-app action would hit.
 ///
 /// Acknowledges successfully applied or redundant entries after the use cases
 /// return. Failed entries remain queued for the next drain. Concurrent drains
@@ -61,6 +61,32 @@ final class DrainExternalQueue {
       debugPrint('[widget] queue read FAILED: $e\n$st');
       return;
     }
+    final captureReceipts = <String>[];
+    final failedCaptures = <String>{};
+    for (final c in queue.captures) {
+      try {
+        await _capture(c);
+        captureReceipts.add(c.receipt);
+      } catch (e, st) {
+        failedCaptures.add('widget-capture-${c.receipt}');
+        debugPrint('[widget] queued capture FAILED: $e\n$st');
+      }
+    }
+    if (captureReceipts.isNotEmpty) {
+      try {
+        await _publishInbox(captureReceipts);
+        await _bridge.acknowledgeQueue(captureReceipts: captureReceipts);
+      } catch (e, st) {
+        debugPrint('[widget] capture acknowledgment FAILED: $e\n$st');
+      }
+    }
+    // A widget row can be completed before Flutter has imported its capture.
+    await _applyWidgetActions(
+      queue.inboxActions.where((a) => !failedCaptures.contains(a.id)).toList(),
+      today: false,
+      captureReceipts: captureReceipts,
+    );
+    await _applyWidgetActions(queue.todayActions, today: true);
     final completionReceipts = <String>[];
     for (final c in queue.completions) {
       try {
@@ -79,20 +105,44 @@ final class DrainExternalQueue {
         debugPrint('[widget] completion acknowledgment FAILED: $e\n$st');
       }
     }
-    final captureReceipts = <String>[];
-    for (final c in queue.captures) {
+  }
+
+  Future<void> _publishInbox(List<String> captureReceipts) async {
+    final inbox = await _items.getInboxWidget();
+    await _bridge.publishInbox(
+      InboxWidgetSnapshot(
+        count: inbox.count,
+        items: inbox.items,
+        appliedCaptureReceipts: captureReceipts,
+      ),
+    );
+  }
+
+  Future<void> _applyWidgetActions(
+    List<QueuedInboxAction> actions, {
+    required bool today,
+    List<String> captureReceipts = const [],
+  }) async {
+    for (final action in actions) {
       try {
-        await _capture(c);
-        captureReceipts.add(c.receipt);
+        final applied = await _completeItem.applyWidgetAction(
+          action,
+          today: today,
+        );
+        if (today) {
+          await _publishTodayAfterCompletion?.call();
+        } else {
+          await _publishInbox(captureReceipts);
+        }
+        await _bridge.acknowledgeQueue(
+          inboxActionReceipts: [if (!today) action.receipt],
+          todayActionReceipts: [if (today) action.receipt],
+          rejectedTokens: [if (!applied) action.token],
+        );
       } catch (e, st) {
-        debugPrint('[widget] queued capture FAILED: $e\n$st');
-      }
-    }
-    if (captureReceipts.isNotEmpty) {
-      try {
-        await _bridge.acknowledgeQueue(captureReceipts: captureReceipts);
-      } catch (e, st) {
-        debugPrint('[widget] capture acknowledgment FAILED: $e\n$st');
+        // Keep Undo behind its completion when a write or acknowledgment fails.
+        debugPrint('[widget] widget action FAILED: $e\n$st');
+        break;
       }
     }
   }
@@ -111,7 +161,7 @@ final class DrainExternalQueue {
     await _completeItem(c.id, at: c.at);
   }
 
-  /// Raw capture: Siri text is not run through the quick-capture parser,
+  /// Raw capture: external text is not run through the quick-capture parser,
   /// because there is no chip preview to undo a misreading (ADR 0009).
   Future<void> _capture(QueuedCapture c) async {
     final text = c.text.trim();
@@ -121,6 +171,7 @@ final class DrainExternalQueue {
       title: long ? '${_cut(text, _maxTitle - 3)}…' : text,
       notes: long ? text : null,
       queuedCaptureId: 'widget-capture-${c.receipt}',
+      capturedAt: c.at,
     );
   }
 

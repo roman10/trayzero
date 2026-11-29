@@ -11,10 +11,13 @@ extension ItemRowMapper on ItemRow {
         notes: notes,
         status: status,
         projectId: projectId,
+        sectionId: sectionId,
+        areaId: areaId,
         contextId: contextId,
         dueAt: dueAt,
         deferUntil: deferUntil,
         waitingOn: waitingOn,
+        priority: priority,
         energy: energy,
         timeEstimateMinutes: timeEstimateMinutes,
         isTwoMin: isTwoMin,
@@ -54,10 +57,13 @@ extension ItemMapper on Item {
         notes: Value(notes),
         status: Value(status),
         projectId: Value(projectId),
+        sectionId: Value(sectionId),
+        areaId: Value(areaId),
         contextId: Value(contextId),
         dueAt: Value(dueAt),
         deferUntil: Value(deferUntil),
         waitingOn: Value(waitingOn),
+        priority: Value(priority),
         energy: Value(energy),
         timeEstimateMinutes: Value(timeEstimateMinutes),
         isTwoMin: Value(isTwoMin),
@@ -94,6 +100,7 @@ extension ProjectRowMapper on ProjectRow {
         createdAt: createdAt,
         updatedAt: updatedAt,
         lastReviewedAt: lastReviewedAt,
+        sequential: sequential,
       );
 }
 
@@ -108,6 +115,25 @@ extension ProjectMapper on Project {
         createdAt: Value(createdAt),
         updatedAt: Value(updatedAt),
         lastReviewedAt: Value(lastReviewedAt),
+        sequential: Value(sequential),
+      );
+}
+
+extension ProjectSectionRowMapper on ProjectSectionRow {
+  Section toEntity() => Section(
+        id: id,
+        projectId: projectId,
+        title: title,
+        sortOrder: sortOrder,
+      );
+}
+
+extension SectionMapper on Section {
+  ProjectSectionRow toRow() => ProjectSectionRow(
+        id: id,
+        projectId: projectId,
+        title: title,
+        sortOrder: sortOrder,
       );
 }
 

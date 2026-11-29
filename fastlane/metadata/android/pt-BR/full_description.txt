@@ -1,0 +1,31 @@
+Tire as ideias da cabeça e saiba o que fazer a seguir. Trayzero é um organizador pessoal de tarefas inspirado no método Getting Things Done (GTD). Reúna tudo na caixa de entrada, transforme ideias em próximas ações e saiba o que fazer agora.
+
+Suas tarefas, notas e anexos ficam no seu dispositivo. O app funciona offline, sem conta Trayzero e sem anúncios. Todos os recursos estão disponíveis sem compras.
+
+Capture ideias na hora
+Adicione tarefas de qualquer tela, compartilhe textos e links com a caixa de entrada ou use o widget na tela inicial. Dite uma ideia com o reconhecimento de voz do dispositivo ou anexe fotos e gravações.
+
+Esvazie a caixa de entrada
+O processamento guiado ajuda a decidir o que fazer com cada item. Existe uma ação a tomar? Dá para fazer em dois minutos? É a próxima ação de um projeto, algo para delegar ou uma ideia para depois?
+
+Organize projetos e próximas ações
+Use listas para próximas ações, projetos, itens aguardando resposta, ideias para algum dia, calendário e referências. Defina o resultado esperado de cada projeto. Filtre tarefas por contexto, tempo disponível e energia. Se quiser, ative Hoje em Mais para planejar o dia, ver as tarefas de hoje e marcá-las como concluídas no widget interativo.
+
+Faça sua revisão semanal
+A revisão guiada ajuda a recolher pendências e revisar ações, projetos e compromissos. Pause e continue de onde parou.
+
+Lembre-se do que importa
+Defina prazos, acompanhamentos e tarefas recorrentes. Conclua ou adie tarefas diretamente nas notificações. Você também pode enviar itens programados para o calendário do sistema. Os lembretes dependem das permissões e configurações do dispositivo.
+
+Traga suas tarefas com você
+Importe arquivos compatíveis do Todoist, TickTick, Nirvana, Google Tasks, Things 3 ou OmniFocus, ou cole uma lista em texto. Também é possível fazer uma importação pontual do Microsoft To Do. Confira a prévia antes de importar e desfaça a importação se precisar.
+
+Mantenha suas cópias de segurança
+Exporte e restaure backups em JSON com anexos ou ative backups automáticos em uma pasta à sua escolha. Os arquivos não são criptografados. Se você escolher uma pasta sincronizada, o provedor dessa pasta gerencia a sincronização. Trayzero não sincroniza tarefas entre dispositivos.
+
+Código aberto, apoio opcional
+O código-fonte está em github.com/roman10/trayzero. Gorjetas e a assinatura de apoio são opcionais e não liberam recursos. O Google Play processa as compras. Nos builds com faturamento direto do Google Play, o serviço do Trayzero pode concluir gorjetas aprovadas mesmo com o app fechado. Consulte a política de privacidade para saber mais.
+
+Trayzero é um app independente e não é afiliado, endossado ou patrocinado pela David Allen Company. “Getting Things Done” e “GTD” são marcas da David Allen Company.
+
+Política de privacidade: https://trayzero.app/privacy

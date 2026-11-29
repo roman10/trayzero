@@ -176,8 +176,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingSeedTitle => '准备就绪';
 
   @override
-  String get onboardingSeedBody =>
-      '默认情境（@phone、@computer、@errands、@home、@office、@anywhere、@waiting）已经为你预置好。可以在「设置」里增加或修改。';
+  String onboardingSeedBody(String more, String contexts) {
+    return '默认情境（@phone、@computer、@errands、@home、@office、@anywhere、@waiting）已经为你预置好。可以在「$more → $contexts」里增加或修改。';
+  }
 
   @override
   String get onboardingSeedSampleLabel => '添加示例项目';
@@ -195,13 +196,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get projectSectionOnHold => '搁置';
 
   @override
+  String get projectSectionDropped => '已放弃';
+
+  @override
   String get sampleProjectTitle => '充分利用 GTD';
 
   @override
   String get sampleProjectOutcome => '每天把收件箱处理到零，并在每周五进行每周回顾。';
 
   @override
-  String get sampleItemReadPrimer => '在设置中阅读 GTD 入门介绍';
+  String sampleItemReadPrimer(String guide, String more) {
+    return '在「$more」中阅读「$guide」';
+  }
 
   @override
   String get sampleItemEmptyEmail => '把我的邮件收件箱清空到这里';
@@ -305,6 +311,17 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String linkedInboxItemsSnackbar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已将 $count 项关联到项目，仍留在收件箱待厘清。',
+      one: '已将 1 项关联到项目，仍留在收件箱待厘清。',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String movedItemsSnackbar(int count, String destination) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -318,6 +335,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String selectionCountTitle(int count) {
     return '已选 $count 项';
+  }
+
+  @override
+  String captureShowProjects(int count) {
+    return '查看全部 $count 个项目';
   }
 
   @override
@@ -381,6 +403,48 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actionableYes => '需要——有事要做';
 
   @override
+  String get thirdTab => '第三个标签页';
+
+  @override
+  String get referenceInReview => '可从「回顾」打开参考资料。';
+
+  @override
+  String get projectsInMore => '可从「更多」打开项目。';
+
+  @override
+  String get referenceRename => '重命名分组';
+
+  @override
+  String get referenceRemove => '移除分组';
+
+  @override
+  String referenceRemoveTitle(String name) {
+    return '移除“$name”？';
+  }
+
+  @override
+  String referenceRemoveBody(int count) {
+    return '将返回未分组的参考资料：$count 条。';
+  }
+
+  @override
+  String get referenceNameTaken => '已有同名分组。';
+
+  @override
+  String get referenceFindSection => '查找分组';
+
+  @override
+  String get referenceSearchHint => '搜索分组、事项和备注';
+
+  @override
+  String referenceCreateNamed(String name) {
+    return '创建“$name”';
+  }
+
+  @override
+  String get referenceFileIn => '归入…';
+
+  @override
   String get actionableReference => '不需要——留作参考';
 
   @override
@@ -414,7 +478,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get capturedLabel => '已收集';
 
   @override
+  String get processEditCaptured => '编辑标题和备注';
+
+  @override
   String get engageTitle => '现在去做';
+
+  @override
+  String engageUpcomingCount(int count) {
+    return '$count 个待开始的行动';
+  }
+
+  @override
+  String engageNextAvailable(String date) {
+    return '下一项行动可于$date开始。';
+  }
+
+  @override
+  String get engageViewUpcoming => '查看待开始的行动';
+
+  @override
+  String get engageUpcomingTitle => '待开始的行动';
 
   @override
   String get engageEmptyTitle => '还没有下一步行动';
@@ -596,7 +679,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get somedayEmpty => '没有「将来 / 也许」的事项。';
 
   @override
-  String get referenceEmpty => '没有参考资料。';
+  String get referenceEmpty => '还没有参考资料';
+
+  @override
+  String get referenceEmptyMessage => '将收集箱中的条目厘清为参考资料，即可保存在这里，也可以放入分区。';
 
   @override
   String get completedThisWeek => '本周已完成';
@@ -799,6 +885,59 @@ class AppLocalizationsZh extends AppLocalizations {
   String get weeklyBackupReminderDescription => '每周日早上提醒我导出并保存备份。';
 
   @override
+  String notificationDueTitle(String title) {
+    return '截止：$title';
+  }
+
+  @override
+  String notificationSoonTitle(String title) {
+    return '即将截止：$title';
+  }
+
+  @override
+  String notificationReadyTitle(String title) {
+    return '可以开始：$title';
+  }
+
+  @override
+  String get notificationReadyBody => '延迟的事项现在可以处理了。';
+
+  @override
+  String get notificationWeeklyReviewTitle => '每周回顾时间到了';
+
+  @override
+  String get notificationWeeklyReviewBody => '过一遍收件箱、清单和项目，让你的系统保持可靠。';
+
+  @override
+  String get notificationBackupTitle => '备份你的 Trayzero 数据';
+
+  @override
+  String notificationBackupBody(String more, String backup) {
+    return '打开$more → $backup，把副本保存到这台设备以外的地方。';
+  }
+
+  @override
+  String get notificationActionSnooze => '1 天后提醒';
+
+  @override
+  String get notificationActionDone => '标记为完成';
+
+  @override
+  String get notificationActionMoveToNextActions => '移到下一步行动';
+
+  @override
+  String get notificationActionStartReview => '开始回顾';
+
+  @override
+  String get notificationActionBackUpNow => '立即备份';
+
+  @override
+  String get notificationChannelName => '提醒';
+
+  @override
+  String get notificationChannelDescription => 'Trayzero 的任务和回顾提醒';
+
+  @override
   String get importConfirmTitle => '导入这份备份？';
 
   @override
@@ -852,6 +991,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get titleLabel => '标题';
+
+  @override
+  String get titleRequired => '请输入标题';
+
+  @override
+  String titleRequiredKeepsPrevious(String title) {
+    return '标题不能为空。离开后将保留“$title”。';
+  }
 
   @override
   String get notesLabel => '备注';
@@ -1000,6 +1147,26 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get areaOfFocus => '关注领域';
+
+  @override
+  String get useProjectArea => '使用项目的领域';
+
+  @override
+  String projectAreaName(String name) {
+    return '$name（继承自项目）';
+  }
+
+  @override
+  String get filterNoArea => '无领域';
+
+  @override
+  String get filterAllAreas => '所有领域';
+
+  @override
+  String get areasUsage => '在任务和项目详情中设置领域。在下一步行动中使用领域筛选器切换。';
+
+  @override
   String get areasTitle => '职责范围';
 
   @override
@@ -1009,7 +1176,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get renameArea => '重命名范围';
 
   @override
-  String get areasEmptyMessage => '还没有职责范围。范围是你长期负责的领域——健康、事业、家庭——用来归纳项目。';
+  String get areasEmptyMessage => '创建家庭、学习或个人等领域，对任务和项目进行分组。';
 
   @override
   String get areaNameHint => '例如：健康、事业、家庭';
@@ -1020,7 +1187,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get deleteAreaWarning => '此范围下的项目会变成未归类（但不会被删除）。';
+  String get deleteAreaWarning => '任务和项目会保留，与此领域的关联将被清除。';
 
   @override
   String get contextsTitle => '情境';
@@ -1051,6 +1218,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get deleteContextWarning => '使用此情境的事项会失去该情境。';
+
+  @override
+  String get contextNameTaken => '已有同名情境。';
 
   @override
   String get calendarSyncTitle => '日历同步';
@@ -1120,6 +1290,34 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gtdStage1Body => '把所有让你分心的事情——任务、点子、担忧——都扔进收件箱。先不筛选，也不整理。';
+
+  @override
+  String get captureHomeScreenTitle => '从主屏幕收集';
+
+  @override
+  String get captureAndroidWidgetHelp =>
+      '添加收件箱小组件，即可记录想法并返回主屏幕。如需显示条目标题，请在小组件列表中选择“收件箱列表”。';
+
+  @override
+  String get captureWidgetManual => '长按主屏幕，选择“小组件”→“Trayzero”→“Trayzero 收件箱”。';
+
+  @override
+  String get captureAddWidget => '添加收件箱小组件';
+
+  @override
+  String get captureIosWidgetHelp =>
+      '长按主屏幕，轻点“编辑”→“添加小组件”，搜索“Trayzero”并选择收件箱小组件。如需显示条目标题，请在小组件列表中选择“收件箱列表”。';
+
+  @override
+  String get capturePinShortcutHelp =>
+      '若要一键访问，请创建包含 Trayzero“添加到收件箱”操作的快捷指令。将“文本”设为“每次询问”，再从快捷指令菜单选择“添加到主屏幕”。';
+
+  @override
+  String get captureShortcutsHelp =>
+      '在“快捷指令”中找到 Trayzero，运行“添加到收件箱”，无需打开 Trayzero 即可记录文字。';
+
+  @override
+  String get captureOpenShortcuts => '打开快捷指令';
 
   @override
   String get gtdStage2Body => '一次拿一件，决定它是什么。处理流程会带你走完这棵决策树：';
@@ -1320,6 +1518,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get weeklyReviewResume => '继续每周回顾';
 
   @override
+  String get weeklyReviewStartOver => '重新开始';
+
+  @override
+  String get weeklyReviewStartOverTitle => '要重新开始每周回顾吗？';
+
+  @override
+  String get weeklyReviewStartOverBody =>
+      '这次回顾的进度将被清除，并从第一步重新开始。你对事项和项目所做的更改会保留。';
+
+  @override
   String get weeklyReviewProgressSaved => '离开页面后，回顾进度仍会保留。';
 
   @override
@@ -1360,6 +1568,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get singleStepProject => '否 — 这是一个项目';
+
+  @override
+  String projectFirstActionTitle(String title) {
+    return '确定“$title”的下一步行动';
+  }
 
   @override
   String get projectRule => '项目是需要多个行动步骤、并能在一年内完成的成果。';
@@ -1423,6 +1636,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noProject => '无项目';
+
+  @override
+  String repeatNumberRangeError(int minimum) {
+    return '请输入 $minimum 到 999 之间的数字。';
+  }
 
   @override
   String get decreaseRepeatInterval => '缩短重复间隔';
@@ -1981,6 +2199,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String importWarnSectionFlow(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个项目混用了顺序和并行分区，现在所有分区都按顺序进行',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String importDoneTitle(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1991,7 +2219,25 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get importLastImport => '上次导入';
+
+  @override
+  String get importUndoConfirmTitle => '撤销此次导入？';
+
+  @override
+  String get importUndoHint => '撤销导入会移除导入后未更改的任务。你更改过的任务会保留。';
+
+  @override
+  String importUndoKept(int count) {
+    return '已保留你更改过的 $count 个任务。';
+  }
+
+  @override
   String get importDoneBody => '改主意了？撤销只会移除这次导入添加的内容，不影响其他。';
+
+  @override
+  String get importPrioritiesTurnedOn =>
+      '已开启行动优先级，以便显示导入的优先级。可在“更多”›“工作流程”中关闭。';
 
   @override
   String get importUndo => '撤销导入';
@@ -2006,6 +2252,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importUndoneBody => '这次导入添加的所有内容都已移除。';
 
   @override
+  String get importRemindersBlockedBody => '开启通知即可收到已导入任务的提醒。';
+
+  @override
   String get importRemindersFailed => '部分提醒暂时无法设置，将在下次打开应用时设置。';
 
   @override
@@ -2018,6 +2267,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importErrorUnreadable => '无法读取此文件。请选择文本、CSV 或 ZIP 导出文件。';
+
+  @override
+  String get importErrorInvalidJson => '此 Mindwtr 文件已损坏或不完整。请重新导出备份后再试。';
+
+  @override
+  String get importErrorEncrypted =>
+      '此 Mindwtr 文件已加密，Trayzero 无法读取。请在 Mindwtr 中使用设置 → 数据 → 导出备份 (JSON)，而不是同步文件。';
 
   @override
   String get importErrorWrite => '导入失败，未添加任何内容。';
@@ -2180,7 +2436,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String importWarnDetailsInNotes(int count) {
-    return '$count 个任务的清单或领域信息保留在备注中';
+    return '$count 个任务的附加信息保留在备注中';
   }
 
   @override
@@ -2253,7 +2509,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get skipDelegationDescription => '在两分钟规则之后，直接询问是否只需一步行动。';
 
   @override
+  String get todaySettingTitle => '今天和每日规划';
+
+  @override
+  String get todaySettingDescription =>
+      '在“执行”中添加“今天”视图：为要专注的事项加星，并在每天早上规划。可选——不用它，GTD 也照样可行。';
+
+  @override
   String get moreGroupData => '数据';
+
+  @override
+  String get moreGroupWorkflow => '工作流程';
+
+  @override
+  String moreRemindersSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已开启 $count 项',
+      zero: '全部关闭',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get moreOn => '开';
@@ -2378,6 +2655,58 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importSubTickTick => '备份 CSV';
+
+  @override
+  String importMindwtrRepeatedRows(int count) {
+    return '将跳过文件中的 $count 个重复行。';
+  }
+
+  @override
+  String importMindwtrAlreadyImported(int count) {
+    return '已导入 $count 项。这些任务将被跳过。';
+  }
+
+  @override
+  String importMindwtrTotal(int imported, int total) {
+    return '将导入 $total 个任务中的 $imported 个';
+  }
+
+  @override
+  String importArchivedTask(String title) {
+    return '“$title”已归档，将跳过。';
+  }
+
+  @override
+  String importArchivedTasks(int count) {
+    return '将跳过 $count 个已归档的任务';
+  }
+
+  @override
+  String importCancelledTask(String title) {
+    return '“$title”已取消，将跳过。';
+  }
+
+  @override
+  String importCancelledTasks(int count) {
+    return '将跳过 $count 个已取消的任务';
+  }
+
+  @override
+  String importOneTimeTask(String title) {
+    return '“$title”将作为一次性任务导入。';
+  }
+
+  @override
+  String importOneTimeTasks(int count) {
+    return '$count 个任务将作为一次性任务导入';
+  }
+
+  @override
+  String get importStepMindwtr =>
+      '在 Mindwtr 中打开设置 → 数据 → 导出备份 (JSON)。也可以使用 CSV 导出。';
+
+  @override
+  String get importNoteMindwtr => '第一个情境将设为任务情境，其余情境将保存为标签。';
 
   @override
   String get importSubNirvana => 'CSV 或 JSON 导出';
@@ -2598,6 +2927,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationActionEnable => '启用通知';
 
   @override
+  String get notificationActionTurnOn => '开启';
+
+  @override
   String get notificationActionOpenSettings => '打开设置';
 
   @override
@@ -2699,6 +3031,90 @@ class AppLocalizationsZh extends AppLocalizations {
   String get projectChangeStatus => '更改状态';
 
   @override
+  String get projectInactiveBanner => '在项目恢复为进行中之前，其行动不会显示在“执行”中。';
+
+  @override
+  String get projectMakeActive => '设为进行中';
+
+  @override
+  String projectStatusChanged(String status) {
+    String _temp0 = intl.Intl.selectLogic(status, {
+      'active': '项目已恢复为进行中',
+      'onHold': '项目已暂停',
+      'someday': '项目已移至“将来某天”',
+      'done': '项目已标记为完成',
+      'dropped': '项目已放弃',
+      'other': '项目状态已更改',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get projectModeParallel => '并行';
+
+  @override
+  String get projectModeSequential => '按顺序';
+
+  @override
+  String get projectSequentialHint => '“执行”中只显示第一个未完成的步骤。拖动可调整顺序。';
+
+  @override
+  String get projectStepNext => '下一步';
+
+  @override
+  String get projectStepQueued => '排队中';
+
+  @override
+  String get projectStepsSection => '步骤';
+
+  @override
+  String get projectAddSection => '添加分区';
+
+  @override
+  String get projectSectionNewTitle => '新建分区';
+
+  @override
+  String get projectSectionRename => '重命名';
+
+  @override
+  String get projectSectionRenameTitle => '重命名分区';
+
+  @override
+  String get projectSectionNameHint => '分区名称';
+
+  @override
+  String get projectSectionMoveUp => '上移';
+
+  @override
+  String get projectSectionMoveDown => '下移';
+
+  @override
+  String get projectSectionDelete => '删除分区';
+
+  @override
+  String projectSectionDeleted(String name) {
+    return '已删除分区“$name”';
+  }
+
+  @override
+  String projectSectionAddAction(String name) {
+    return '添加行动到“$name”';
+  }
+
+  @override
+  String get projectSectionOptions => '分区选项';
+
+  @override
+  String get projectSequentialSectionsHint =>
+      '“执行”中显示每个分区第一个未完成的步骤。拖动可调整顺序或分区。';
+
+  @override
+  String get itemProjectSection => '分区';
+
+  @override
+  String get itemProjectSectionNone => '无分区';
+
+  @override
   String get projectAwaitingTooltip => '等待中——通过等待或已安排的事项推进';
 
   @override
@@ -2739,6 +3155,21 @@ class AppLocalizationsZh extends AppLocalizations {
       other: '有 $count 个下一步行动被筛选条件隐藏',
     );
     return '$_temp0';
+  }
+
+  @override
+  String engageQueuedStepsHidden(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已隐藏 $count 个排队中的项目步骤',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String completedNextUp(String title) {
+    return '已完成。下一步：$title';
   }
 
   @override
@@ -2907,7 +3338,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get restoreFolderReading => '正在读取…';
 
   @override
-  String get onboardingRestoreAction => '从其他设备迁移？恢复备份';
+  String get onboardingRestoreAction => '恢复 Trayzero 备份';
 
   @override
   String folderBackupStale(int days) {
@@ -3227,6 +3658,133 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sendFeedback => '发送反馈';
+
+  @override
+  String get referenceBrowse => '查看全部';
+
+  @override
+  String referenceBrowseCount(int count) {
+    return '查看全部 $count 条参考资料';
+  }
+
+  @override
+  String get referenceNewSection => '新建分组';
+
+  @override
+  String get referenceFile => '选择分组';
+
+  @override
+  String get referenceSectionLabel => '分组';
+
+  @override
+  String get referenceAll => '全部参考资料';
+
+  @override
+  String get referenceUnfiled => '未分组';
+
+  @override
+  String get referenceLoadError => '无法加载参考资料。';
+
+  @override
+  String backupReferenceSections(int count) {
+    return '参考资料分组 ($count)';
+  }
+
+  @override
+  String get prioritySection => '优先级';
+
+  @override
+  String get actionPriorities => '使用行动优先级';
+
+  @override
+  String get actionPrioritiesDescription => '在厘清时设置优先级，并按重要性排列下一步行动。';
+
+  @override
+  String get highestPriorityFirst => '高优先级在前';
+
+  @override
+  String get usualOrder => '常规顺序';
+
+  @override
+  String get priorityLow => '低';
+
+  @override
+  String get priorityMedium => '中';
+
+  @override
+  String get priorityHigh => '高';
+
+  @override
+  String priorityLabel(String level) {
+    return '优先级：$level';
+  }
+
+  @override
+  String nextStepPromptTitle(String project) {
+    return '$project的下一步是什么？';
+  }
+
+  @override
+  String get nextStepPromptMessage => '这是该项目最后一个未完成的步骤。添加下一步行动，让项目继续推进。';
+
+  @override
+  String get nextStepPromptCompleteProject => '将项目标记为完成';
+
+  @override
+  String get nextStepPromptNotNow => '暂不';
+
+  @override
+  String deadlineSheetTitleAll(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '这 $count 项有截止日期',
+      one: '此项有截止日期',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deadlineSheetTitleSome(int dated, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      dated,
+      locale: localeName,
+      other: '$total 项中有 $dated 项有截止日期',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineSheetBody => '下一步行动不带截止日期。';
+
+  @override
+  String deadlineKeepInCalendar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '保留截止日期，放入日历',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineKeepInCalendarHint => '提醒将保留。';
+
+  @override
+  String get deadlineKeepMixedHint => '提醒将保留。没有截止日期的项目移至下一步行动。';
+
+  @override
+  String deadlineRemove(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '移除截止日期',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineRemoveHint => '移至下一步行动并取消提醒。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -3401,8 +3959,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get onboardingSeedTitle => '準備就緒';
 
   @override
-  String get onboardingSeedBody =>
-      '預設情境（@phone、@computer、@errands、@home、@office、@anywhere、@waiting）已經為你預先設定好。可以在「設定」裡新增或修改。';
+  String onboardingSeedBody(String more, String contexts) {
+    return '預設情境（@phone、@computer、@errands、@home、@office、@anywhere、@waiting）已經為你預先設定好。可以在「$more → $contexts」裡新增或修改。';
+  }
 
   @override
   String get onboardingSeedSampleLabel => '新增範例專案';
@@ -3420,13 +3979,18 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get projectSectionOnHold => '擱置';
 
   @override
+  String get projectSectionDropped => '已放棄';
+
+  @override
   String get sampleProjectTitle => '充分運用 GTD';
 
   @override
   String get sampleProjectOutcome => '每天把收件匣處理到零，並在每週五進行每週回顧。';
 
   @override
-  String get sampleItemReadPrimer => '在設定中閱讀 GTD 入門介紹';
+  String sampleItemReadPrimer(String guide, String more) {
+    return '在「$more」中閱讀「$guide」';
+  }
 
   @override
   String get sampleItemEmptyEmail => '把我的郵件收件匣清空到這裡';
@@ -3530,6 +4094,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
+  String linkedInboxItemsSnackbar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已將 $count 項關聯到專案，仍留在收件匣待釐清。',
+      one: '已將 1 項關聯到專案，仍留在收件匣待釐清。',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String movedItemsSnackbar(int count, String destination) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -3543,6 +4118,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String selectionCountTitle(int count) {
     return '已選 $count 項';
+  }
+
+  @override
+  String captureShowProjects(int count) {
+    return '查看全部 $count 個專案';
   }
 
   @override
@@ -3606,6 +4186,48 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get actionableYes => '需要——有事要做';
 
   @override
+  String get thirdTab => '第三個分頁';
+
+  @override
+  String get referenceInReview => '可從「回顧」開啟參考資料。';
+
+  @override
+  String get projectsInMore => '可從「更多」開啟專案。';
+
+  @override
+  String get referenceRename => '重新命名分組';
+
+  @override
+  String get referenceRemove => '移除分組';
+
+  @override
+  String referenceRemoveTitle(String name) {
+    return '移除「$name」？';
+  }
+
+  @override
+  String referenceRemoveBody(int count) {
+    return '將回到未分組的參考資料：$count 筆。';
+  }
+
+  @override
+  String get referenceNameTaken => '已有同名分組。';
+
+  @override
+  String get referenceFindSection => '尋找分組';
+
+  @override
+  String get referenceSearchHint => '搜尋分組、項目和備註';
+
+  @override
+  String referenceCreateNamed(String name) {
+    return '建立「$name」';
+  }
+
+  @override
+  String get referenceFileIn => '歸入…';
+
+  @override
   String get actionableReference => '不需要——留作參考';
 
   @override
@@ -3639,7 +4261,26 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get capturedLabel => '已收集';
 
   @override
+  String get processEditCaptured => '編輯標題和備註';
+
+  @override
   String get engageTitle => '現在去做';
+
+  @override
+  String engageUpcomingCount(int count) {
+    return '$count 個待開始的行動';
+  }
+
+  @override
+  String engageNextAvailable(String date) {
+    return '下一個行動可於$date開始。';
+  }
+
+  @override
+  String get engageViewUpcoming => '查看待開始的行動';
+
+  @override
+  String get engageUpcomingTitle => '待開始的行動';
 
   @override
   String get engageEmptyTitle => '還沒有下一步行動';
@@ -3821,7 +4462,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get somedayEmpty => '沒有「將來 / 也許」的事項。';
 
   @override
-  String get referenceEmpty => '沒有參考資料。';
+  String get referenceEmpty => '尚無參考資料';
+
+  @override
+  String get referenceEmptyMessage => '將收件匣中的項目釐清為參考資料，即可存放在這裡，也可放入分區。';
 
   @override
   String get completedThisWeek => '本週已完成';
@@ -4024,6 +4668,59 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get weeklyBackupReminderDescription => '每週日早上提醒我匯出並儲存備份。';
 
   @override
+  String notificationDueTitle(String title) {
+    return '截止：$title';
+  }
+
+  @override
+  String notificationSoonTitle(String title) {
+    return '即將截止：$title';
+  }
+
+  @override
+  String notificationReadyTitle(String title) {
+    return '可以開始：$title';
+  }
+
+  @override
+  String get notificationReadyBody => '延遲的事項現在可以處理了。';
+
+  @override
+  String get notificationWeeklyReviewTitle => '每週回顧時間到了';
+
+  @override
+  String get notificationWeeklyReviewBody => '過一遍收件匣、清單和專案，讓你的系統保持可靠。';
+
+  @override
+  String get notificationBackupTitle => '備份你的 Trayzero 資料';
+
+  @override
+  String notificationBackupBody(String more, String backup) {
+    return '打開$more → $backup，把副本儲存到這台裝置以外的地方。';
+  }
+
+  @override
+  String get notificationActionSnooze => '1 天後提醒';
+
+  @override
+  String get notificationActionDone => '標記為完成';
+
+  @override
+  String get notificationActionMoveToNextActions => '移到下一步行動';
+
+  @override
+  String get notificationActionStartReview => '開始回顧';
+
+  @override
+  String get notificationActionBackUpNow => '立即備份';
+
+  @override
+  String get notificationChannelName => '提醒';
+
+  @override
+  String get notificationChannelDescription => 'Trayzero 的任務和回顧提醒';
+
+  @override
   String get importConfirmTitle => '匯入這份備份？';
 
   @override
@@ -4077,6 +4774,14 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get titleLabel => '標題';
+
+  @override
+  String get titleRequired => '請輸入標題';
+
+  @override
+  String titleRequiredKeepsPrevious(String title) {
+    return '標題不能為空。離開後將保留「$title」。';
+  }
 
   @override
   String get notesLabel => '備註';
@@ -4225,6 +4930,26 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
+  String get areaOfFocus => '關注領域';
+
+  @override
+  String get useProjectArea => '使用專案的領域';
+
+  @override
+  String projectAreaName(String name) {
+    return '$name（繼承自專案）';
+  }
+
+  @override
+  String get filterNoArea => '無領域';
+
+  @override
+  String get filterAllAreas => '所有領域';
+
+  @override
+  String get areasUsage => '在任務和專案詳細資料中設定領域。在下一步行動中使用領域篩選器切換。';
+
+  @override
   String get areasTitle => '職責範圍';
 
   @override
@@ -4234,7 +4959,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get renameArea => '重新命名範圍';
 
   @override
-  String get areasEmptyMessage => '還沒有職責範圍。範圍是你長期負責的領域——健康、事業、家庭——用來歸納專案。';
+  String get areasEmptyMessage => '建立家庭、學習或個人等領域，將任務和專案分組。';
 
   @override
   String get areaNameHint => '例如：健康、事業、家庭';
@@ -4245,7 +4970,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get deleteAreaWarning => '此範圍下的專案會變成未歸類（但不會被刪除）。';
+  String get deleteAreaWarning => '任務和專案會保留，與此領域的關聯將被清除。';
 
   @override
   String get contextsTitle => '情境';
@@ -4276,6 +5001,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get deleteContextWarning => '使用此情境的事項會失去該情境。';
+
+  @override
+  String get contextNameTaken => '已有同名情境。';
 
   @override
   String get calendarSyncTitle => '行事曆同步';
@@ -4345,6 +5073,34 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get gtdStage1Body => '把所有讓你分心的事情——任務、點子、擔憂——都扔進收件匣。先不篩選，也不整理。';
+
+  @override
+  String get captureHomeScreenTitle => '從主畫面收集';
+
+  @override
+  String get captureAndroidWidgetHelp =>
+      '加入收件匣小工具，即可記下想法並返回主畫面。若要顯示項目標題，請在小工具列表中選擇「收件匣列表」。';
+
+  @override
+  String get captureWidgetManual => '長按主畫面，選擇「小工具」→「Trayzero」→「Trayzero 收件匣」。';
+
+  @override
+  String get captureAddWidget => '加入收件匣小工具';
+
+  @override
+  String get captureIosWidgetHelp =>
+      '長按主畫面，點一下「編輯」→「加入小工具」，搜尋「Trayzero」並選擇收件匣小工具。若要顯示項目標題，請在小工具列表中選擇「收件匣列表」。';
+
+  @override
+  String get capturePinShortcutHelp =>
+      '若要一鍵使用，請建立包含 Trayzero「加入收件匣」動作的捷徑。將「文字」設為「每次詢問」，再從捷徑選單選擇「加入主畫面」。';
+
+  @override
+  String get captureShortcutsHelp =>
+      '在「捷徑」中找到 Trayzero，執行「加入收件匣」，無須開啟 Trayzero 即可記錄文字。';
+
+  @override
+  String get captureOpenShortcuts => '開啟捷徑';
 
   @override
   String get gtdStage2Body => '一次拿一件，決定它是什麼。處理流程會帶你走完這棵決策樹：';
@@ -4546,6 +5302,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get weeklyReviewResume => '繼續每週回顧';
 
   @override
+  String get weeklyReviewStartOver => '重新開始';
+
+  @override
+  String get weeklyReviewStartOverTitle => '要重新開始每週回顧嗎？';
+
+  @override
+  String get weeklyReviewStartOverBody =>
+      '這次回顧的進度將被清除，並從第一步重新開始。你對事項和專案所做的變更會保留。';
+
+  @override
   String get weeklyReviewProgressSaved => '離開頁面後，回顧進度仍會保留。';
 
   @override
@@ -4586,6 +5352,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get singleStepProject => '否 — 這是一個專案';
+
+  @override
+  String projectFirstActionTitle(String title) {
+    return '確定「$title」的下一步行動';
+  }
 
   @override
   String get projectRule => '專案是需要多個行動步驟、並能在一年內完成的成果。';
@@ -4649,6 +5420,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get noProject => '無專案';
+
+  @override
+  String repeatNumberRangeError(int minimum) {
+    return '請輸入 $minimum 到 999 之間的數字。';
+  }
 
   @override
   String get decreaseRepeatInterval => '縮短重複間隔';
@@ -5207,6 +5983,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
+  String importWarnSectionFlow(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個專案混用了循序和平行分區，現在所有分區都依序進行',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String importDoneTitle(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -5217,7 +6003,25 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
+  String get importLastImport => '上次匯入';
+
+  @override
+  String get importUndoConfirmTitle => '復原這次匯入？';
+
+  @override
+  String get importUndoHint => '復原匯入會移除匯入後未變更的任務。你變更過的任務會保留。';
+
+  @override
+  String importUndoKept(int count) {
+    return '已保留你變更過的 $count 個任務。';
+  }
+
+  @override
   String get importDoneBody => '改變主意了？復原只會移除這次匯入新增的內容，不影響其他。';
+
+  @override
+  String get importPrioritiesTurnedOn =>
+      '已開啟行動優先順序，以便顯示匯入的優先順序。可在「更多」›「工作流程」中關閉。';
 
   @override
   String get importUndo => '復原匯入';
@@ -5232,6 +6036,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get importUndoneBody => '這次匯入新增的所有內容都已移除。';
 
   @override
+  String get importRemindersBlockedBody => '開啟通知即可收到已匯入任務的提醒。';
+
+  @override
   String get importRemindersFailed => '部分提醒暫時無法設定，將在下次開啟 App 時設定。';
 
   @override
@@ -5244,6 +6051,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get importErrorUnreadable => '無法讀取此檔案。請選擇文字、CSV 或 ZIP 匯出檔案。';
+
+  @override
+  String get importErrorInvalidJson => '此 Mindwtr 檔案已損毀或不完整。請重新匯出備份後再試。';
+
+  @override
+  String get importErrorEncrypted =>
+      '此 Mindwtr 檔案已加密，Trayzero 無法讀取。請在 Mindwtr 中使用設定 → 資料 → 匯出備份 (JSON)，而不是同步檔案。';
 
   @override
   String get importErrorWrite => '匯入失敗，未新增任何內容。';
@@ -5406,7 +6220,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String importWarnDetailsInNotes(int count) {
-    return '$count 個任務的檢查列表或領域資訊保留在備註中';
+    return '$count 個任務的額外資訊保留在備註中';
   }
 
   @override
@@ -5479,7 +6293,28 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get skipDelegationDescription => '在兩分鐘規則之後，直接詢問是否只需一步行動。';
 
   @override
+  String get todaySettingTitle => '今天和每日規劃';
+
+  @override
+  String get todaySettingDescription =>
+      '在「執行」中加入「今天」檢視：為要專注的項目加星號，並在每天早上規劃。可選——不用它，GTD 也照樣可行。';
+
+  @override
   String get moreGroupData => '資料';
+
+  @override
+  String get moreGroupWorkflow => '工作流程';
+
+  @override
+  String moreRemindersSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已開啟 $count 項',
+      zero: '全部關閉',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get moreOn => '開';
@@ -5604,6 +6439,58 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get importSubTickTick => '備份 CSV';
+
+  @override
+  String importMindwtrRepeatedRows(int count) {
+    return '將略過檔案中的 $count 個重複列。';
+  }
+
+  @override
+  String importMindwtrAlreadyImported(int count) {
+    return '已匯入 $count 項。這些任務將略過。';
+  }
+
+  @override
+  String importMindwtrTotal(int imported, int total) {
+    return '將匯入 $total 個任務中的 $imported 個';
+  }
+
+  @override
+  String importArchivedTask(String title) {
+    return '「$title」已封存，將略過。';
+  }
+
+  @override
+  String importArchivedTasks(int count) {
+    return '將略過 $count 個已封存的任務';
+  }
+
+  @override
+  String importCancelledTask(String title) {
+    return '「$title」已取消，將略過。';
+  }
+
+  @override
+  String importCancelledTasks(int count) {
+    return '將略過 $count 個已取消的任務';
+  }
+
+  @override
+  String importOneTimeTask(String title) {
+    return '「$title」將以單次任務匯入。';
+  }
+
+  @override
+  String importOneTimeTasks(int count) {
+    return '$count 個任務將以單次任務匯入';
+  }
+
+  @override
+  String get importStepMindwtr =>
+      '在 Mindwtr 中開啟設定 → 資料 → 匯出備份 (JSON)。也可以使用 CSV 匯出。';
+
+  @override
+  String get importNoteMindwtr => '第一個情境將設為任務情境，其餘情境將儲存為標籤。';
 
   @override
   String get importSubNirvana => 'CSV 或 JSON 匯出';
@@ -5824,6 +6711,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get notificationActionEnable => '啟用通知';
 
   @override
+  String get notificationActionTurnOn => '開啟';
+
+  @override
   String get notificationActionOpenSettings => '開啟設定';
 
   @override
@@ -5925,6 +6815,90 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get projectChangeStatus => '變更狀態';
 
   @override
+  String get projectInactiveBanner => '在專案恢復為進行中之前，其行動不會顯示在「執行」中。';
+
+  @override
+  String get projectMakeActive => '設為進行中';
+
+  @override
+  String projectStatusChanged(String status) {
+    String _temp0 = intl.Intl.selectLogic(status, {
+      'active': '專案已恢復為進行中',
+      'onHold': '專案已暫停',
+      'someday': '專案已移至「將來某天」',
+      'done': '專案已標示為完成',
+      'dropped': '專案已放棄',
+      'other': '專案狀態已變更',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get projectModeParallel => '並行';
+
+  @override
+  String get projectModeSequential => '按順序';
+
+  @override
+  String get projectSequentialHint => '「執行」中只顯示第一個未完成的步驟。拖曳可調整順序。';
+
+  @override
+  String get projectStepNext => '下一步';
+
+  @override
+  String get projectStepQueued => '排隊中';
+
+  @override
+  String get projectStepsSection => '步驟';
+
+  @override
+  String get projectAddSection => '新增分區';
+
+  @override
+  String get projectSectionNewTitle => '新增分區';
+
+  @override
+  String get projectSectionRename => '重新命名';
+
+  @override
+  String get projectSectionRenameTitle => '重新命名分區';
+
+  @override
+  String get projectSectionNameHint => '分區名稱';
+
+  @override
+  String get projectSectionMoveUp => '上移';
+
+  @override
+  String get projectSectionMoveDown => '下移';
+
+  @override
+  String get projectSectionDelete => '刪除分區';
+
+  @override
+  String projectSectionDeleted(String name) {
+    return '已刪除分區「$name」';
+  }
+
+  @override
+  String projectSectionAddAction(String name) {
+    return '新增行動到「$name」';
+  }
+
+  @override
+  String get projectSectionOptions => '分區選項';
+
+  @override
+  String get projectSequentialSectionsHint =>
+      '「執行」中顯示每個分區第一個未完成的步驟。拖曳可調整順序或分區。';
+
+  @override
+  String get itemProjectSection => '分區';
+
+  @override
+  String get itemProjectSectionNone => '無分區';
+
+  @override
   String get projectAwaitingTooltip => '等待中——透過等待或已安排的事項推進';
 
   @override
@@ -5965,6 +6939,21 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       other: '有 $count 個下一步行動被篩選條件隱藏',
     );
     return '$_temp0';
+  }
+
+  @override
+  String engageQueuedStepsHidden(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已隱藏 $count 個排隊中的專案步驟',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String completedNextUp(String title) {
+    return '已完成。下一步：$title';
   }
 
   @override
@@ -6133,7 +7122,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get restoreFolderReading => '讀取中…';
 
   @override
-  String get onboardingRestoreAction => '從其他裝置轉移？還原備份';
+  String get onboardingRestoreAction => '還原 Trayzero 備份';
 
   @override
   String folderBackupStale(int days) {
@@ -6454,4 +7443,131 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get sendFeedback => '傳送意見';
+
+  @override
+  String get referenceBrowse => '檢視全部';
+
+  @override
+  String referenceBrowseCount(int count) {
+    return '檢視全部 $count 筆參考資料';
+  }
+
+  @override
+  String get referenceNewSection => '新增分組';
+
+  @override
+  String get referenceFile => '選擇分組';
+
+  @override
+  String get referenceSectionLabel => '分組';
+
+  @override
+  String get referenceAll => '所有參考資料';
+
+  @override
+  String get referenceUnfiled => '未分組';
+
+  @override
+  String get referenceLoadError => '無法載入參考資料。';
+
+  @override
+  String backupReferenceSections(int count) {
+    return '參考資料分組 ($count)';
+  }
+
+  @override
+  String get prioritySection => '優先順序';
+
+  @override
+  String get actionPriorities => '使用行動優先順序';
+
+  @override
+  String get actionPrioritiesDescription => '在釐清時設定優先順序，並依重要性排列下一步行動。';
+
+  @override
+  String get highestPriorityFirst => '高優先順序在前';
+
+  @override
+  String get usualOrder => '一般順序';
+
+  @override
+  String get priorityLow => '低';
+
+  @override
+  String get priorityMedium => '中';
+
+  @override
+  String get priorityHigh => '高';
+
+  @override
+  String priorityLabel(String level) {
+    return '優先順序：$level';
+  }
+
+  @override
+  String nextStepPromptTitle(String project) {
+    return '$project的下一步是什麼？';
+  }
+
+  @override
+  String get nextStepPromptMessage => '這是此專案最後一個未完成的步驟。新增下一步行動，讓專案持續推進。';
+
+  @override
+  String get nextStepPromptCompleteProject => '將專案標記為完成';
+
+  @override
+  String get nextStepPromptNotNow => '暫不';
+
+  @override
+  String deadlineSheetTitleAll(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '這 $count 項有截止日期',
+      one: '此項有截止日期',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deadlineSheetTitleSome(int dated, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      dated,
+      locale: localeName,
+      other: '$total 項中有 $dated 項有截止日期',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineSheetBody => '下一步行動不帶截止日期。';
+
+  @override
+  String deadlineKeepInCalendar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '保留截止日期，放入行事曆',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineKeepInCalendarHint => '提醒將保留。';
+
+  @override
+  String get deadlineKeepMixedHint => '提醒將保留。沒有截止日期的項目移至下一步行動。';
+
+  @override
+  String deadlineRemove(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '移除截止日期',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineRemoveHint => '移至下一步行動並取消提醒。';
 }

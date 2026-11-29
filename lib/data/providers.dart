@@ -9,8 +9,10 @@ import 'repositories/attachment_repository.dart';
 import 'repositories/context_repository.dart';
 import 'repositories/item_repository.dart';
 import 'repositories/project_repository.dart';
+import 'repositories/project_section_repository.dart';
 import 'repositories/review_repository.dart';
 import 'repositories/tag_repository.dart';
+import 'repositories/reference_section_repository.dart';
 
 /// Database + repository wiring. Owned by the data layer; consumed by the
 /// application layer (and, via the application facade, by features).
@@ -49,4 +51,12 @@ final attachmentRepositoryProvider =
 
 final calendarMirrorRepositoryProvider = Provider<CalendarMirrorRepository>(
   (ref) => CalendarMirrorRepository(ref.watch(databaseProvider)),
+);
+
+final referenceSectionRepositoryProvider = Provider<ReferenceSectionRepository>(
+  (ref) => ReferenceSectionRepository(ref.watch(databaseProvider)),
+);
+
+final projectSectionRepositoryProvider = Provider<ProjectSectionRepository>(
+  (ref) => ProjectSectionRepository(ref.watch(databaseProvider)),
 );

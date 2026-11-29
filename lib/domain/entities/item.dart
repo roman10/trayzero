@@ -12,10 +12,13 @@ class Item {
     required this.updatedAt,
     this.notes,
     this.projectId,
+    this.sectionId,
+    this.areaId,
     this.contextId,
     this.dueAt,
     this.deferUntil,
     this.waitingOn,
+    this.priority,
     this.energy,
     this.timeEstimateMinutes,
     this.isTwoMin = false,
@@ -40,10 +43,18 @@ class Item {
   final String? notes;
   final ItemStatus status;
   final String? projectId;
+
+  /// The [Section] of [projectId] this Item is grouped under, or null for
+  /// none. Always null without a project (see `enforceItemInvariants`).
+  final String? sectionId;
+
+  /// A direct Area assignment. Null lets the task follow its Project’s Area.
+  final String? areaId;
   final String? contextId;
   final DateTime? dueAt;
   final DateTime? deferUntil;
   final String? waitingOn;
+  final ActionPriority? priority;
   final Energy? energy;
   final int? timeEstimateMinutes;
   final bool isTwoMin;
@@ -118,6 +129,10 @@ class Item {
     ItemStatus? status,
     String? projectId,
     bool clearProject = false,
+    String? sectionId,
+    bool clearSection = false,
+    String? areaId,
+    bool clearArea = false,
     String? contextId,
     bool clearContext = false,
     DateTime? dueAt,
@@ -128,6 +143,8 @@ class Item {
     bool clearWaitingOn = false,
     Energy? energy,
     bool clearEnergy = false,
+    ActionPriority? priority,
+    bool clearPriority = false,
     int? timeEstimateMinutes,
     bool clearTimeEstimate = false,
     bool? isTwoMin,
@@ -161,10 +178,13 @@ class Item {
       notes: clearNotes ? null : (notes ?? this.notes),
       status: status ?? this.status,
       projectId: clearProject ? null : (projectId ?? this.projectId),
+      sectionId: clearSection ? null : (sectionId ?? this.sectionId),
+      areaId: clearArea ? null : (areaId ?? this.areaId),
       contextId: clearContext ? null : (contextId ?? this.contextId),
       dueAt: clearDueAt ? null : (dueAt ?? this.dueAt),
       deferUntil: clearDeferUntil ? null : (deferUntil ?? this.deferUntil),
       waitingOn: clearWaitingOn ? null : (waitingOn ?? this.waitingOn),
+      priority: clearPriority ? null : (priority ?? this.priority),
       energy: clearEnergy ? null : (energy ?? this.energy),
       timeEstimateMinutes: clearTimeEstimate
           ? null
@@ -206,3 +226,9 @@ class Item {
     );
   }
 }
+
+/// Preserve the underlying list order within each priority, including unassigned.
+List<Item> highestPriorityFirst(List<Item> actions) => [
+  for (final priority in [...ActionPriority.values.reversed, null])
+    ...actions.where((item) => item.priority == priority),
+];

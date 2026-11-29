@@ -8,15 +8,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/backup_files.dart';
 import '../core/clock.dart';
 import '../data/db/database.dart';
+import '../data/db/merge_duplicate_contexts.dart';
 import '../data/providers.dart';
 import '../data/repositories/area_repository.dart';
 import '../data/repositories/attachment_repository.dart';
 import '../data/repositories/context_repository.dart';
 import '../data/repositories/item_repository.dart';
 import '../data/repositories/project_repository.dart';
+import '../data/repositories/project_section_repository.dart';
 import '../data/repositories/review_repository.dart';
 import '../data/repositories/tag_repository.dart';
 import '../domain/entities/entities.dart';
+import '../domain/import/import_plan.dart' show normalizeContextName;
 import '../domain/tags.dart';
 
 /// A portable JSON snapshot of user content. Native calendar ownership and
@@ -51,7 +54,11 @@ class BackupService {
   // v6: + current step of incomplete Weekly Reviews.
   // v7: + Item Today focus and Project last-reviewed time (ADR 0007).
   // v8: + tags and each Item's tag ids (ADR 0010).
-  static const int formatVersion = 8;
+  // Item areaId and priority are optional additive fields.
+  // v9: reference sections and optional single-section filing.
+  // v10: + Project sequential mode.
+  // v11: + Project sections and each Item's section id (ADR 0015).
+  static const int formatVersion = 11;
 
   Future<Map<String, Object?>> export() async {
     late List<Item> allItems;
@@ -61,6 +68,9 @@ class BackupService {
     late List<Area> allAreas;
     late List<Tag> allTags;
     late Map<String, List<String>> itemTagIds;
+    late List<ReferenceSectionRow> sections;
+    late Map<String, String> filings;
+    late List<Section> projectSections;
     final allProjects = <Project>[];
     await database.transaction(() async {
       allItems = await items.allRestorable();
@@ -71,8 +81,14 @@ class BackupService {
       allAreas = await areas.watchAll().first;
       allAttachments = await attachments.allForItems(allItems.map((i) => i.id));
       allReviews = await reviews.all();
+      sections = await database.select(database.referenceSections).get();
+      filings = {
+        for (final f in await database.select(database.referenceFilings).get())
+          f.itemId: f.sectionId,
+      };
       allTags = await tags.all();
       itemTagIds = await tags.allItemTagIds();
+      projectSections = await ProjectSectionRepository(database).all();
     });
     final media = <Map<String, Object?>>[];
     for (final a in allAttachments) {
@@ -97,10 +113,26 @@ class BackupService {
       'contexts': allContexts.map(_contextToJson).toList(),
       'areas': allAreas.map(_areaToJson).toList(),
       'projects': allProjects.map(_projectToJson).toList(),
+      'projectSections': [
+        for (final s in projectSections)
+          {
+            'id': s.id,
+            'projectId': s.projectId,
+            'title': s.title,
+            'sortOrder': s.sortOrder,
+          },
+      ],
+      'referenceSections': [
+        for (final s in sections) {'id': s.id, 'name': s.name},
+      ],
       'tags': allTags.map(_tagToJson).toList(),
       'items': [
         for (final i in allItems)
-          {..._itemToJson(i), 'tagIds': itemTagIds[i.id] ?? const <String>[]},
+          {
+            ..._itemToJson(i),
+            'referenceSectionId': filings[i.id],
+            'tagIds': itemTagIds[i.id] ?? const <String>[],
+          },
       ],
       'attachments': media,
       'reviews': allReviews.map(_reviewToJson).toList(),
@@ -159,9 +191,26 @@ class BackupService {
           final old = await attachments.getById(a.id);
           if (old != null) oldFiles.add(old.path);
         }
-        await contexts.upsertAll(snapshot.contexts);
+        final contextPlan = _planContextRestore(
+          snapshot.contexts,
+          await contexts.all(),
+        );
+        await contexts.upsertAll(contextPlan.upserts);
         await areas.upsertAll(snapshot.areas);
-        await projects.upsertAll(snapshot.projects);
+        // Project Areas have no foreign key; drop ones that exist neither in
+        // the backup nor on this device so the Project stays visible.
+        final knownAreaIds = {
+          for (final a in await database.select(database.areas).get()) a.id,
+        };
+        await projects.upsertAll([
+          for (final p in snapshot.projects)
+            p.areaId != null && !knownAreaIds.contains(p.areaId)
+                ? p.copyWith(clearArea: true)
+                : p,
+        ]);
+        await ProjectSectionRepository(
+          database,
+        ).upsertAll(snapshot.projectSections);
         final plan = planTagRestore(snapshot.tags, await tags.all());
         await tags.upsertAll(plan.upserts, createdAt: clock.now());
         // An in-place restore keeps this device's native event association;
@@ -170,10 +219,48 @@ class BackupService {
         for (final i in snapshot.items) {
           final existing = await items.getById(i.id);
           restoredItems.add(
-            i.copyWith(calendarEventId: existing?.calendarEventId),
+            i.copyWith(
+              contextId: contextPlan.idMap[i.contextId],
+              calendarEventId: existing?.calendarEventId,
+              priority: snapshot.itemsWithPriorityField.contains(i.id)
+                  ? null
+                  : existing?.priority,
+              areaId: snapshot.itemsWithAreaField.contains(i.id)
+                  ? null
+                  : existing?.areaId,
+              // Pre-v11 rows keep this device's section while the Item stays
+              // in the same Project.
+              sectionId:
+                  snapshot.itemsWithSectionField.contains(i.id) ||
+                      existing?.projectId != i.projectId
+                  ? null
+                  : existing?.sectionId,
+            ),
           );
         }
         await items.upsertAll(restoredItems);
+        // A backup from a device that hit the duplicate-context bug holds
+        // both copies; collapse them as the v23 upgrade does.
+        await mergeDuplicateContexts(database);
+        await database.batch((batch) {
+          batch.insertAllOnConflictUpdate(
+            database.referenceSections,
+            snapshot.sections,
+          );
+          for (final entry in snapshot.filings.entries) {
+            final section = entry.value;
+            if (section == null) {
+              batch.deleteWhere(
+                database.referenceFilings,
+                (f) => f.itemId.equals(entry.key),
+              );
+            } else {
+              batch.insertAllOnConflictUpdate(database.referenceFilings, [
+                ReferenceFilingRow(itemId: entry.key, sectionId: section),
+              ]);
+            }
+          }
+        });
         // v8+ Items carry their exact tag set; older backups leave tags as
         // they are.
         await tags.replaceItemTags({
@@ -198,9 +285,52 @@ class BackupService {
         snapshot.areas.length +
         snapshot.projects.length +
         snapshot.tags.length +
+        snapshot.sections.length +
+        snapshot.projectSections.length +
         snapshot.items.length +
         staged.length +
         snapshot.reviews.length;
+  }
+
+  /// How restored backup contexts land among [local] ones. A backup context
+  /// with a new id whose name matches a local context the backup doesn't
+  /// mention takes over that local row instead of adding a second context
+  /// with the same name. A fresh install seeds its default contexts under
+  /// new ids, so without this a restore from onboarding lists every context
+  /// twice. Each local context absorbs at most one backup context, so the
+  /// device ends up with the backup's contexts plus its unrelated ones.
+  static ({List<GtdContext> upserts, Map<String, String> idMap})
+  _planContextRestore(List<GtdContext> backup, List<GtdContext> local) {
+    final localIds = {for (final c in local) c.id};
+    final backupIds = {for (final c in backup) c.id};
+    final unclaimed = <String, GtdContext>{};
+    for (final c in local) {
+      if (backupIds.contains(c.id)) continue;
+      final key = normalizeContextName(c.name);
+      if (key.isNotEmpty) unclaimed.putIfAbsent(key, () => c);
+    }
+    final upserts = <GtdContext>[];
+    final idMap = <String, String>{};
+    for (final b in backup) {
+      final target = localIds.contains(b.id)
+          ? null
+          : unclaimed.remove(normalizeContextName(b.name));
+      if (target == null) {
+        upserts.add(b);
+        continue;
+      }
+      idMap[b.id] = target.id;
+      upserts.add(
+        GtdContext(
+          id: target.id,
+          name: b.name,
+          icon: b.icon,
+          color: b.color,
+          sortOrder: b.sortOrder,
+        ),
+      );
+    }
+    return (upserts: upserts, idMap: idMap);
   }
 
   Future<void> _discard(String path) async {
@@ -219,7 +349,13 @@ class BackupService {
       throw const FormatException('Unsupported backup format version');
     }
     final now = clock.now();
-    final itms = _rows(raw, 'items').map((m) => _itemFromJson(m, now)).toList();
+    final itemRows = _rows(raw, 'items');
+    final itms = itemRows.map((m) => _itemFromJson(m, now)).toList();
+    final areaRows = _rows(raw, 'areas').map(_areaFromJson).toList();
+    final areaIds = areaRows.map((a) => a.id).toSet();
+    if (itms.any((i) => i.areaId != null && !areaIds.contains(i.areaId))) {
+      throw const FormatException('An Item has an Area not in this backup');
+    }
     final media = _rows(
       raw,
       'attachments',
@@ -231,7 +367,7 @@ class BackupService {
     final tagRows = _rows(raw, 'tags').map(_tagFromJson).toList();
     final tagIds = tagRows.map((t) => t.id).toSet();
     final itemTagIds = <String, List<String>>{};
-    for (final m in _rows(raw, 'items')) {
+    for (final m in itemRows) {
       final ids = m['tagIds'];
       if (ids == null) continue;
       if (ids is! List ||
@@ -240,16 +376,75 @@ class BackupService {
       }
       itemTagIds[m['id']! as String] = ids.cast<String>();
     }
+    final sections = _rows(raw, 'referenceSections').map((row) {
+      final name = row['name'];
+      if (name is! String ||
+          name.trim().isEmpty ||
+          name.trim().toLowerCase() != row['id']) {
+        throw const FormatException('Invalid reference section');
+      }
+      return ReferenceSectionRow(id: row['id']! as String, name: name.trim());
+    }).toList();
+    final projectRows = _rows(
+      raw,
+      'projects',
+    ).map((m) => _projectFromJson(m, now)).toList();
+    final projectIds = projectRows.map((p) => p.id).toSet();
+    final projectSections = _rows(raw, 'projectSections').map((m) {
+      final title = m['title'];
+      final projectId = m['projectId'];
+      if (title is! String ||
+          title.trim().isEmpty ||
+          !projectIds.contains(projectId)) {
+        throw const FormatException('Invalid project section');
+      }
+      return Section(
+        id: m['id']! as String,
+        projectId: projectId! as String,
+        title: title.trim(),
+        sortOrder: (m['sortOrder'] as int?) ?? 0,
+      );
+    }).toList();
+    final sectionProjects = {
+      for (final s in projectSections) s.id: s.projectId,
+    };
+    if (itms.any(
+      (i) => i.sectionId != null && sectionProjects[i.sectionId] != i.projectId,
+    )) {
+      throw const FormatException('An Item has a section of another Project');
+    }
+    final sectionIds = sections.map((s) => s.id).toSet();
+    final filings = <String, String?>{};
+    for (final row in itemRows) {
+      if (!row.containsKey('referenceSectionId')) continue;
+      final section = row['referenceSectionId'];
+      if (section != null && !sectionIds.contains(section)) {
+        throw const FormatException('Unknown reference section');
+      }
+      filings[row['id']! as String] = section as String?;
+    }
     return _BackupSnapshot(
+      sections: sections,
+      filings: filings,
       items: itms,
       tags: tagRows,
       itemTagIds: itemTagIds,
       contexts: _rows(raw, 'contexts').map(_contextFromJson).toList(),
-      areas: _rows(raw, 'areas').map(_areaFromJson).toList(),
-      projects: _rows(
-        raw,
-        'projects',
-      ).map((m) => _projectFromJson(m, now)).toList(),
+      areas: areaRows,
+      itemsWithPriorityField: {
+        for (final m in itemRows)
+          if (m.containsKey('priority')) m['id']! as String,
+      },
+      itemsWithAreaField: {
+        for (final m in itemRows)
+          if (m.containsKey('areaId')) m['id']! as String,
+      },
+      itemsWithSectionField: {
+        for (final m in itemRows)
+          if (m.containsKey('sectionId')) m['id']! as String,
+      },
+      projectSections: projectSections,
+      projects: projectRows,
       attachments: media,
       reviews: _rows(
         raw,
@@ -284,6 +479,12 @@ class _BackupSnapshot {
     required this.reviews,
     required this.tags,
     required this.itemTagIds,
+    required this.itemsWithAreaField,
+    required this.itemsWithPriorityField,
+    required this.sections,
+    required this.filings,
+    required this.projectSections,
+    required this.itemsWithSectionField,
   });
   final List<Item> items;
   final List<GtdContext> contexts;
@@ -295,6 +496,16 @@ class _BackupSnapshot {
 
   /// Item id → tag ids, only for Items whose backup row lists them (v8+).
   final Map<String, List<String>> itemTagIds;
+
+  /// Older backups omit this field. An explicit null clears an assignment.
+  final Set<String> itemsWithAreaField;
+  final Set<String> itemsWithPriorityField;
+  final List<ReferenceSectionRow> sections;
+  final Map<String, String?> filings;
+  final List<Section> projectSections;
+
+  /// v11+ rows say which project section an Item is in, if any.
+  final Set<String> itemsWithSectionField;
 }
 
 List<Map<String, Object?>> _rows(Map<String, Object?> raw, String key) {
@@ -376,10 +587,13 @@ Map<String, Object?> _itemToJson(Item i) => {
   'notes': i.notes,
   'status': i.status.name,
   'projectId': i.projectId,
+  'sectionId': i.sectionId,
+  'areaId': i.areaId,
   'contextId': i.contextId,
   'dueAt': i.dueAt?.toIso8601String(),
   'deferUntil': i.deferUntil?.toIso8601String(),
   'waitingOn': i.waitingOn,
+  'priority': i.priority?.name,
   'energy': i.energy?.name,
   'timeEstimateMinutes': i.timeEstimateMinutes,
   'isTwoMin': i.isTwoMin,
@@ -406,10 +620,16 @@ Item _itemFromJson(Map<String, Object?> m, DateTime fallback) => Item(
   notes: m['notes'] as String?,
   status: ItemStatus.values.byName((m['status'] as String?) ?? 'inbox'),
   projectId: m['projectId'] as String?,
+  // v11+; older backups restore with no section.
+  sectionId: m['sectionId'] as String?,
+  areaId: m['areaId'] as String?,
   contextId: m['contextId'] as String?,
   dueAt: _parseDate(m['dueAt']),
   deferUntil: _parseDate(m['deferUntil']),
   waitingOn: m['waitingOn'] as String?,
+  priority: m['priority'] == null
+      ? null
+      : ActionPriority.values.byName(m['priority']! as String),
   energy: m['energy'] == null
       ? null
       : Energy.values.byName(m['energy']! as String),
@@ -456,6 +676,7 @@ Map<String, Object?> _projectToJson(Project p) => {
   'createdAt': p.createdAt.toIso8601String(),
   'updatedAt': p.updatedAt.toIso8601String(),
   'lastReviewedAt': p.lastReviewedAt?.toIso8601String(),
+  'sequential': p.sequential,
 };
 
 Project _projectFromJson(Map<String, Object?> m, DateTime fallback) => Project(
@@ -469,6 +690,8 @@ Project _projectFromJson(Map<String, Object?> m, DateTime fallback) => Project(
   updatedAt: _parseDate(m['updatedAt']) ?? fallback,
   // v7+; older backups restore as never reviewed.
   lastReviewedAt: _parseDate(m['lastReviewedAt']),
+  // v10+; older backups restore as parallel.
+  sequential: (m['sequential'] as bool?) ?? false,
 );
 
 Map<String, Object?> _contextToJson(GtdContext c) => {

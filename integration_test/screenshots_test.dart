@@ -15,6 +15,7 @@
 //     --target=integration_test/screenshots_test.dart \
 //     --profile \
 //     -d <emulator-id>
+//   # Add --dart-define=TRAYZERO_SCREENSHOT_LOCALE=both for German and pt-BR.
 //   adb -s <emulator-id> shell wm size reset
 //
 // Recommended emulator: Android Studio's "Medium Phone API 36.1" profile
@@ -73,13 +74,52 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'screenshot_data_de.dart';
+import 'screenshot_data_pt.dart';
+
 void main() => captureStoreScreenshots();
 
 /// Shared in-memory showcase wiring for the default and migration galleries.
 void captureStoreScreenshots({bool migrationOnly = false}) {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  const locale = String.fromEnvironment('TRAYZERO_SCREENSHOT_LOCALE');
+  final locales = switch (locale) {
+    '' => [null],
+    'de' => ['de-DE'],
+    'pt' => ['pt-BR'],
+    'both' => ['de-DE', 'pt-BR'],
+    _ => throw ArgumentError.value(locale, 'TRAYZERO_SCREENSHOT_LOCALE'),
+  };
+  for (final localeTag in locales) {
+    _registerCapture(binding, localeTag, migrationOnly: migrationOnly);
+  }
+}
 
-  testWidgets('capture Play Store screenshots', (tester) async {
+void _registerCapture(
+  IntegrationTestWidgetsFlutterBinding binding,
+  String? localeTag, {
+  required bool migrationOnly,
+}) {
+  final locale = switch (localeTag) {
+    'de-DE' => const Locale('de', 'DE'),
+    'pt-BR' => const Locale('pt', 'BR'),
+    _ => null,
+  };
+  final translations = switch (localeTag) {
+    'de-DE' => screenshotDataDe,
+    'pt-BR' => screenshotDataPt,
+    _ => null,
+  };
+  const testName = 'capture Play Store screenshots';
+  final name = localeTag == null ? testName : '$testName ($localeTag)';
+  testWidgets(name, (tester) async {
+    Future<void> screenshot(String name) async {
+      // Native integration_test only transports screenshot names and image bytes.
+      await binding.takeScreenshot(
+        localeTag == null ? name : '$localeTag/$name',
+      );
+    }
+
     // --- Wiring ----------------------------------------------------------
     SharedPreferences.setMockInitialValues({
       // Skip the onboarding flow — we want to land straight on Inbox.
@@ -134,25 +174,28 @@ void captureStoreScreenshots({bool migrationOnly = false}) {
     ]);
     addTearDown(container.dispose);
 
-    // Seed the standard 7 GTD contexts and then the showcase data.
+    // Use the same localized context labels as first-run production seeding.
+    final l10n = await AppLocalizations.delegate.load(
+      locale ?? const Locale('en'),
+    );
     await seedDefaultContextsIfEmpty(
       container.read(contextRepositoryProvider),
       container.read(idGeneratorProvider),
-      phoneLabel: '@phone',
-      computerLabel: '@computer',
-      errandsLabel: '@errands',
-      homeLabel: '@home',
-      officeLabel: '@office',
-      anywhereLabel: '@anywhere',
-      waitingLabel: '@waiting',
+      phoneLabel: l10n.seedContextPhone,
+      computerLabel: l10n.seedContextComputer,
+      errandsLabel: l10n.seedContextErrands,
+      homeLabel: l10n.seedContextHome,
+      officeLabel: l10n.seedContextOffice,
+      anywhereLabel: l10n.seedContextAnywhere,
+      waitingLabel: l10n.seedContextWaiting,
     );
-    await _seedShowcaseData(container);
+    await _seedShowcaseData(container, l10n, translations);
 
     // --- Boot ------------------------------------------------------------
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const _ScreenshotApp(),
+        child: _ScreenshotApp(locale: locale),
       ),
     );
     await tester.pumpAndSettle();
@@ -190,39 +233,38 @@ void captureStoreScreenshots({bool migrationOnly = false}) {
         container.read(appImportControllerProvider).step,
         AppImportStep.preview,
       );
-      await binding.takeScreenshot('02-preview');
+      await screenshot('02-preview');
       await container.read(appImportControllerProvider.notifier).confirm();
       await settle();
       expect(
         container.read(appImportControllerProvider).step,
         AppImportStep.done,
       );
-      await binding.takeScreenshot('03-import-result');
+      await screenshot('03-import-result');
       return;
     }
 
     // 01 — Inbox: capture-zero flow visible.
     router.go('/inbox');
     await settle();
-    await binding.takeScreenshot('01-inbox');
+    await screenshot('01-inbox');
 
     // 02 — Engage / Do: context + energy + time filters.
     router.go('/do');
     await settle();
-    await binding.takeScreenshot('02-engage');
+    await screenshot('02-engage');
 
     // 03 — Projects: outcomes + statuses.
     router.go('/projects');
     await settle();
-    await binding.takeScreenshot('03-projects');
+    await screenshot('03-projects');
 
     // 04 — Project detail: outcome, next actions, waiting-for.
-    final showcaseProjectId =
-        container.read(_showcaseProjectIdProvider);
+    final showcaseProjectId = container.read(_showcaseProjectIdProvider);
     if (showcaseProjectId != null) {
       unawaited(router.push('/project/$showcaseProjectId'));
       await settle();
-      await binding.takeScreenshot('04-project-detail');
+      await screenshot('04-project-detail');
       router.pop();
       await settle();
     }
@@ -230,35 +272,35 @@ void captureStoreScreenshots({bool migrationOnly = false}) {
     // 05 — Process inbox: the card-stack decision tree.
     unawaited(router.push('/process'));
     await settle();
-    await binding.takeScreenshot('05-process');
+    await screenshot('05-process');
     router.pop();
     await settle();
 
     // 06 — Review: weekly review wizard entry + buckets.
     router.go('/review');
     await settle();
-    await binding.takeScreenshot('06-review');
+    await screenshot('06-review');
 
     // 07 — Capture sheet.
     unawaited(router.push('/capture'));
     await settle();
-    await binding.takeScreenshot('07-capture');
+    await screenshot('07-capture');
     router.pop();
     await settle();
 
     // 08 — Settings: GTD primer + backup + privacy + theme.
     router.go('/settings');
     await settle();
-    await binding.takeScreenshot('08-settings');
+    await screenshot('08-settings');
 
     // Imports and portable backups are part of the current store listing.
     router.go('/settings/import');
     await settle();
-    await binding.takeScreenshot('09-import');
+    await screenshot('09-import');
 
     router.go('/settings/backup');
     await settle();
-    await binding.takeScreenshot('10-backup');
+    await screenshot('10-backup');
   });
 }
 
@@ -269,7 +311,9 @@ void captureStoreScreenshots({bool migrationOnly = false}) {
 // ---------------------------------------------------------------------------
 
 class _ScreenshotApp extends ConsumerWidget {
-  const _ScreenshotApp();
+  const _ScreenshotApp({this.locale});
+
+  final Locale? locale;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -281,6 +325,7 @@ class _ScreenshotApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       routerConfig: router,
+      locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
     );
@@ -296,7 +341,11 @@ class _ScreenshotApp extends ConsumerWidget {
 /// Populated by [_seedShowcaseData].
 final _showcaseProjectIdProvider = StateProvider<String?>((_) => null);
 
-Future<void> _seedShowcaseData(ProviderContainer container) async {
+Future<void> _seedShowcaseData(
+  ProviderContainer container,
+  AppLocalizations l10n,
+  Map<String, String>? translations,
+) async {
   final items = container.read(itemRepositoryProvider);
   final projects = container.read(projectRepositoryProvider);
   final ctxs = await container.read(contextRepositoryProvider).all();
@@ -306,8 +355,12 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   final tomorrowAt9 = DateTime(now.year, now.month, now.day + 1, 9);
   final inThreeDays = DateTime(now.year, now.month, now.day + 3, 14);
 
-  String ctxId(String name) =>
-      ctxs.firstWhere((c) => c.name == name, orElse: () => ctxs.first).id;
+  String ctxId(String name) => ctxs.firstWhere((c) => c.name == name).id;
+  String copy(String english) {
+    if (translations == null) return english;
+    return translations[english] ??
+        (throw StateError('Missing screenshot translation: $english'));
+  }
 
   // --- Inbox -----------------------------------------------------------
   final inbox = [
@@ -320,22 +373,24 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   ];
   for (var i = 0; i < inbox.length; i++) {
     final ts = now.subtract(Duration(hours: i));
-    await items.upsert(Item(
-      id: ids.newId(),
-      title: inbox[i],
-      status: ItemStatus.inbox,
-      createdAt: ts,
-      updatedAt: ts,
-    ));
+    await items.upsert(
+      Item(
+        id: ids.newId(),
+        title: copy(inbox[i]),
+        status: ItemStatus.inbox,
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+    );
   }
 
   // --- Projects --------------------------------------------------------
   final anniversaryProjectId = ids.newId();
   await projects.upsert(Project(
     id: anniversaryProjectId,
-    title: "Plan parents' 40th anniversary trip",
+    title: copy("Plan parents' 40th anniversary trip"),
     outcome:
-        'Surprise weekend booked, gifts wrapped, siblings briefed by month-end.',
+        copy('Surprise weekend booked, gifts wrapped, siblings briefed by month-end.'),
     status: ProjectStatus.active,
     createdAt: now.subtract(const Duration(days: 5)),
     updatedAt: now,
@@ -345,10 +400,10 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
 
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Email travel agent for resort options',
+    title: copy('Email travel agent for resort options'),
     status: ItemStatus.nextAction,
     projectId: anniversaryProjectId,
-    contextId: ctxId('@computer'),
+    contextId: ctxId(l10n.seedContextComputer),
     energy: Energy.low,
     timeEstimateMinutes: 15,
     createdAt: now,
@@ -356,10 +411,10 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   ));
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Pick a weekend with siblings (text group)',
+    title: copy('Pick a weekend with siblings (text group)'),
     status: ItemStatus.nextAction,
     projectId: anniversaryProjectId,
-    contextId: ctxId('@phone'),
+    contextId: ctxId(l10n.seedContextPhone),
     energy: Energy.low,
     timeEstimateMinutes: 5,
     createdAt: now,
@@ -367,10 +422,10 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   ));
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Mum to send passport scans',
+    title: copy('Mum to send passport scans'),
     status: ItemStatus.waiting,
     projectId: anniversaryProjectId,
-    waitingOn: 'Mum',
+    waitingOn: copy('Mum'),
     createdAt: now.subtract(const Duration(days: 3)),
     updatedAt: now.subtract(const Duration(days: 3)),
   ));
@@ -378,18 +433,18 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   final okrProjectId = ids.newId();
   await projects.upsert(Project(
     id: okrProjectId,
-    title: 'Draft quarterly review',
-    outcome: 'Three key results, two-page brief, circulated by Friday.',
+    title: copy('Draft quarterly review'),
+    outcome: copy('Three key results, two-page brief, circulated by Friday.'),
     status: ProjectStatus.active,
     createdAt: now.subtract(const Duration(days: 2)),
     updatedAt: now,
   ));
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Outline the three key results',
+    title: copy('Outline the three key results'),
     status: ItemStatus.nextAction,
     projectId: okrProjectId,
-    contextId: ctxId('@computer'),
+    contextId: ctxId(l10n.seedContextComputer),
     energy: Energy.high,
     timeEstimateMinutes: 30,
     dueAt: today,
@@ -400,18 +455,18 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   final marathonProjectId = ids.newId();
   await projects.upsert(Project(
     id: marathonProjectId,
-    title: 'Run a half marathon',
-    outcome: '21 km finished without injury at race pace.',
+    title: copy('Run a half marathon'),
+    outcome: copy('21 km finished without injury at race pace.'),
     status: ProjectStatus.active,
     createdAt: now.subtract(const Duration(days: 14)),
     updatedAt: now,
   ));
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Book Saturday long run on calendar',
+    title: copy('Book Saturday long run on calendar'),
     status: ItemStatus.nextAction,
     projectId: marathonProjectId,
-    contextId: ctxId('@anywhere'),
+    contextId: ctxId(l10n.seedContextAnywhere),
     energy: Energy.low,
     timeEstimateMinutes: 5,
     createdAt: now,
@@ -420,16 +475,16 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
 
   await projects.upsert(Project(
     id: ids.newId(),
-    title: 'Refactor the auth module',
-    outcome: 'Token storage migrated off Gson, mapped to compliance review.',
+    title: copy('Refactor the auth module'),
+    outcome: copy('Token storage migrated off Gson, mapped to compliance review.'),
     status: ProjectStatus.onHold,
     createdAt: now.subtract(const Duration(days: 30)),
     updatedAt: now,
   ));
   await projects.upsert(Project(
     id: ids.newId(),
-    title: 'Learn enough Korean for the Seoul trip',
-    outcome: 'Read a menu and order coffee without falling back to English.',
+    title: copy('Learn enough Korean for the Seoul trip'),
+    outcome: copy('Read a menu and order coffee without falling back to English.'),
     status: ProjectStatus.someday,
     createdAt: now.subtract(const Duration(days: 60)),
     updatedAt: now,
@@ -438,9 +493,9 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   // --- Standalone Next Actions ----------------------------------------
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Call Mum',
+    title: copy('Call Mum'),
     status: ItemStatus.nextAction,
-    contextId: ctxId('@phone'),
+    contextId: ctxId(l10n.seedContextPhone),
     energy: Energy.low,
     timeEstimateMinutes: 10,
     dueAt: today,
@@ -449,9 +504,9 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   ));
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Submit expense report',
+    title: copy('Submit expense report'),
     status: ItemStatus.nextAction,
-    contextId: ctxId('@computer'),
+    contextId: ctxId(l10n.seedContextComputer),
     energy: Energy.low,
     timeEstimateMinutes: 15,
     dueAt: tomorrowAt9,
@@ -460,9 +515,9 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   ));
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Pick up dry cleaning',
+    title: copy('Pick up dry cleaning'),
     status: ItemStatus.nextAction,
-    contextId: ctxId('@errands'),
+    contextId: ctxId(l10n.seedContextErrands),
     energy: Energy.low,
     timeEstimateMinutes: 10,
     createdAt: now,
@@ -470,9 +525,9 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   ));
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Update résumé with last role',
+    title: copy('Update résumé with last role'),
     status: ItemStatus.nextAction,
-    contextId: ctxId('@computer'),
+    contextId: ctxId(l10n.seedContextComputer),
     energy: Energy.medium,
     timeEstimateMinutes: 30,
     createdAt: now,
@@ -480,9 +535,9 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   ));
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Review pull request #142',
+    title: copy('Review pull request #142'),
     status: ItemStatus.nextAction,
-    contextId: ctxId('@computer'),
+    contextId: ctxId(l10n.seedContextComputer),
     energy: Energy.high,
     timeEstimateMinutes: 30,
     dueAt: inThreeDays,
@@ -493,9 +548,9 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   // --- Waiting For (standalone) ---------------------------------------
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Reply from landlord re: lease renewal terms',
+    title: copy('Reply from landlord re: lease renewal terms'),
     status: ItemStatus.waiting,
-    waitingOn: 'Landlord',
+    waitingOn: copy('Landlord'),
     createdAt: now.subtract(const Duration(days: 4)),
     updatedAt: now.subtract(const Duration(days: 4)),
   ));
@@ -503,14 +558,14 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   // --- Someday / Maybe ------------------------------------------------
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Take a sabbatical month',
+    title: copy('Take a sabbatical month'),
     status: ItemStatus.someday,
     createdAt: now,
     updatedAt: now,
   ));
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'Try sourdough baking',
+    title: copy('Try sourdough baking'),
     status: ItemStatus.someday,
     createdAt: now,
     updatedAt: now,
@@ -519,8 +574,8 @@ Future<void> _seedShowcaseData(ProviderContainer container) async {
   // --- Reference -------------------------------------------------------
   await items.upsert(Item(
     id: ids.newId(),
-    title: 'WiFi backup codes',
-    notes: 'Stored in 1Password — vault: Personal/Network.',
+    title: copy('WiFi backup codes'),
+    notes: copy('Stored in 1Password — vault: Personal/Network.'),
     status: ItemStatus.reference,
     createdAt: now,
     updatedAt: now,
@@ -537,7 +592,7 @@ class _NullHomeWidgetBridge implements HomeWidgetBridge {
   @override
   Future<void> init() async {}
   @override
-  Future<void> publishInboxCount(int count) async {}
+  Future<void> publishInbox(InboxWidgetSnapshot snapshot) async {}
   @override
   Stream<Uri> get widgetTaps => const Stream.empty();
   @override
@@ -552,6 +607,9 @@ class _NullHomeWidgetBridge implements HomeWidgetBridge {
   Future<void> acknowledgeQueue({
     List<String> completionReceipts = const [],
     List<String> captureReceipts = const [],
+    List<String> inboxActionReceipts = const [],
+    List<String> todayActionReceipts = const [],
+    List<String> rejectedTokens = const [],
   }) async {}
 }
 
@@ -566,6 +624,9 @@ class _NullNotificationScheduler implements NotificationScheduler {
 
   @override
   Future<void> init() async {}
+
+  @override
+  Future<void> setLabels(NotificationLabels labels) async {}
 
   @override
   Future<NotificationPermission> permissionStatus() async =>

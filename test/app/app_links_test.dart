@@ -7,6 +7,16 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   AppLinkTarget resolve(String link) => resolveAppLink(Uri.parse(link));
 
+  test(
+    'Inbox widget item opens above Inbox and leaves Today selection alone',
+    () {
+      expect(
+        resolve('cleartray://item?id=a%2Fb&source=inbox'),
+        const AppLinkTarget('/item/a%2Fb', anchor: '/inbox'),
+      );
+    },
+  );
+
   test('capture and process anchor the Inbox', () {
     expect(resolve('cleartray://capture'), const AppLinkTarget('/capture'));
     expect(resolve('cleartray://process'), const AppLinkTarget('/process'));

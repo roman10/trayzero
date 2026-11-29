@@ -58,8 +58,8 @@ void main() {
     expect(r.items.first.projectId, 'p-garage');
     expect(r.items.last.projectId, r.newProjects.single.id);
     expect(r.preview.projects, [
-      (title: 'Kitchen', actions: 1, isNew: true),
-      (title: 'Clean  the Garage', actions: 1, isNew: false),
+      (title: 'Kitchen', area: null, actions: 1, isNew: true),
+      (title: 'Clean  the Garage', area: null, actions: 1, isNew: false),
     ]);
   });
 
@@ -183,6 +183,33 @@ void main() {
     expect(second.recurrence, isNull);
     expect((first.projectSortOrder, second.projectSortOrder), (0, 1));
     expect(first.createdAt.isAfter(second.createdAt), isTrue);
+  });
+
+  test('steps of any source run section by section (ADR 0015)', () {
+    final r = resolve(
+      const [
+        ImportedItem(title: 'Fit doors', project: 'Kitchen', section: 'Fit'),
+        ImportedItem(title: 'Measure', project: 'Kitchen', section: 'Prep'),
+        ImportedItem(title: 'Loose', project: 'Kitchen'),
+        ImportedItem(title: 'Hang', project: 'Kitchen', section: 'Fit'),
+      ],
+      projects: const [
+        ImportedProject(title: 'Kitchen', sections: ['Prep', 'Fit', 'Clean']),
+      ],
+    );
+    expect(r.newSections.map((s) => (s.title, s.sortOrder)), [
+      ('Prep', 0),
+      ('Fit', 1),
+      ('Clean', 2),
+    ]);
+    final order = [...r.items]
+      ..sort((a, b) => a.projectSortOrder.compareTo(b.projectSortOrder));
+    expect(order.map((i) => i.title), [
+      'Loose',
+      'Measure',
+      'Fit doors',
+      'Hang',
+    ]);
   });
 
   test('plan warnings carry through', () {

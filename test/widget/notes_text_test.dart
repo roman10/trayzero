@@ -27,6 +27,33 @@ void main() {
     return tester.widget<Linkify>(find.byType(Linkify));
   }
 
+  testWidgets('only complete website titles act as links outside selection', (
+    tester,
+  ) async {
+    for (final (title, enabled, isLink) in [
+      ('https://example.org/museum?day=2#hours', true, true),
+      ('http://example.org', true, true),
+      ('https://example.org', false, false),
+      ('Museum at https://example.org', true, false),
+      ('https://example.org/path…', true, false),
+      ('mailto:info@example.org', true, false),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: ReferenceTitle(title, enableLinks: enabled)),
+        ),
+      );
+      expect(find.text(title), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ReferenceTitle),
+          matching: find.byType(InkWell),
+        ),
+        isLink ? findsOneWidget : findsNothing,
+      );
+    }
+  });
+
   testWidgets('feeds notes through a URL + email Linkify', (tester) async {
     const notes =
         'See https://example.com or mail someone@example.com about it';

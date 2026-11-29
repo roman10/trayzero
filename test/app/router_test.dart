@@ -1,12 +1,8 @@
 import 'package:cleartray/app/router.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The pure deep-link policy. A notification tap or a home-screen widget
-/// navigates via `.go()`, which *replaces* the navigation stack. A detail
-/// route opened that way has nothing behind it, so when it pops itself
-/// (mark-complete, delete, the capture sheet closing, the back gesture) the
-/// navigator is left empty — a black screen. [deepLinkPlan] anchors the
-/// Inbox tab beneath every non-shell route so the pop always has a home.
+/// Routes such as Capture include their parent tab in the match. Standalone
+/// detail routes need an explicit tab underneath them.
 void main() {
   group('isShellLocation', () {
     test('the five bottom-nav tabs are self-contained', () {
@@ -49,27 +45,44 @@ void main() {
       ]);
     });
 
-    test('the capture route is pushed onto the Inbox tab', () {
-      expect(deepLinkPlan('/capture'), const [
-        DeepLinkStep.go('/inbox'),
-        DeepLinkStep.push('/capture'),
-      ]);
-    });
-
-    test('other non-shell routes are anchored too', () {
-      for (final p in ['/process', '/project/p1', '/settings/contexts']) {
-        expect(
-          deepLinkPlan(p),
-          [const DeepLinkStep.go('/inbox'), DeepLinkStep.push(p)],
-          reason: p,
-        );
+    test('the capture route opens with its Inbox parent in one navigation', () {
+      for (final location in ['/capture', '/inbox/capture']) {
+        expect(deepLinkPlan(location), [DeepLinkStep.go(location)]);
       }
     });
 
-    test('the full location, including its query, is preserved on push', () {
-      expect(deepLinkPlan('/capture?text=hi%20there'), const [
+    test('other non-shell routes are anchored too', () {
+      for (final p in ['/process', '/project/p1']) {
+        expect(deepLinkPlan(p), [
+          const DeepLinkStep.go('/inbox'),
+          DeepLinkStep.push(p),
+        ], reason: p);
+      }
+    });
+
+    test('a More subpage returns to More unless anchored elsewhere', () {
+      for (final p in ['/settings/backup', '/settings/contexts']) {
+        expect(deepLinkPlan(p), [
+          const DeepLinkStep.go('/settings'),
+          DeepLinkStep.push(p),
+        ], reason: p);
+      }
+      expect(deepLinkPlan('/settings/backup', anchor: '/inbox'), const [
         DeepLinkStep.go('/inbox'),
-        DeepLinkStep.push('/capture?text=hi%20there'),
+        DeepLinkStep.push('/settings/backup'),
+      ]);
+    });
+
+    test('the weekly review wizard returns to the Review tab', () {
+      expect(deepLinkPlan('/review/weekly'), const [
+        DeepLinkStep.go('/review'),
+        DeepLinkStep.push('/review/weekly'),
+      ]);
+    });
+
+    test('the capture location retains prefilled text', () {
+      expect(deepLinkPlan('/capture?text=hi%20there'), const [
+        DeepLinkStep.go('/capture?text=hi%20there'),
       ]);
     });
   });

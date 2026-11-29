@@ -52,6 +52,7 @@ final class CaptureItem {
     DateTime? dueAt,
     List<String> tagNames = const [],
     String? queuedCaptureId,
+    DateTime? capturedAt,
   }) async {
     // A queued capture can be replayed if the app exits before acknowledging it.
     if (queuedCaptureId != null) {
@@ -76,7 +77,7 @@ final class CaptureItem {
               _dueMinutesOfDay ~/ 60,
               _dueMinutesOfDay % 60,
             ),
-      createdAt: now,
+      createdAt: capturedAt ?? now,
       updatedAt: now,
     );
     final database = _database;

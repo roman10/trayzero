@@ -1,3 +1,4 @@
+import '../../domain/effective_area.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 
@@ -12,6 +13,14 @@ extension LocalizedItemStatusLabel on ItemStatus {
     ItemStatus.calendar => l10n.calendar,
     ItemStatus.done => l10n.done,
     ItemStatus.trashed => l10n.trash,
+  };
+}
+
+extension LocalizedPriorityLabel on ActionPriority {
+  String localizedLabel(AppLocalizations l10n) => switch (this) {
+    ActionPriority.low => l10n.priorityLow,
+    ActionPriority.medium => l10n.priorityMedium,
+    ActionPriority.high => l10n.priorityHigh,
   };
 }
 
@@ -39,5 +48,64 @@ extension LocalizedProjectStatusLabel on ProjectStatus {
     ProjectStatus.someday => l10n.projectStatusSomeday,
     ProjectStatus.done => l10n.projectStatusDone,
     ProjectStatus.dropped => l10n.projectStatusDropped,
+  };
+}
+
+extension LocalizedProjectChoice on Project {
+  String choiceLabel(AppLocalizations l10n) => status == ProjectStatus.active
+      ? title
+      : '$title · ${status.localizedLabel(l10n)}';
+}
+
+/// Add Area names only where a title alone cannot identify the destination.
+Map<String, String> projectChoiceLabels(
+  List<Project> projects,
+  List<Area> areas,
+  AppLocalizations l10n, {
+  bool includeStatus = true,
+}) {
+  final seen = <String>{};
+  final repeated = <String>{};
+  for (final project in projects) {
+    if (!seen.add(project.title)) repeated.add(project.title);
+  }
+  final areaNames = {for (final area in areas) area.id: area.name};
+  return {
+    for (final project in projects)
+      project.id: [
+        includeStatus ? project.choiceLabel(l10n) : project.title,
+        if (repeated.contains(project.title))
+          if (project.areaId == null)
+            l10n.filterNoArea
+          else
+            ?areaNames[project.areaId],
+      ].join(' · '),
+  };
+}
+
+/// Qualify same-title rows in the same project when their effective Areas differ.
+Map<String, String> taskAreaQualifiers(
+  Iterable<Item> items,
+  Iterable<Project>? projects,
+  Iterable<Area>? areas,
+  AppLocalizations l10n,
+) {
+  if (projects == null || areas == null) return const {};
+  final projectAreas = projectAreaIds(projects);
+  final names = {for (final area in areas) area.id: area.name};
+  final firstArea = <(String, String?), String?>{};
+  final ambiguous = <(String, String?)>{};
+  String? areaOf(Item item) => effectiveAreaId(item, projectAreas);
+  for (final item in items) {
+    final key = (item.title, item.projectId);
+    final area = areaOf(item);
+    if (firstArea.putIfAbsent(key, () => area) != area) ambiguous.add(key);
+  }
+  return {
+    for (final item in items)
+      if (ambiguous.contains((item.title, item.projectId)))
+        item.id: ?(areaOf(item) == null
+            ? l10n.filterNoArea
+            : names[areaOf(item)]),
   };
 }

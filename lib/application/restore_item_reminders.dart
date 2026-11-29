@@ -1,5 +1,6 @@
 import '../core/clock.dart';
 import '../core/notification_scheduler.dart';
+import '../core/notification_strings.dart';
 import '../data/repositories/item_repository.dart';
 import '../domain/entities/entities.dart';
 import '../domain/item_invariants.dart';
@@ -15,12 +16,14 @@ class RestoreItemReminders {
     required this.clock,
     required this.leadTimeMinutes,
     required this.deferSurfaceMinutes,
+    this.strings = NotificationStrings.english,
   });
   final ItemRepository items;
   final NotificationScheduler scheduler;
   final Clock clock;
   final int leadTimeMinutes;
   final int deferSurfaceMinutes;
+  final NotificationStrings strings;
 
   Future<void> call(List<String> ids) async {
     for (final id in ids.toSet()) {
@@ -38,6 +41,7 @@ class RestoreItemReminders {
       await reconcileItemReminders(
         enforceStatusDateInvariant(item),
         scheduler: scheduler,
+        strings: strings,
         now: clock.now(),
         leadTimeMinutes: leadTimeMinutes,
         deferSurfaceMinutes: deferSurfaceMinutes,

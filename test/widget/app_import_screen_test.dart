@@ -1,8 +1,12 @@
 import 'dart:io';
 import 'dart:async';
 
+import 'package:cleartray/application/providers.dart';
+import 'package:cleartray/domain/import/import_plan.dart';
 import 'package:cleartray/core/microsoft_todo_gateway.dart';
+import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/features/app_import/app_import_controller.dart';
+import 'package:cleartray/features/settings/settings_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -84,6 +88,7 @@ void main() {
 
   for (final sample in [
     (source: 'Todoist', fixture: 'todoist_official_template.csv', total: 4),
+    (source: 'Mindwtr', fixture: 'mindwtr_export.csv', total: 3),
     (source: 'TickTick', fixture: 'ticktick_backup.csv', total: 7),
     (source: 'OmniFocus', fixture: 'omnifocus.taskpaper', total: 8),
   ]) {
@@ -98,7 +103,10 @@ void main() {
       );
       await tap(tester, await inCard(tester, sample.source, 'Choose file'));
       expect(find.text('Review import'), findsOneWidget);
-      expect(find.text('${sample.total} tasks'), findsOneWidget);
+      final total = sample.source == 'Mindwtr'
+          ? '3 of 3 tasks will import'
+          : '${sample.total} tasks';
+      expect(find.text(total), findsOneWidget);
       expect(await itemCount(), 0);
       await tap(tester, find.textContaining('Import '));
       expect(find.text('${sample.total} tasks added'), findsOneWidget);
@@ -488,7 +496,405 @@ void main() {
     expect(find.text('Choose file'), findsOneWidget);
   });
 
+  testWidgets('Mindwtr receipt invites, or explains blocked, reminders', (
+    tester,
+  ) async {
+    env.scheduler.status = NotificationPermission.denied;
+    await pumpImportFlow(
+      tester,
+      env: env,
+      location: '/settings/import/mindwtr',
+      extraOverrides: [pick('mindwtr_gtd.csv')],
+    );
+    await tap(tester, find.text('Choose file'));
+    expect(find.text('Reminders off'), findsNothing);
+    await tap(tester, find.text('Import 4 tasks'));
+    // Never asked: a calm invitation that asks in place, not an error.
+    expect(find.text('Reminders off'), findsOneWidget);
+    expect(find.text('Reminders are blocked'), findsNothing);
+    expect(env.scheduler.requestCount, 0);
+    await tap(tester, find.text('Turn on'));
+    expect(find.text('Turn on reminders?'), findsOneWidget);
+    env.scheduler.status = NotificationPermission.granted;
+    await tap(tester, find.text('Continue'));
+    expect(env.scheduler.requestCount, 1);
+    expect(find.text('4 tasks added'), findsOneWidget);
+    expect(find.text('Reminders off'), findsNothing);
+    env.scheduler.status = NotificationPermission.permanentlyDenied;
+    importContainer(tester).invalidate(notificationPermissionStatusProvider);
+    await tester.pumpAndSettle();
+    expect(find.text('Reminders are blocked'), findsOneWidget);
+    await tap(tester, find.text('Fix'));
+    expect(find.text('Reminders blocked'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Reminders are blocked'), findsOneWidget);
+    env.clock.setTo(DateTime(2026, 12, 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Reminders are blocked'), findsNothing);
+  });
+
+  testWidgets('past Mindwtr deadlines do not warn when notifications are off', (
+    tester,
+  ) async {
+    env.clock.setTo(DateTime(2027));
+    env.scheduler.status = NotificationPermission.permanentlyDenied;
+    await pumpImportFlow(
+      tester,
+      env: env,
+      location: '/settings/import/mindwtr',
+      extraOverrides: [pick('mindwtr_gtd.csv')],
+    );
+    await tap(tester, find.text('Choose file'));
+    await tap(tester, find.text('Import 4 tasks'));
+    expect(find.text('4 tasks added'), findsOneWidget);
+    expect(find.text('Reminders are blocked'), findsNothing);
+  });
+
+  testWidgets('Mindwtr JSON backup → preview → import → Undo', (tester) async {
+    current = tester;
+    await pumpImportFlow(
+      tester,
+      env: env,
+      location: '/settings/import/mindwtr',
+      extraOverrides: [pick('mindwtr_backup.json')],
+    );
+    expect(find.textContaining('Export Backup (JSON)'), findsOneWidget);
+    await tap(tester, find.text('Choose file'));
+    expect(find.text('Review import'), findsOneWidget);
+    expect(find.text('4 of 5 tasks will import'), findsOneWidget);
+    await tap(tester, find.textContaining('Import '));
+    expect(find.text('4 tasks added'), findsOneWidget);
+    expect(await itemCount(), 4);
+    final rows = (await tester.runAsync(
+      () => env.db
+          .customSelect(
+            'SELECT (SELECT count(*) FROM projects) p, (SELECT count(*) FROM areas) a',
+          )
+          .getSingle(),
+    ))!;
+    // The empty "Garden plan" project and the empty "Home" area come along.
+    expect(rows.read<int>('p'), 2);
+    expect(rows.read<int>('a'), 2);
+    await tap(tester, find.text('Undo import'));
+    expect(find.text('Import undone'), findsOneWidget);
+    expect(await itemCount(), 0);
+    final left = (await tester.runAsync(
+      () => env.db
+          .customSelect(
+            'SELECT (SELECT count(*) FROM projects) p, (SELECT count(*) FROM areas) a',
+          )
+          .getSingle(),
+    ))!;
+    expect(left.read<int>('p'), 0);
+    expect(left.read<int>('a'), 0);
+  });
+
+  testWidgets('any source can undo its last import after leaving the result', (
+    tester,
+  ) async {
+    current = tester;
+    await pumpImportFlow(
+      tester,
+      env: env,
+      location: '/settings/import/nirvana',
+      extraOverrides: [pick('nirvana_export.csv')],
+    );
+    expect(find.text('Last import'), findsNothing);
+    await tap(tester, find.text('Choose file'));
+    await tap(tester, find.textContaining('Import '));
+    expect(find.text('7 tasks added'), findsOneWidget);
+    await tap(tester, find.text('Done'));
+    expect(find.text('stub:settings'), findsOneWidget);
+
+    // Later, after a local edit, the source page offers the receipt again.
+    await tester.runAsync(
+      () => env.db.customStatement(
+        "UPDATE items SET title = 'Keep my edit' WHERE rowid = "
+        '(SELECT min(rowid) FROM items)',
+      ),
+    );
+    GoRouter.of(
+      tester.element(find.text('stub:settings')),
+    ).go('/settings/import/nirvana');
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => importContainer(
+        tester,
+      ).read(lastImportProvider(ImportSourceApp.nirvana).future),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Last import'), findsOneWidget);
+    expect(find.textContaining('7 tasks'), findsOneWidget);
+    await tap(tester, find.text('Last import'));
+    expect(find.text('7 tasks added'), findsOneWidget);
+    expect(
+      find.text(
+        'Undo removes tasks that are still as imported. '
+        'Tasks you’ve changed are kept.',
+      ),
+      findsOneWidget,
+    );
+    await tap(tester, find.text('Undo import'));
+    expect(find.text('Undo this import?'), findsOneWidget);
+    await tap(tester, find.widgetWithText(FilledButton, 'Undo import'));
+    expect(find.text('Import undone'), findsOneWidget);
+    expect(find.text('Kept 1 task you changed.'), findsOneWidget);
+    expect(await itemCount(), 1);
+    await tap(tester, find.text('Done'));
+    expect(find.text('Last import'), findsNothing);
+    expect(find.text('Choose file'), findsOneWidget);
+  });
+
+  testWidgets('an encrypted Mindwtr file names the cause and the fix', (
+    tester,
+  ) async {
+    current = tester;
+    await pumpImportFlow(
+      tester,
+      env: env,
+      location: '/settings/import/mindwtr',
+      extraOverrides: [
+        pickImportFileProvider.overrideWithValue(
+          () async => (
+            name: 'data.json',
+            bytes: '{"encrypted": true, "ciphertext": "AAAA", "salt": "B"}'
+                .codeUnits,
+          ),
+        ),
+      ],
+    );
+    await tap(tester, find.text('Choose file'));
+    expect(find.textContaining('is encrypted'), findsOneWidget);
+    expect(await itemCount(), 0);
+  });
+
+  testWidgets(
+    'importing priorities switches action priorities on and says so',
+    (tester) async {
+      current = tester;
+      await pumpImportFlow(
+        tester,
+        env: env,
+        location: '/settings/import/mindwtr',
+        extraOverrides: [pick('mindwtr_gtd.csv')],
+      );
+      expect(
+        importContainer(tester).read(actionPriorityModeProvider),
+        ActionPriorityMode.disabled,
+      );
+      await tap(tester, find.text('Choose file'));
+      await tap(tester, find.textContaining('Import '));
+      expect(find.text('4 tasks added'), findsOneWidget);
+      expect(
+        find.textContaining('Action priorities are now on'),
+        findsOneWidget,
+      );
+      expect(
+        importContainer(tester).read(actionPriorityModeProvider),
+        isNot(ActionPriorityMode.disabled),
+      );
+      // Undo restores the setting the import switched on.
+      await tap(tester, find.text('Undo import'));
+      expect(
+        importContainer(tester).read(actionPriorityModeProvider),
+        ActionPriorityMode.disabled,
+      );
+    },
+  );
+
+  testWidgets('undo keeps action priorities the user changed after importing', (
+    tester,
+  ) async {
+    current = tester;
+    await pumpImportFlow(
+      tester,
+      env: env,
+      location: '/settings/import/mindwtr',
+      extraOverrides: [pick('mindwtr_gtd.csv')],
+    );
+    await tap(tester, find.text('Choose file'));
+    await tap(tester, find.textContaining('Import '));
+    final container = importContainer(tester);
+    await tester.runAsync(
+      () => container
+          .read(actionPriorityModeProvider.notifier)
+          .set(ActionPriorityMode.usualOrder),
+    );
+    await tap(tester, find.text('Undo import'));
+    expect(
+      container.read(actionPriorityModeProvider),
+      ActionPriorityMode.usualOrder,
+    );
+  });
+
+  testWidgets('imports without priorities leave the setting alone', (
+    tester,
+  ) async {
+    current = tester;
+    await pumpImportFlow(
+      tester,
+      env: env,
+      location: '/settings/import/mindwtr',
+      extraOverrides: [pick('mindwtr_export.csv')],
+    );
+    await tap(tester, find.text('Choose file'));
+    await tap(tester, find.textContaining('Import '));
+    expect(find.text('3 tasks added'), findsOneWidget);
+    expect(find.textContaining('Action priorities are now on'), findsNothing);
+    expect(
+      importContainer(tester).read(actionPriorityModeProvider),
+      ActionPriorityMode.disabled,
+    );
+  });
+
+  testWidgets(
+    'reopen last Mindwtr import, inspect completed tasks and undo safely',
+    (tester) async {
+      current = tester;
+      env.scheduler.status = NotificationPermission.denied;
+      await tester.runAsync(() async {
+        final importer = env.container().read(importFromAppProvider);
+        await importer(
+          importer.parseFile(
+            ImportSourceApp.mindwtr,
+            fileName: 'Mindwtr.csv',
+            bytes: File(
+              'test/fixtures/import/mindwtr_gtd.csv',
+            ).readAsBytesSync(),
+          ),
+        );
+        await env.db.customStatement(
+          "UPDATE items SET title = 'Keep my edit' WHERE title = 'Water plants'",
+        );
+      });
+      await pumpImportFlow(
+        tester,
+        env: env,
+        location: '/settings/import/mindwtr',
+      );
+      await tester.runAsync(
+        () => importContainer(tester).read(lastImportProvider(ImportSourceApp.mindwtr).future),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('4 tasks'), findsOneWidget);
+      await tap(tester, find.text('Last import'));
+      expect(find.text('Reminders off'), findsOneWidget);
+      expect(find.text('Turn on'), findsOneWidget);
+      await tap(tester, find.text('Done (1)'));
+      expect(find.text('Sent receipt'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Sent receipt'))).pop();
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Undo import'));
+      expect(find.text('Undo this import?'), findsOneWidget);
+      await tap(tester, find.text('Cancel'));
+      expect(find.text('4 tasks added'), findsOneWidget);
+      expect(await itemCount(), 4);
+      await tap(tester, find.text('Undo import'));
+      await tap(tester, find.widgetWithText(FilledButton, 'Undo import'));
+      expect(find.text('Kept 1 task you changed.'), findsOneWidget);
+      expect(await itemCount(), 1);
+      await tap(tester, find.text('Done'));
+      expect(find.text('Last import'), findsNothing);
+      expect(find.text('Choose file'), findsOneWidget);
+    },
+  );
+
   group('preview polish', () {
+    testWidgets(
+      'Mindwtr names consequential changes above the list breakdown',
+      (tester) async {
+        current = tester;
+        await tester.binding.setSurfaceSize(const Size(390, 730));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await pumpImportFlow(
+          tester,
+          env: env,
+          location: '/settings/import/mindwtr',
+          extraOverrides: [pick('mindwtr_gtd.csv')],
+        );
+        await tap(tester, find.text('Choose file'));
+        expect(find.text('4 of 5 tasks will import'), findsOneWidget);
+        final skipped = find.text(
+          '“Retired plan” is archived and will be skipped.',
+        );
+        final changed = find.text(
+          '“Replace filter” will import as a one-time task.',
+        );
+        expect(skipped.hitTestable(), findsOneWidget);
+        expect(changed.hitTestable(), findsOneWidget);
+        expect(
+          tester.getBottomLeft(changed).dy,
+          lessThan(tester.getTopLeft(find.text('Waiting for')).dy),
+        );
+        expect(find.text('Import 4 tasks').hitTestable(), findsOneWidget);
+        await expand(tester, 'Good to know');
+        expect(find.text('2 notes'), findsOneWidget);
+        expect(find.textContaining('completed or dropped'), findsNothing);
+        expect(find.textContaining('repeat rule is kept'), findsNothing);
+        expect(await itemCount(), 0);
+      },
+    );
+
+    testWidgets(
+      'all-skipped Mindwtr files show reasons, reveal titles and allow another file',
+      (tester) async {
+        current = tester;
+        var picks = 0;
+        final file = [
+          'Title,Status,Contexts,Energy,ID,Cancelled At',
+          for (var i = 1; i <= 50; i++) 'Old task $i,archived,,,$i,',
+          'Abandoned plan,archived,,,51,2026-11-01',
+          ',next,,,52,',
+        ].join('\n');
+        await pumpImportFlow(
+          tester,
+          env: env,
+          location: '/settings/import/mindwtr',
+          extraOverrides: [
+            pickImportFileProvider.overrideWithValue(() async {
+              picks++;
+              return (
+                name: 'test.csv',
+                bytes: picks == 1
+                    ? file.codeUnits
+                    : File(
+                        'test/fixtures/import/mindwtr_gtd.csv',
+                      ).readAsBytesSync(),
+              );
+            }),
+          ],
+        );
+        await tap(tester, find.text('Choose file'));
+        expect(find.text('0 of 52 tasks will import'), findsOneWidget);
+        expect(
+          find.text('“Abandoned plan” is cancelled and will be skipped.'),
+          findsOneWidget,
+        );
+        expect(find.text('1 row without a title skipped'), findsOneWidget);
+        expect(find.text('Import 0 tasks'), findsNothing);
+        expect(find.text('Old task 1'), findsNothing);
+        await tap(tester, find.text('50 archived tasks will be skipped'));
+        expect(find.text('Old task 1'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Old task 50'),
+          300,
+          scrollable: find
+              .descendant(
+                of: find.byType(BottomSheet),
+                matching: find.byType(Scrollable),
+              )
+              .last,
+        );
+        expect(find.text('Old task 50'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tap(tester, find.text('Choose file'));
+        expect(find.text('4 of 5 tasks will import'), findsOneWidget);
+        expect(await itemCount(), 0);
+      },
+    );
+
     testWidgets('shows header, status tiles and a close button', (
       tester,
     ) async {

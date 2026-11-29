@@ -86,11 +86,13 @@ class NotificationPayload {
 /// A user-tappable action button under a notification. [id] is the stable
 /// string the OS round-trips back to us in the response — never reuse or
 /// repurpose one, an in-flight notification may still carry the old meaning.
+/// Button labels are localized copy (`NotificationLabels`), not part of the
+/// action.
 enum NotificationAction {
   /// Re-arm the same notification one day out. Headless — the OS hands
   /// the tap to the background isolate, which reschedules and exits
   /// without ever bringing the app to the foreground.
-  snooze('snooze', 'Snooze 1 day', foreground: false),
+  snooze('snooze', foreground: false),
 
   /// Mark the item complete. Headless: there's nothing for the user to
   /// see or confirm, so opening the app would be a pointless interrupt.
@@ -101,25 +103,26 @@ enum NotificationAction {
   /// snackbar doesn't fire on a journaled completion — there's no UI
   /// alive when the tap happens — but Reopen from the completed list
   /// still works because `previousStatus` is captured the same way.
-  done('done', 'Mark done', foreground: false),
+  done('done', foreground: false),
 
   /// Triage a just-surfaced "Ready:" item into Next Actions. Headless
   /// for the same reason as [done] — pure mutation, no follow-up screen.
-  moveToNextActions('next', 'Move to Next Actions', foreground: false),
+  moveToNextActions('next', foreground: false),
 
-  /// Open the Weekly Review screen. The whole point of the action is to
-  /// put the user there, so it has to bring the app forward.
-  startReview('start_review', 'Start review', foreground: true),
+  /// Open the weekly review wizard (`/review/weekly`) directly, which
+  /// resumes or starts the review on open; Back returns to the Review tab.
+  /// A body tap only opens the Review tab. The whole point of the action is
+  /// to put the user in the wizard, so it has to bring the app forward.
+  startReview('start_review', foreground: true),
 
-  /// Open Settings where the user can take/share a backup. Foreground
+  /// Open Backup & restore, where the user can save a backup. Foreground
   /// for the same reason as [startReview] — the action exists to land
   /// the user on a screen.
-  backupNow('backup_now', 'Back up now', foreground: true);
+  backupNow('backup_now', foreground: true);
 
-  const NotificationAction(this.id, this.label, {required this.foreground});
+  const NotificationAction(this.id, {required this.foreground});
 
   final String id;
-  final String label;
 
   /// Whether tapping this action brings the app to the foreground.
   /// Headless actions (snooze, done, moveToNextActions) never open the
@@ -198,7 +201,9 @@ int snoozeNotificationId(int id, NotificationKind kind) => switch (kind) {
   NotificationKind.due || NotificationKind.soon || NotificationKind.ready => id,
 };
 
-/// Where a body tap on a [payload]'s notification should navigate.
+/// Where a body tap on a [payload]'s notification should navigate. The
+/// weekly review's Start review action goes further, see
+/// [routeForAction].
 String routeForPayload(NotificationPayload payload) {
   switch (payload.kind) {
     case NotificationKind.due:
@@ -208,8 +213,22 @@ String routeForPayload(NotificationPayload payload) {
     case NotificationKind.weeklyReview:
       return '/review';
     case NotificationKind.backup:
-      return '/settings';
+      return '/settings/backup';
   }
+}
+
+/// Where [action] on a [payload]'s notification should navigate. Same as
+/// [routeForPayload] except Start review, which opens the weekly review
+/// wizard itself instead of the Review tab.
+String routeForAction(
+  NotificationPayload payload,
+  NotificationAction? action,
+) {
+  if (action == NotificationAction.startReview &&
+      payload.kind == NotificationKind.weeklyReview) {
+    return '/review/weekly';
+  }
+  return routeForPayload(payload);
 }
 
 /// What the app must do in response to a notification interaction. Pure:
@@ -295,11 +314,11 @@ NotificationDecision decideNotificationResponse({
       return itemScoped(CompleteItemDecision.new);
     case NotificationAction.moveToNextActions:
       return itemScoped(MoveToNextActionsDecision.new);
-    // startReview / backupNow are pure navigation to the kind's own route;
-    // null is a body tap, same thing.
+    // startReview opens the wizard; backupNow is pure navigation to the
+    // kind's own route; null is a body tap, same thing.
     case NotificationAction.startReview:
     case NotificationAction.backupNow:
     case null:
-      return OpenScreen(routeForPayload(payload));
+      return OpenScreen(routeForAction(payload, action));
   }
 }

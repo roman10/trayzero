@@ -42,6 +42,13 @@ void main() {
       );
       final action = rows.singleWhere((i) => i.title == 'Measure walls');
       expect(action.projectId, projects.single.id);
+      final section =
+          (await container
+                  .read(projectSectionRepositoryProvider)
+                  .getForProject(projects.single.id))
+              .single;
+      expect(section.title, 'Preparation');
+      expect(action.sectionId, section.id);
       expect(action.contextId, receipt.contextIds.single);
       expect(action.status, ItemStatus.calendar);
       expect(action.dueAt, DateTime(2026, 11, 10, 9));
@@ -49,7 +56,14 @@ void main() {
       expect(env.scheduler.scheduled, isNotEmpty);
 
       await importer.undo(receipt);
-      for (final table in ['items', 'projects', 'areas', 'contexts', 'tags']) {
+      for (final table in [
+        'items',
+        'projects',
+        'project_sections',
+        'areas',
+        'contexts',
+        'tags',
+      ]) {
         expect(
           (await env.db
                   .customSelect('SELECT COUNT(*) AS n FROM $table')
@@ -82,11 +96,19 @@ void main() {
       final second = await importer(plan);
       expect(second.projectIds, isEmpty);
       expect(second.areaIds, isEmpty);
+      // The heading's section is reused, not added twice.
+      final sections = container.read(projectSectionRepositoryProvider);
+      final section = (await sections.getForProject(project.id)).single;
+      final again = (await env.db.select(env.db.items).get())
+          .map((r) => r.toEntity())
+          .where((i) => i.title == 'Measure walls');
+      expect(again.map((i) => i.sectionId), [section.id, section.id]);
       await importer.undo(second);
       expect(
         await container.read(projectRepositoryProvider).getById(project.id),
         isNotNull,
       );
+      expect((await sections.getForProject(project.id)).single.id, section.id);
       await importer.undo(first);
       expect(await areas.getById('existing-area'), isNotNull);
     },
@@ -147,6 +169,29 @@ void main() {
       isNotNull,
     );
     expect((await projects.getById('other'))!.areaId, receipt.areaIds.single);
+  });
+
+  test('undo keeps a new Area assigned to another task', () async {
+    final container = env.container();
+    final importer = container.read(importFromAppProvider);
+    final receipt = await importer(
+      importer.parseFile(
+        ImportSourceApp.things,
+        fileName: 'main.sqlite',
+        bytes: thingsFixture(),
+      ),
+    );
+    final items = container.read(itemRepositoryProvider);
+    final areaId = receipt.areaIds.single;
+    await items.upsert(anItem(id: 'other').copyWith(areaId: areaId));
+
+    await importer.undo(receipt);
+
+    expect(
+      await container.read(areaRepositoryProvider).getById(areaId),
+      isNotNull,
+    );
+    expect((await items.getById('other'))!.areaId, areaId);
   });
 
   test(

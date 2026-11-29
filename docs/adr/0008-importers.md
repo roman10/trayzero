@@ -32,6 +32,7 @@ could not be pinned down from public documentation are marked best-effort.
 | OmniFocus | Edit → Copy as TaskPaper, pasted or saved as a text file. Parameters per Omni's TaskPaper reference (`@due`, `@defer`, `@done`, `@tags`, `@context`, `@estimate`, `@repeat-rule`, `@flagged`, …). OmniFocus's CSV export is not supported: its column values are undocumented and it is Mac-only. | Documented |
 | Things 3 | A user-exported `main.sqlite`, or ZIP of the exported database bundle (including its WAL if present). See [structured Things import](../things-import.md) for instructions, mapping, and schema limits. | Export documented; database schema best-effort |
 | Plain text / TaskPaper | Copied to-dos, TaskPaper, or one-task-per-line lists. Remains a fallback for Things and other apps. | Best-effort |
+| Mindwtr | **Settings → Data → Export Backup (JSON)** (first and default; same structure as the sync file `data.json`, bare or wrapped as `{data, backupMetadata}`), or the CSV export. JSON is detected by a leading `{`. An encrypted sync file or damaged JSON gets its own message. Mindwtr is open source, so the field model is read from its public type definitions. | Documented (types); synthetic fixtures |
 | Nirvana | CSV or JSON from Account → Data Export. Nirvana does not document the file layout, so fields are matched by name against Nirvana's API field model (`type, state, parentid, name, note, tags, energy, etime, waitingfor, startdate, duedate, completed, cancelled`), case-insensitively, numeric or word state values. A file without a recognizable name and state column is rejected with a clear message rather than guessed at. | Best-effort |
 
 Google Tasks Takeout is also available on the dedicated import screen (see the 2026-11-03 amendment below). The existing backup import path remains available for compatibility.
@@ -46,7 +47,10 @@ Google Tasks Takeout is also available on the dedicated import screen (see the 2
 | OmniFocus on-hold project | Project *On hold*, best-effort: Omni's TaskPaper reference has no status parameter, so only `@hold`, `@on-hold`, or `@status(on hold)` is recognized; otherwise it imports as active |
 | List or project named *Waiting*, *Waiting for*; Nirvana Waiting (`waitingfor` → waiting on) | Waiting For |
 | TickTick note-kind task; Nirvana reference list | Reference |
-| Todoist section, TickTick folder | Kept as a line in the Item's notes (`Section: …`, `Folder: …`) |
+| Todoist section | Section of its Project ([ADR 0015](0015-project-sections.md)), empty sections included; in a list that imports as Inbox, Someday or Waiting, a `Section: …` notes line |
+| TickTick folder | Kept as a line in the Item's notes (`Folder: …`) |
+| TickTick column (`Column Name`, the list's sections) | Section of the list's Project (ADR 0015), ordered by `Column Order`; a subtask joins its parent's. Columns of Reference notes and of lists that import as Inbox, Someday or Waiting stay a `Section: …` notes line |
+| TaskPaper `Name:` line directly inside a Project | Section of that Project (ADR 0015), empty ones included; a deeper one, or one inside a list that imports as Inbox, Someday or Waiting, stays a `Section: …` notes line |
 | Subtask (Todoist indent, TickTick parent, TaskPaper nesting) | Separate action in the same Project; parent title in notes |
 | Tag / label that looks like a context | Context (first one per Item) |
 | Other tags | Tags; `agenda: Name` becomes a person tag (ADR 0010; previously a notes line `Tags: …`) |
@@ -56,7 +60,11 @@ Google Tasks Takeout is also available on the dedicated import screen (see the 2
 | Duration / estimate | Time estimate (minutes) |
 | Nirvana energy 1–3 | Energy low / medium / high |
 | Completed, dropped, trashed, cancelled | Skipped |
+| Mindwtr task (JSON or CSV) | Status, priority (urgent → High, note kept), energy, `@` contexts, `#` tags, start/due, repeat rule (COUNT/fluid stay in notes), `assignedTo` → Waiting For; checklist, review date, location, section title and link attachments become notes. File attachments are counted, not imported. IDs use one stable scheme (`https://trayzero.app/import/mindwtr/<id>`) so a CSV and a JSON of the same data never duplicate tasks. |
+| Mindwtr task (JSON only) | `timeEstimate` (`5min`…`4hr`, `4hr+` = 4 h, `custom:N`) → time estimate in minutes; `order` → step order inside the project |
+| Mindwtr project (JSON only) | Status active → Active, someday → Someday, waiting → On hold; `isSequential` → Sequential project; due date and support notes (outcome) carried over. Projects with no tasks and Areas with no projects are created. Per-section flow becomes one sequential order, with a warning. Archived or cancelled projects are skipped, because Mindwtr does not say whether they were finished or abandoned and their tasks are archived too. Deleted tasks, projects, sections and areas are never read. |
 | Priority, flag, assignee, reminders, attachments | Not imported (counted in the preview) |
+| Imported priorities | If an import brings any action priority while *Use action priorities* is off, the import turns it on and says so on the result. Undo leaves it on. |
 
 **Contexts.** A tag becomes a Context when it is written as `@name` in the
 source (TaskPaper, TickTick, Nirvana), when it matches an existing Context

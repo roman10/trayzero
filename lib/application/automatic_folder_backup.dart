@@ -264,6 +264,8 @@ final automaticFolderBackupProvider =
                 // deliberately do not touch the owning Item's updatedAt.
                 db.tags,
                 db.itemTags,
+                db.referenceSections,
+                db.referenceFilings,
               ]),
             )
             .map((_) {}),

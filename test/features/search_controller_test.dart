@@ -202,6 +202,46 @@ void main() {
     });
   });
 
+  group('Area filter', () {
+    final items = [
+      _item(id: 'own').copyWith(areaId: 'work'),
+      _item(id: 'inherits', projectId: 'p'),
+      _item(id: 'overrides', projectId: 'p').copyWith(areaId: 'work'),
+      _item(id: 'bare'),
+    ];
+    const projectAreas = {'p': 'home'};
+    List<String> ids(SearchAreaFilter area) => applySearchFilter(
+      items,
+      SearchFilter(area: area),
+      projectAreas: projectAreas,
+    ).map((i) => i.id).toList();
+
+    test('all keeps everything', () {
+      expect(ids(const SearchAreaFilter.all()), hasLength(4));
+    });
+
+    test('an Area matches own and inherited Project Area', () {
+      expect(ids(const SearchAreaFilter.assigned('work')), [
+        'own',
+        'overrides',
+      ]);
+      expect(ids(const SearchAreaFilter.assigned('home')), ['inherits']);
+    });
+
+    test('unassigned matches tasks with no effective Area', () {
+      expect(ids(const SearchAreaFilter.unassigned()), ['bare']);
+    });
+
+    test('counts as one active dimension', () {
+      expect(
+        const SearchFilter(area: SearchAreaFilter.unassigned()).activeCount,
+        1,
+      );
+      expect(const SearchFilter(area: SearchAreaFilter.unassigned()).isEmpty,
+          isFalse);
+    });
+  });
+
   test('tagIdsMatchingQuery folds case and accents', () {
     const tags = [
       Tag(id: 'a', name: 'Café'),
@@ -210,5 +250,30 @@ void main() {
     expect(tagIdsMatchingQuery(tags, 'CAFE'), ['a']);
     expect(tagIdsMatchingQuery(tags, 'itch'), ['b']);
     expect(tagIdsMatchingQuery(tags, '  '), isEmpty);
+  });
+
+  test('projectsMatchingQuery folds text and lists active projects first', () {
+    final ts = DateTime(2026, 5, 16);
+    Project project(String id, String title, ProjectStatus status) => Project(
+      id: id,
+      title: title,
+      status: status,
+      createdAt: ts,
+      updatedAt: ts,
+    );
+    final projects = [
+      project('dropped', 'Café menu', ProjectStatus.dropped),
+      project('held', 'New cafe sign', ProjectStatus.onHold),
+      project('other', 'Garden', ProjectStatus.active),
+      project('active', 'CAFE opening', ProjectStatus.active),
+      project('done', 'Cafe lease', ProjectStatus.done),
+    ];
+    List<String> ids(String q) =>
+        projectsMatchingQuery(projects, q).map((p) => p.id).toList();
+
+    expect(ids('cafe'), ['active', 'held', 'done', 'dropped']);
+    expect(ids(' Café '), ['active', 'held', 'done', 'dropped']);
+    expect(ids('gard'), ['other']);
+    expect(ids('  '), isEmpty);
   });
 }

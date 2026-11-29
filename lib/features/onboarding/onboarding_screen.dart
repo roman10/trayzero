@@ -24,6 +24,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   // Replaying onboarding from About: the user already has projects, so
   // default the sample off instead of duplicating it on every replay.
   int _existingProjects = 0;
+  // Seeding takes a moment; a second tap must not seed a second sample.
+  bool _finishing = false;
 
   static const _pageIcons = <IconData>[
     Icons.psychology_alt_outlined,
@@ -83,6 +85,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   /// [seed] is false for Skip, which never creates sample data.
   Future<void> _finish({required bool seed}) async {
+    if (_finishing) return;
+    setState(() => _finishing = true);
+    try {
+      await _complete(seed: seed);
+    } finally {
+      if (mounted) setState(() => _finishing = false);
+    }
+  }
+
+  Future<void> _complete({required bool seed}) async {
     if (seed) {
       final l10n = AppLocalizations.of(context);
       await seedSampleProject(
@@ -94,7 +106,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         computerLabel: l10n.seedContextComputer,
         projectTitle: l10n.sampleProjectTitle,
         projectOutcome: l10n.sampleProjectOutcome,
-        readPrimerTitle: l10n.sampleItemReadPrimer,
+        readPrimerTitle: l10n.sampleItemReadPrimer(
+          l10n.moreHowGtdWorks,
+          l10n.navMore,
+        ),
         emptyEmailTitle: l10n.sampleItemEmptyEmail,
         scheduleReviewTitle: l10n.sampleItemScheduleReview,
       );
@@ -134,7 +149,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   if (!isLast)
                     Flexible(
                       child: TextButton(
-                        onPressed: () => _finish(seed: false),
+                        onPressed: _finishing
+                            ? null
+                            : () => _finish(seed: false),
                         child: Text(l.skip),
                       ),
                     ),
@@ -154,12 +171,28 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       footer: i == 0
                           ? Padding(
                               padding: const EdgeInsets.only(top: 20),
-                              child: TextButton(
-                                key: const ValueKey('onboarding_restore'),
-                                onPressed: () => context.push(
-                                  '/settings/backup/restore?onboarding=1',
-                                ),
-                                child: Text(l.onboardingRestoreAction),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  TextButton.icon(
+                                    key: const ValueKey('onboarding_import'),
+                                    icon: const Icon(
+                                      Icons.file_download_outlined,
+                                    ),
+                                    label: Text(l.importFromApp),
+                                    onPressed: () => context.push(
+                                      '/settings/import?onboarding=1',
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    key: const ValueKey('onboarding_restore'),
+                                    icon: const Icon(Icons.restore),
+                                    label: Text(l.onboardingRestoreAction),
+                                    onPressed: () => context.push(
+                                      '/settings/backup/restore?onboarding=1',
+                                    ),
+                                  ),
+                                ],
                               ),
                             )
                           : null,
@@ -199,7 +232,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         ? FilledButton.icon(
                             icon: const Icon(Icons.check),
                             label: Text(l.onboardingFinish),
-                            onPressed: () => _finish(seed: _seedSample),
+                            onPressed: _finishing
+                                ? null
+                                : () => _finish(seed: _seedSample),
                           )
                         : FilledButton.icon(
                             icon: const Icon(Icons.arrow_forward),
@@ -323,7 +358,7 @@ class _SeedView extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            l.onboardingSeedBody,
+            l.onboardingSeedBody(l.navMore, l.contextsLabel),
             style: TextStyle(
               fontSize: 15.5,
               height: 1.5,

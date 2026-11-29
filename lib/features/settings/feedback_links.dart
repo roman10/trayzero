@@ -64,7 +64,7 @@ class FeedbackSettingsRows extends ConsumerWidget {
     return Column(
       children: [
         SettingsRow(
-          icon: Icons.star_outline,
+          icon: Icons.rate_review_outlined,
           title: l.rateTrayzero,
           onTap: () =>
               _open(context, ref, trayzeroRatingUrl(defaultTargetPlatform)),

@@ -1,0 +1,158 @@
+{
+  "data": {
+    "tasks": [
+      {
+        "id": "task-1",
+        "title": "Draft launch email",
+        "status": "waiting",
+        "priority": "high",
+        "energyLevel": "low",
+        "assignedTo": "Alex",
+        "startTime": "2026-09-01",
+        "dueDate": "2026-09-05T14:30:00.000Z",
+        "reviewAt": "2026-09-10",
+        "tags": ["#urgent", "#review"],
+        "contexts": ["@phone", "@home"],
+        "checklist": [
+          {"id": "c1", "title": "Draft copy", "isCompleted": true},
+          {"id": "c2", "title": "Get approval", "isCompleted": false}
+        ],
+        "description": "Multi-line\ndescription text",
+        "location": "Office",
+        "projectId": "p-marketing",
+        "sectionId": "s-launch",
+        "timeEstimate": "30min",
+        "attachments": [
+          {"id": "a1", "kind": "link", "title": "Brief", "uri": "https://example.com/brief"},
+          {"id": "a2", "kind": "file", "title": "Notes.pdf", "uri": "file:///notes.pdf"}
+        ],
+        "order": 5,
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-02T09:00:00.000Z"
+      },
+      {
+        "id": "t2",
+        "title": "Water plants",
+        "status": "next",
+        "dueDate": "2026-11-30",
+        "areaId": "a-work",
+        "tags": [],
+        "contexts": [],
+        "recurrence": {"rule": "weekly"},
+        "order": 0,
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z"
+      },
+      {
+        "id": "t3",
+        "title": "Replace filter",
+        "status": "next",
+        "dueDate": "2026-12-01T00:00:00",
+        "tags": [],
+        "contexts": [],
+        "recurrence": {"rule": "monthly", "strategy": "fluid"},
+        "order": 0,
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z"
+      },
+      {
+        "id": "t4",
+        "title": "Sent receipt",
+        "status": "done",
+        "completedAt": "2026-09-05T14:30:45.321Z",
+        "tags": [],
+        "contexts": [],
+        "order": 0,
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-09-05T14:30:45.321Z"
+      },
+      {
+        "id": "t5",
+        "title": "Retired plan",
+        "status": "archived",
+        "tags": [],
+        "contexts": [],
+        "order": 0,
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z"
+      },
+      {
+        "id": "t6",
+        "title": "Deleted in Mindwtr",
+        "status": "next",
+        "tags": [],
+        "contexts": [],
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z",
+        "deletedAt": "2026-08-03T09:00:00.000Z"
+      }
+    ],
+    "projects": [
+      {
+        "id": "p-marketing",
+        "title": "Marketing",
+        "status": "active",
+        "areaId": "a-work",
+        "order": 0,
+        "tagIds": [],
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z"
+      },
+      {
+        "id": "p-garden",
+        "title": "Garden plan",
+        "status": "someday",
+        "order": 1,
+        "tagIds": [],
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z"
+      },
+      {
+        "id": "p-gone",
+        "title": "Removed project",
+        "status": "active",
+        "order": 2,
+        "tagIds": [],
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z",
+        "deletedAt": "2026-08-03T09:00:00.000Z"
+      }
+    ],
+    "sections": [
+      {
+        "id": "s-launch",
+        "projectId": "p-marketing",
+        "title": "Launch",
+        "order": 0,
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z"
+      }
+    ],
+    "areas": [
+      {
+        "id": "a-work",
+        "name": "Work",
+        "order": 0,
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z"
+      },
+      {
+        "id": "a-home",
+        "name": "Home",
+        "order": 1,
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z"
+      },
+      {
+        "id": "a-gone",
+        "name": "Removed area",
+        "order": 2,
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z",
+        "deletedAt": "2026-08-03T09:00:00.000Z"
+      }
+    ],
+    "settings": {}
+  },
+  "backupMetadata": {"app": "mindwtr", "createdAt": "2026-11-28T09:00:00.000Z"}
+}

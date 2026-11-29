@@ -5,14 +5,15 @@ import '../../application/providers.dart';
 import '../../core/id_generator.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_fab.dart';
 import '../common/error_view.dart';
+import '../common/fab_clearance.dart';
 import '../settings/settings_tiles.dart';
 
 /// "Areas of Focus" — Horizons of Focus level 2.
 ///
 /// Areas are stable spheres of responsibility (Health, Career, Family, …)
-/// rather than time-bound projects. They give the projects screen an extra
-/// grouping axis above the status grouping.
+/// that group Projects and Items.
 class AreasScreen extends ConsumerWidget {
   const AreasScreen({super.key});
 
@@ -22,11 +23,11 @@ class AreasScreen extends ConsumerWidget {
     final areas = ref.watch(areasProvider);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.areasTitle)),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: AdaptiveExtendedFab(
         heroTag: 'areas-fab',
         onPressed: () => _editArea(context, ref),
         icon: const Icon(Icons.add),
-        label: Text(l10n.newArea),
+        label: l10n.newArea,
       ),
       body: areas.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -48,8 +49,12 @@ class AreasScreen extends ConsumerWidget {
             );
           }
           return ListView(
-            padding: const EdgeInsets.only(top: 8, bottom: 96),
+            padding: EdgeInsets.only(top: 8, bottom: fabClearance(context)),
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Text(l10n.areasUsage),
+              ),
               SettingsGroup(
                 children: [
                   for (final a in list)

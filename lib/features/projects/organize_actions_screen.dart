@@ -4,7 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_fab.dart';
 import '../common/empty_state.dart';
+import '../common/error_view.dart';
+import '../common/fab_clearance.dart';
+import 'loose_action_choices.dart';
 import 'project_picker.dart';
 
 /// Bulk "organize" pass: every next action that belongs to no project,
@@ -24,7 +28,7 @@ class _OrganizeActionsScreenState extends ConsumerState<OrganizeActionsScreen> {
   Future<void> _assign(List<Item> loose) async {
     final picked = loose.where((i) => _selected.contains(i.id)).toList();
     if (picked.isEmpty) return;
-    final pick = await showProjectPicker(context, ref, allowNone: false);
+    final pick = await showProjectPicker(context, allowNone: false);
     if (pick == null) return;
     final projectId = switch (pick) {
       ProjectPickNone() => null,
@@ -49,12 +53,12 @@ class _OrganizeActionsScreenState extends ConsumerState<OrganizeActionsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final loose = (ref.watch(nextActionsProvider).valueOrNull ?? const <Item>[])
-        .where((i) => i.projectId == null)
-        .toList();
-    // Selections that no longer match (item moved/completed elsewhere) are
-    // pruned so the count and the assign sweep never disagree.
-    _selected.removeWhere((id) => !loose.any((i) => i.id == id));
+    final result = ref.watch(looseActionChoicesProvider(l10n));
+    final choices = result.valueOrNull ?? const <LooseActionChoice>[];
+    final loose = [for (final choice in choices) choice.item];
+    if (result.hasValue) {
+      _selected.retainAll(loose.map((item) => item.id).toSet());
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -71,50 +75,60 @@ class _OrganizeActionsScreenState extends ConsumerState<OrganizeActionsScreen> {
                     ..addAll(loose.map((i) => i.id));
                 }
               }),
-              child: Text(_selected.length == loose.length
-                  ? l10n.selectNone
-                  : l10n.selectAll),
+              child: Text(
+                _selected.length == loose.length
+                    ? l10n.selectNone
+                    : l10n.selectAll,
+              ),
             ),
         ],
       ),
-      body: loose.isEmpty
-          ? EmptyState(
-              icon: Icons.inbox_outlined,
-              title: l10n.organizeEmptyTitle,
-              message: l10n.organizeEmptyMessage,
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 96),
-              itemCount: loose.length,
-              itemBuilder: (context, i) {
-                final a = loose[i];
-                final sel = _selected.contains(a.id);
-                return CheckboxListTile(
-                  value: sel,
-                  title: Text(a.title),
-                  subtitle: (a.notes != null && a.notes!.isNotEmpty)
-                      ? Text(
-                          a.notes!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        )
-                      : null,
-                  onChanged: (v) => setState(() {
-                    if (v ?? false) {
-                      _selected.add(a.id);
-                    } else {
-                      _selected.remove(a.id);
-                    }
-                  }),
-                );
-              },
-            ),
-      floatingActionButton: _selected.isEmpty
+      body: result.when(
+        error: (error, stack) => ErrorView(
+          error: error,
+          stackTrace: stack,
+          onRetry: () => retryLooseActionChoices(ref),
+        ),
+        loading: () => const Center(child: CircularProgressIndicator()),
+        data: (_) => loose.isEmpty
+            ? EmptyState(
+                icon: Icons.inbox_outlined,
+                title: l10n.organizeEmptyTitle,
+                message: l10n.organizeEmptyMessage,
+              )
+            : ListView.builder(
+                padding: EdgeInsets.fromLTRB(8, 8, 8, fabClearance(context)),
+                itemCount: loose.length,
+                itemBuilder: (context, i) {
+                  final a = loose[i];
+                  final sel = _selected.contains(a.id);
+                  return CheckboxListTile(
+                    value: sel,
+                    title: Text(choices[i].label),
+                    subtitle: (a.notes != null && a.notes!.isNotEmpty)
+                        ? Text(
+                            a.notes!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          )
+                        : null,
+                    onChanged: (v) => setState(() {
+                      if (v ?? false) {
+                        _selected.add(a.id);
+                      } else {
+                        _selected.remove(a.id);
+                      }
+                    }),
+                  );
+                },
+              ),
+      ),
+      floatingActionButton: loose.isEmpty || _selected.isEmpty
           ? null
-          : FloatingActionButton.extended(
+          : AdaptiveExtendedFab(
               onPressed: () => _assign(loose),
               icon: const Icon(Icons.drive_file_move_outlined),
-              label: Text(l10n.assignToProject(_selected.length)),
+              label: l10n.assignToProject(_selected.length),
             ),
     );
   }

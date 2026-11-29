@@ -8,6 +8,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../common/complete_with_undo.dart';
 import '../common/focus_star.dart';
 import '../common/item_card.dart';
+import '../common/localized_entity_labels.dart';
 
 /// One person's Agenda (ADR 0010): what to discuss with them, checked off
 /// during the conversation, plus Waiting For Items that name them.
@@ -84,10 +85,17 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
       );
     }
     final name = agenda.person.name;
+    final qualifiers = taskAreaQualifiers(
+      [...agenda.tagged, ...agenda.waitingOn],
+      ref.watch(projectsProvider).valueOrNull,
+      ref.watch(areasProvider).valueOrNull,
+      l10n,
+    );
     Widget card(Item item) => Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: ItemCard(
         item: item,
+        areaQualifier: qualifiers[item.id],
         hiddenTagId: widget.tagId,
         onTap: () => context.push('/item/${item.id}'),
         onComplete: () => completeWithUndo(context, ref, item.id),

@@ -16,14 +16,23 @@ final class ReorderProjectActions {
   final Clock _clock;
 
   /// [orderedActionIds] is the full next-actions list of [projectId] in its
-  /// new order. [projectId] is accepted for call-site clarity; the write
-  /// keys on the unique item ids.
-  Future<void> call(String projectId, List<String> orderedActionIds) async {
+  /// new order, sections included. [sectionIds] moves the listed actions to
+  /// another section of [projectId] (null: no section). [projectId] is
+  /// accepted for call-site clarity; the write keys on the unique item ids.
+  Future<void> call(
+    String projectId,
+    List<String> orderedActionIds, {
+    Map<String, String?> sectionIds = const {},
+  }) async {
     if (orderedActionIds.isEmpty) return;
     final updates = <({String id, int order})>[
       for (var i = 0; i < orderedActionIds.length; i++)
         (id: orderedActionIds[i], order: i),
     ];
-    await _items.reorderProjectActions(updates, _clock.now());
+    await _items.reorderProjectActions(
+      updates,
+      _clock.now(),
+      sectionIds: sectionIds,
+    );
   }
 }

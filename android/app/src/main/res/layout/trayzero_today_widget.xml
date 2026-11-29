@@ -9,26 +9,39 @@
     android:paddingTop="@dimen/today_widget_vertical_padding"
     android:paddingBottom="@dimen/today_widget_vertical_padding">
 
-    <include layout="@layout/trayzero_today_widget_header" />
+    <LinearLayout
+        android:id="@+id/today_header_controls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <include layout="@layout/trayzero_today_widget_header" />
+
+            <TextView
+                android:id="@+id/today_more"
+                style="@style/TodayWidgetOverflow" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/today_header_undo"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:scaleType="center"
+            android:src="@drawable/ic_widget_undo"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/today_rows"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical" />
-
-    <TextView
-        android:id="@+id/today_more"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/today_widget_overflow_height"
-        android:gravity="center_vertical"
-        android:paddingStart="12dp"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="@color/today_widget_text_muted"
-        android:textSize="13sp"
-        android:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/today_empty"

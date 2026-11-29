@@ -7,6 +7,7 @@ import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/core/haptic_feedback.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
+import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -157,5 +158,108 @@ void main() {
     await tester.pumpAndSettle();
     expect((await items.getById('a'))!.status, ItemStatus.nextAction);
     await tester.pump(const Duration(seconds: 6));
+  });
+
+  group('project follow-up', () {
+    late ProjectRepository projects;
+    setUp(() => projects = ProjectRepository(env.db));
+
+    Future<void> seedProject({required bool sequential}) => projects.upsert(
+      Project(
+        id: 'p',
+        title: 'Launch website',
+        status: ProjectStatus.active,
+        sequential: sequential,
+        createdAt: DateTime(2026, 5, 1),
+        updatedAt: DateTime(2026, 5, 1),
+      ),
+    );
+
+    Future<void> completeFromEditor(WidgetTester tester) async {
+      final container = ProviderContainer(overrides: env.overrides());
+      addTearDown(container.dispose);
+      final router = container.read(routerProvider);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      router.go('/inbox');
+      await tester.pumpAndSettle();
+      unawaited(router.push('/item/a'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Mark complete'),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(ItemEditScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(find.text('Mark complete'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('names the next step of a sequential project', (tester) async {
+      await seedProject(sequential: true);
+      await items.upsert(
+        anItem(
+          id: 'a',
+          title: 'Pick domain',
+          status: ItemStatus.nextAction,
+          projectId: 'p',
+        ),
+      );
+      await items.upsert(
+        anItem(
+          id: 'b',
+          title: 'Draft homepage',
+          status: ItemStatus.nextAction,
+          projectId: 'p',
+        ).copyWith(projectSortOrder: 1),
+      );
+      await completeFromEditor(tester);
+
+      expect((await items.getById('a'))!.status, ItemStatus.done);
+      expect(find.text('Completed. Next up: Draft homepage'), findsOneWidget);
+      expect(find.text('What’s next for Launch website?'), findsNothing);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('asks what is next after the last step; Undo reopens both', (
+      tester,
+    ) async {
+      await seedProject(sequential: false);
+      await items.upsert(
+        anItem(
+          id: 'a',
+          title: 'Pick domain',
+          status: ItemStatus.nextAction,
+          projectId: 'p',
+        ),
+      );
+      await completeFromEditor(tester);
+
+      expect(find.byType(ItemEditScreen), findsNothing);
+      expect(find.text('What’s next for Launch website?'), findsOneWidget);
+      await tester.tap(find.text('Mark project complete'));
+      await tester.pumpAndSettle();
+      expect((await projects.getById('p'))!.status, ProjectStatus.done);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect((await items.getById('a'))!.status, ItemStatus.nextAction);
+      expect((await projects.getById('p'))!.status, ProjectStatus.active);
+      await tester.pump(const Duration(seconds: 6));
+    });
   });
 }

@@ -1,5 +1,7 @@
+import 'package:cleartray/application/providers.dart' show areaRepositoryProvider;
 import 'package:cleartray/core/haptic_feedback.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
+import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/inbox/inbox_screen.dart';
 import 'package:flutter/material.dart';
@@ -35,6 +37,34 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Sample inbox item'), findsOneWidget);
     expect(find.textContaining('Process inbox'), findsOneWidget);
+  });
+
+  testWidgets('same-title Inbox tasks identify their Area during selection', (
+    tester,
+  ) async {
+    final areas = env.container().read(areaRepositoryProvider);
+    for (final name in ['Home', 'School']) {
+      await areas.upsert(Area(id: name, name: name));
+      await items.upsert(
+        anItem(id: name, title: 'Check receipt').copyWith(areaId: name),
+      );
+    }
+    await pumpApp(tester, const InboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    for (final name in ['Home', 'School']) {
+      expect(
+        find.bySemanticsLabel('Mark Check receipt · $name done'),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(find.byTooltip('Select'));
+    await tester.pumpAndSettle();
+    for (final name in ['Home', 'School']) {
+      expect(
+        find.bySemanticsLabel(RegExp('Select Check receipt · $name')),
+        findsOneWidget,
+      );
+    }
   });
 
   testWidgets('swipe-left Done completes the item without triage',
@@ -253,6 +283,172 @@ void main() {
       await tester.pumpAndSettle();
       expect((await items.getById('One'))!.status, ItemStatus.inbox);
       expect((await items.getById('Two'))!.status, ItemStatus.inbox);
+
+      await drainSnackBar(tester);
+    });
+
+    testWidgets(
+        'Next action has Undo that brings back the dates it set aside',
+        (tester) async {
+      final due = DateTime(2026, 5, 20, 9);
+      await selectItems(tester, [
+        anItem(id: 'Dated', title: 'Dated', dueAt: due),
+        anItem(
+          id: 'Weekly',
+          title: 'Water plants',
+          dueAt: due,
+          recurrence: Recurrence.weekly,
+        ),
+      ], unselected: [plain('Other')]);
+
+      await tester.tap(inBar(find.text('Next action')));
+      await tester.pumpAndSettle();
+      expect(find.text('These 2 items have deadlines'), findsOneWidget);
+      await tester.tap(find.text('Remove deadlines'));
+      await tester.pumpAndSettle();
+
+      final dated = (await items.getById('Dated'))!;
+      expect(dated.status, ItemStatus.nextAction);
+      // A next action cannot hold a hard date.
+      expect(dated.dueAt, isNull);
+      // A repeating item keeps its anchor as a tickler, so the series lives.
+      final weekly = (await items.getById('Weekly'))!;
+      expect(weekly.dueAt, isNull);
+      expect(weekly.deferUntil, due);
+      expect(find.text('Moved 2 to Next action.'), findsOneWidget);
+      expect(find.byType(BottomAppBar), findsNothing);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+
+      expect(await inboxIds(), ['Dated', 'Other', 'Weekly']);
+      expect((await items.getById('Dated'))!.dueAt, due);
+      final restored = (await items.getById('Weekly'))!;
+      expect(restored.dueAt, due);
+      expect(restored.deferUntil, isNull);
+
+      await drainSnackBar(tester);
+    });
+
+    testWidgets('Next action without deadlines files without asking',
+        (tester) async {
+      await selectItems(tester, [plain('One'), plain('Two')]);
+
+      await tester.tap(inBar(find.text('Next action')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('deadline'), findsNothing);
+      expect((await items.getById('One'))!.status, ItemStatus.nextAction);
+      expect((await items.getById('Two'))!.status, ItemStatus.nextAction);
+      expect(find.text('Moved 2 to Next action.'), findsOneWidget);
+
+      await drainSnackBar(tester);
+    });
+
+    testWidgets('a mixed batch keeps deadlines in Calendar, with Undo',
+        (tester) async {
+      final due = DateTime(2026, 5, 15, 9);
+      await selectItems(tester, [
+        anItem(id: 'Taxes', title: 'Send tax documents', dueAt: due),
+        plain('One'),
+        plain('Two'),
+      ]);
+
+      await tester.tap(inBar(find.text('Next action')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 3 items has a deadline'), findsOneWidget);
+      await tester.tap(find.text('Keep deadline in Calendar'));
+      await tester.pumpAndSettle();
+
+      final taxes = (await items.getById('Taxes'))!;
+      expect(taxes.status, ItemStatus.calendar);
+      expect(taxes.dueAt, due);
+      // The kept deadline's reminder is armed.
+      expect(env.scheduler.scheduled.where((n) => n.at == due), isNotEmpty);
+      expect((await items.getById('One'))!.status, ItemStatus.nextAction);
+      expect((await items.getById('Two'))!.status, ItemStatus.nextAction);
+      expect(
+        find.text('Moved 2 to Next action. Moved 1 to Calendar.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(await inboxIds(), ['One', 'Taxes', 'Two']);
+
+      await drainSnackBar(tester);
+    });
+
+    testWidgets('dismissing the deadline question keeps the selection',
+        (tester) async {
+      await selectItems(tester, [
+        anItem(
+          id: 'Taxes',
+          title: 'Send tax documents',
+          dueAt: DateTime(2026, 5, 15, 9),
+        ),
+        plain('One'),
+      ]);
+
+      await tester.tap(inBar(find.text('Next action')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      expect(await inboxIds(), ['One', 'Taxes']);
+      expect(find.text('2 selected'), findsOneWidget);
+    });
+
+    testWidgets('Someday has Undo', (tester) async {
+      await selectItems(tester, [plain('One'), plain('Two')]);
+
+      await tester.tap(inBar(find.text('Someday')));
+      await tester.pumpAndSettle();
+      expect((await items.getById('One'))!.status, ItemStatus.someday);
+      expect((await items.getById('Two'))!.status, ItemStatus.someday);
+      expect(find.text('Moved 2 to Someday.'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(await inboxIds(), ['One', 'Two']);
+
+      await drainSnackBar(tester);
+    });
+
+    testWidgets(
+        'Project links the items, says they stay in the Inbox, with Undo',
+        (tester) async {
+      await ProjectRepository(env.db).upsert(
+        Project(
+          id: 'move',
+          title: 'Move house',
+          status: ProjectStatus.active,
+          createdAt: env.clock.now(),
+          updatedAt: env.clock.now(),
+        ),
+      );
+      await selectItems(tester, [plain('One'), plain('Two')]);
+
+      await tester.tap(inBar(find.text('Project')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move house'));
+      await tester.pumpAndSettle();
+
+      for (final id in ['One', 'Two']) {
+        final item = (await items.getById(id))!;
+        expect(item.projectId, 'move');
+        expect(item.status, ItemStatus.inbox);
+      }
+      expect(
+        find.text('Linked 2 to the project. They stay in Inbox to clarify.'),
+        findsOneWidget,
+      );
+      expect(find.text('One'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect((await items.getById('One'))!.projectId, isNull);
+      expect((await items.getById('Two'))!.projectId, isNull);
 
       await drainSnackBar(tester);
     });

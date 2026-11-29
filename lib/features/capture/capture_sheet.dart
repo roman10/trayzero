@@ -12,6 +12,7 @@ import '../../domain/entities/entities.dart';
 import '../../domain/quick_capture_parser.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/localized_dates.dart';
+import '../common/localized_entity_labels.dart';
 import '../settings/settings_controller.dart';
 
 /// Returns the last saved Item, including when continued capture is dismissed.
@@ -20,20 +21,75 @@ Future<Item?> showCaptureSheet(
   String? initialText,
 }) async {
   Item? lastCaptured;
-  final result = await showModalBottomSheet<Item>(
-    context: context,
-    isScrollControlled: true,
-    useRootNavigator: true,
-    // Drag dismissal bypasses PopScope, so use Cancel/back/barrier dismissal
-    // and keep a pending save on screen until its result is known.
-    enableDrag: false,
-    showDragHandle: false,
-    builder: (_) => CaptureSheet(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final result = await navigator.push(
+    _captureRoute(
+      context,
       initialText: initialText,
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      ),
       onCaptured: (item) => lastCaptured = item,
     ),
   );
   return result ?? lastCaptured;
+}
+
+ModalBottomSheetRoute<Item> _captureRoute(
+  BuildContext context, {
+  String? initialText,
+  Page<Item>? page,
+  CapturedThemes? capturedThemes,
+  required ValueChanged<Item> onCaptured,
+}) {
+  final localizations = MaterialLocalizations.of(context);
+  return ModalBottomSheetRoute<Item>(
+    settings: page,
+    capturedThemes: capturedThemes,
+    isScrollControlled: true,
+    // Drag dismissal bypasses PopScope, which protects drafts and pending saves.
+    enableDrag: false,
+    showDragHandle: false,
+    barrierLabel: localizations.scrimLabel,
+    barrierOnTapHint: localizations.scrimOnTapHint(
+      localizations.bottomSheetLabel,
+    ),
+    modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
+    builder: (_) =>
+        CaptureSheet(initialText: initialText, onCaptured: onCaptured),
+  );
+}
+
+/// External capture is a modal page over the Inbox, including on cold launch.
+class CapturePage extends Page<Item> {
+  const CapturePage({super.key, this.initialText});
+
+  final String? initialText;
+
+  @override
+  Route<Item> createRoute(BuildContext context) {
+    var capturedCount = 0;
+    final route = _captureRoute(
+      context,
+      page: this,
+      initialText: initialText,
+      onCaptured: (_) => capturedCount++,
+    );
+    unawaited(
+      route.popped.then((_) {
+        if (!context.mounted || capturedCount == 0) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).captureAddedCount(capturedCount),
+            ),
+          ),
+        );
+      }),
+    );
+    return route;
+  }
 }
 
 /// Appends a dictation [transcript] to the [prefix] typed before dictation
@@ -62,6 +118,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   /// Recognitions the user turned back into text ("Keep as text"), by
   /// [CaptureToken.key], so they stay unrecognized while typing continues.
   final Set<String> _ignored = {};
+  ({String source, String id})? _selectedProject;
   late final TextEditingController _notes;
   final _titleFocus = FocusNode();
   Dictation? _dictation;
@@ -74,6 +131,10 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   bool _savingAndContinuing = false;
   bool _saved = false;
   bool _saveFailed = false;
+
+  /// The keyboard's Done was pressed with an empty title. Shown inline: a
+  /// snackbar would sit under this modal sheet, out of sight.
+  bool _emptySubmitted = false;
   int _capturedCount = 0;
 
   @override
@@ -83,14 +144,59 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
     // Rebuild on every edit so the parse, highlights, and chips stay live.
     _title.addListener(_onTitleChanged);
     _notes = TextEditingController()..addListener(_onTitleChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _titleFocus.requestFocus();
-    });
+    // On cold launch the new Inbox navigator also requests focus while it
+    // mounts. Focus the composer after those first-frame requests run.
+    unawaited(
+      WidgetsBinding.instance.endOfFrame.then((_) {
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+          _titleFocus.requestFocus();
+        }
+      }),
+    );
+  }
+
+  void _selectProject(String source, String id) {
+    setState(() => _selectedProject = (source: source, id: id));
+  }
+
+  Future<void> _showProjectMatches(
+    String source,
+    List<Project> choices,
+    Map<String, String> labels,
+  ) async {
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: choices.length,
+          itemBuilder: (context, index) {
+            final project = choices[index];
+            return ListTile(
+              leading: const Icon(Icons.folder_outlined),
+              title: Text(labels[project.id]!),
+              onTap: () => Navigator.pop(context, project.id),
+            );
+          },
+        ),
+      ),
+    );
+    if (mounted && id != null) _selectProject(source, id);
   }
 
   void _onTitleChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (_selectedProject != null &&
+        _parse().projectId != _selectedProject!.id) {
+      _selectedProject = null;
+    }
+    if (_hasTitle) _emptySubmitted = false;
+    setState(() {});
   }
+
+  /// Saving needs a title; notes alone are not a capture.
+  bool get _hasTitle => _title.text.trim().isNotEmpty;
 
   /// Quick-capture parse of the current title (ADR 0007). Dates are English
   /// keywords, so they are recognized only when the app language is English;
@@ -103,6 +209,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
     tags: ref.read(tagsProvider).valueOrNull ?? const [],
     parseDates: AppLocalizations.of(context).localeName.startsWith('en'),
     ignored: _ignored,
+    selectedProject: _selectedProject,
   );
 
   @override
@@ -202,9 +309,8 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
     final parsed = _parse();
     final title = parsed.title.trim();
     if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context).captureEmptyError)),
-      );
+      setState(() => _emptySubmitted = true);
+      _titleFocus.requestFocus();
       return;
     }
     final notes = _notes.text.trim();
@@ -233,6 +339,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
         _saved = !continueCapture;
         if (continueCapture) {
           _ignored.clear();
+          _selectedProject = null;
           _title.clear();
           _notes.clear();
           _dictationFailed = false;
@@ -302,6 +409,14 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
     final projects = ref.watch(activeProjectsProvider).valueOrNull ?? const [];
     final tags = ref.watch(tagsProvider).valueOrNull ?? const [];
     final parsed = _parse();
+    final projectLabels =
+        parsed.projectPrompt != null || parsed.projectId != null
+        ? projectChoiceLabels(
+            projects,
+            ref.watch(areasProvider).valueOrNull ?? const [],
+            l10n,
+          )
+        : const <String, String>{};
     _title.highlight(parsed.tokens, scheme.primary);
     final englishDates = l10n.localeName.startsWith('en');
     return PopScope(
@@ -398,7 +513,9 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
                     decoration: InputDecoration(
                       hintText: l10n.captureHint,
                       border: const OutlineInputBorder(),
-                      errorText: _saveFailed ? l10n.saveError : null,
+                      errorText: _saveFailed
+                          ? l10n.saveError
+                          : (_emptySubmitted ? l10n.captureEmptyError : null),
                       errorMaxLines: 3,
                       helperText: _title.text.isEmpty
                           ? (englishDates
@@ -407,8 +524,39 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
                           : null,
                       helperMaxLines: 3,
                     ),
+                    // Keep the keyboard up on Done: a valid title closes the
+                    // sheet anyway, and an empty one shows the error inline.
+                    onEditingComplete: () {},
                     onSubmitted: (_) => _save(),
                   ),
+                  if (parsed.projectPrompt case final prompt?)
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final project in prompt.choices.take(2))
+                          ActionChip(
+                            avatar: const Icon(Icons.folder_outlined, size: 18),
+                            label: Text(projectLabels[project.id]!),
+                            onPressed: _saving
+                                ? null
+                                : () =>
+                                      _selectProject(prompt.source, project.id),
+                          ),
+                        if (prompt.choices.length > 2)
+                          TextButton(
+                            onPressed: _saving
+                                ? null
+                                : () => _showProjectMatches(
+                                    prompt.source,
+                                    prompt.choices,
+                                    projectLabels,
+                                  ),
+                            child: Text(
+                              l10n.captureShowProjects(prompt.choices.length),
+                            ),
+                          ),
+                      ],
+                    ),
                   if (parsed.tokens.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -425,7 +573,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
                                 token: token,
                                 now: now,
                                 contexts: contexts,
-                                projects: projects,
+                                projectLabels: projectLabels,
                                 tags: tags,
                                 onKeepAsText: _saving
                                     ? null
@@ -458,7 +606,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
                   ],
                   const SizedBox(height: 16),
                   _CaptureActions(
-                    disabled: _saving || _speechBusy,
+                    disabled: _saving || _speechBusy || !_hasTitle,
                     saving: _saving,
                     continuing: _savingAndContinuing,
                     onContinue: () => _save(continueCapture: true),
@@ -537,7 +685,7 @@ class _TokenChip extends StatelessWidget {
     required this.token,
     required this.now,
     required this.contexts,
-    required this.projects,
+    required this.projectLabels,
     required this.tags,
     required this.onKeepAsText,
     super.key,
@@ -549,7 +697,7 @@ class _TokenChip extends StatelessWidget {
   /// another year of the same clock the parser used.
   final DateTime now;
   final List<GtdContext> contexts;
-  final List<Project> projects;
+  final Map<String, String> projectLabels;
   final List<Tag> tags;
   final VoidCallback? onKeepAsText;
 
@@ -570,10 +718,7 @@ class _TokenChip extends StatelessWidget {
       ),
       CaptureTokenKind.project => (
         Icons.folder_outlined,
-        l10n.captureChipProject(
-          projects.where((p) => p.id == token.projectId).firstOrNull?.title ??
-              token.source,
-        ),
+        l10n.captureChipProject(projectLabels[token.projectId] ?? token.source),
       ),
       CaptureTokenKind.tag => _tag(l10n),
     };
@@ -685,36 +830,4 @@ class _CaptureActions extends StatelessWidget {
       },
     );
   }
-}
-
-/// Full-screen version used by route-based capture (e.g. share extension).
-class CaptureScreen extends StatefulWidget {
-  const CaptureScreen({super.key, this.initialText});
-  final String? initialText;
-
-  @override
-  State<CaptureScreen> createState() => _CaptureScreenState();
-}
-
-class _CaptureScreenState extends State<CaptureScreen> {
-  @override
-  void initState() {
-    super.initState();
-    // Opening a route is a one-time effect. Rebuilding during a resize or
-    // appearance change must not stack another sheet over the current draft.
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final captured = await showCaptureSheet(
-        context,
-        initialText: widget.initialText,
-      );
-      if (mounted) {
-        Navigator.of(context).pop(captured);
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: ColoredBox(color: Colors.transparent));
 }

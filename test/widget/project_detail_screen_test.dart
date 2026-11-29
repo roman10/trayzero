@@ -1,6 +1,9 @@
+import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
+import 'package:cleartray/data/repositories/project_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/features/common/complete_circle.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -155,12 +158,36 @@ void main() {
     expect(find.text('Buy domain'), findsOneWidget);
     expect(find.text('Awaiting designer mockups'), findsOneWidget);
     expect(find.text('WAITING FOR'), findsOneWidget);
+    // The screen implies the project: its cards carry no project chip that
+    // would only reopen this same screen.
+    expect(find.byIcon(Icons.folder), findsNothing);
     // Has a next action -> healthy, no banners.
     expect(find.textContaining('Stalled'), findsNothing);
     expect(
       find.textContaining('moving through waiting or scheduled'),
       findsNothing,
     );
+  });
+
+  testWidgets('completion labels distinguish direct and inherited Areas',
+      (tester) async {
+    final areas = AreaRepository(env.db);
+    await areas.upsert(const Area(id: 'school', name: 'School'));
+    await areas.upsert(const Area(id: 'home', name: 'Home'));
+    await projects.upsert(_project().copyWith(areaId: 'school'));
+    Item task(String id) => anItem(
+      id: id,
+      title: 'Review budget',
+      status: ItemStatus.nextAction,
+      projectId: 'p1',
+    );
+    await items.upsert(task('school-task'));
+    await items.upsert(task('home-task').copyWith(areaId: 'home'));
+
+    await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'), env: env);
+    await _settle(tester);
+    expect(find.bySemanticsLabel('Mark Review budget · School done'), findsOneWidget);
+    expect(find.bySemanticsLabel('Mark Review budget · Home done'), findsOneWidget);
   });
 
   testWidgets('next actions render as a reorderable list with drag handles',
@@ -200,6 +227,277 @@ void main() {
     expect(list.onReorderItem, isNotNull);
   });
 
+  group('sequential mode', () {
+    Future<void> seedSteps() async {
+      for (final (i, title) in ['First step', 'Second step', 'Third step']
+          .indexed) {
+        await items.upsert(anItem(
+          id: 's$i',
+          title: title,
+          status: ItemStatus.nextAction,
+          projectId: 'p1',
+          createdAt: DateTime(2026, 5, 14, 9 + i),
+        ));
+      }
+    }
+
+    testWidgets('switching to Sequential persists and labels the steps',
+        (tester) async {
+      await projects.upsert(_project());
+      await seedSteps();
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+          env: env);
+      await _settle(tester);
+      expect(find.text('Queued'), findsNothing);
+
+      await tester.tap(find.text('Sequential'));
+      await _settle(tester);
+
+      expect((await projects.getById('p1'))!.sequential, isTrue);
+      expect(find.text('Next'), findsOneWidget);
+      expect(find.text('Queued'), findsNWidgets(2));
+      expect(
+        find.text('Only the first open step appears in Do. Drag to change '
+            'the order.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Parallel'));
+      await _settle(tester);
+      expect((await projects.getById('p1'))!.sequential, isFalse);
+      expect(find.text('Queued'), findsNothing);
+    });
+
+    testWidgets('lists waiting and calendar steps in one ordered Steps list',
+        (tester) async {
+      await projects.upsert(_project());
+      await projects.setSequential('p1', true, env.clock.now());
+      for (final (i, status) in [
+        ItemStatus.nextAction,
+        ItemStatus.waiting,
+        ItemStatus.calendar,
+      ].indexed) {
+        await items.upsert(anItem(
+          id: 's$i',
+          title: 'Step $i',
+          status: status,
+          projectId: 'p1',
+          dueAt: status == ItemStatus.calendar
+              ? DateTime(2026, 6, 1, 9)
+              : null,
+          createdAt: DateTime(2026, 5, 14, 9 + i),
+        ));
+      }
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+          env: env);
+      await _settle(tester);
+
+      expect(find.text('STEPS'), findsOneWidget);
+      expect(find.text('Next'), findsOneWidget);
+      expect(find.text('Queued'), findsNWidgets(2));
+      expect(find.text('Step 1'), findsOneWidget);
+      expect(find.text('Step 2'), findsOneWidget);
+      expect(find.textContaining('SCHEDULED'), findsNothing);
+      expect(find.byType(ReorderableDragStartListener), findsNWidgets(3));
+    });
+  });
+
+  group('sections (ADR 0015)', () {
+    late ProjectSectionRepository sections;
+    setUp(() => sections = ProjectSectionRepository(env.db));
+
+    Future<void> seed({bool sequential = false}) async {
+      await projects.upsert(_project());
+      if (sequential) await projects.setSequential('p1', true, env.clock.now());
+      await sections.create('p1', 'Paint', id: 's1');
+      await sections.create('p1', 'Shelves', id: 's2');
+      for (final (i, (title, section)) in [
+        ('Loose end', null),
+        ('Buy paint', 's1'),
+        ('Paint walls', 's1'),
+        ('Measure wall', 's2'),
+        ('Mount shelves', 's2'),
+      ].indexed) {
+        await items.upsert(
+          anItem(
+            id: 'i$i',
+            title: title,
+            status: ItemStatus.nextAction,
+            projectId: 'p1',
+            createdAt: DateTime(2026, 5, 14, 9 + i),
+          ).copyWith(sectionId: section),
+        );
+      }
+    }
+
+    Future<String?> sectionOf(String id) async =>
+        (await items.getById(id))!.sectionId;
+
+    Future<void> openSectionMenu(WidgetTester tester, int index) async {
+      await tester.tap(find.byTooltip('Section options').at(index));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Add section in the overflow menu adds a header',
+        (tester) async {
+      await projects.upsert(_project());
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+          env: env);
+      await _settle(tester);
+      expect(find.byTooltip('Section options'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('project-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add section'));
+      await tester.pumpAndSettle();
+      expect(find.text('New section'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, ' Paint ');
+      await tester.tap(find.text('Add'));
+      await _settle(tester);
+
+      expect(
+        [for (final s in await sections.getForProject('p1')) s.title],
+        ['Paint'],
+      );
+      expect(find.text('Paint'), findsOneWidget);
+    });
+
+    testWidgets('a parallel project groups actions under their headers',
+        (tester) async {
+      await seed();
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+          env: env);
+      await _settle(tester);
+
+      double y(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(y('Loose end'), lessThan(y('Paint')));
+      expect(y('Paint'), lessThan(y('Buy paint')));
+      expect(y('Paint walls'), lessThan(y('Shelves')));
+      expect(y('Shelves'), lessThan(y('Measure wall')));
+      expect(find.text('Next'), findsNothing);
+      expect(find.text('Queued'), findsNothing);
+      expect(find.byType(ReorderableDragStartListener), findsNWidgets(5));
+    });
+
+    testWidgets('a sequential project marks one Next step per section',
+        (tester) async {
+      await seed(sequential: true);
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+          env: env);
+      await _settle(tester);
+
+      expect(find.text('Next'), findsNWidgets(3));
+      expect(find.text('Queued'), findsNWidgets(2));
+      expect(
+        find.text('Each section shows its first open step in Do. Drag to '
+            'change the order or the section.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('dragging across a header moves a step into that section',
+        (tester) async {
+      await seed(sequential: true);
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+          env: env);
+      await _settle(tester);
+
+      // Rows: Loose end, Paint, Buy paint, Paint walls, Shelves, Measure
+      // wall, Mount shelves. Drop "Loose end" between the Shelves steps.
+      final list =
+          tester.widget<ReorderableListView>(find.byType(ReorderableListView));
+      list.onReorderItem!(0, 5);
+      await _settle(tester);
+
+      expect(await sectionOf('i0'), 's2');
+      expect(
+        [for (final i in await items.getForProject('p1')) i.id],
+        ['i1', 'i2', 'i3', 'i0', 'i4'],
+      );
+      expect(find.text('Next'), findsNWidgets(2));
+
+      // And back above the first header: no section again.
+      final again =
+          tester.widget<ReorderableListView>(find.byType(ReorderableListView));
+      again.onReorderItem!(5, 0);
+      await _settle(tester);
+      expect(await sectionOf('i0'), isNull);
+      expect(find.text('Next'), findsNWidgets(3));
+    });
+
+    testWidgets('the header add button adds an action to its section',
+        (tester) async {
+      await seed();
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+          env: env);
+      await _settle(tester);
+
+      // The Paint header sits clear of the floating Add action button.
+      await tester.tap(find.byTooltip('Add action to “Paint”'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Buy rollers');
+      await tester.tap(find.text('Add'));
+      await _settle(tester);
+
+      expect((await items.getById('test-1'))!.sectionId, 's1');
+      double y(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(y('Buy rollers'), greaterThan(y('Paint walls')));
+      expect(y('Buy rollers'), lessThan(y('Shelves')));
+    });
+
+    testWidgets('the header menu renames and reorders sections',
+        (tester) async {
+      await seed();
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+          env: env);
+      await _settle(tester);
+
+      await openSectionMenu(tester, 0);
+      expect(find.text('Move up'), findsNothing);
+      await tester.tap(find.text('Rename'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Paint the walls');
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+      expect(find.text('Paint the walls'), findsOneWidget);
+
+      await openSectionMenu(tester, 0);
+      await tester.tap(find.text('Move down'));
+      await _settle(tester);
+      expect(
+        [for (final s in await sections.getForProject('p1')) s.title],
+        ['Shelves', 'Paint the walls'],
+      );
+      expect(
+        tester.getTopLeft(find.text('Shelves')).dy,
+        lessThan(tester.getTopLeft(find.text('Paint the walls')).dy),
+      );
+    });
+
+    testWidgets('deleting a section keeps its actions; Undo regroups them',
+        (tester) async {
+      await seed();
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+          env: env);
+      await _settle(tester);
+
+      await openSectionMenu(tester, 0);
+      await tester.tap(find.text('Delete section'));
+      await _settle(tester);
+
+      expect(find.text('Paint'), findsNothing);
+      expect(find.text('Buy paint'), findsOneWidget);
+      expect(await sectionOf('i1'), isNull);
+      expect(find.text('Section “Paint” deleted'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await _settle(tester);
+      expect(find.text('Paint'), findsOneWidget);
+      expect(await sectionOf('i1'), 's1');
+      expect(await sectionOf('i2'), 's1');
+    });
+  });
+
   testWidgets('Add action dialog persists a new next action via the repo',
       (tester) async {
     await projects.upsert(_project());
@@ -226,6 +524,36 @@ void main() {
     // Dialog dismissed; the new action now renders as a card in the list.
     expect(find.text('Add next action'), findsNothing);
     expect(find.text('Email the host provider'), findsOneWidget);
+  });
+
+  testWidgets('Enter in the Add action dialog adds like the Add button',
+      (tester) async {
+    await projects.upsert(_project());
+    await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+        env: env);
+    await _settle(tester);
+
+    await tester.tap(find.text('Add action'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, ' Call the host ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add next action'), findsNothing);
+    final saved = await items.getById('test-1');
+    expect(saved?.title, 'Call the host');
+    expect(saved?.projectId, 'p1');
+    expect(find.text('Call the host'), findsOneWidget);
+
+    // Blank input closes the dialog without adding, as Add does.
+    await tester.tap(find.text('Add action'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '   ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('Add next action'), findsNothing);
+    expect(await items.getById('test-2'), isNull);
+    expect(await items.getForProject('p1'), hasLength(1));
   });
 
   testWidgets(
@@ -381,6 +709,31 @@ void main() {
     expect(delete.style?.color, scheme.error);
   });
 
+  testWidgets('first open can file the intended same-named loose action',
+      (tester) async {
+    await projects.upsert(_project());
+    await AreaRepository(env.db).upsert(const Area(id: 'school', name: 'School'));
+    for (final id in ['school-action', 'other-action']) {
+      await items.upsert(anItem(id: id, title: 'Review budget',
+        status: ItemStatus.nextAction).copyWith(
+          areaId: id == 'school-action' ? 'school' : null));
+    }
+    await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'), env: env);
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('project-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add existing actions'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Review budget · No area'), findsOneWidget);
+    await tester.tap(find.text('Review budget · School'));
+    await tester.pump();
+    await tester.tap(find.text('Add 1'));
+    await tester.pumpAndSettle();
+    expect((await items.getById('school-action'))?.projectId, 'p1');
+    expect((await items.getById('other-action'))?.projectId, isNull);
+  });
+
   testWidgets('Change status opens a picker and applies the choice',
       (tester) async {
     await projects.upsert(_project());
@@ -397,6 +750,125 @@ void main() {
 
     final saved = await projects.getById('p1');
     expect(saved!.status, ProjectStatus.onHold);
+    expect(find.text('Project put on hold'), findsOneWidget);
+    expect(find.byKey(const Key('project-status-banner')), findsOneWidget);
+
+    // Undo restores the previous status and clears the banner.
+    await tester.tap(find.text('Undo'));
+    await _settle(tester);
+    expect((await projects.getById('p1'))!.status, ProjectStatus.active);
+    expect(find.byKey(const Key('project-status-banner')), findsNothing);
+  });
+
+  group('inactive status banner', () {
+    const explanation =
+        'Its actions are hidden from Do until the project is active again.';
+
+    testWidgets('an active project shows no status banner', (tester) async {
+      await projects.upsert(_project());
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+          env: env);
+      await _settle(tester);
+
+      expect(find.byKey(const Key('project-status-banner')), findsNothing);
+      expect(find.text(explanation), findsNothing);
+    });
+
+    for (final (status, label) in [
+      (ProjectStatus.onHold, 'On hold'),
+      (ProjectStatus.someday, 'Someday'),
+      (ProjectStatus.done, 'Done'),
+      (ProjectStatus.dropped, 'Dropped'),
+    ]) {
+      testWidgets('names the $label status and explains hidden actions',
+          (tester) async {
+        await projects.upsert(_project(status: status));
+        await items.upsert(anItem(
+          id: 'a',
+          title: 'Buy domain',
+          status: ItemStatus.nextAction,
+          projectId: 'p1',
+        ));
+        await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+            env: env);
+        await _settle(tester);
+
+        final banner = find.byKey(const Key('project-status-banner'));
+        expect(banner, findsOneWidget);
+        expect(
+          find.descendant(of: banner, matching: find.text(label)),
+          findsOneWidget,
+        );
+        expect(find.text(explanation), findsOneWidget);
+        expect(find.text('Make active'), findsOneWidget);
+        // The actions are still listed here even though Do hides them.
+        expect(find.text('Buy domain'), findsOneWidget);
+      });
+    }
+
+    testWidgets('Make active reactivates, with Undo back to the old status',
+        (tester) async {
+      await projects.upsert(_project(status: ProjectStatus.dropped));
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+          env: env);
+      await _settle(tester);
+
+      await tester.tap(find.text('Make active'));
+      await _settle(tester);
+      expect((await projects.getById('p1'))!.status, ProjectStatus.active);
+      expect(find.byKey(const Key('project-status-banner')), findsNothing);
+      expect(find.text('Project is active again'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await _settle(tester);
+      expect((await projects.getById('p1'))!.status, ProjectStatus.dropped);
+      expect(find.byKey(const Key('project-status-banner')), findsOneWidget);
+    });
+
+    testWidgets('fits a small phone at 3x German text', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await projects.upsert(_project(status: ProjectStatus.onHold));
+      await pumpApp(
+        tester,
+        const ProjectDetailScreen(projectId: 'p1'),
+        env: env,
+        locale: const Locale('de'),
+        textScaler: const TextScaler.linear(3),
+      );
+      await _settle(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Pausiert'), findsOneWidget);
+      await tester.ensureVisible(find.text('Aktivieren'));
+      await _settle(tester);
+      expect(find.text('Aktivieren').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets(
+      'completing the last step asks what is next; closing the project '
+      'clears the Stalled banner', (tester) async {
+    await projects.upsert(_project());
+    await items.upsert(
+      anItem(id: 'a', status: ItemStatus.nextAction, projectId: 'p1'),
+    );
+    await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
+        env: env);
+    await _settle(tester);
+
+    await tester.tap(find.byType(CompleteCircle));
+    await _settle(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('What’s next for Launch website?'), findsOneWidget);
+
+    await tester.tap(find.text('Mark project complete'));
+    await _settle(tester);
+    expect((await projects.getById('p1'))!.status, ProjectStatus.done);
+    expect(find.textContaining('Stalled'), findsNothing);
+
+    await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
   test('due-date picker range includes an overdue due date', () {

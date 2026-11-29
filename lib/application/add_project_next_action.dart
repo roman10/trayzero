@@ -16,7 +16,9 @@ final class AddProjectNextAction {
   final Clock clock;
   final IdGenerator ids;
 
-  Future<void> call(String projectId, String title) async {
+  /// [contextId] files the new action on a context list, e.g. the context
+  /// of the step that was just finished.
+  Future<void> call(String projectId, String title, {String? contextId}) async {
     final text = title.trim();
     if (text.isEmpty) throw ArgumentError('An action needs a title');
     if (await projects.getById(projectId) == null) {
@@ -29,6 +31,7 @@ final class AddProjectNextAction {
         title: text,
         status: ItemStatus.nextAction,
         projectId: projectId,
+        contextId: contextId,
         createdAt: now,
         updatedAt: now,
       ),

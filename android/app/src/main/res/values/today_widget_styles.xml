@@ -11,4 +11,16 @@
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">@color/today_widget_text</item>
     </style>
+    <style name="TodayWidgetOverflow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/today_widget_overflow_height</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/today_widget_text_muted</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:visibility">gone</item>
+    </style>
 </resources>

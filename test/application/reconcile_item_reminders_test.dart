@@ -1,7 +1,11 @@
+import 'package:cleartray/app/notification_strings.dart';
 import 'package:cleartray/application/reconcile_item_reminders.dart';
 import 'package:cleartray/core/notification_intent.dart';
 import 'package:cleartray/core/notification_scheduler.dart';
+import 'package:cleartray/core/notification_strings.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/l10n/gen/app_localizations.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
@@ -34,10 +38,12 @@ void main() {
     Item i, {
     int leadTimeMinutes = 0,
     int deferSurfaceMinutes = 540,
+    NotificationStrings strings = NotificationStrings.english,
   }) =>
       reconcileItemReminders(
         i,
         scheduler: scheduler,
+        strings: strings,
         now: now,
         leadTimeMinutes: leadTimeMinutes,
         deferSurfaceMinutes: deferSurfaceMinutes,
@@ -52,6 +58,33 @@ void main() {
     // The two anchors that aren't set are torn down.
     expect(scheduler.cancelled, contains(notificationIdFor('i1', 2)));
     expect(scheduler.cancelled, contains(notificationIdFor('i1', 3)));
+  });
+
+  test('titles, bodies and payloads are written in the given language',
+      () async {
+    final german = notificationStringsFor(
+      lookupAppLocalizations(const Locale('de')),
+    );
+    await reconcile(
+      item(
+        dueAt: DateTime(2026, 5, 20, 9),
+        deferUntil: DateTime(2026, 5, 17, 8),
+      ),
+      leadTimeMinutes: 60,
+      strings: german,
+    );
+    final byId = {for (final s in scheduler.scheduled) s.id: s};
+    final due = byId[notificationIdFor('i1', 1)]!;
+    expect(due.title, 'Fällig: Email Alice');
+    expect(byId[notificationIdFor('i1', 3)]!.title, 'Bald fällig: Email Alice');
+    final ready = byId[notificationIdFor('i1', 2)]!;
+    expect(ready.title, 'Bereit: Email Alice');
+    expect(ready.body, 'Deine aufgeschobene Aufgabe ist jetzt verfügbar.');
+    // A headless Snooze re-posts from the payload, so it must match.
+    final payload = NotificationPayload.tryDecode(ready.payload)!;
+    expect(payload.title, ready.title);
+    expect(payload.body, ready.body);
+    expect(NotificationPayload.tryDecode(due.payload)!.title, due.title);
   });
 
   test('a past dueAt cancels the Due id instead of scheduling it', () async {

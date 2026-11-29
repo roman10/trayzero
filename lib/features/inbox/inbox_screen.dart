@@ -6,14 +6,19 @@ import 'package:go_router/go_router.dart';
 import '../../application/backup_prompt.dart';
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/item_invariants.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../capture/capture_sheet.dart';
+import '../common/change_many_with_undo.dart';
 import '../common/complete_with_undo.dart';
+import '../common/deadline_choice_sheet.dart';
 import '../common/delete_with_undo.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
+import '../common/fab_clearance.dart';
 import '../common/gtd_workflow_diagram.dart';
 import '../common/item_card.dart';
+import '../common/localized_entity_labels.dart';
 import '../common/keyboard_shortcut_actions.dart';
 import '../common/workspace_scroll_controller.dart';
 import '../projects/project_picker.dart';
@@ -106,19 +111,23 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   Future<void> _moveSelected(List<Item> list) async {
     final picked = list.where((i) => _selected.contains(i.id)).toList();
     if (picked.isEmpty) return;
-    final pick = await showProjectPicker(context, ref, allowNone: false);
+    final pick = await showProjectPicker(context, allowNone: false);
     if (pick == null) return;
     final projectId = switch (pick) {
       ProjectPickNone() => null,
       ProjectPickId(:final id) => id,
     };
-    if (projectId == null) return;
-    final move = ref.read(moveItemToProjectProvider);
-    for (final i in picked) {
-      await move(i, projectId);
-    }
-    if (!mounted) return;
-    _finish(AppLocalizations.of(context).filedItemsSnackbar(picked.length));
+    if (projectId == null || !mounted) return;
+    // The items stay in the Inbox (still to clarify), now under the project.
+    final l10n = AppLocalizations.of(context);
+    _exitSelection();
+    await changeManyWithUndo(
+      context,
+      ref,
+      picked,
+      change: (i) => i.copyWith(projectId: projectId),
+      message: l10n.linkedInboxItemsSnackbar,
+    );
   }
 
   Future<void> _setStatusSelected(
@@ -128,21 +137,32 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   ) async {
     final picked = list.where((i) => _selected.contains(i.id)).toList();
     if (picked.isEmpty) return;
-    final save = ref.read(saveItemProvider);
-    for (final i in picked) {
-      await save(i.copyWith(status: status));
+    final l10n = AppLocalizations.of(context);
+    // A next action cannot hold a hard date, so ask before dropping any
+    // captured deadline (and its reminder). Dismissing keeps the selection.
+    var keepDeadlines = false;
+    if (status == ItemStatus.nextAction) {
+      final choice = await askAboutDeadlines(context, picked);
+      if (choice == null || !mounted) return;
+      keepDeadlines = choice == DeadlineChoice.keepInCalendar;
     }
-    if (!mounted) return;
-    _finish(AppLocalizations.of(context)
-        .movedItemsSnackbar(picked.length, destination));
-  }
-
-  void _finish(String message) {
-    if (!mounted) return;
+    ItemStatus statusFor(Item i) =>
+        keepDeadlines && i.dueAt != null ? ItemStatus.calendar : status;
+    final toCalendar =
+        picked.where((i) => statusFor(i) == ItemStatus.calendar).length;
+    // Leave selection first so a second tap can't re-run the batch.
     _exitSelection();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    await changeManyWithUndo(
+      context,
+      ref,
+      picked,
+      change: (i) => changeItemStatus(i, statusFor(i)),
+      message: (count) => [
+        if (count > toCalendar)
+          l10n.movedItemsSnackbar(count - toCalendar, destination),
+        if (toCalendar > 0) l10n.movedItemsSnackbar(toCalendar, l10n.calendar),
+      ].join(' '),
+    );
   }
 
   @override
@@ -295,6 +315,12 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             ),
           ];
         }
+        final qualifiers = taskAreaQualifiers(
+          list,
+          ref.watch(projectsProvider).valueOrNull,
+          ref.watch(areasProvider).valueOrNull,
+          l10n,
+        );
         // Drop selections for items that left the inbox so the count and
         // every bulk sweep stay in sync (mirrors OrganizeActionsScreen).
         _selected.removeWhere((id) => !list.any((i) => i.id == id));
@@ -306,7 +332,12 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             const SliverToBoxAdapter(child: Divider(height: 1)),
           ],
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, _readOnly ? 16 : 96),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              12,
+              16,
+              _readOnly ? 16 : fabClearance(context),
+            ),
             sliver: SliverList.separated(
               itemCount: list.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -326,6 +357,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                         child: ItemCard(
                           key: _readOnly ? _scroll.itemKey(item.id) : null,
                           item: item,
+                          areaQualifier: qualifiers[item.id],
                           highlighted: highlighted,
                           selectionMode: _selectionMode,
                           selected: _selected.contains(item.id),

@@ -42,10 +42,14 @@ Item enforceStatusDateInvariant(Item item) =>
 /// Every persistence invariant, applied at the write chokepoints
 /// (`ItemRepository.upsert`, `SaveItem`, reminder re-arm). Adds the Today
 /// focus rule (ADR 0007): moving an Item to Inbox, Someday, Reference, Trash,
-/// or a Project row drops its focus, so it can never linger in Today.
+/// or a Project row drops its focus, so it can never linger in Today. An
+/// Item without a Project has no section (ADR 0015).
 Item enforceItemInvariants(Item item) {
   final dated = enforceStatusDateInvariant(item);
-  return dated.focusedAt != null && !canHoldFocus(dated.status)
+  final focused = dated.focusedAt != null && !canHoldFocus(dated.status)
       ? dated.copyWith(clearFocusedAt: true)
       : dated;
+  return focused.projectId == null && focused.sectionId != null
+      ? focused.copyWith(clearSection: true)
+      : focused;
 }

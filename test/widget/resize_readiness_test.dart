@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:cleartray/app/app.dart';
 import 'package:cleartray/app/router.dart';
+import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:cleartray/features/app_import/app_import_controller.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -208,33 +209,29 @@ void main() {
     addTearDown(tester.view.resetViewInsets);
     final rebuild = ValueNotifier(0);
     addTearDown(rebuild.dispose);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => ValueListenableBuilder<int>(
-                  valueListenable: rebuild,
-                  builder: (_, value, _) =>
-                      // Force a new widget instance to reproduce parent rebuilds.
-                      // ignore: prefer_const_constructors
-                      CaptureScreen(initialText: 'Shared idea'),
-                ),
-              ),
-            ),
-            child: const Text('Open route capture'),
+    await env.prefs.setBool('onboarding_complete_v1', true);
+    final container = env.container();
+    final router = container.read(routerProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: ValueListenableBuilder<int>(
+          valueListenable: rebuild,
+          builder: (_, value, _) => MaterialApp.router(
+            routerConfig: router,
+            theme: value.isEven ? ThemeData.light() : ThemeData.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
           ),
         ),
       ),
-      env: env,
     );
-    await tester.tap(find.text('Open route capture'));
+    router.go('/capture?text=Shared%20idea');
     await tester.pumpAndSettle();
     final title = tester
         .widget<TextField>(find.byType(TextField).first)
         .controller!;
+    expect(title.text, 'Shared idea');
     title.value = const TextEditingValue(
       text: 'Preserve this draft',
       selection: TextSelection(baseOffset: 2, extentOffset: 8),
@@ -259,7 +256,7 @@ void main() {
     await tester.ensureVisible(find.text('Add to inbox'));
     await tester.tap(find.text('Add to inbox'));
     await tester.pumpAndSettle();
-    expect(find.text('Open route capture'), findsOneWidget);
+    expect(find.byType(InboxScreen), findsOneWidget);
     expect(
       (await ItemRepository(env.db, env.clock).allActive()).single.title,
       'Preserve this draft',

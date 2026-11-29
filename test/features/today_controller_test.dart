@@ -1,3 +1,4 @@
+import 'package:cleartray/domain/daily_plan.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/engage/today_controller.dart';
 import 'package:flutter_test/flutter_test.dart';

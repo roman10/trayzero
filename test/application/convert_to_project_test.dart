@@ -4,9 +4,12 @@ import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/core/id_generator.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
+import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
@@ -56,9 +59,15 @@ void main() {
         updatedAt: DateTime(2026, 5, 14, 10),
       );
 
+  String firstActionTitle(Item item, [Locale locale = const Locale('en')]) =>
+      lookupAppLocalizations(locale).projectFirstActionTitle(item.title);
+
+  Future<({Project project, Item firstAction})> convert(Item item) =>
+      convertToProject(item, firstActionTitle: firstActionTitle(item));
+
   test('creates an active project carrying the captured title and outcome',
       () async {
-    final result = await convertToProject(captured());
+    final result = await convert(captured());
 
     expect(result.project.id, 'proj-1');
     expect(result.project.title, 'Plan offsite');
@@ -70,9 +79,39 @@ void main() {
     expect(stored?.title, 'Plan offsite');
   });
 
+  for (final directArea in [null, 'Home']) {
+    test(
+      'preserves the effective Area on conversion (override: $directArea)',
+      () async {
+        final areas = AreaRepository(db);
+        for (final name in ['Home', 'School']) {
+          await areas.upsert(Area(id: name, name: name));
+        }
+        await projects.upsert(
+          Project(
+            id: 'source',
+            title: 'School fair',
+            areaId: 'School',
+            status: ProjectStatus.active,
+            createdAt: clock.now(),
+            updatedAt: clock.now(),
+          ),
+        );
+        final result = await convert(
+          captured().copyWith(projectId: 'source', areaId: directArea),
+        );
+        expect(
+          (await projects.getById(result.project.id))!.areaId,
+          directArea ?? 'School',
+        );
+        expect(result.firstAction.areaId, directArea);
+      },
+    );
+  }
+
   test('reshapes the original item into the project first next-action',
       () async {
-    final result = await convertToProject(captured());
+    final result = await convert(captured());
 
     expect(result.firstAction.id, 'i1');
     expect(result.firstAction.status, ItemStatus.nextAction);
@@ -81,9 +120,32 @@ void main() {
         'Define next action for "Plan offsite"');
   });
 
+  test('saves the first action title in the caller\'s app language',
+      () async {
+    final result = await convertToProject(
+      captured(),
+      firstActionTitle: firstActionTitle(captured(), const Locale('de')),
+    );
+
+    const german = 'Nächsten Schritt festlegen für „Plan offsite“';
+    expect(result.firstAction.title, german);
+    expect((await items.getById('i1'))?.title, german);
+  });
+
+  test('every app language translates the first action title', () {
+    final english = firstActionTitle(captured());
+    for (final locale in AppLocalizations.supportedLocales) {
+      final title = firstActionTitle(captured(), locale);
+      expect(title, contains('Plan offsite'), reason: '$locale');
+      if (locale.languageCode != 'en') {
+        expect(title, isNot(english), reason: '$locale');
+      }
+    }
+  });
+
   test('persists the first action through SaveItem (clock-stamped)',
       () async {
-    await convertToProject(captured());
+    await convert(captured());
 
     final stored = await items.getById('i1');
     expect(stored?.status, ItemStatus.nextAction);
@@ -93,7 +155,7 @@ void main() {
 
   test('routes notification reconciliation through SaveItem', () async {
     // No dueAt / deferUntil → SaveItem cancels the due, defer, soon ids.
-    await convertToProject(captured());
+    await convert(captured());
     expect(scheduler.cancelled, hasLength(3));
   });
 
@@ -102,7 +164,7 @@ void main() {
     // Option A: the reshaped first action is a next action, which never
     // carries a hard `dueAt`, so no "Due:" reminder is scheduled and the
     // stored date is cleared rather than silently surfacing nowhere.
-    final result = await convertToProject(
+    final result = await convert(
         captured().copyWith(dueAt: DateTime(2026, 5, 20, 9)));
     expect(result.firstAction.dueAt, isNull);
     expect((await items.getById('i1'))?.dueAt, isNull);
@@ -120,7 +182,10 @@ void main() {
       clock: clock,
       ids: ids,
     );
-    await expectLater(failing(captured()), throwsStateError);
+    await expectLater(
+      failing(captured(), firstActionTitle: firstActionTitle(captured())),
+      throwsStateError,
+    );
 
     expect(await projects.getById('proj-1'), isNull);
     expect(scheduler.cancelled, isEmpty);

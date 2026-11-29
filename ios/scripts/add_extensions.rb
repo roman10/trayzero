@@ -161,7 +161,7 @@ widget_target = add_app_extension_target(
 )
 
 add_file_to_target(project, widget_target, widget_group, 'CleartrayInboxWidget.swift', build: :sources)
-%w[TrayzeroWidgets.swift TrayzeroTodayWidget.swift TrayzeroCaptureControl.swift].each do |file|
+%w[TrayzeroWidgets.swift TrayzeroTodayWidget.swift TrayzeroInboxListWidget.swift TrayzeroCaptureControl.swift].each do |file|
   add_file_to_target(project, widget_target, widget_group, file, build: :sources)
 end
 add_localized_resource(widget_target, widget_group, 'Localizable.strings')

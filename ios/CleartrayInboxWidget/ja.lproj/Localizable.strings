@@ -13,6 +13,8 @@
 "All done for today" = "今日はすべて完了";
 "Nothing focused yet" = "まだフォーカスがありません";
 "Plan your day" = "1日を計画";
+"Today is turned off" = "「今日」はオフです";
+"Turn on in More" = "「その他」でオンにする";
 "Your focused items for today. Tap a circle to complete." = "今日フォーカスした項目。丸をタップして完了。";
 "Complete Item" = "項目を完了";
 "Item" = "項目";
@@ -21,8 +23,15 @@
 "Opens Trayzero's quick capture sheet." = "Trayzero のクイック取り込みを開きます。";
 "Show Today" = "今日を表示";
 "Opens the items you focused for today." = "今日フォーカスした項目を開きます。";
-"item in Inbox" = "件（受信箱）";
-"items in Inbox" = "件（受信箱）";
-"+ Capture" = "+ 取り込む";
 "Trayzero Inbox" = "Trayzero 受信箱";
 "See your unprocessed inbox count and capture in one tap." = "未処理の受信箱の件数を確認し、ワンタップで取り込めます。";
+"Inbox" = "受信箱";
+"Capture" = "取り込む";
+"%lld captured" = "%lld 件取り込み済み";
+"Open Inbox" = "受信箱を開く";
+"Process Inbox" = "受信箱を処理";
+"Inbox list" = "受信箱リスト";
+"See your inbox items and capture new ones." = "受信箱の項目を確認し、新しい項目を追加できます。";
+"Inbox clear" = "受信箱は空です";
+"Undo" = "取り消す";
+"Undo completion of %@" = "「%@」の完了を取り消す";

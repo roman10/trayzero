@@ -12,8 +12,9 @@ import 'import_values.dart';
 ///   (OmniFocus writes projects as tasks with children); a `Name:` line
 ///   whose children are all such projects is a folder; a lone task goes to
 ///   the Inbox.
-/// - Inside a Project, nested `Name:` lines are headings and tasks with
-///   children are action groups. Both become notes on the tasks beneath.
+/// - Inside a Project, a `Name:` line written directly beneath it is a
+///   section of the Project (ADR 0015). Deeper `Name:` lines and tasks with
+///   children (action groups) become notes on the tasks beneath.
 /// - Text with no task or project line at all is a plain list: each
 ///   unindented line is an Inbox task.
 ///
@@ -202,17 +203,30 @@ final class _Mapper {
         node.title,
         outcome: joinNotes([...node.notes, if (folder != null) 'Folder: $folder']),
         status: _projectStatus(node),
+        sections: [
+          for (final child in node.tasksAndProjects)
+            if (_isSection(child)) child.title,
+        ],
       );
     }
     _children(node, project: project, status: special, context: const []);
   }
+
+  /// A heading directly inside a Project; empty headings count, as in
+  /// Things and Todoist.
+  static bool _isSection(_Node child) =>
+      child.kind == _LineKind.project && !_closed(child);
 
   void _children(
     _Node parent, {
     required String? project,
     required ItemStatus? status,
     required List<String> context,
+    String? section,
   }) {
+    // Only a Project's own headings are sections; a list such as Inbox
+    // keeps them in notes.
+    final top = project != null && section == null && context.isEmpty;
     for (final child in parent.tasksAndProjects) {
       if (child.kind == _LineKind.project || child.hasTasks) {
         if (_closed(child)) {
@@ -222,19 +236,28 @@ final class _Mapper {
           );
           continue;
         }
+        final isSection = top && _isSection(child);
         _children(
           child,
           project: project,
           status: status,
+          section: isSection ? child.title : section,
           context: [
             ...context,
-            child.kind == _LineKind.project
-                ? 'Section: ${child.title}'
-                : 'Subtask of: ${child.title}',
+            if (!isSection)
+              child.kind == _LineKind.project
+                  ? 'Section: ${child.title}'
+                  : 'Subtask of: ${child.title}',
           ],
         );
       } else {
-        task(child, project: project, status: status, context: context);
+        task(
+          child,
+          project: project,
+          status: status,
+          context: context,
+          section: section,
+        );
       }
     }
   }
@@ -244,6 +267,7 @@ final class _Mapper {
     required String? project,
     required List<String> context,
     ItemStatus? status,
+    String? section,
   }) {
     if (_closed(node)) {
       builder.warn(ImportWarning.completedSkipped);
@@ -327,6 +351,7 @@ final class _Mapper {
         status: status ?? (project == null ? ItemStatus.inbox : ItemStatus.nextAction),
         notes: joinNotes(notes),
         project: project,
+        section: section,
         tags: _dedupe(tags),
         dueAt: dueAt,
         deferUntil: deferUntil,

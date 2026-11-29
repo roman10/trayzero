@@ -9,6 +9,7 @@ import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
 
 import '../../domain/entities/entities.dart';
 import 'backfill_search_text.dart';
+import 'merge_duplicate_contexts.dart';
 import 'migrate_next_action_due_dates.dart';
 import 'tables.dart';
 
@@ -16,21 +17,56 @@ part 'database.g.dart';
 
 @DriftDatabase(tables: [
   Items, Projects, Contexts, Areas, Attachments, Reviews, CalendarMirrors,
-  Tags, ItemTags, ImportBatches,
+  Tags, ItemTags, ImportBatches, InboxWidgetReceipts,
+  ReferenceSections, ReferenceFilings, ProjectSections,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
           await m.createAll();
+          await _createInboxWidgetTriggers();
         },
         onUpgrade: (m, from, to) => transaction(() async {
+          // v20 → v21: per-project sequential mode. Pure additive column
+          // with a `false` default, so every existing project stays parallel.
+          if (from < 21) {
+            await _addColumnIfMissing(m, projects, projects.sequential);
+          }
+          // Older import history holds fingerprints only. Leave those receipts absent.
+          if (from >= 14 && from < 20) {
+            await _addColumnIfMissing(m, importBatches, importBatches.receipt);
+          }
+          if (from < 18) {
+            await m.createTable(referenceSections);
+            await m.createTable(referenceFilings);
+          }
+          // Add before older migrations that read full Item rows.
+          if (from < 17) {
+            await _addColumnIfMissing(m, items, items.areaId);
+          }
+          if (from < 19) {
+            await _addColumnIfMissing(m, items, items.priority);
+          }
+          // v21 → v22: sections inside projects (ADR 0015). A new table and a
+          // nullable column, so every existing Item stays in no section. The
+          // column follows `priority`, matching a fresh install's order.
+          if (from < 22) {
+            await m.createTable(projectSections);
+            await _createIndexIfMissing(projectSectionsProjectId);
+            await _addColumnIfMissing(m, items, items.sectionId);
+          }
+          if (from < 16) {
+            await m.createTable(inboxWidgetReceipts);
+            await _createIndexIfMissing(inboxWidgetSuccessor);
+            await _createInboxWidgetTriggers();
+          }
           // v14 → v15: indexes for the hot Item filters. Index-only: no
           // table is created, altered or rewritten, so every row survives
           // unchanged. `IF NOT EXISTS` keeps a re-run harmless.
@@ -132,6 +168,12 @@ class AppDatabase extends _$AppDatabase {
               'ON CONFLICT (calendar_id, event_id) DO NOTHING',
             );
           }
+          // v22 → v23: no schema change. Through 1.0.10 a restore onto a
+          // fresh install kept the seeded contexts beside the backup's, so
+          // each was listed twice. Merge exact-name duplicates once.
+          if (from < 23) {
+            await mergeDuplicateContexts(this);
+          }
           // Commit the version with the schema and backfills. Drift also
           // writes it after onUpgrade returns.
           await customStatement('PRAGMA user_version = $to');
@@ -140,6 +182,24 @@ class AppDatabase extends _$AppDatabase {
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
+
+  Future<void> _createInboxWidgetTriggers() async {
+    // A subsequent user save (including restore), or a reopen followed by
+    // another completion within the same second, takes ownership from Undo.
+    // Device bookkeeping only updates calendar_event_id and skips the trigger.
+    await customStatement('''CREATE TRIGGER IF NOT EXISTS inbox_widget_reopened
+      AFTER UPDATE OF status ON items
+      WHEN OLD.status = 'done'
+      BEGIN
+        UPDATE inbox_widget_receipts SET can_undo = 0 WHERE item_id = NEW.id;
+      END''');
+    // A successor edited independently is now real work. Preserve it on Undo.
+    await customStatement('''CREATE TRIGGER IF NOT EXISTS inbox_widget_successor_edited
+      AFTER UPDATE OF updated_at, focused_at, sort_order, project_sort_order, status ON items
+      BEGIN
+        UPDATE inbox_widget_receipts SET successor_id = NULL WHERE successor_id = NEW.id;
+      END''');
+  }
 
   // Resume upgrades interrupted before schema changes were transactional.
   Future<void> _addColumnIfMissing(

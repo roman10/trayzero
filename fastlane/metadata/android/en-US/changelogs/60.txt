@@ -1,0 +1,1 @@
+Trayzero opens faster and handles longer Next Actions lists more smoothly. This update improves reminders, calendar updates, and backup restore. See today's tasks and mark them done from the Today widget on your home screen. Tips and Supporter subscriptions now use Google Play Billing directly. Restore Purchases is under More → Support Trayzero.

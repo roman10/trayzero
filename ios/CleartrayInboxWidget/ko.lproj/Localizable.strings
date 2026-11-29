@@ -13,6 +13,8 @@
 "All done for today" = "오늘 할 일을 모두 마쳤습니다";
 "Nothing focused yet" = "아직 집중한 항목이 없습니다";
 "Plan your day" = "하루 계획하기";
+"Today is turned off" = "오늘이 꺼져 있습니다";
+"Turn on in More" = "더보기에서 켜기";
 "Your focused items for today. Tap a circle to complete." = "오늘 집중할 항목입니다. 원을 탭하면 완료됩니다.";
 "Complete Item" = "항목 완료";
 "Item" = "항목";
@@ -21,8 +23,15 @@
 "Opens Trayzero's quick capture sheet." = "Trayzero 빠른 수집 화면을 엽니다.";
 "Show Today" = "오늘 보기";
 "Opens the items you focused for today." = "오늘 집중할 항목을 엽니다.";
-"item in Inbox" = "개 항목(받은함)";
-"items in Inbox" = "개 항목(받은함)";
-"+ Capture" = "+ 수집";
 "Trayzero Inbox" = "Trayzero 받은함";
 "See your unprocessed inbox count and capture in one tap." = "처리하지 않은 받은함 개수를 보고 한 번에 수집하세요.";
+"Inbox" = "받은함";
+"Capture" = "수집";
+"%lld captured" = "%lld개 수집됨";
+"Open Inbox" = "받은함 열기";
+"Process Inbox" = "인박스 처리";
+"Inbox list" = "받은함 목록";
+"See your inbox items and capture new ones." = "받은함 항목을 확인하고 새 항목을 추가하세요.";
+"Inbox clear" = "받은함이 비었습니다";
+"Undo" = "실행 취소";
+"Undo completion of %@" = "%@ 완료 취소";

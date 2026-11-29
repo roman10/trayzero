@@ -100,23 +100,35 @@ class ReviewRepository {
           .map((row) => row?.toEntity());
 
   /// A transaction also prevents overlapping start requests from creating
-  /// separate sessions. Existing incomplete Reviews (including restored ones)
-  /// are resumed without changing their start time.
-  Future<ReviewLog> startOrResume(ReviewLog fresh) => _db.transaction(() async {
+  /// separate sessions. The newest incomplete weekly Review (including a
+  /// restored one) is resumed without changing its start time, unless it
+  /// started before [staleBefore] or [startOver] is set. Then every
+  /// incomplete weekly Review is discarded and [fresh] is started instead,
+  /// so abandoned sessions don't pile up. Completed Reviews are never touched.
+  Future<ReviewLog> startOrResume(
+    ReviewLog fresh, {
+    required DateTime staleBefore,
+    bool startOver = false,
+  }) => _db.transaction(() async {
+    Expression<bool> incompleteWeekly($ReviewsTable t) =>
+        t.type.equals(ReviewType.weekly.name) & t.completedAt.isNull();
     final existing =
         await (_db.select(_db.reviews)
-              ..where(
-                (t) =>
-                    t.type.equals(ReviewType.weekly.name) &
-                    t.completedAt.isNull(),
-              )
+              ..where(incompleteWeekly)
               ..orderBy([
                 (t) => OrderingTerm.desc(t.startedAt),
                 (t) => OrderingTerm.asc(t.id),
               ])
               ..limit(1))
             .getSingleOrNull();
-    if (existing != null) return existing.toEntity();
+    if (existing != null &&
+        !startOver &&
+        !existing.startedAt.isBefore(staleBefore)) {
+      return existing.toEntity();
+    }
+    if (existing != null) {
+      await (_db.delete(_db.reviews)..where(incompleteWeekly)).go();
+    }
     await insert(fresh);
     return fresh;
   });

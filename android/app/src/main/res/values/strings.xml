@@ -2,6 +2,17 @@
 <resources>
     <!-- Native surfaces follow the system language (ADR 0009). -->
     <string name="widget_description">Quick capture to your Trayzero inbox</string>
+    <string name="inbox_widget_name">Trayzero Inbox</string>
+    <string name="inbox_widget_inbox">Inbox</string>
+    <string name="inbox_widget_capture">+ Capture</string>
+    <string name="inbox_widget_captured">%1$d captured</string>
+    <string name="inbox_widget_open">Open Inbox. Items: %1$d</string>
+    <string name="inbox_widget_initial_count" translatable="false">0</string>
+    <string name="inbox_list_widget_name">Inbox list</string>
+    <string name="inbox_list_widget_description">See your inbox items, capture, and mark items done.</string>
+    <string name="inbox_list_widget_clear">Inbox clear</string>
+    <string name="inbox_list_widget_undo">Undo</string>
+    <string name="inbox_list_widget_undo_item">Undo completion of %1$s</string>
     <string name="today_widget_name">Today</string>
     <string name="today_widget_description">Your focused items for today. Tap a circle to complete.</string>
     <string name="today_widget_title">Today</string>
@@ -10,6 +21,8 @@
     <string name="today_widget_empty">Nothing focused yet</string>
     <string name="today_widget_all_done">All done for today</string>
     <string name="today_widget_plan">Plan your day</string>
+    <string name="today_widget_off">Today is turned off</string>
+    <string name="today_widget_turn_on">Turn on in More</string>
     <string name="today_widget_complete">Complete %1$s</string>
     <string name="today_widget_completion_pending">Completion pending for %1$s</string>
     <string name="today_widget_pending">%1$d pending</string>
@@ -23,4 +36,8 @@
     <string name="shortcut_today_long">Show Today</string>
     <string name="shortcut_process_short">Process</string>
     <string name="shortcut_process_long">Process Inbox</string>
+    <string name="widget_capture_hint">What\'s on your mind?</string>
+    <string name="widget_capture_submit">Add to inbox</string>
+    <string name="widget_capture_error">Couldn\'t save your changes. Please try again.</string>
+    <string name="widget_capture_saved">Added to Inbox</string>
 </resources>

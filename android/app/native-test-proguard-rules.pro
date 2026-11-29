@@ -17,6 +17,21 @@
 -keep class app.cleartray.TodayWidgetProvider { *; }
 -keep class app.cleartray.TodayWidgetProvider$* { *; }
 -keep class app.cleartray.TodayWidgetProviderTest { *; }
+-keep class app.cleartray.TodayWidgetActions { *; }
+-keep class app.cleartray.TodayWidgetActions$* { *; }
 -keep class app.cleartray.R$id { *; }
 -keep class app.cleartray.R$layout { *; }
 -keep class app.cleartray.R$string { *; }
+
+# Native tests exercise the Inbox widget's durable acknowledgment and Undo.
+-keep class app.cleartray.InboxListActions { *; }
+-keep class app.cleartray.InboxListActions$* { *; }
+-keep class app.cleartray.InboxListActionsTest { *; }
+
+# Compact Inbox layout tests exercise the provider's rendered RemoteViews.
+-keep class app.cleartray.InboxListWidgetProvider { *; }
+-keep class app.cleartray.InboxListWidgetProvider$* { *; }
+-keep class app.cleartray.InboxListWidgetLayoutTest { *; }
+-keep class app.cleartray.CleartrayInboxWidgetProvider { *; }
+-keep class app.cleartray.InboxFontScaleJob { *; }
+-keep class app.cleartray.InboxFontScaleJob$* { *; }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -8,11 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../common/localized_recurrence.dart';
 import '../common/localized_dates.dart';
 
-/// Stepper for the recurrence interval ("every N days/weeks/…").
-///
-/// The data model has always carried `recurrenceInterval`; this exposes it.
-/// Clamped to 1..99 — beyond that the phrasing stops being meaningful and a
-/// fat-fingered value would push instances years out.
+/// Edit a repeat interval directly or adjust it one step at a time.
 class IntervalStepper extends StatelessWidget {
   const IntervalStepper({
     required this.recurrence,
@@ -25,35 +22,189 @@ class IntervalStepper extends StatelessWidget {
   final int interval;
   final ValueChanged<int> onChanged;
 
-  static const _min = 1;
-  static const _max = 99;
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return _RepeatNumberField(
+      value: interval,
+      minimum: 1,
+      label: (n) => recurrence.localizedInterval(l10n, n),
+      decreaseTooltip: l10n.decreaseRepeatInterval,
+      increaseTooltip: l10n.increaseRepeatInterval,
+      onChanged: onChanged,
+    );
+  }
+}
+
+class _RepeatNumberField extends StatefulWidget {
+  const _RepeatNumberField({
+    required this.value,
+    required this.minimum,
+    required this.label,
+    required this.decreaseTooltip,
+    required this.increaseTooltip,
+    required this.onChanged,
+  });
+
+  final int value;
+  final int minimum;
+  final String Function(int) label;
+  final String decreaseTooltip;
+  final String increaseTooltip;
+  final ValueChanged<int> onChanged;
+
+  @override
+  State<_RepeatNumberField> createState() => _RepeatNumberFieldState();
+}
+
+class _RepeatNumberFieldState extends State<_RepeatNumberField> {
+  static const _max = 999;
+  late final _controller = TextEditingController(text: widget.value.toString());
+  late final FocusNode _focus = FocusNode(
+    onKeyEvent: (_, event) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        _controller.text = widget.value.toString();
+        _focus.unfocus();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    },
+  )..addListener(_onFocusChange);
+
+  @override
+  void didUpdateWidget(_RepeatNumberField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != oldWidget.value &&
+        widget.value.toString() != _controller.text) {
+      _controller.text = widget.value.toString();
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  int? get _validDraft {
+    final value = int.tryParse(_controller.text, radix: 10);
+    // Preserve imported rules, including COUNT=1 and values above 999.
+    if (value == null || value < 1) return null;
+    if (value == widget.value) return value;
+    return value >= widget.minimum && value <= _max ? value : null;
+  }
+
+  void _onFocusChange() {
+    final next = _validDraft;
+    if (!_focus.hasFocus && next != null) _apply(next);
+  }
+
+  void _step(int delta) {
+    final value = _validDraft;
+    if (value == null ||
+        (delta < 0 ? value <= widget.minimum : value >= _max)) {
+      return;
+    }
+    _apply(value + delta);
+  }
+
+  void _apply(int next) {
+    _controller.text = next.toString();
+    if (next != widget.value) widget.onChanged(next);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      runSpacing: 4,
-      children: [
-        Text(
-          recurrence.localizedInterval(l10n, interval),
-          style: TextStyle(fontSize: 14, color: scheme.onSurface),
-        ),
-        const SizedBox(width: 8),
-        IconButton(
-          tooltip: l10n.decreaseRepeatInterval,
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.remove_circle_outline),
-          onPressed: interval <= _min ? null : () => onChanged(interval - 1),
-        ),
-        IconButton(
-          tooltip: l10n.increaseRepeatInterval,
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.add_circle_outline),
-          onPressed: interval >= _max ? null : () => onChanged(interval + 1),
-        ),
-      ],
+    final errorColor = Theme.of(context).colorScheme.error;
+    final errorBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: errorColor, width: 1.5),
+    );
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _controller,
+      builder: (context, _, _) {
+        final value = _validDraft;
+        final base = int.tryParse(_controller.text, radix: 10) ?? widget.value;
+        final label = widget.label(base);
+        // Some singular forms omit the number entirely (e.g. "Every day").
+        final parts = label.split(base.toString());
+        final prefix = parts.first.trim();
+        final suffix = parts.length > 1 ? parts.last.trim() : '';
+        return TextFieldTapRegion(
+          groupId: _focus,
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              if (prefix.isNotEmpty) Text(prefix),
+              Row(
+                key: const ValueKey('number-controls'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: widget.decreaseTooltip,
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.remove_circle_outline),
+                    onPressed: value == null || value <= widget.minimum
+                        ? null
+                        : () => _step(-1),
+                  ),
+                  SizedBox(
+                    width: 32 + MediaQuery.textScalerOf(context).scale(40),
+                    child: Semantics(
+                      label: label,
+                      child: TextField(
+                        groupId: _focus,
+                        controller: _controller,
+                        focusNode: _focus,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.done,
+                        selectAllOnFocus: true,
+                        textAlign: TextAlign.center,
+                        onTapOutside: (_) => _focus.unfocus(),
+                        decoration: InputDecoration(
+                          enabledBorder: value == null ? errorBorder : null,
+                          focusedBorder: value == null ? errorBorder : null,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: widget.increaseTooltip,
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.add_circle_outline),
+                    onPressed: value == null || value >= _max
+                        ? null
+                        : () => _step(1),
+                  ),
+                ],
+              ),
+              if (suffix.isNotEmpty) Text(suffix),
+              if (value == null)
+                SizedBox(
+                  width: double.infinity,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      l10n.repeatNumberRangeError(widget.minimum),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: errorColor),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -219,7 +370,6 @@ class RecurrenceEndPicker extends ConsumerWidget {
   final ValueChanged<int> onCount;
 
   static const _minCount = 2;
-  static const _maxCount = 99;
 
   Future<void> _pickDate(BuildContext context, WidgetRef ref) async {
     final now = ref.read(clockProvider).now();
@@ -292,31 +442,13 @@ class RecurrenceEndPicker extends ConsumerWidget {
         if (count != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Wrap(
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  l10n.repeatAfterOccurrences(count!),
-                  style: TextStyle(fontSize: 14, color: scheme.onSurface),
-                ),
-                IconButton(
-                  tooltip: l10n.decreaseRepeatCount,
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.remove_circle_outline),
-                  onPressed: count! <= _minCount
-                      ? null
-                      : () => onCount(count! - 1),
-                ),
-                IconButton(
-                  tooltip: l10n.increaseRepeatCount,
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.add_circle_outline),
-                  onPressed: count! >= _maxCount
-                      ? null
-                      : () => onCount(count! + 1),
-                ),
-              ],
+            child: _RepeatNumberField(
+              value: count!,
+              minimum: _minCount,
+              label: l10n.repeatAfterOccurrences,
+              decreaseTooltip: l10n.decreaseRepeatCount,
+              increaseTooltip: l10n.increaseRepeatCount,
+              onChanged: onCount,
             ),
           ),
       ],

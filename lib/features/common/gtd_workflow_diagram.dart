@@ -1,8 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../review/reference_library.dart';
+import '../settings/settings_controller.dart';
 
 /// The five GTD stages, used both to lay out the diagram and to drive the
 /// "you are here" highlight when the sheet is opened from a stage screen.
@@ -90,6 +96,11 @@ class GtdWorkflowDiagram extends StatelessWidget {
         chips: [
           _Node(l10n.inbox, route: '/inbox', color: gtd.inbox),
         ],
+        child: switch (kIsWeb ? null : defaultTargetPlatform) {
+          TargetPlatform.iOS || TargetPlatform.android =>
+            const _HomeScreenCaptureHelp(),
+          _ => null,
+        },
       ),
       _StageCard(
         index: 2,
@@ -110,14 +121,27 @@ class GtdWorkflowDiagram extends StatelessWidget {
         title: l10n.organize,
         body: l10n.gtdStage3Body,
         chips: [
-          _Node(l10n.projects, route: '/projects', color: gtd.project),
+          _Node(
+            l10n.projects,
+            route: '/projects',
+            color: gtd.project,
+            // Reference replaces the Projects tab, so Projects is a page
+            // opened from More and needs a way back.
+            pushWhenReferenceTab: true,
+          ),
           _Node(l10n.nextAction, route: '/do', color: gtd.nextAction),
           // No dedicated screen — these buckets live inside Review, so
           // they are labels, not tappable destinations.
           _Node(l10n.waitingFor, color: gtd.waiting),
           _Node(l10n.calendar, color: gtd.calendar),
           _Node(l10n.someday, color: gtd.someday),
-          _Node(l10n.reference, color: gtd.reference),
+          _Node(
+            l10n.reference,
+            route: referenceTabPath,
+            color: gtd.reference,
+            // Without the tab, open the full-screen library Review browses.
+            routeWithoutReferenceTab: referenceReviewPath,
+          ),
         ],
         footnote: l10n.gtdStage3Footnote,
       ),
@@ -154,6 +178,75 @@ class GtdWorkflowDiagram extends StatelessWidget {
       if (i != stages.length - 1) children.add(const _Connector());
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+  }
+}
+
+class _HomeScreenCaptureHelp extends StatefulWidget {
+  const _HomeScreenCaptureHelp();
+
+  @override
+  State<_HomeScreenCaptureHelp> createState() => _HomeScreenCaptureHelpState();
+}
+
+class _HomeScreenCaptureHelpState extends State<_HomeScreenCaptureHelp> {
+  static const _channel = MethodChannel('app.cleartray/launch_link');
+  bool _showFallback = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final isIos = defaultTargetPlatform == TargetPlatform.iOS;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.captureHomeScreenTitle,
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 4),
+        Text(isIos ? l10n.captureIosWidgetHelp : l10n.captureAndroidWidgetHelp),
+        if (isIos) ...[
+          const SizedBox(height: 8),
+          Text(l10n.captureShortcutsHelp),
+          const SizedBox(height: 4),
+          Text(l10n.capturePinShortcutHelp),
+        ],
+        TextButton(
+          onPressed: () async {
+            var opened = false;
+            try {
+              opened = isIos
+                  ? await launchUrl(
+                      Uri.parse('shortcuts://'),
+                      mode: LaunchMode.externalApplication,
+                    )
+                  : await _channel.invokeMethod<bool>('pinInboxWidget') ??
+                        false;
+            } on Exception {
+              // The system app or the launcher's pin prompt may be unavailable.
+            }
+            if (!context.mounted) return;
+            final route = ModalRoute.of(context);
+            if (opened &&
+                !isIos &&
+                route is ModalBottomSheetRoute &&
+                route.isCurrent) {
+              Navigator.of(context).pop();
+              return;
+            }
+            setState(() => _showFallback = !opened);
+          },
+          child: Text(isIos ? l10n.captureOpenShortcuts : l10n.captureAddWidget),
+        ),
+        if (_showFallback)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              isIos ? l10n.moreCouldntOpenLink : l10n.captureWidgetManual,
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -363,11 +456,19 @@ Color _background(BuildContext context) =>
 /// A pill representing a GTD list. If [route] is set it is tappable: it
 /// closes the enclosing sheet and navigates there.
 class _Node extends StatelessWidget {
-  const _Node(this.label, {required this.color, this.route});
+  const _Node(
+    this.label, {
+    required this.color,
+    this.route,
+    this.pushWhenReferenceTab = false,
+    this.routeWithoutReferenceTab,
+  });
 
   final String label;
   final Color color;
   final String? route;
+  final bool pushWhenReferenceTab;
+  final String? routeWithoutReferenceTab;
 
   @override
   Widget build(BuildContext context) {
@@ -407,8 +508,21 @@ class _Node extends StatelessWidget {
         // popped this element is deactivated and the go_router lookup
         // via InheritedWidget is no longer reliable.
         final router = GoRouter.of(context);
+        // The diagram can render outside a ProviderScope (widget tests).
+        final referenceTab =
+            context
+                .getInheritedWidgetOfExactType<UncontrolledProviderScope>()
+                ?.container
+                .read(referenceTabEnabledProvider) ??
+            false;
         Navigator.of(context).pop();
-        router.go(route!);
+        if (referenceTab && pushWhenReferenceTab) {
+          router.push(route!);
+        } else if (!referenceTab && routeWithoutReferenceTab != null) {
+          router.push(routeWithoutReferenceTab!);
+        } else {
+          router.go(route!);
+        }
       },
       child: pill,
     );

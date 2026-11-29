@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Capture rapide dans votre boîte Trayzero</string>
+    <string name="inbox_widget_name">Boîte Trayzero</string>
+    <string name="inbox_widget_inbox">Boîte de réception</string>
+    <string name="inbox_widget_capture">+ Capturer</string>
+    <string name="inbox_widget_captured">Captures enregistrées : %1$d</string>
+    <string name="inbox_widget_open">Ouvrir la boîte de réception. Éléments : %1$d</string>
     <string name="today_widget_name">Aujourd’hui</string>
     <string name="today_widget_description">Vos éléments en focus pour aujourd’hui. Touchez un cercle pour terminer.</string>
     <string name="today_widget_title">Aujourd’hui</string>
@@ -9,6 +14,8 @@
     <string name="today_widget_empty">Rien en focus pour l’instant</string>
     <string name="today_widget_all_done">Tout est fait pour aujourd’hui</string>
     <string name="today_widget_plan">Planifier ma journée</string>
+    <string name="today_widget_off">Aujourd’hui est désactivé</string>
+    <string name="today_widget_turn_on">Activer dans Plus</string>
     <string name="today_widget_complete">Terminer %1$s</string>
     <string name="today_widget_completion_pending">Validation en attente pour %1$s</string>
     <string name="today_widget_pending">%1$d en attente</string>
@@ -22,4 +29,13 @@
     <string name="shortcut_today_long">Afficher Aujourd’hui</string>
     <string name="shortcut_process_short">Traiter</string>
     <string name="shortcut_process_long">Traiter la boîte</string>
+    <string name="widget_capture_hint">Qu\'avez-vous en tête ?</string>
+    <string name="widget_capture_submit">Ajouter à la boîte</string>
+    <string name="widget_capture_error">Impossible d’enregistrer vos modifications. Réessayez.</string>
+    <string name="widget_capture_saved">Ajouté à la boîte de réception</string>
+    <string name="inbox_list_widget_name">Liste de réception</string>
+    <string name="inbox_list_widget_description">Consultez les éléments de la boîte de réception, ajoutez-en ou marquez-les comme terminés.</string>
+    <string name="inbox_list_widget_clear">Boîte de réception vide</string>
+    <string name="inbox_list_widget_undo">Annuler</string>
+    <string name="inbox_list_widget_undo_item">Annuler la validation de « %1$s »</string>
 </resources>

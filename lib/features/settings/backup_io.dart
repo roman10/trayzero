@@ -142,6 +142,7 @@ Future<bool?> confirmImport(BuildContext context, BackupPreview p) {
     if (p.contexts > 0) l10n.backupCountContexts(p.contexts),
     if (p.areas > 0) l10n.backupCountAreas(p.areas),
     if (p.attachments > 0) l10n.backupCountAttachments(p.attachments),
+    if (p.referenceSections > 0) l10n.backupReferenceSections(p.referenceSections),
     if (p.reviews > 0) l10n.backupCountReviews(p.reviews),
   ];
   return showDialog<bool>(

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/core/dictation.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
+import 'package:cleartray/data/repositories/project_repository.dart';
+import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/tag_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/capture/capture_sheet.dart';
@@ -140,6 +142,67 @@ void main() {
     expect(sessionsCreated, 0);
   });
 
+  testWidgets('duplicate project mentions require a choice for each draft', (
+    tester,
+  ) async {
+    for (final area in ['School', 'Home']) {
+      await AreaRepository(env.db).upsert(Area(id: area, name: area));
+      await ProjectRepository(env.db).upsert(
+        Project(
+          id: area,
+          title: 'Planning',
+          status: ProjectStatus.active,
+          areaId: area,
+          createdAt: env.clock.now(),
+          updatedAt: env.clock.now(),
+        ),
+      );
+    }
+    const draft = 'Review #Planning';
+    await openCapture(tester, initialText: draft);
+    expect(find.text('Planning · School'), findsOneWidget);
+    await tester.tap(find.text('Planning · Home'));
+    await tester.pumpAndSettle();
+    expect(find.text('Project: Planning · Home'), findsOneWidget);
+    await tester.tap(find.text('Add & continue'));
+    await tester.pumpAndSettle();
+    expect(items.attempts.single.title, 'Review');
+    expect(items.attempts.single.projectId, 'Home');
+    await tester.enterText(getTitle(), draft);
+    await tester.pump();
+    await tester.tap(find.text('Add to inbox'));
+    await tester.pumpAndSettle();
+    expect(captured!.title, draft);
+    expect(captured!.projectId, isNull);
+  });
+
+  testWidgets('more project matches open in a separate picker', (tester) async {
+    for (var i = 0; i < 6; i++) {
+      await ProjectRepository(env.db).upsert(
+        Project(
+          id: 'p$i',
+          title: 'Plan $i',
+          status: ProjectStatus.active,
+          createdAt: env.clock.now(),
+          updatedAt: env.clock.now(),
+        ),
+      );
+    }
+    await openCapture(tester, initialText: 'Review #plan');
+    expect(find.byType(ActionChip), findsNWidgets(2));
+    await tester.tap(find.text('Show all 6 projects'));
+    await tester.pumpAndSettle();
+    final choice = find.widgetWithText(ListTile, 'Plan 5');
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add to inbox'));
+    await tester.pumpAndSettle();
+    expect(captured!.title, 'Review');
+    expect(captured!.projectId, 'p5');
+  });
+
   testWidgets('rapid taps and keyboard submission persist only one item', (
     tester,
   ) async {
@@ -215,13 +278,43 @@ void main() {
     'empty capture stays open without writing or initializing speech',
     (tester) async {
       await openCapture(tester, initialText: '   ');
+      // Both save buttons wait for a title.
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      expect(
+        tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
+        isNull,
+      );
       await tester.tap(find.text('Add to inbox'));
       await tester.pump();
-      expect(find.text('Enter something to capture'), findsOneWidget);
+      expect(find.text('Enter something to capture'), findsNothing);
+
+      // Keyboard Done explains why, inside the sheet rather than in a
+      // snackbar hidden beneath it, and keeps the keyboard up.
+      await tester.showKeyboard(getTitle());
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.byType(CaptureSheet),
+          matching: find.text('Enter something to capture'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(SnackBar), findsNothing);
+      expect(tester.widget<TextField>(getTitle()).focusNode!.hasFocus, true);
       expect(items.attempts, isEmpty);
       expect(sessionsCreated, 0);
-      await tester.pump(const Duration(seconds: 5));
+
+      // Typing a title clears the error and enables saving.
+      await tester.enterText(getTitle(), 'Call Mom');
+      await tester.pump();
+      expect(find.text('Enter something to capture'), findsNothing);
+      await tester.tap(find.text('Add to inbox'));
       await tester.pumpAndSettle();
+      expect(captured!.title, 'Call Mom');
     },
   );
 
@@ -327,6 +420,7 @@ void main() {
       await tester.tap(find.byTooltip('Dictate'));
       await tester.pumpAndSettle();
       dictation.onText!('Original speech');
+      await tester.pump();
       await tester.tap(find.text('Add to inbox'));
       await tester.pump();
       dictation.onText!('Late speech');
@@ -386,10 +480,12 @@ void main() {
       expect(sessionsCreated, 0);
 
       await tester.enterText(getTitle(), 'Second thought');
+      await tester.pump();
       await tester.tap(find.text('Add & continue'));
       await tester.pumpAndSettle();
       expect(find.text('2 items added to inbox'), findsOneWidget);
       await tester.enterText(getTitle(), 'Final thought');
+      await tester.pump();
       await tester.tap(find.text('Add to inbox'));
       await tester.pumpAndSettle();
       expect(find.byType(CaptureSheet), findsNothing);
@@ -524,7 +620,15 @@ void main() {
   ) async {
     await openCapture(tester, initialText: '   ');
     await tester.enterText(getNotes(), 'Note without a title');
+    await tester.pump();
+    expect(
+      tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
+      isNull,
+    );
     await tester.tap(find.text('Add & continue'));
+    await tester.pump();
+    await tester.showKeyboard(getTitle());
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
     expect(items.attempts, isEmpty);
     expect(
@@ -532,7 +636,6 @@ void main() {
       'Note without a title',
     );
     expect(find.text('Enter something to capture'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5));
     await tester.tap(find.byTooltip('Cancel'));
     await tester.pumpAndSettle();
     // The typed notes are not thrown away without confirmation.
@@ -553,6 +656,7 @@ void main() {
       final oldStopped = dictation.onStopped!;
       final oldError = dictation.onError!;
       oldText('First voice capture');
+      await tester.pump();
       await tester.tap(find.text('Add & continue'));
       await tester.pumpAndSettle();
       await tester.enterText(getTitle(), 'Next typed draft');
@@ -868,6 +972,7 @@ void main() {
     testWidgets('a saved sheet closes without asking', (tester) async {
       await openCapture(tester);
       await tester.enterText(getTitle(), 'Saved idea');
+      await tester.pump();
       await tester.tap(find.text('Add to inbox'));
       await tester.pumpAndSettle();
       expect(find.text('Discard this capture?'), findsNothing);

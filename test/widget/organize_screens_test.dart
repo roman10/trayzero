@@ -55,6 +55,52 @@ void main() {
     expect((await tester.runAsync(() => repo.watchAll().first))!, isEmpty);
   });
 
+  testWidgets('contexts: a name another context has is refused inline', (
+    tester,
+  ) async {
+    final repo = ContextRepository(env.db);
+    await repo.upsertAll(const [
+      GtdContext(id: 'c', name: '@home', icon: 'home', color: 0xFF1E88E5),
+      GtdContext(id: 'p', name: '@phone', icon: 'phone', color: 0xFF1E88E5),
+    ]);
+    await pumpApp(tester, const ContextsScreen(), env: env);
+    await settle(tester);
+    const taken = 'A context with this name already exists.';
+    bool canSave() => tester
+        .widget<FilledButton>(
+          find.ancestor(
+            of: find.text('Save'),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          ),
+        )
+        .enabled;
+
+    await tester.tap(find.text('New context'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Home');
+    await tester.pump();
+    expect(find.text(taken), findsOneWidget);
+    expect(canSave(), isFalse);
+
+    await tester.enterText(find.byType(TextField), '@garage');
+    await tester.pump();
+    expect(find.text(taken), findsNothing);
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+
+    // Renaming onto another context's name is refused the same way.
+    await tester.tap(find.text('@phone'));
+    await settle(tester);
+    expect(canSave(), isTrue);
+    await tester.enterText(find.byType(TextField), '@HOME');
+    await tester.pump();
+    expect(find.text(taken), findsOneWidget);
+    expect(canSave(), isFalse);
+
+    final names = (await tester.runAsync(repo.all))!.map((c) => c.name);
+    expect(names, unorderedEquals(['@home', '@phone', '@garage']));
+  });
+
   testWidgets('areas: tap edits in a sheet with Delete, confirmed', (
     tester,
   ) async {

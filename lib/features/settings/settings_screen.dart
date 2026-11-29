@@ -12,9 +12,13 @@ import '../../application/providers.dart';
 import '../../core/appearance_preferences.dart';
 import '../../core/clock.dart';
 import '../../core/folder_backup.dart';
+import '../../core/notification_scheduler.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/attention_banner.dart';
 import '../common/gtd_workflow_diagram.dart';
+import '../engage/today_controller.dart';
 import '../common/localized_dates.dart';
+import '../common/notification_permission_recovery.dart';
 import 'app_color_picker.dart';
 import 'feedback_links.dart';
 import 'reminders_status.dart';
@@ -33,7 +37,16 @@ class SettingsScreen extends ConsumerWidget {
     final appearance = ref.watch(appearanceProvider);
     final locale = ref.watch(localeOverrideProvider);
     final skipDelegation = ref.watch(skipDelegationProvider);
-    final remindersBlocked = ref.watch(remindersBlockedProvider);
+    final referencePinned = ref.watch(referenceTabEnabledProvider);
+    final todayEnabled = ref.watch(todayEnabledProvider);
+    final remindersOn = [
+      ref.watch(weeklyReviewReminderProvider),
+      ref.watch(reminderLeadTimeProvider) > 0,
+      ref.watch(backupReminderEnabledProvider),
+    ].where((on) => on).length;
+    final remindersNotice = ref.watch(remindersPermissionNoticeProvider);
+    final remindersBlocked =
+        remindersNotice == NotificationPermission.permanentlyDenied;
     final folderBackup = ref.watch(automaticFolderBackupProvider);
     final supporter =
         ref.watch(supporterStatusProvider).valueOrNull?.isSupporter ?? false;
@@ -92,10 +105,29 @@ class SettingsScreen extends ConsumerWidget {
               body: l10n.moreBackupFailedBody,
               actionLabel: l10n.moreFix,
               onAction: () => context.push('/settings/backup'),
+            )
+          else if (remindersNotice == NotificationPermission.denied)
+            // Not answered yet, or still askable: invite rather than alarm.
+            AttentionBanner(
+              tone: AttentionTone.invitation,
+              icon: Icons.notifications_none_outlined,
+              title: l10n.notificationStatusOffTitle,
+              body: l10n.notificationStatusOffBody,
+              actionLabel: l10n.notificationActionTurnOn,
+              onAction: () async {
+                await runNotificationPermissionRecovery(context, ref);
+                ref.invalidate(notificationPermissionStatusProvider);
+              },
             ),
           SettingsGroup(
             label: l10n.moreGroupOrganize,
             children: [
+              if (referencePinned)
+                SettingsRow(
+                  icon: Icons.folder_outlined,
+                  title: l10n.navProjects,
+                  onTap: () => context.push('/projects'),
+                ),
               SettingsRow(
                 icon: Icons.label_outline,
                 title: l10n.contextsLabel,
@@ -114,20 +146,6 @@ class SettingsScreen extends ConsumerWidget {
                 trailingText: areas?.toString(),
                 onTap: () => context.push('/settings/areas'),
               ),
-              SettingsRow(
-                icon: Icons.event_note_outlined,
-                title: l10n.calendarConnectionTitle,
-                trailingText: calendar.issue != null
-                    ? l10n.calendarNeedsAttention
-                    : calendar.settings.removing
-                    ? l10n.calendarRemovalPending
-                    : !calendar.settings.connected
-                    ? l10n.moreOff
-                    : calendar.settings.automatic
-                    ? l10n.calendarConnected
-                    : l10n.calendarPaused,
-                onTap: () => context.push('/settings/calendar-sync'),
-              ),
             ],
           ),
           SettingsGroup(
@@ -145,6 +163,7 @@ class SettingsScreen extends ConsumerWidget {
               SettingsRow(
                 icon: Icons.notifications_active_outlined,
                 title: l10n.remindersSection,
+                subtitle: l10n.moreRemindersSummary(remindersOn),
                 trailing: remindersBlocked
                     ? Padding(
                         padding: const EdgeInsetsDirectional.only(end: 4),
@@ -176,6 +195,87 @@ class SettingsScreen extends ConsumerWidget {
                         .set(choice.locale);
                   }
                 },
+              ),
+              SettingsRow(
+                icon: Icons.tab_outlined,
+                title: l10n.thirdTab,
+                subtitle: referencePinned
+                    ? l10n.projectsInMore
+                    : l10n.referenceInReview,
+                trailingText: referencePinned
+                    ? l10n.reference
+                    : l10n.navProjects,
+                onTap: () async {
+                  final choice = await showModalBottomSheet<bool>(
+                    context: context,
+                    showDragHandle: true,
+                    builder: (sheet) => SafeArea(
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          ListTile(
+                            title: Text(
+                              l10n.thirdTab,
+                              style: Theme.of(sheet).textTheme.titleLarge,
+                            ),
+                          ),
+                          RadioGroup<bool>(
+                            groupValue: referencePinned,
+                            onChanged: (value) => Navigator.pop(sheet, value),
+                            child: Column(
+                              children: [
+                                RadioListTile(
+                                  value: false,
+                                  title: Text(l10n.navProjects),
+                                  subtitle: Text(l10n.referenceInReview),
+                                ),
+                                RadioListTile(
+                                  value: true,
+                                  title: Text(l10n.reference),
+                                  subtitle: Text(l10n.projectsInMore),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                  if (choice != null && context.mounted) {
+                    await ref
+                        .read(referenceTabEnabledProvider.notifier)
+                        .set(choice);
+                  }
+                },
+              ),
+            ],
+          ),
+          SettingsGroup(
+            label: l10n.moreGroupWorkflow,
+            children: [
+              SettingsSwitchRow(
+                icon: Icons.star_outline_rounded,
+                title: l10n.todaySettingTitle,
+                subtitle: l10n.todaySettingDescription,
+                value: todayEnabled,
+                onChanged: (on) async {
+                  await ref.read(todayEnabledProvider.notifier).set(on);
+                  // Show what was just turned on the next time Do opens.
+                  if (on) {
+                    await ref.read(doViewProvider.notifier).set(DoView.today);
+                  }
+                },
+              ),
+              SettingsSwitchRow(
+                icon: Icons.low_priority,
+                title: l10n.actionPriorities,
+                subtitle: l10n.actionPrioritiesDescription,
+                value:
+                    ref.watch(actionPriorityModeProvider) !=
+                    ActionPriorityMode.disabled,
+                onChanged: ref
+                    .read(actionPriorityModeProvider.notifier)
+                    .setEnabled,
               ),
               SettingsSwitchRow(
                 icon: Icons.person_outline,
@@ -210,6 +310,20 @@ class SettingsScreen extends ConsumerWidget {
                 title: l10n.importFromApp,
                 subtitle: l10n.moreImportSources,
                 onTap: () => context.push('/settings/import'),
+              ),
+              SettingsRow(
+                icon: Icons.event_note_outlined,
+                title: l10n.calendarConnectionTitle,
+                trailingText: calendar.issue != null
+                    ? l10n.calendarNeedsAttention
+                    : calendar.settings.removing
+                    ? l10n.calendarRemovalPending
+                    : !calendar.settings.connected
+                    ? l10n.moreOff
+                    : calendar.settings.automatic
+                    ? l10n.calendarConnected
+                    : l10n.calendarPaused,
+                onTap: () => context.push('/settings/calendar-sync'),
               ),
             ],
           ),

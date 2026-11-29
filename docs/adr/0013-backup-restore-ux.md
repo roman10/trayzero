@@ -65,6 +65,27 @@ the UI says so.
   row subtitle and a dot, and a repair hint on the Backup screen (the Change
   folder row is the repair). The loud error banner stays reserved for an
   actual failure.
+- **Contexts by name (amended 2026-11-29).** A fresh install seeds the
+  default contexts under new ids. Through 1.0.10, restore matched contexts by
+  id only, so a restore from onboarding listed every context twice. Restore
+  now lets a backup context take over a local context with the same name
+  (ignoring case, spaces and a leading `@`, as importers do, ADR 0008). The
+  context editor refuses such a name with an inline error, so the app treats
+  the name as the context's identity everywhere. Duplicates that already
+  exist are merged silently, once by the v23 upgrade and again after every
+  restore, because a backup taken on an affected device holds both copies.
+  In each group the context on the most Items survives, then the lowest sort
+  order, then the lowest id. The other contexts' Items move to it and the
+  other contexts are deleted.
+
+  Only names that are exactly equal once trimmed are merged automatically.
+  Through 1.0.10 the editor accepted any name, so `@Home` beside `@home`, or
+  `home` beside `@home`, may be deliberate. Such a pair shows two different
+  labels, and merging it could lose a distinction the user made. A pair with
+  identical names cannot be told apart in any context picker, because those
+  show only the name, so merging it loses nothing. A pair whose names differ
+  in case or `@` keeps both contexts. Either can still change its icon or
+  color, but neither can be renamed to exactly the other's name.
 
 ## Consequences
 

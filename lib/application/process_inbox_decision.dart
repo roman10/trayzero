@@ -19,7 +19,9 @@ class TrashDecision extends ProcessingDecision {
 }
 
 class ReferenceDecision extends ProcessingDecision {
-  const ReferenceDecision();
+  const ReferenceDecision({this.sectionId, this.newSection});
+  final String? sectionId;
+  final String? newSection;
 }
 
 class SomedayDecision extends ProcessingDecision {
@@ -36,7 +38,11 @@ class WaitingDecision extends ProcessingDecision {
 }
 
 class ToProjectDecision extends ProcessingDecision {
-  const ToProjectDecision();
+  const ToProjectDecision({required this.firstActionTitle});
+
+  /// Title for the reshaped first next action, already localized for the app
+  /// language because it is saved as user data.
+  final String firstActionTitle;
 }
 
 class ToCalendarDecision extends ProcessingDecision {
@@ -52,16 +58,22 @@ class ToCalendarDecision extends ProcessingDecision {
 class ToNextActionDecision extends ProcessingDecision {
   const ToNextActionDecision({
     this.contextId,
+    this.priority,
     this.energy,
     this.timeEstimateMinutes,
     this.projectId,
+    this.areaId,
+    this.clearArea = false,
     this.deferUntil,
     this.recurrence,
   });
   final String? contextId;
+  final ActionPriority? priority;
   final Energy? energy;
   final int? timeEstimateMinutes;
   final String? projectId;
+  final String? areaId;
+  final bool clearArea;
   final DateTime? deferUntil;
 
   /// Quick-pick cadence chosen in triage, anchored on [deferUntil]. Null for
@@ -95,7 +107,7 @@ final class ProcessInboxDecisionUseCase {
         // Soft delete: the Process screen offers Undo; PurgeTrash finishes it.
         await _trashItem(current.id);
       case ReferenceDecision():
-        await _saveItem(current.copyWith(status: ItemStatus.reference));
+        await _saveItem.saveReferenceFiling(current.copyWith(status: ItemStatus.reference), decision.sectionId, newSection: decision.newSection);
       case SomedayDecision():
         await _saveItem(current.copyWith(status: ItemStatus.someday));
       case DoItNowDecision():
@@ -109,8 +121,8 @@ final class ProcessInboxDecisionUseCase {
           waitingOn: waitingOn,
           clearWaitingOn: waitingOn == null,
         ));
-      case ToProjectDecision():
-        await _convertToProject(current);
+      case ToProjectDecision(:final firstActionTitle):
+        await _convertToProject(current, firstActionTitle: firstActionTitle);
       case ToCalendarDecision(:final deferUntil, :final recurrence):
         // A calendar item lives on the GTD "hard landscape": it has a
         // deadline (`dueAt`) and a single "Due:" reminder. It is NOT
@@ -128,9 +140,12 @@ final class ProcessInboxDecisionUseCase {
         ));
       case ToNextActionDecision(
           :final contextId,
+          :final priority,
           :final energy,
           :final timeEstimateMinutes,
           :final projectId,
+          :final areaId,
+          :final clearArea,
           :final deferUntil,
           :final recurrence,
         ):
@@ -140,10 +155,14 @@ final class ProcessInboxDecisionUseCase {
           clearContext: contextId == null,
           energy: energy,
           clearEnergy: energy == null,
+          priority: priority,
+          clearPriority: priority == null,
           timeEstimateMinutes: timeEstimateMinutes,
           clearTimeEstimate: timeEstimateMinutes == null,
           projectId: projectId,
           clearProject: projectId == null,
+          areaId: areaId,
+          clearArea: clearArea,
           deferUntil: deferUntil,
           clearDeferUntil: deferUntil == null,
           // A next action's only date anchor is `deferUntil`: it lives off the

@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Captura rápida en tu bandeja de Trayzero</string>
+    <string name="inbox_widget_name">Bandeja de Trayzero</string>
+    <string name="inbox_widget_inbox">Bandeja</string>
+    <string name="inbox_widget_capture">+ Capturar</string>
+    <string name="inbox_widget_captured">Capturas guardadas: %1$d</string>
+    <string name="inbox_widget_open">Abrir bandeja. Elementos: %1$d</string>
     <string name="today_widget_name">Hoy</string>
     <string name="today_widget_description">Tus elementos en foco para hoy. Toca un círculo para completarlo.</string>
     <string name="today_widget_title">Hoy</string>
@@ -9,6 +14,8 @@
     <string name="today_widget_empty">Nada en foco todavía</string>
     <string name="today_widget_all_done">Todo hecho por hoy</string>
     <string name="today_widget_plan">Planifica tu día</string>
+    <string name="today_widget_off">Hoy está desactivado</string>
+    <string name="today_widget_turn_on">Activar en Más</string>
     <string name="today_widget_complete">Completar %1$s</string>
     <string name="today_widget_completion_pending">Finalización pendiente de %1$s</string>
     <string name="today_widget_pending">%1$d pendientes</string>
@@ -22,4 +29,13 @@
     <string name="shortcut_today_long">Ver Hoy</string>
     <string name="shortcut_process_short">Procesar</string>
     <string name="shortcut_process_long">Procesar bandeja</string>
+    <string name="widget_capture_hint">¿Qué tienes en mente?</string>
+    <string name="widget_capture_submit">A la bandeja</string>
+    <string name="widget_capture_error">No se pudieron guardar los cambios. Inténtalo de nuevo.</string>
+    <string name="widget_capture_saved">Añadido a la bandeja de entrada</string>
+    <string name="inbox_list_widget_name">Lista de la bandeja</string>
+    <string name="inbox_list_widget_description">Consulta, captura y completa elementos de la bandeja.</string>
+    <string name="inbox_list_widget_clear">Bandeja vacía</string>
+    <string name="inbox_list_widget_undo">Deshacer</string>
+    <string name="inbox_list_widget_undo_item">Deshacer la finalización de «%1$s»</string>
 </resources>

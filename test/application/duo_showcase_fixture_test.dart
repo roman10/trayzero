@@ -16,7 +16,7 @@ void main() {
       final raw =
           jsonDecode(
                 File(
-                  '../docs/app-store-listing/iphone-duo-2026-11-05/fixtures/showcase-backup.json',
+                  'test/fixtures/duo_showcase/showcase-backup.json',
                 ).readAsStringSync(),
               )
               as Map<String, dynamic>;
@@ -28,9 +28,7 @@ void main() {
         final media = (exported['attachments'] as List).single as Map;
         expect(
           base64Decode(media['data'] as String),
-          File(
-            '../docs/app-store-listing/iphone-duo-2026-11-05/fixtures/Trip notes.txt',
-          ).readAsBytesSync(),
+          File('test/fixtures/duo_showcase/Trip notes.txt').readAsBytesSync(),
         );
         final review = (exported['reviews'] as List).single as Map;
         expect(review['currentStep'], 'projects');

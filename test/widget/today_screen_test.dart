@@ -1,13 +1,18 @@
 import 'package:cleartray/app/theme.dart';
+import 'package:cleartray/application/providers.dart';
+import 'package:cleartray/features/process/process_inbox_screen.dart';
+import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
+import 'package:cleartray/data/repositories/project_section_repository.dart';
 import 'package:cleartray/data/repositories/review_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/focus_star.dart';
 import 'package:cleartray/features/common/item_metadata_label.dart';
 import 'package:cleartray/features/engage/daily_plan_screen.dart';
 import 'package:cleartray/features/engage/engage_screen.dart';
+import 'package:cleartray/features/settings/settings_controller.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,7 +28,7 @@ void main() {
   final now = DateTime(2026, 5, 14, 9);
 
   setUp(() async {
-    env = await TestEnv.create(now: now);
+    env = await TestEnv.create(now: now, prefsValues: {'today_enabled': true});
     items = ItemRepository(env.db, env.clock);
   });
   tearDown(() => env.dispose());
@@ -40,6 +45,10 @@ void main() {
         GoRoute(
           path: '/today/plan',
           builder: (_, _) => const DailyPlanScreen(),
+        ),
+        GoRoute(
+          path: '/process',
+          builder: (_, _) => const ProcessInboxScreen(),
         ),
         GoRoute(
           path: '/item/:id',
@@ -102,6 +111,144 @@ void main() {
     expect(find.text('Email Sara'), findsNothing);
     expect((await items.getById('a'))!.focusedAt, isNull);
   });
+
+  testWidgets('Today and daily planning distinguish duplicate tasks by Area', (
+    tester,
+  ) async {
+    final areas = AreaRepository(env.db);
+    await areas.upsert(const Area(id: 'school', name: 'School'));
+    await areas.upsert(const Area(id: 'home', name: 'Home'));
+    await ProjectRepository(env.db).upsert(
+      Project(
+        id: 'p',
+        title: 'School fair',
+        status: ProjectStatus.active,
+        areaId: 'school',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await items.upsertAll([
+      for (final id in ['school', 'home'])
+        anItem(
+          id: id,
+          title: 'Review budget',
+          status: ItemStatus.nextAction,
+        ).copyWith(projectId: 'p', areaId: id == 'home' ? id : null),
+    ]);
+    await items.setFocusedAt({'school': now, 'home': now});
+    await pumpDo(tester);
+    await openToday(tester);
+    for (final area in ['School', 'Home']) {
+      expect(find.text(area), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Mark Review budget · $area done'),
+        findsOne,
+      );
+      expect(
+        find.bySemanticsLabel('Remove Review budget · $area from Today'),
+        findsOne,
+      );
+    }
+    await tester.tap(find.text('Plan today'));
+    await tester.pumpAndSettle();
+    for (final area in ['School', 'Home']) {
+      expect(find.text(area), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          'Remove Review budget, School fair, $area from Today',
+        ),
+        findsOne,
+      );
+    }
+  });
+
+  testWidgets('empty plan opens the first Inbox item for processing', (
+    tester,
+  ) async {
+    await pumpDo(tester);
+    await openToday(tester);
+    await tester.tap(find.text('Plan today'));
+    await tester.pumpAndSettle();
+    expect(find.text('Process inbox'), findsNothing);
+
+    await items.upsert(
+      anItem(id: 'capture', title: 'Call Jo', status: ItemStatus.inbox),
+    );
+    await tester.pumpAndSettle();
+    final ref = ProviderScope.containerOf(
+      tester.element(find.byType(DailyPlanScreen)),
+    );
+    final sub = ref.listen(todayWidgetSnapshotProvider, (_, _) {});
+    await tester.pumpAndSettle();
+    expect(sub.read()?.toJson()['emptyPlan'], isTrue);
+    await tester.tap(find.text('Process inbox'));
+    await tester.pumpAndSettle();
+    expect(find.text('Call Jo'), findsOneWidget);
+    expect(find.text('Is this actionable?'), findsOneWidget);
+
+    await items.upsert(
+      anItem(id: 'action', title: 'Send notes', status: ItemStatus.nextAction),
+    );
+    await tester.pumpAndSettle();
+    expect(sub.read()?.emptyPlan, isFalse);
+    sub.close();
+  });
+
+  for (final mode in ActionPriorityMode.values) {
+    testWidgets('plan and Focus respect ${mode.name} priorities', (
+      tester,
+    ) async {
+      await env.prefs.setString('action_priority_mode', mode.name);
+      await items.upsertAll([
+        anItem(
+          title: 'Archive notes',
+          status: ItemStatus.nextAction,
+        ).copyWith(priority: ActionPriority.low, sortOrder: 0),
+        anItem(
+          title: 'Approve payroll',
+          status: ItemStatus.nextAction,
+        ).copyWith(priority: ActionPriority.high, sortOrder: 1),
+        anItem(
+          title: 'Send receipt',
+          status: ItemStatus.nextAction,
+        ).copyWith(sortOrder: 2),
+      ]);
+      await pumpDo(tester);
+      await openToday(tester);
+      await tester.tap(find.text('Plan today'));
+      await tester.pumpAndSettle();
+
+      final payroll = tester.getTopLeft(find.text('Approve payroll')).dy;
+      final notes = tester.getTopLeft(find.text('Archive notes')).dy;
+      expect(payroll < notes, mode == ActionPriorityMode.highestFirst);
+      expect(
+        tester.getTopLeft(find.text('Send receipt')).dy,
+        greaterThan(payroll),
+      );
+      final labelCount = mode == ActionPriorityMode.disabled ? 0 : 1;
+      expect(find.text('Priority: High'), findsNWidgets(labelCount));
+      expect(find.text('Priority: Low'), findsNWidgets(labelCount));
+      expect(find.textContaining('Priority:'), findsNWidgets(2 * labelCount));
+
+      for (final title in ['Archive notes', 'Approve payroll']) {
+        final star = find.bySemanticsLabel(RegExp('^Add $title.* to Today'));
+        await tester.ensureVisible(star);
+        await tester.tap(star);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Start my day'));
+      await tester.pumpAndSettle();
+      expect(find.text('Focus'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Approve payroll')).dy <
+            tester.getTopLeft(find.text('Archive notes')).dy,
+        mode == ActionPriorityMode.highestFirst,
+      );
+      expect(find.text('Priority: High'), findsNWidgets(labelCount));
+      expect(find.text('Priority: Low'), findsNWidgets(labelCount));
+    });
+  }
 
   testWidgets('the chosen view is remembered', (tester) async {
     await pumpDo(tester);
@@ -396,6 +543,29 @@ void main() {
         greaterThan(tester.getTopLeft(find.text(sections[i - 1])).dy),
       );
     }
+  });
+
+  testWidgets('a planning row names a step section after its project', (
+    tester,
+  ) async {
+    await seedPlanMetadata();
+    await ProjectSectionRepository(
+      env.db,
+    ).create('kitchen', 'Cabinets', id: 'cabinets');
+    final next = (await items.getById('next'))!;
+    await items.upsert(next.copyWith(sectionId: 'cabinets'));
+    await tester.binding.setSurfaceSize(const Size(600, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await pumpApp(tester, const DailyPlanScreen(), env: env);
+    await tester.pumpAndSettle();
+
+    final label = find.descendant(
+      of: planRow('next'),
+      matching: find.byType(ItemMetadataLabel),
+    );
+    expect(tester.widget<ItemMetadataLabel>(label.first).suffix, 'Cabinets');
+    expect(rowText('next', 'Cabinets'), findsOneWidget);
+    expect(rowText('available', ' › '), findsNothing);
   });
 
   testWidgets('opening a planning row and starring it are independent', (

@@ -20,9 +20,10 @@ import 'reminder_delivery_recovery.dart';
 /// Shared by the Review › "Needs re-decision" bucket and the Do screen's
 /// hard-landscape band so both surfaces stay behaviourally identical.
 class ReDecideActions extends ConsumerWidget {
-  const ReDecideActions({super.key, required this.item});
+  const ReDecideActions({super.key, required this.item, this.areaQualifier});
 
   final Item item;
+  final String? areaQualifier;
 
   Future<void> _reschedule(BuildContext context, WidgetRef ref) async {
     final picked = await pickDateTime(context, ref, initial: item.dueAt);
@@ -36,22 +37,26 @@ class ReDecideActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
+    Text actionLabel(String action) => Text(
+      action,
+      semanticsLabel: [action, item.title, ?areaQualifier].join(' · '),
+    );
     return Wrap(
       spacing: 4,
       children: [
         TextButton.icon(
           icon: const Icon(Icons.event_repeat, size: 18),
-          label: Text(l10n.reschedule),
+          label: actionLabel(l10n.reschedule),
           onPressed: () => _reschedule(context, ref),
         ),
         TextButton.icon(
           icon: const Icon(Icons.check_circle_outline, size: 18),
-          label: Text(l10n.complete),
+          label: actionLabel(l10n.complete),
           onPressed: () => completeWithUndo(context, ref, item.id),
         ),
         TextButton.icon(
           icon: const Icon(Icons.delete_outline, size: 18),
-          label: Text(l10n.drop),
+          label: actionLabel(l10n.drop),
           style: TextButton.styleFrom(foregroundColor: scheme.error),
           onPressed: () => deleteWithUndo(context, ref, item.id),
         ),

@@ -5,6 +5,7 @@ import WidgetKit
 struct TrayzeroWidgets: WidgetBundle {
     var body: some Widget {
         CleartrayInboxWidget()
+        TrayzeroInboxListWidget()
         if #available(iOS 17.0, *) {
             TrayzeroTodayWidget()
         }

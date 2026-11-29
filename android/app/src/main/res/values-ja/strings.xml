@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Trayzero の受信箱にすばやく取り込む</string>
+    <string name="inbox_widget_name">Trayzero 受信箱</string>
+    <string name="inbox_widget_inbox">受信箱</string>
+    <string name="inbox_widget_capture">+ 取り込む</string>
+    <string name="inbox_widget_captured">%1$d 件取り込み済み</string>
+    <string name="inbox_widget_open">受信箱を開く、%1$d 件</string>
     <string name="today_widget_name">今日</string>
     <string name="today_widget_description">今日フォーカスした項目。丸をタップして完了。</string>
     <string name="today_widget_title">今日</string>
@@ -9,6 +14,8 @@
     <string name="today_widget_empty">まだフォーカスがありません</string>
     <string name="today_widget_all_done">今日はすべて完了</string>
     <string name="today_widget_plan">1日を計画</string>
+    <string name="today_widget_off">「今日」はオフです</string>
+    <string name="today_widget_turn_on">「その他」でオンにする</string>
     <string name="today_widget_complete">%1$s を完了</string>
     <string name="today_widget_completion_pending">%1$s の完了処理を保留中</string>
     <string name="today_widget_pending">%1$d 件保留中</string>
@@ -22,4 +29,13 @@
     <string name="shortcut_today_long">今日を表示</string>
     <string name="shortcut_process_short">処理</string>
     <string name="shortcut_process_long">受信箱を処理</string>
+    <string name="widget_capture_hint">気になっていることは？</string>
+    <string name="widget_capture_submit">受信箱に追加</string>
+    <string name="widget_capture_error">変更を保存できませんでした。もう一度お試しください。</string>
+    <string name="widget_capture_saved">受信箱に追加しました</string>
+    <string name="inbox_list_widget_name">受信箱リスト</string>
+    <string name="inbox_list_widget_description">受信箱の項目を確認、追加し、完了にできます。</string>
+    <string name="inbox_list_widget_clear">受信箱は空です</string>
+    <string name="inbox_list_widget_undo">取り消す</string>
+    <string name="inbox_list_widget_undo_item">「%1$s」の完了を取り消す</string>
 </resources>

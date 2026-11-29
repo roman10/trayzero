@@ -59,4 +59,69 @@ void main() {
       );
     });
   });
+
+  group('section rows (ADR 0015)', () {
+    const paint = Section(id: 'paint', projectId: 'p', title: 'Paint');
+    const shelves = Section(
+      id: 'shelves',
+      projectId: 'p',
+      title: 'Shelves',
+      sortOrder: 1,
+    );
+    Item inSection(String id, String? section) =>
+        _i(id).copyWith(sectionId: section);
+
+    String describe(StepListRow row) => switch (row) {
+      StepListHeader(:final section) => '#${section.id}',
+      StepListItem(:final item) => item.id,
+    };
+
+    test('without sections the rows are the steps', () {
+      expect(stepListRows([_i('a'), _i('b')], const []).map(describe), [
+        'a',
+        'b',
+      ]);
+    });
+
+    test('groups steps under headers, unsectioned first, in step order', () {
+      final rows = stepListRows(
+        [
+          inSection('s1', 'shelves'),
+          inSection('p1', 'paint'),
+          _i('loose'),
+          inSection('gone', 'deleted-section'),
+          inSection('p2', 'paint'),
+        ],
+        [paint, shelves],
+      );
+      expect(rows.map(describe), [
+        'loose',
+        'gone',
+        '#paint',
+        'p1',
+        'p2',
+        '#shelves',
+        's1',
+      ]);
+    });
+
+    test('a drop joins the section of the nearest header above', () {
+      final rows = stepListRows(
+        [_i('loose'), inSection('p1', 'paint'), inSection('s1', 'shelves')],
+        [paint, shelves],
+      );
+      // loose, #paint, p1, #shelves, s1: drop "loose" after s1.
+      final down = reorderStepRows(rows, 0, 4);
+      expect(down.ids, ['p1', 's1', 'loose']);
+      expect(down.sectionIds, {'loose': 'shelves'});
+
+      // Drop s1 above every header: no section.
+      final up = reorderStepRows(rows, 4, 0);
+      expect(up.ids, ['s1', 'loose', 'p1']);
+      expect(up.sectionIds, {'s1': null});
+
+      // A move within a section changes no section.
+      expect(reorderStepRows(rows, 2, 2).sectionIds, isEmpty);
+    });
+  });
 }

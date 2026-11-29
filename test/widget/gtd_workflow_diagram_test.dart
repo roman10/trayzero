@@ -1,11 +1,97 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cleartray/app/theme.dart';
 import 'package:cleartray/features/common/gtd_workflow_diagram.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../support/harness.dart';
 
 void main() {
+  testWidgets('Android widget setup offers fallback inside Inbox help',
+      (tester) async {
+    const channel = MethodChannel('app.cleartray/launch_link');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var pinCalls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'pinInboxWidget');
+      pinCalls++;
+      return false;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: SingleChildScrollView(child: GtdWorkflowDiagram()),
+        ),
+      ),
+    );
+
+    const manual = 'Touch and hold your Home Screen, then choose Widgets';
+    expect(find.textContaining(manual), findsNothing);
+    await tester.tap(find.text('Add Inbox Widget'));
+    await tester.pumpAndSettle();
+    expect(pinCalls, 1);
+    expect(find.textContaining(manual), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('the Android pin prompt returns the user to Inbox',
+      (tester) async {
+    const channel = MethodChannel('app.cleartray/launch_link');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => true);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showGtdWorkflowSheet(context),
+              child: const Text('Open Inbox help'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Inbox help'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Add Inbox Widget'));
+    await tester.tap(find.text('Add Inbox Widget'));
+    await tester.pumpAndSettle();
+    expect(find.text('Home Screen capture'), findsNothing);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('iOS help describes Home Screen widget and shortcut setup',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: SingleChildScrollView(child: GtdWorkflowDiagram()),
+        ),
+      ),
+    );
+
+    expect(find.text('Home Screen capture'), findsOneWidget);
+    expect(find.textContaining('search for Trayzero, then choose Trayzero Inbox'),
+        findsOneWidget);
+    expect(find.textContaining('Ask Each Time'), findsOneWidget);
+    expect(find.text('Open Shortcuts'), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
   testWidgets('renders all five GTD stages, decision tree and footnote',
       (tester) async {
     await tester.pumpWidget(
@@ -119,4 +205,73 @@ void main() {
       findsNothing,
     );
   });
+
+  for (final pinned in [true, false]) {
+    testWidgets('Projects and Reference chips navigate sensibly '
+        '(Reference tab: $pinned)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(500, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final env = await TestEnv.create(
+        prefsValues: {if (pinned) 'reference_tab_enabled_v1': true},
+      );
+      addTearDown(env.dispose);
+      Widget page(String name) => Scaffold(
+        appBar: AppBar(title: Text(name)),
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showGtdWorkflowSheet(context),
+            child: Text('open $name'),
+          ),
+        ),
+      );
+      final router = GoRouter(
+        routes: [
+          for (final path in [
+            '/',
+            '/projects',
+            '/reference',
+            '/review/reference',
+          ])
+            GoRoute(path: path, builder: (_, _) => page(path)),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: env.container(),
+          child: MaterialApp.router(
+            routerConfig: router,
+            theme: AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+          ),
+        ),
+      );
+
+      Future<void> chip(String label) async {
+        await tester.tap(find.text('open /'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(label).last);
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
+      await chip('Projects');
+      expect(router.state.uri.path, '/projects');
+      expect(
+        router.canPop(),
+        pinned,
+        reason: 'a pushed Projects page needs a way back',
+      );
+
+      router.go('/');
+      await tester.pumpAndSettle();
+      await chip('Reference');
+      expect(
+        router.state.uri.path,
+        pinned ? '/reference' : '/review/reference',
+      );
+      expect(router.canPop(), !pinned);
+    });
+  }
 }

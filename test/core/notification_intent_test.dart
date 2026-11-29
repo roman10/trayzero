@@ -136,7 +136,7 @@ void main() {
 
     test('standing reminders route to their screens', () {
       expect(routeForPayload(p(NotificationKind.weeklyReview)), '/review');
-      expect(routeForPayload(p(NotificationKind.backup)), '/settings');
+      expect(routeForPayload(p(NotificationKind.backup)), '/settings/backup');
     });
   });
 
@@ -252,7 +252,18 @@ void main() {
         now: now,
       );
       expect(review, isA<OpenScreen>());
-      expect((review as OpenScreen).location, '/review');
+      expect((review as OpenScreen).location, '/review/weekly');
+
+      final body = decideNotificationResponse(
+        payload: const NotificationPayload(
+          kind: NotificationKind.weeklyReview,
+          title: 'Weekly review time',
+          body: '',
+        ),
+        actionId: null,
+        now: now,
+      );
+      expect((body as OpenScreen).location, '/review');
 
       final backup = decideNotificationResponse(
         payload: const NotificationPayload(
@@ -264,7 +275,7 @@ void main() {
         now: now,
       );
       expect(backup, isA<OpenScreen>());
-      expect((backup as OpenScreen).location, '/settings');
+      expect((backup as OpenScreen).location, '/settings/backup');
     });
   });
 }

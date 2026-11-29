@@ -52,6 +52,70 @@ void main() {
     expect(s.done, 1);
   });
 
+  test(
+    'publishes the empty-state action before the last focus is completed',
+    () {
+      final focus = item('focus', focusedAt: now);
+      bool emptyPlan(List<Item> actions, {List<Item> otherFocus = const []}) =>
+          buildTodayWidgetSnapshot(
+            [focus, ...otherFocus],
+            now,
+            nextActions: actions,
+            waiting: [],
+            calendar: [],
+          ).emptyPlan;
+      expect(emptyPlan([focus]), isTrue);
+      expect(emptyPlan([focus, item('other')]), isFalse);
+      final carry = item(
+        'carry',
+        focusedAt: now.subtract(const Duration(days: 1)),
+        status: ItemStatus.waiting,
+      );
+      expect(emptyPlan([focus], otherFocus: [carry]), isFalse);
+      expect(buildTodayWidgetSnapshot([focus], now).emptyPlan, isFalse);
+    },
+  );
+
+  test(
+    'preserves the planner when completion creates an available successor',
+    () {
+      bool emptyPlanAt(DateTime defer) {
+        final recurring = item(
+          'repeat',
+          focusedAt: now,
+        ).copyWith(recurrence: Recurrence.daily, deferUntil: defer);
+        return buildTodayWidgetSnapshot(
+          [recurring],
+          now,
+          nextActions: [recurring],
+          waiting: [],
+          calendar: [],
+        ).emptyPlan;
+      }
+
+      expect(emptyPlanAt(now.subtract(const Duration(days: 2))), isFalse);
+      expect(emptyPlanAt(now), isTrue);
+    },
+  );
+
+  test('ranks all focused items before limiting widget rows', () {
+    final items = [
+      for (var i = 0; i < todayWidgetMaxRows; i++) item('i$i', focusedAt: now),
+      for (final id in ['first', 'second'])
+        item(id, focusedAt: now).copyWith(priority: ActionPriority.high),
+    ];
+    final ranked = buildTodayWidgetSnapshot(items, now, priorityFirst: true);
+    expect(ranked.items.map((row) => row.id), [
+      'first',
+      'second',
+      for (var i = 0; i < todayWidgetMaxRows - 2; i++) 'i$i',
+    ]);
+    expect(ranked.more, 2);
+    expect(ranked.toJson()['priorityFirst'], true);
+    final usual = buildTodayWidgetSnapshot(items, now);
+    expect(usual.items.map((row) => row.id), items.take(8).map((i) => i.id));
+  });
+
   test('caps the rows and reports the rest as more', () {
     final s = buildTodayWidgetSnapshot([
       for (var i = 0; i < todayWidgetMaxRows + 3; i++)
@@ -72,6 +136,7 @@ void main() {
       'items': <Object>[],
       'more': 0,
       'done': 0,
+      'off': false,
     });
   });
 }

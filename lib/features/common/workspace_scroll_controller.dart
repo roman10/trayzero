@@ -48,6 +48,16 @@ class WorkspaceScrollController extends ScrollController {
     revealSelection();
   }
 
+  /// An explicit jump takes precedence over restoring the selected editor row.
+  Future<void> revealSection(GlobalKey key) async {
+    await WidgetsBinding.instance.endOfFrame;
+    final target = key.currentContext?.findRenderObject();
+    if (_disposed || !hasClients || target == null || !target.attached) return;
+    _generation++;
+    _seeking = false;
+    await position.ensureVisible(target);
+  }
+
   void revealSelection() {
     final selected = _selected;
     if (_disposed ||

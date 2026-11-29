@@ -1,8 +1,12 @@
+import 'package:cleartray/app/app_links.dart';
 import 'package:cleartray/app/router.dart';
 import 'package:cleartray/app/theme.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/features/inbox/inbox_screen.dart';
+import 'package:cleartray/features/review/weekly_review_screen.dart';
+import 'package:cleartray/features/review/review_screen.dart';
 import 'package:cleartray/features/shell/app_shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,17 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
 
-/// Reproduces the on-device black screen: a notification tap / home-screen
-/// widget opens a detail route via `.go()` from a *terminated* app, so the
-/// route has nothing behind it. When the user then leaves that screen —
-/// marking the item complete, popping back, or closing the capture sheet —
-/// the navigator empties and the screen goes black.
-///
-/// [openDeepLink] is exactly what `main.dart` funnels every external deep
-/// link through, so driving it here exercises the real fix end to end:
-/// `find.byType(AppShell)` after the screen is left proves the pop landed
-/// on a real tab, not an empty navigator. On the pre-fix `.go()` path the
-/// shell is never built, so every one of these assertions fails.
+/// Notification and widget links leave a real tab beneath the destination.
+/// Widget links can reach the router before the first app frame.
 void main() {
   late TestEnv env;
   late ItemRepository items;
@@ -34,13 +29,16 @@ void main() {
   });
   tearDown(() => env.dispose());
 
-  Future<void> bootFromColdNotification(
-    WidgetTester tester,
-    String location,
-  ) async {
+  Future<ProviderContainer> mountApp(
+    WidgetTester tester, {
+    String? initialWidgetLink,
+  }) async {
     final container = ProviderContainer(overrides: env.overrides());
     addTearDown(container.dispose);
     final router = container.read(routerProvider);
+    if (initialWidgetLink != null) {
+      openAppLink(container, Uri.parse(initialWidgetLink));
+    }
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -54,11 +52,45 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    return container;
+  }
 
-    // The terminated-app launch replay (main.dart) routes through this.
-    openDeepLink(router, location);
+  Future<void> bootFromColdNotification(
+    WidgetTester tester,
+    String location,
+  ) async {
+    final container = await mountApp(tester);
+    openDeepLink(container.read(routerProvider), location);
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'saving from a widget link received before the first frame reveals Inbox',
+    (tester) async {
+      await mountApp(tester, initialWidgetLink: 'cleartray://capture');
+
+      expect(find.byType(InboxScreen), findsOneWidget);
+      expect(find.text('Brain dump'), findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      await tester.enterText(find.byType(TextField).first, 'Book a checkup');
+      await tester.pump();
+      await tester.tap(find.text('Add to inbox'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Brain dump'), findsNothing);
+      expect(find.text('Book a checkup'), findsOneWidget);
+      expect(find.text('1 item added to inbox'), findsOneWidget);
+      final saved = (await items.allActive()).single;
+      expect(saved.title, 'Book a checkup');
+      expect(saved.status, ItemStatus.inbox);
+    },
+  );
 
   testWidgets(
     'completing an item opened from a cold-launch notification returns '
@@ -131,23 +163,23 @@ void main() {
   );
 
   testWidgets(
-    'closing the capture sheet opened from a home-widget tap returns to '
-    'the Inbox, not a black screen',
+    'canceling a widget capture opened from another tab reveals Inbox',
     (tester) async {
-      // main.dart maps a `cleartray://capture` widget tap to this.
-      await bootFromColdNotification(tester, '/capture');
+      final container = await mountApp(tester);
+      container.read(routerProvider).go('/do');
+      await tester.pumpAndSettle();
+      openAppLink(container, Uri.parse('cleartray://capture'));
+      await tester.pumpAndSettle();
 
+      expect(find.byType(InboxScreen), findsOneWidget);
       expect(find.text('Brain dump'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Cancel'));
       await tester.pumpAndSettle();
 
       expect(find.text('Brain dump'), findsNothing);
-      expect(
-        find.byType(AppShell),
-        findsOneWidget,
-        reason: 'dismissing capture must land on a real tab, not black',
-      );
+      expect(find.byType(InboxScreen), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
     },
   );
 
@@ -155,7 +187,7 @@ void main() {
     'continued capture from a home-widget tap keeps saved items and returns '
     'to the Inbox when done',
     (tester) async {
-      await bootFromColdNotification(tester, '/capture');
+      await mountApp(tester, initialWidgetLink: 'cleartray://capture');
 
       await tester.enterText(find.byType(TextField).first, 'Book a checkup');
       await tester.pumpAndSettle();
@@ -188,6 +220,46 @@ void main() {
       expect(find.byType(AppShell), findsOneWidget);
       expect(find.text('Book a checkup'), findsOneWidget);
       expect(tester.takeException(), null);
+    },
+  );
+
+  testWidgets(
+    'the Start review action opens the wizard and Back lands on Review '
+    '(cold start)',
+    (tester) async {
+      await bootFromColdNotification(tester, '/review/weekly');
+
+      expect(find.byType(WeeklyReviewScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(WeeklyReviewScreen), findsNothing);
+      expect(find.byType(AppShell), findsOneWidget);
+      expect(find.byType(ReviewScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the Start review action from another tab, or with the wizard already '
+    'open, shows one wizard and Back lands on Review',
+    (tester) async {
+      final container = await mountApp(tester);
+      final router = container.read(routerProvider);
+      router.go('/do');
+      await tester.pumpAndSettle();
+
+      openDeepLink(router, '/review/weekly');
+      await tester.pumpAndSettle();
+      expect(find.byType(WeeklyReviewScreen), findsOneWidget);
+
+      openDeepLink(router, '/review/weekly');
+      await tester.pumpAndSettle();
+      expect(find.byType(WeeklyReviewScreen), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(WeeklyReviewScreen), findsNothing);
+      expect(find.byType(ReviewScreen), findsOneWidget);
     },
   );
 }

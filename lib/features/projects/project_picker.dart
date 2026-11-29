@@ -6,6 +6,8 @@ import '../../core/clock.dart';
 import '../../core/id_generator.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/error_view.dart';
+import '../common/localized_entity_labels.dart';
 
 /// Outcome of [showProjectPicker]. `null` from the future means the user
 /// dismissed the sheet; an explicit [ProjectPickNone] means "detach from any
@@ -206,12 +208,13 @@ Future<void> pickAndMoveToProject(
   WidgetRef ref,
   Item item,
 ) async {
-  final pick = await showProjectPicker(context, ref, currentId: item.projectId);
+  final pick = await showProjectPicker(context, currentId: item.projectId);
   if (pick == null) return;
   final projectId = switch (pick) {
     ProjectPickNone() => null,
     ProjectPickId(:final id) => id,
   };
+  if (projectId == item.projectId) return;
   await ref.read(moveItemToProjectProvider).call(item, projectId);
   if (!context.mounted) return;
   final l10n = AppLocalizations.of(context);
@@ -224,94 +227,118 @@ Future<void> pickAndMoveToProject(
   );
 }
 
-/// Bottom sheet to choose a project for an action. Lists active projects,
-/// an optional "No project" row, and a "New project…" shortcut that funnels
-/// through [showNewProjectSheet]. Returns `null` when dismissed.
+/// Shows active destinations and the current assignment, including an inactive
+/// one. Returns null when dismissed.
 Future<ProjectPick?> showProjectPicker(
-  BuildContext context,
-  WidgetRef ref, {
+  BuildContext context, {
   String? currentId,
   bool allowNone = true,
-}) async {
-  final projects =
-      ref.read(activeProjectsProvider).valueOrNull ?? const <Project>[];
+}) => showModalBottomSheet<ProjectPick>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (_) =>
+      _ProjectPickerSheet(currentId: currentId, allowNone: allowNone),
+);
 
-  return showModalBottomSheet<ProjectPick>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (sheetContext) {
-      final scheme = Theme.of(sheetContext).colorScheme;
-      final l10n = AppLocalizations.of(sheetContext);
-      return SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 8),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 12,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    l10n.projectPickerTitle,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.add),
-                    label: Text(l10n.newProject),
-                    onPressed: () async {
-                      final created = await showNewProjectSheet(
-                        sheetContext,
-                        ref,
-                      );
-                      if (created == null || !sheetContext.mounted) return;
-                      Navigator.pop(sheetContext, ProjectPickId(created.id));
-                    },
-                  ),
-                ],
-              ),
-            ),
-            if (allowNone)
-              ListTile(
-                leading: const Icon(Icons.not_interested),
-                title: Text(l10n.noProject),
-                trailing: currentId == null
-                    ? Icon(Icons.check, color: scheme.primary)
-                    : null,
-                onTap: () =>
-                    Navigator.pop(sheetContext, const ProjectPickNone()),
-              ),
-            if (projects.isEmpty && !allowNone)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: Text(l10n.noActiveProjects),
-              ),
-            for (final p in projects)
-              ListTile(
-                leading: const Icon(Icons.folder_outlined),
-                title: Text(p.title),
-                subtitle: (p.outcome != null && p.outcome!.isNotEmpty)
-                    ? Text(
-                        p.outcome!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    : null,
-                trailing: currentId == p.id
-                    ? Icon(Icons.check, color: scheme.primary)
-                    : null,
-                onTap: () => Navigator.pop(sheetContext, ProjectPickId(p.id)),
-              ),
-          ],
-        ),
+class _ProjectPickerSheet extends ConsumerWidget {
+  const _ProjectPickerSheet({required this.currentId, required this.allowNone});
+
+  final String? currentId;
+  final bool allowNone;
+
+  @override
+  Widget build(BuildContext sheetContext, WidgetRef ref) {
+    final choices = ref.watch(projectChoicesProvider(currentId));
+    final areas = ref.watch(areasProvider);
+    if (choices.hasError || areas.hasError) {
+      return ErrorView(
+        error: choices.error ?? areas.error,
+        onRetry: () {
+          if (choices.hasError) ref.invalidate(projectsProvider);
+          if (areas.hasError) ref.invalidate(areasProvider);
+        },
       );
-    },
-  );
+    }
+    if (!choices.hasValue || !areas.hasValue) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(heightFactor: 1, child: CircularProgressIndicator()),
+      );
+    }
+    final projects = choices.requireValue;
+    final scheme = Theme.of(sheetContext).colorScheme;
+    final l10n = AppLocalizations.of(sheetContext);
+    final labels = projectChoiceLabels(projects, areas.requireValue, l10n);
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.only(bottom: 8),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  l10n.projectPickerTitle,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.add),
+                  label: Text(l10n.newProject),
+                  onPressed: () async {
+                    final created = await showNewProjectSheet(
+                      sheetContext,
+                      ref,
+                    );
+                    if (created == null || !sheetContext.mounted) return;
+                    Navigator.pop(sheetContext, ProjectPickId(created.id));
+                  },
+                ),
+              ],
+            ),
+          ),
+          if (allowNone)
+            ListTile(
+              leading: const Icon(Icons.not_interested),
+              selected: currentId == null,
+              title: Text(l10n.noProject),
+              trailing: currentId == null
+                  ? Icon(Icons.check, color: scheme.primary)
+                  : null,
+              onTap: () => Navigator.pop(sheetContext, const ProjectPickNone()),
+            ),
+          if (projects.isEmpty && !allowNone)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: Text(l10n.noActiveProjects),
+            ),
+          for (final p in projects)
+            ListTile(
+              leading: const Icon(Icons.folder_outlined),
+              selected: currentId == p.id,
+              title: Text(labels[p.id]!),
+              subtitle: (p.outcome != null && p.outcome!.isNotEmpty)
+                  ? Text(
+                      p.outcome!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  : null,
+              trailing: currentId == p.id
+                  ? Icon(Icons.check, color: scheme.primary)
+                  : null,
+              onTap: () => Navigator.pop(sheetContext, ProjectPickId(p.id)),
+            ),
+        ],
+      ),
+    );
+  }
 }

@@ -126,6 +126,18 @@ class Items extends Table {
   /// falls on the current local day; an earlier day means carried over.
   DateTimeColumn get focusedAt => dateTime().nullable()();
 
+  TextColumn get areaId =>
+      text().nullable().references(Areas, #id, onDelete: KeyAction.setNull)();
+  TextColumn get priority => textEnum<ActionPriority>().nullable()();
+
+  /// The project section this Item is grouped under (ADR 0015). Deleting the
+  /// section ungroups its Items rather than deleting them.
+  TextColumn get sectionId => text().nullable().references(
+    ProjectSections,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -145,6 +157,25 @@ class Projects extends Table {
 
   /// Last time the Project was marked reviewed in the Weekly Review.
   DateTimeColumn get lastReviewedAt => dateTime().nullable()();
+
+  /// Sequential projects surface only their first open step as a next
+  /// action (see `domain/project_sequence.dart`). False = parallel.
+  BoolColumn get sequential => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Named groups inside one Project (ADR 0015). Deleting the Project deletes
+/// its sections.
+@DataClassName('ProjectSectionRow')
+@TableIndex(name: 'project_sections_project_id', columns: {#projectId})
+class ProjectSections extends Table {
+  TextColumn get id => text()();
+  TextColumn get projectId =>
+      text().references(Projects, #id, onDelete: KeyAction.cascade)();
+  TextColumn get title => text()();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -248,6 +279,45 @@ class ImportBatches extends Table {
   TextColumn get id => text()();
   TextColumn get fingerprint => text()();
 
+  /// Encoded `ImportHistory` for an undoable import from any source. The SQL
+  /// column keeps its legacy name from Mindwtr, the first source to keep
+  /// one, so renaming it needs no schema change.
+  TextColumn get receipt => text().named('mindwtr_receipt').nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Device-local ownership for the last Inbox widget completion of an Item.
+/// This receipt and the completion commit together, so replay and Undo also
+/// work after a process restart.
+@DataClassName('InboxWidgetReceiptRow')
+@TableIndex(name: 'inbox_widget_successor', columns: {#successorId})
+class InboxWidgetReceipts extends Table {
+  TextColumn get itemId =>
+      text().references(Items, #id, onDelete: KeyAction.cascade)();
+  TextColumn get token => text()();
+  TextColumn get successorId => text().nullable()();
+  BoolColumn get canUndo => boolean()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {itemId};
+}
+
+@DataClassName('ReferenceSectionRow')
+class ReferenceSections extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DataClassName('ReferenceFilingRow')
+class ReferenceFilings extends Table {
+  TextColumn get itemId =>
+      text().references(Items, #id, onDelete: KeyAction.cascade)();
+  TextColumn get sectionId =>
+      text().references(ReferenceSections, #id, onDelete: KeyAction.cascade)();
+  @override
+  Set<Column<Object>> get primaryKey => {itemId};
 }

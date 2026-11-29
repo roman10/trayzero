@@ -71,12 +71,35 @@ class ProjectRepository {
     required DateTime? dueAt,
     required DateTime now,
   }) async {
+    // The edit sheet may predate an Area deletion; clear it as the task save
+    // does instead of writing a dangling reference.
+    final count = await _db.transaction(() async {
+      var safeAreaId = areaId;
+      if (safeAreaId != null) {
+        final area = await (_db.select(_db.areas)
+              ..where((t) => t.id.equals(safeAreaId!)))
+            .getSingleOrNull();
+        if (area == null) safeAreaId = null;
+      }
+      return (_db.update(_db.projects)..where((t) => t.id.equals(id))).write(
+        ProjectsCompanion(
+          title: Value(title),
+          areaId: Value(safeAreaId),
+          dueAt: Value(dueAt),
+          updatedAt: Value(now),
+        ),
+      );
+    });
+    if (count != 1) throw StateError('Project no longer exists');
+  }
+
+  /// Switch between parallel and sequential mode without rewriting any
+  /// other field. Item statuses never change: the mode is a read-time rule.
+  Future<void> setSequential(String id, bool sequential, DateTime now) async {
     final count = await (_db.update(_db.projects)..where((t) => t.id.equals(id)))
         .write(
           ProjectsCompanion(
-            title: Value(title),
-            areaId: Value(areaId),
-            dueAt: Value(dueAt),
+            sequential: Value(sequential),
             updatedAt: Value(now),
           ),
         );
@@ -105,8 +128,13 @@ class ProjectRepository {
 
   Future<void> delete(String id) async {
     await _db.transaction(() async {
-      await (_db.update(_db.items)..where((t) => t.projectId.equals(id)))
-          .write(const ItemsCompanion(projectId: Value(null)));
+      // The Project's sections go with it; their Items keep no section.
+      await (_db.update(_db.items)..where((t) => t.projectId.equals(id))).write(
+        const ItemsCompanion(projectId: Value(null), sectionId: Value(null)),
+      );
+      await (_db.delete(
+        _db.projectSections,
+      )..where((s) => s.projectId.equals(id))).go();
       await (_db.delete(_db.projects)..where((t) => t.id.equals(id))).go();
     });
   }

@@ -7,6 +7,8 @@ import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/localized_dates.dart';
+import '../projects/adaptive_project_field.dart';
+import '../projects/project_picker.dart';
 
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.label, {super.key});
@@ -112,25 +114,24 @@ class ProjectSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    if (projects.isEmpty) {
-      return Text(l10n.noActiveProjects);
-    }
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      children: [
-        ChoiceChip(
-          label: Text(l10n.none),
-          selected: currentId == null,
-          onSelected: (_) => onChanged(null),
-        ),
-        for (final p in projects)
-          ChoiceChip(
-            label: Text(p.title),
-            selected: currentId == p.id,
-            onSelected: (sel) => onChanged(sel ? p.id : null),
-          ),
-      ],
+    Widget section(Widget content) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [SectionHeader(l10n.projectSection), content],
+    );
+    if (projects.isEmpty) return section(Text(l10n.noActiveProjects));
+    return AdaptiveProjectField(
+      projects: projects,
+      selectedId: currentId,
+      onProject: onChanged,
+      inlineSection: section,
+      onPick: () async {
+        final pick = await showProjectPicker(context, currentId: currentId);
+        if (!context.mounted || pick == null) return;
+        onChanged(switch (pick) {
+          ProjectPickNone() => null,
+          ProjectPickId(:final id) => id,
+        });
+      },
     );
   }
 }

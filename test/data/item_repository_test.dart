@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
+import 'package:cleartray/data/repositories/reference_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 
 void main() {
@@ -589,5 +590,32 @@ void main() {
       }
       expect(counts[project], expected);
     }
+  });
+
+  test('leaving Reference drops its section filing', () async {
+    final now = DateTime(2026, 5, 14);
+    Item item(ItemStatus status) => Item(
+      id: 'r',
+      title: 'Song',
+      status: status,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final sections = ReferenceSectionRepository(db);
+    final songs = await sections.create('Songs');
+    await repo.upsert(item(ItemStatus.reference));
+    await sections.file('r', songs);
+
+    await repo.upsert(item(ItemStatus.reference));
+    expect(await sections.watchFilings().first, {'r': songs});
+
+    await repo.upsert(item(ItemStatus.trashed));
+    expect(await sections.watchFilings().first, {'r': songs});
+
+    await repo.upsert(item(ItemStatus.someday));
+    expect(await sections.watchFilings().first, isEmpty);
+
+    await repo.upsert(item(ItemStatus.reference));
+    expect(await sections.watchFilings().first, isEmpty);
   });
 }

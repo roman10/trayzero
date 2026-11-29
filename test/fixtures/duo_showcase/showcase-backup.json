@@ -1,0 +1,190 @@
+{
+  "version": 8,
+  "exportedAt": "2026-11-05T09:00:00+08:00",
+  "contexts": [],
+  "areas": [],
+  "projects": [
+    {
+      "id": "duo-trip",
+      "title": "Plan a Kyoto weekend",
+      "outcome": "Hotel booked, itinerary shared, bags packed.",
+      "status": "active",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00"
+    },
+    {
+      "id": "duo-office",
+      "title": "Refresh the home office",
+      "outcome": "A calm, comfortable space for focused work.",
+      "status": "active",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00"
+    },
+    {
+      "id": "duo-review",
+      "title": "Prepare the quarterly review",
+      "outcome": "A concise summary of progress and next steps.",
+      "status": "active",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00"
+    },
+    {
+      "id": "duo-garden",
+      "title": "Create a balcony garden",
+      "outcome": "Herbs and flowers ready for the new season.",
+      "status": "onHold",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00"
+    },
+    {
+      "id": "duo-language",
+      "title": "Learn conversational Japanese",
+      "outcome": "Order a meal and ask directions with confidence.",
+      "status": "someday",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00"
+    }
+  ],
+  "tags": [],
+  "items": [
+    {
+      "id": "duo-gift",
+      "title": "Choose a birthday gift for Mira",
+      "status": "inbox",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": []
+    },
+    {
+      "id": "duo-dentist",
+      "title": "Find a dentist with weekend hours",
+      "status": "inbox",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": []
+    },
+    {
+      "id": "duo-article",
+      "title": "Read the article about focused work",
+      "status": "inbox",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": []
+    },
+    {
+      "id": "duo-light",
+      "title": "Replace the desk lamp",
+      "status": "inbox",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": []
+    },
+    {
+      "id": "duo-hotel",
+      "title": "Compare three hotel options",
+      "status": "nextAction",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": [],
+      "projectId": "duo-trip",
+      "energy": "low",
+      "timeEstimateMinutes": 15,
+      "notes": "Keep this as one clear next step."
+    },
+    {
+      "id": "duo-itinerary",
+      "title": "Share the weekend itinerary",
+      "status": "nextAction",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": [],
+      "projectId": "duo-trip",
+      "energy": "low",
+      "timeEstimateMinutes": 5,
+      "notes": "Keep this as one clear next step."
+    },
+    {
+      "id": "duo-desk",
+      "title": "Measure the space for a new desk",
+      "status": "nextAction",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": [],
+      "projectId": "duo-office",
+      "energy": "low",
+      "timeEstimateMinutes": 10,
+      "notes": "Keep this as one clear next step."
+    },
+    {
+      "id": "duo-outline",
+      "title": "Outline three key results",
+      "status": "nextAction",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": [],
+      "projectId": "duo-review",
+      "energy": "high",
+      "timeEstimateMinutes": 30,
+      "notes": "Keep this as one clear next step."
+    },
+    {
+      "id": "duo-coffee",
+      "title": "Invite an old friend for coffee",
+      "status": "nextAction",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": [],
+      "energy": "low",
+      "timeEstimateMinutes": 5,
+      "notes": "Keep this as one clear next step."
+    },
+    {
+      "id": "duo-booking",
+      "title": "Hotel booking confirmation",
+      "status": "waiting",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": [],
+      "projectId": "duo-trip",
+      "waitingOn": "Reservations team"
+    },
+    {
+      "id": "duo-plants",
+      "title": "Research plants for a sunny balcony",
+      "status": "someday",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": [],
+      "projectId": "duo-garden"
+    },
+    {
+      "id": "duo-packing",
+      "title": "Weekend packing checklist",
+      "status": "reference",
+      "createdAt": "2026-11-05T09:00:00+08:00",
+      "updatedAt": "2026-11-05T09:00:00+08:00",
+      "tagIds": [],
+      "projectId": "duo-trip"
+    }
+  ],
+  "attachments": [
+    {
+      "id": "duo-trip-notes",
+      "itemId": "duo-packing",
+      "kind": "file",
+      "name": "Trip notes.txt",
+      "extension": ".txt",
+      "sizeBytes": 74,
+      "data": "RmljdGlvbmFsIHRyaXAgbm90ZXMgZm9yIHRoZSBUcmF5emVybyBEdW8gYXVkaXQuCk5vIHBlcnNvbmFsIGluZm9ybWF0aW9uLgo=",
+      "createdAt": "2026-11-05T09:00:00+08:00"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "duo-review",
+      "type": "weekly",
+      "startedAt": "2026-11-05T09:00:00+08:00",
+      "currentStep": "projects"
+    }
+  ]
+}

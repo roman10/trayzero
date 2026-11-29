@@ -86,6 +86,24 @@ void main() {
     });
   });
 
+  test('priority order is stable and keeps unassigned actions last', () {
+    final items = [
+      _item(id: 'a'),
+      _item(id: 'b').copyWith(priority: ActionPriority.high),
+      _item(id: 'c').copyWith(priority: ActionPriority.low),
+      _item(id: 'd').copyWith(priority: ActionPriority.high),
+      _item(id: 'e').copyWith(priority: ActionPriority.medium),
+    ];
+    expect(highestPriorityFirst(items).map((i) => i.id), [
+      'b',
+      'd',
+      'e',
+      'c',
+      'a',
+    ]);
+    expect(items.first.id, 'a');
+  });
+
   group('EngageFilterController', () {
     test('setters preserve other dimensions and clear resets', () {
       final c = EngageFilterController()

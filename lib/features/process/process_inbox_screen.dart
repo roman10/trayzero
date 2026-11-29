@@ -13,12 +13,18 @@ import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_workspace.dart';
 import '../common/empty_state.dart';
+import '../common/error_view.dart';
+import '../common/priority_selector.dart';
+import '../common/project_display_labels.dart';
+import '../common/area_picker.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/reminder_delivery_recovery.dart';
 import '../common/tag_picker.dart';
+import '../common/reference_section_picker.dart';
 import '../common/undo_snack_bar.dart';
 import '../projects/project_picker.dart';
 import '../settings/settings_controller.dart';
+import 'edit_captured_sheet.dart';
 import 'process_inbox_controller.dart';
 import 'step_cards.dart';
 
@@ -66,6 +72,55 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
   /// True while a decision is being saved: the step buttons ignore taps so a
   /// double tap can't file (or trash) the same item twice.
   bool _busy = false;
+
+  Future<void> _chooseReferenceSection(
+    Item current,
+    Map<String, String> sections,
+  ) async {
+    final l = AppLocalizations.of(context);
+    final choice = await showReferenceSectionPicker(
+      context,
+      sections: sections,
+      subtitle: current.title,
+    );
+    if (choice == null || !mounted) return;
+    var newSection = choice.newName;
+    if (choice.id == null && newSection == null) {
+      newSection = await _askForText(
+        title: l.referenceNewSection,
+        hint: l.nameLabel,
+      );
+      if (newSection == null || !mounted) return;
+    }
+    // A typed name that matches an existing section files into it, so the
+    // decision only claims sections it really creates; Undo removes those.
+    var sectionId = choice.id;
+    final typedId = newSection?.trim().toLowerCase();
+    if (typedId != null && sections.containsKey(typedId)) {
+      sectionId = typedId;
+      newSection = null;
+    }
+    if (ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id !=
+        current.id) {
+      return;
+    }
+    await _decide(
+      current,
+      ReferenceDecision(sectionId: sectionId, newSection: newSection),
+    );
+  }
+
+  /// Rewords the capture on the card. Busy while the sheet is open, so no
+  /// decision can file the old wording before the edit is saved.
+  Future<void> _editCaptured(Item current) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await showEditCapturedSheet(context, current);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _decide(Item current, ProcessingDecision d) async {
     if (_busy) return;
@@ -189,10 +244,26 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     // check whenever either changes.
     ref.listen(inboxItemsProvider, (_, _) => _maybeAskForReview());
     ref.listen(processInboxControllerProvider, (_, _) => _maybeAskForReview());
-    final items = ref.watch(inboxItemsProvider).valueOrNull ?? const [];
+    final inbox = ref.watch(inboxItemsProvider);
+    final items = inbox.valueOrNull;
     final state = ref.watch(processInboxControllerProvider);
     final controller = ref.read(processInboxControllerProvider.notifier);
     final l10n = AppLocalizations.of(context);
+
+    if (items == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.processTitle)),
+        body: inbox.when(
+          data: (_) => const SizedBox.shrink(),
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, stackTrace) => ErrorView(
+            error: error,
+            stackTrace: stackTrace,
+            onRetry: () => ref.invalidate(inboxItemsProvider),
+          ),
+        ),
+      );
+    }
 
     if (items.isEmpty) {
       return Scaffold(
@@ -218,6 +289,32 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
 
     final current = items.first;
     final stepNumber = state.stepIndex + 1;
+    final pinFileButton = MediaQuery.sizeOf(context).width < 600;
+    final fileButton = state.step == ProcessStep.detail
+        ? FilledButton.icon(
+            icon: const Icon(Icons.check),
+            label: Text(
+              l10n.processFileNextAction,
+              textAlign: TextAlign.center,
+            ),
+            onPressed: _busy
+                ? null
+                : () => _decide(
+                    current,
+                    ToNextActionDecision(
+                      contextId: state.selectedContextId,
+                      priority: state.priority,
+                      energy: state.energy,
+                      timeEstimateMinutes: state.timeEstimate,
+                      projectId: state.selectedProjectId,
+                      areaId: state.selectedAreaId,
+                      clearArea: state.selectedAreaId == null,
+                      deferUntil: state.defer,
+                      recurrence: state.recurrence,
+                    ),
+                  ),
+          )
+        : null;
     return Scaffold(
       appBar: AppBar(
         leading: state.canGoBack
@@ -246,6 +343,13 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
           ),
         ),
       ),
+      bottomNavigationBar: pinFileButton && fileButton != null
+          ? SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: fileButton,
+            )
+          : null,
       body: SafeArea(
         child: AdaptiveWorkbench(
           key: ValueKey((current.id, state.step)),
@@ -263,23 +367,79 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
                 ],
               ),
               const SizedBox(height: 12),
-              CapturedCard(item: current, key: ValueKey(current.id)),
+              CapturedCard(
+                key: ValueKey(current.id),
+                item: current,
+                assignment: state.step == ProcessStep.detail
+                    ? null
+                    : _capturedAssignment(current, l10n),
+                onEdit: _busy ? null : () => _editCaptured(current),
+              ),
             ],
           ),
           detail: AbsorbPointer(
             absorbing: _busy,
-            child: _buildStep(state, current),
+            child: _buildStep(
+              state,
+              current,
+              actions: !pinFileButton && fileButton != null
+                  ? Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: controller.back,
+                          child: Text(l10n.back),
+                        ),
+                        fileButton,
+                      ],
+                    )
+                  : null,
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildStep(ProcessInboxState state, Item current) {
+  String? _capturedAssignment(Item item, AppLocalizations l10n) {
+    final projectId = item.projectId;
+    final project = projectId == null
+        ? null
+        : ref
+              .watch(projectsProvider)
+              .valueOrNull
+              ?.where((p) => p.id == projectId)
+              .firstOrNull;
+    final projectLabel = project == null
+        ? null
+        : ref.watch(projectDisplayLabelsProvider(l10n))[project.id];
+    final areaId = item.areaId ?? project?.areaId;
+    final area = areaId == null
+        ? null
+        : ref
+              .watch(areasProvider)
+              .valueOrNull
+              ?.where((a) => a.id == areaId)
+              .firstOrNull;
+    final labels = [
+      if (projectLabel != null) projectLabel.text,
+      if (area != null &&
+          !(projectLabel?.qualified == true && area.id == project?.areaId))
+        area.name,
+    ];
+    return labels.isEmpty ? null : labels.join(' · ');
+  }
+
+  Widget _buildStep(ProcessInboxState state, Item current, {Widget? actions}) {
     final controller = ref.read(processInboxControllerProvider.notifier);
     switch (state.step) {
       case ProcessStep.actionable:
+        final sections = ref.watch(referenceSectionsProvider).valueOrNull;
         return StepActionable(
+          // The picker can create the first section, so never hide this.
+          onFileIn: () => _chooseReferenceSection(current, sections ?? {}),
           onYes: controller.advance,
           onReference: () => _decide(current, const ReferenceDecision()),
           onSomeday: () => _decide(current, const SomedayDecision()),
@@ -305,7 +465,14 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
         );
       case ProcessStep.singleStep:
         return StepSingleStep(
-          onProject: () => _decide(current, const ToProjectDecision()),
+          onProject: () => _decide(
+            current,
+            ToProjectDecision(
+              firstActionTitle: AppLocalizations.of(
+                context,
+              ).projectFirstActionTitle(current.title),
+            ),
+          ),
           onSingle: controller.advance,
         );
       case ProcessStep.defer:
@@ -358,9 +525,12 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
           },
         );
       case ProcessStep.detail:
+        final projects =
+            ref.watch(projectChoicesProvider(state.selectedProjectId)).valueOrNull ??
+            const <Project>[];
         return StepDetail(
           contexts: ref.watch(contextsProvider).valueOrNull ?? const [],
-          projects: ref.watch(activeProjectsProvider).valueOrNull ?? const [],
+          projects: projects,
           selectedContextId: state.selectedContextId,
           selectedProjectId: state.selectedProjectId,
           energy: state.energy,
@@ -370,20 +540,39 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
           onContext: controller.setSelectedContext,
           onProject: controller.setSelectedProject,
           onCreateProject: () => _createProjectInline(controller),
+          onPickProject: () async {
+            final pick = await showProjectPicker(
+              context,
+              currentId: state.selectedProjectId,
+            );
+            if (pick == null ||
+                !mounted ||
+                ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id !=
+                    current.id) {
+              return;
+            }
+            controller.setSelectedProject(switch (pick) {
+              ProjectPickNone() => null,
+              ProjectPickId(:final id) => id,
+            });
+          },
           onEnergy: controller.setEnergy,
           onTime: controller.setTimeEstimate,
-          onConfirm: () => _decide(
-            current,
-            ToNextActionDecision(
-              contextId: state.selectedContextId,
-              energy: state.energy,
-              timeEstimateMinutes: state.timeEstimate,
-              projectId: state.selectedProjectId,
-              deferUntil: state.defer,
-              recurrence: state.recurrence,
-            ),
+          areaField: TaskAreaField(
+            areaId: state.selectedAreaId,
+            projectId: state.selectedProjectId,
+            key: ValueKey(current.id),
+            onChanged: controller.setSelectedArea,
           ),
-          onBack: controller.back,
+          prioritySelector:
+              ref.watch(actionPriorityModeProvider) ==
+                  ActionPriorityMode.disabled
+              ? null
+              : PrioritySelector(
+                  value: state.priority,
+                  onChanged: controller.setPriority,
+                ),
+          actions: actions,
           tags: (ref.watch(tagsProvider).valueOrNull ?? const []).isEmpty
               ? null
               : ItemTagsField(itemId: current.id),

@@ -6,7 +6,8 @@ import 'tags.dart';
 /// Recognizes, at most one of each kind except tags (the first wins):
 /// - `@word` — an existing [GtdContext] (case-insensitive, exact name or a
 ///   unique prefix; the name's own leading `@` is ignored);
-/// - `#word` — an existing active [Project] (case-, space- and
+/// - `#Project name` — the longest complete active project name, or
+///   `#word` as a shortcut for an existing active [Project] (case-, space- and
 ///   punctuation-insensitive: exact, else a unique prefix of 2+ characters,
 ///   else a unique word start of 3+ characters, e.g. `#garage`);
 /// - `+word` — tags (ADR 0010), any number: an existing [Tag] whose name
@@ -16,10 +17,14 @@ import 'tags.dart';
 ///   `+` must not follow a word character or sigil, so `C++` and `+1` stay
 ///   text;
 /// - an English date phrase (only when `parseDates` is true): `today`,
-///   `tonight`, `tomorrow`/`tmrw`/`tmr`, weekday names (optionally `this` /
-///   `next`), `next week`, `next month`, `(this) weekend`,
-///   `in N days|weeks|months`, `Oct 28` / `28 October` (optional year), and
-///   ISO `2026-10-28`. An optional leading `on` is consumed.
+///   `tonight`, `tomorrow`/`tmrw`/`tmr`, weekday names and their common
+///   abbreviations (optionally `this` / `next`), `next week`, `next month`,
+///   `(this) weekend`, `in N days|weeks|months`, `Oct 28` / `28 October`
+///   (optional year), and ISO `2026-10-28`. An optional leading `on` is
+///   consumed. Abbreviations that are also ordinary words or names (`mon`,
+///   `wed`, `thu`, `sat`, `sun`) count only after `due`, `by`, `this`, or
+///   `next`, so "sat down", "sun hat", "put on sun cream", or "call Thu" stay
+///   text.
 ///
 /// A date is a **start (defer) date** by default — GTD's "not before". A
 /// leading `due` / `by` or a trailing `!` makes it a **due date**.
@@ -67,7 +72,14 @@ class CaptureToken {
 }
 
 class QuickCaptureParse {
-  const QuickCaptureParse({required this.title, this.tokens = const []});
+  const QuickCaptureParse({
+    required this.title,
+    this.tokens = const [],
+    this.projectPrompt,
+  });
+
+  /// Ambiguous project mention, left in the title until explicitly resolved.
+  final ({String source, List<Project> choices})? projectPrompt;
 
   /// The title with recognized spans removed and whitespace collapsed.
   final String title;
@@ -104,6 +116,7 @@ QuickCaptureParse parseQuickCapture(
   List<Tag> tags = const [],
   bool parseDates = true,
   Set<String> ignored = const {},
+  ({String source, String id})? selectedProject,
 }) {
   final accepted = <CaptureToken>[];
   final blocked = <(int, int)>[];
@@ -119,35 +132,34 @@ QuickCaptureParse parseQuickCapture(
     }
   }
 
-  pick(_sigilTokens(input, '@', CaptureTokenKind.context, (word) {
-    return _uniqueMatch(
-      word,
-      contexts,
-      (c) => _normalizeName(c.name),
-      minPrefix: 1,
-    )?.id;
-  }));
-  pick(_sigilTokens(input, '#', CaptureTokenKind.project, (word) {
-    final active = projects.where((p) => p.status == ProjectStatus.active);
-    final needle = _normalizeName(word);
-    return (_uniqueMatch(
-              word,
-              active,
-              (p) => _normalizeName(p.title),
-              minPrefix: 2,
-            ) ??
-            // "#garage" → "Clean the garage": a unique word-start match.
-            (needle.length < 3
-                ? null
-                : _single(
-                    active.where(
-                      (p) => p.title
-                          .split(RegExp(r'\s+'))
-                          .any((w) => _normalizeName(w).startsWith(needle)),
-                    ),
-                  )))
-        ?.id;
-  }));
+  ({String source, List<Project> choices})? prompt;
+  for (final match in _projectSigil.allMatches(input)) {
+    final (end, choices) = _projectMention(input, match, projects);
+    final source = input.substring(match.start, end);
+    if (choices.isEmpty) continue;
+    final selected = selectedProject?.source == source
+        ? choices.where((p) => p.id == selectedProject?.id).firstOrNull
+        : null;
+    final token = CaptureToken(
+      kind: CaptureTokenKind.project,
+      start: match.start,
+      end: end,
+      source: source,
+      projectId:
+          selected?.id ?? (choices.length == 1 ? choices.first.id : null),
+    );
+    if (overlaps(token.start, token.end)) continue;
+    blocked.add((token.start, token.end));
+    if (ignored.contains(token.key)) continue;
+    if (token.projectId == null) {
+      prompt ??= (source: source, choices: choices);
+      continue;
+    }
+    accepted.add(token);
+    prompt = null;
+    break;
+  }
+  pick(_contextTokens(input, contexts));
   // Tags are not one-of-a-kind: keep every non-overlapping `+word`, once
   // per tag.
   final seenTags = <String>{};
@@ -159,7 +171,13 @@ QuickCaptureParse parseQuickCapture(
   }
   if (parseDates) pick(_dateTokens(input, now));
 
-  if (accepted.isEmpty) return QuickCaptureParse(title: input.trim());
+  if (accepted.isEmpty) {
+    final title = input.trim();
+    return QuickCaptureParse(
+      title: title,
+      projectPrompt: prompt?.source == title ? null : prompt,
+    );
+  }
   accepted.sort((a, b) => a.start.compareTo(b.start));
   final buffer = StringBuffer();
   var cursor = 0;
@@ -176,35 +194,102 @@ QuickCaptureParse parseQuickCapture(
       .replaceAllMapped(RegExp(r'\s+([,.;:!?])'), (m) => m.group(1)!)
       .replaceAll(RegExp(r'^[\s,;:]+|[\s,;:]+$'), '');
   if (title.isEmpty) return QuickCaptureParse(title: input.trim());
-  return QuickCaptureParse(title: title, tokens: List.unmodifiable(accepted));
+  return QuickCaptureParse(
+    title: title,
+    tokens: List.unmodifiable(accepted),
+    projectPrompt: prompt,
+  );
 }
 
 // ---- Sigils -----------------------------------------------------------------
 
 const _wordChars = r'\p{L}\p{N}_';
 
-Iterable<CaptureToken> _sigilTokens(
+Iterable<CaptureToken> _contextTokens(
   String input,
-  String sigil,
-  CaptureTokenKind kind,
-  String? Function(String word) resolve,
+  List<GtdContext> contexts,
 ) sync* {
-  final re = RegExp(
-    '(?<![$_wordChars@#])${RegExp.escape(sigil)}([$_wordChars\\-]+)',
-    unicode: true,
-  );
-  for (final m in re.allMatches(input)) {
-    final id = resolve(m.group(1)!);
-    if (id == null) continue;
+  for (final m in _sigilPattern('@').allMatches(input)) {
+    final context = _uniqueMatch(
+      m.group(1)!,
+      contexts,
+      (c) => _normalizeName(c.name),
+      minPrefix: 1,
+    );
+    if (context == null) continue;
     yield CaptureToken(
-      kind: kind,
+      kind: CaptureTokenKind.context,
       start: m.start,
       end: m.end,
       source: m.group(0)!,
-      contextId: kind == CaptureTokenKind.context ? id : null,
-      projectId: kind == CaptureTokenKind.project ? id : null,
+      contextId: context.id,
     );
   }
+}
+
+RegExp _sigilPattern(String sigil) => RegExp(
+  '(?<![$_wordChars@#])${RegExp.escape(sigil)}([$_wordChars\\-]+)',
+  unicode: true,
+);
+
+// The shortcut word may be empty for a literal title such as "#🌱 Garden".
+final _projectSigil = RegExp(
+  '(?<![$_wordChars@#])#(?=\\S)([$_wordChars\\-]*)',
+  unicode: true,
+);
+
+/// Prefer the longest literal title at the sigil before resolving a shortcut.
+(int, List<Project>) _projectMention(
+  String input,
+  RegExpMatch sigil,
+  List<Project> projects,
+) {
+  final word = sigil.group(1)!;
+  if (sigil.end == input.length) {
+    return (sigil.end, _projectMatches(word, projects));
+  }
+  final prefix = word.isEmpty ? input[sigil.end] : word.toLowerCase();
+  var end = sigil.end;
+  final choices = <Project>[];
+  for (final project in projects) {
+    final title = project.title.trim();
+    if (project.status != ProjectStatus.active ||
+        title.length <= word.length ||
+        !title.toLowerCase().startsWith(prefix)) {
+      continue;
+    }
+    final pattern = title.split(RegExp(r'\s+')).map(RegExp.escape).join(r'\s+');
+    final match = RegExp(
+      '$pattern(?![$_wordChars-])',
+      caseSensitive: false,
+      unicode: true,
+    ).matchAsPrefix(input, sigil.start + 1);
+    if (match == null || match.end < end) continue;
+    if (match.end > end) choices.clear();
+    end = match.end;
+    choices.add(project);
+  }
+  if (choices.isNotEmpty) return (end, choices);
+  return (sigil.end, _projectMatches(word, projects));
+}
+
+List<Project> _projectMatches(String word, List<Project> projects) {
+  final needle = _normalizeName(word);
+  if (needle.isEmpty) return const [];
+  final active = projects.where((p) => p.status == ProjectStatus.active);
+  final exact = active.where((p) => _normalizeName(p.title) == needle).toList();
+  if (exact.isNotEmpty || needle.length < 2) return exact;
+  final prefixes = active
+      .where((p) => _normalizeName(p.title).startsWith(needle))
+      .toList();
+  if (prefixes.isNotEmpty || needle.length < 3) return prefixes;
+  return active
+      .where(
+        (p) => p.title
+            .split(RegExp(r'\s+'))
+            .any((part) => _normalizeName(part).startsWith(needle)),
+      )
+      .toList();
 }
 
 /// `+word`: the word starts with a letter and may hold inner hyphens but not
@@ -274,6 +359,34 @@ const _weekdays = [
   'sunday',
 ];
 
+/// Common English weekday abbreviations, by [DateTime.weekday].
+const _weekdayAbbreviations = {
+  'mon': DateTime.monday,
+  'tue': DateTime.tuesday,
+  'tues': DateTime.tuesday,
+  'wed': DateTime.wednesday,
+  'thu': DateTime.thursday,
+  'thur': DateTime.thursday,
+  'thurs': DateTime.thursday,
+  'fri': DateTime.friday,
+  'sat': DateTime.saturday,
+  'sun': DateTime.sunday,
+};
+
+/// Abbreviations that are also everyday words or names ("sat down", "sun
+/// hat", "Mon ami", "call Thu"): recognized only after an explicit `due`,
+/// `by`, `this`, or `next`. A bare `on` is not enough ("put on sun cream",
+/// "turn on sat nav", "check on Thu").
+const _markedOnlyAbbreviations = {'mon', 'wed', 'thu', 'sat', 'sun'};
+
+/// The next [weekday] after [today]. `this <day>` may be today itself; a bare
+/// or `next` weekday is always the next one.
+DateTime _upcomingWeekday(DateTime today, int weekday, String? qualifier) {
+  var delta = (weekday - today.weekday) % 7;
+  if (delta == 0 && qualifier?.toLowerCase() != 'this') delta = 7;
+  return _addDays(today, delta);
+}
+
 const _months =
     r'(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|'
     r'aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
@@ -300,12 +413,25 @@ final List<(String, _Resolver)> _datePatterns = [
   (r'tomorrow|tmrw|tmr', (_, t) => _addDays(t, 1)),
   (
     '(?:(this|next)\\s+)?(${_weekdays.join('|')})',
+    (m, t) => _upcomingWeekday(
+      t,
+      _weekdays.indexOf(m.group(3)!.toLowerCase()) + 1,
+      m.group(2),
+    ),
+  ),
+  (
+    '(?:(this|next)\\s+)?(${_weekdayAbbreviations.keys.join('|')})',
     (m, t) {
-      final target = _weekdays.indexOf(m.group(3)!.toLowerCase()) + 1;
-      var delta = (target - t.weekday) % 7;
-      // "this <day>" may be today; a bare or "next" weekday is the next one.
-      if (delta == 0 && m.group(2)?.toLowerCase() != 'this') delta = 7;
-      return _addDays(t, delta);
+      final abbreviation = m.group(3)!.toLowerCase();
+      final marked = m.group(1) != null || m.group(2) != null;
+      if (!marked && _markedOnlyAbbreviations.contains(abbreviation)) {
+        return null;
+      }
+      return _upcomingWeekday(
+        t,
+        _weekdayAbbreviations[abbreviation]!,
+        m.group(2),
+      );
     },
   ),
   (r'next\s+week', (_, t) => _addDays(t, 8 - t.weekday)),

@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Schnell in deinen Trayzero-Eingang erfassen</string>
+    <string name="inbox_widget_name">Trayzero-Eingang</string>
+    <string name="inbox_widget_inbox">Eingang</string>
+    <string name="inbox_widget_capture">+ Erfassen</string>
+    <string name="inbox_widget_captured">%1$d erfasst</string>
+    <string name="inbox_widget_open">Eingang öffnen. Einträge: %1$d</string>
     <string name="today_widget_name">Heute</string>
     <string name="today_widget_description">Deine Fokus-Einträge für heute. Tippe auf einen Kreis zum Erledigen.</string>
     <string name="today_widget_title">Heute</string>
@@ -9,6 +14,8 @@
     <string name="today_widget_empty">Noch nichts im Fokus</string>
     <string name="today_widget_all_done">Für heute alles erledigt</string>
     <string name="today_widget_plan">Tag planen</string>
+    <string name="today_widget_off">Heute ist ausgeschaltet</string>
+    <string name="today_widget_turn_on">In „Mehr“ einschalten</string>
     <string name="today_widget_complete">%1$s erledigen</string>
     <string name="today_widget_completion_pending">Abschluss ausstehend für %1$s</string>
     <string name="today_widget_pending">%1$d ausstehend</string>
@@ -22,4 +29,13 @@
     <string name="shortcut_today_long">Heute anzeigen</string>
     <string name="shortcut_process_short">Verarbeiten</string>
     <string name="shortcut_process_long">Eingang verarbeiten</string>
+    <string name="widget_capture_hint">Was geht dir gerade durch den Kopf?</string>
+    <string name="widget_capture_submit">In den Posteingang</string>
+    <string name="widget_capture_error">Deine Änderungen konnten nicht gespeichert werden. Bitte versuche es erneut.</string>
+    <string name="widget_capture_saved">Zum Eingang hinzugefügt</string>
+    <string name="inbox_list_widget_name">Eingangsliste</string>
+    <string name="inbox_list_widget_description">Einträge im Eingang ansehen, erfassen und erledigen.</string>
+    <string name="inbox_list_widget_clear">Eingang leer</string>
+    <string name="inbox_list_widget_undo">Rückgängig</string>
+    <string name="inbox_list_widget_undo_item">Erledigen von „%1$s“ rückgängig machen</string>
 </resources>

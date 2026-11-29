@@ -12,19 +12,24 @@ import '../../core/due_status.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../capture/capture_sheet.dart';
+import '../common/area_picker.dart';
 import '../common/complete_with_undo.dart';
 import '../common/delete_with_undo.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
+import '../common/fab_clearance.dart';
 import '../common/focus_star.dart';
 import '../common/gtd_workflow_diagram.dart';
 import '../common/item_card.dart';
+import '../common/localized_entity_labels.dart';
+import '../common/localized_dates.dart';
 import '../common/keyboard_shortcut_actions.dart';
 import '../common/workspace_scroll_controller.dart';
 import '../common/redecide_actions.dart';
 import '../common/tag_picker.dart';
 import '../projects/project_picker.dart';
 import 'engage_controller.dart';
+import '../settings/settings_controller.dart';
 import 'today_controller.dart';
 
 /// Time-available chips (in minutes). null = any.
@@ -64,7 +69,7 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
   @override
   void initState() {
     super.initState();
-    final view = ref.read(doViewProvider);
+    final view = ref.read(effectiveDoViewProvider);
     _todayScroll = WorkspaceScrollController(
       initialScrollOffset: view == DoView.today
           ? widget.initialScrollOffset
@@ -91,7 +96,7 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
     if (open != null) {
       open(id);
     } else {
-      final scroll = ref.read(doViewProvider) == DoView.today
+      final scroll = ref.read(effectiveDoViewProvider) == DoView.today
           ? _todayScroll
           : _nextScroll;
       context.push(
@@ -103,7 +108,8 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final view = ref.watch(doViewProvider);
+    final view = ref.watch(effectiveDoViewProvider);
+    final todayEnabled = ref.watch(todayEnabledProvider);
     final l = AppLocalizations.of(context);
 
     return Scaffold(
@@ -132,36 +138,38 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
         children: [
           // One line per label at any text size: the switch scrolls
           // sideways rather than wrapping into a tall block that would
-          // crowd out the list on small phones.
-          LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: constraints.maxWidth - 32,
-                ),
-                child: SegmentedButton<DoView>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(
-                      value: DoView.today,
-                      icon: const Icon(Icons.star_outline_rounded),
-                      label: Text(l.doViewToday, softWrap: false),
-                    ),
-                    ButtonSegment(
-                      value: DoView.nextActions,
-                      icon: const Icon(Icons.checklist),
-                      label: Text(l.doViewNextActions, softWrap: false),
-                    ),
-                  ],
-                  selected: {view},
-                  onSelectionChanged: (s) =>
-                      ref.read(doViewProvider.notifier).set(s.single),
+          // crowd out the list on small phones. With Today turned off the
+          // Do tab is just Next actions, so there is nothing to switch.
+          if (todayEnabled)
+            LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: constraints.maxWidth - 32,
+                  ),
+                  child: SegmentedButton<DoView>(
+                    showSelectedIcon: false,
+                    segments: [
+                      ButtonSegment(
+                        value: DoView.today,
+                        icon: const Icon(Icons.star_outline_rounded),
+                        label: Text(l.doViewToday, softWrap: false),
+                      ),
+                      ButtonSegment(
+                        value: DoView.nextActions,
+                        icon: const Icon(Icons.checklist),
+                        label: Text(l.doViewNextActions, softWrap: false),
+                      ),
+                    ],
+                    selected: {view},
+                    onSelectionChanged: (s) =>
+                        ref.read(doViewProvider.notifier).set(s.single),
+                  ),
                 ),
               ),
             ),
-          ),
           Expanded(
             child: switch (view) {
               DoView.today => _TodayView(
@@ -202,9 +210,13 @@ class _NextActionsView extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     Item item,
+    bool showPriority,
+    String? areaQualifier,
   ) => ItemCard(
     key: readOnly ? scrollController.itemKey(item.id) : null,
     item: item,
+    areaQualifier: areaQualifier,
+    showPriority: showPriority,
     highlighted: item.id == selectedItemId,
     onTap: item.id == selectedItemId ? null : () => onOpenItem(item.id),
     onComplete: readOnly ? null : () => completeWithUndo(context, ref, item.id),
@@ -219,7 +231,14 @@ class _NextActionsView extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     List<Item> actions,
+    bool showPriority,
   ) {
+    final qualifiers = taskAreaQualifiers(
+      actions,
+      ref.watch(projectsProvider).valueOrNull,
+      ref.watch(areasProvider).valueOrNull,
+      AppLocalizations.of(context),
+    );
     final indexById = {
       for (var i = 0; i < actions.length; i++) actions[i].id: i,
     };
@@ -229,7 +248,13 @@ class _NextActionsView extends ConsumerWidget {
           indexById[(key as ValueKey<String>).value],
       itemBuilder: (_, i) {
         final item = actions[i];
-        final card = _actionCard(context, ref, item);
+        final card = _actionCard(
+          context,
+          ref,
+          item,
+          showPriority,
+          qualifiers[item.id],
+        );
         return Padding(
           key: ValueKey(item.id),
           padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
@@ -253,17 +278,26 @@ class _NextActionsView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final actions = ref.watch(filteredNextActionsProvider);
+    final actionListKey = GlobalObjectKey(scrollController);
+    final showPriority =
+        ref.watch(actionPriorityModeProvider) != ActionPriorityMode.disabled;
     final totalActions =
-        ref.watch(nextActionsProvider).valueOrNull?.length ?? 0;
+        (ref.watch(nextActionsProvider).valueOrNull?.length ?? 0) +
+        (ref.watch(upcomingNextActionsProvider).valueOrNull?.length ?? 0);
+    final queuedHidden = ref.watch(hiddenQueuedStepCountProvider);
     final band = ref.watch(engageCalendarBandProvider);
     final contexts = ref.watch(contextsProvider).valueOrNull ?? const [];
-    final filter = ref.watch(engageFilterProvider);
+    final filter = ref.watch(effectiveEngageFilterProvider);
     final scheme = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context);
 
     return Column(
       children: [
-        _FilterStrip(contexts: contexts, filter: filter),
+        _FilterStrip(
+          contexts: contexts,
+          filter: filter,
+          onHighestFirst: () => scrollController.revealSection(actionListKey),
+        ),
         const Divider(height: 1),
         Expanded(
           child: actions.when(
@@ -281,17 +315,43 @@ class _NextActionsView extends ConsumerWidget {
                 ]);
               }
               final actionsEmpty = filtered.isEmpty;
-              final hiddenCount = totalActions - filtered.length;
+
+              final upcoming = ref
+                  .watch(filteredUpcomingActionsProvider)
+                  .valueOrNull;
+              final upcomingCount = upcoming?.length ?? 0;
+              final hiddenCount =
+                  totalActions - filtered.length - upcomingCount;
+              final showUpcomingRow = filtered.isNotEmpty && upcomingCount > 0;
+              void openUpcoming() =>
+                  _UpcomingActionsSheet.open(context, onOpenItem);
+
+              Widget? upcomingSummary;
+              if (actionsEmpty && upcoming != null && upcoming.isNotEmpty) {
+                upcomingSummary = _UpcomingActionsSummary(
+                  count: upcoming.length,
+                  firstStart: localizedDeferLabel(
+                    upcoming.first.deferUntil!.toLocal(),
+                    l,
+                    now: ref.watch(currentTimeProvider),
+                  ),
+                  onViewUpcoming: openUpcoming,
+                  inline: band.isNotEmpty,
+                );
+              }
 
               // Only take over the whole screen when there is nothing at
               // all — never let an empty next-actions list hide the hard
               // landscape.
               if (band.isEmpty && actionsEmpty) {
+                if (upcomingSummary != null) return upcomingSummary;
                 if (totalActions == 0) {
                   return EmptyState(
                     icon: Icons.task_alt,
                     title: l.engageEmptyTitle,
-                    message: l.engageEmptyMessage,
+                    message: queuedHidden > 0
+                        ? l.engageQueuedStepsHidden(queuedHidden)
+                        : l.engageEmptyMessage,
                     action: readOnly
                         ? null
                         : FilledButton(
@@ -331,41 +391,90 @@ class _NextActionsView extends ConsumerWidget {
                       ),
                     ),
                   SliverPadding(
-                    key: const ValueKey('do-action-list'),
+                    key: actionsEmpty
+                        ? const ValueKey('do-empty-actions')
+                        : actionListKey,
                     padding: EdgeInsets.fromLTRB(
                       16,
                       band.isEmpty ? 12 : 0,
                       16,
-                      96,
+                      showUpcomingRow || queuedHidden > 0
+                          ? 0
+                          : fabClearance(context),
                     ),
                     sliver: actionsEmpty
                         ? SliverToBoxAdapter(
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 24),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    totalActions == 0
-                                        ? l.engageInlineEmpty
-                                        : l.engageHiddenByFilters(hiddenCount),
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
+                              child:
+                                  upcomingSummary ??
+                                  Column(
+                                    children: [
+                                      Text(
+                                        totalActions == 0
+                                            ? l.engageInlineEmpty
+                                            : l.engageHiddenByFilters(
+                                                hiddenCount,
+                                              ),
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                      if (totalActions > 0)
+                                        TextButton(
+                                          onPressed: ref
+                                              .read(
+                                                engageFilterProvider.notifier,
+                                              )
+                                              .clear,
+                                          child: Text(l.clearFilters),
+                                        ),
+                                    ],
                                   ),
-                                  if (totalActions > 0)
-                                    TextButton(
-                                      onPressed: ref
-                                          .read(engageFilterProvider.notifier)
-                                          .clear,
-                                      child: Text(l.clearFilters),
-                                    ),
-                                ],
-                              ),
                             ),
                           )
-                        : _actionsSliver(context, ref, filtered),
+                        : _actionsSliver(context, ref, filtered, showPriority),
                   ),
+                  if (showUpcomingRow)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        8,
+                        16,
+                        queuedHidden > 0 ? 0 : fabClearance(context),
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: ListTile(
+                          leading: const Icon(Icons.schedule_outlined),
+                          title: Text(l.engageUpcomingCount(upcomingCount)),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: openUpcoming,
+                        ),
+                      ),
+                    ),
+                  // Sequential projects' later steps are out of the list by
+                  // design; say so, so they never seem lost.
+                  if (queuedHidden > 0)
+                    SliverPadding(
+                      key: const ValueKey('do-queued-hint'),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        4,
+                        16,
+                        fabClearance(context),
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: Text(
+                          l.engageQueuedStepsHidden(queuedHidden),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               );
               return WorkspaceListViewport(
@@ -378,6 +487,135 @@ class _NextActionsView extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _UpcomingActionsSummary extends StatelessWidget {
+  const _UpcomingActionsSummary({
+    required this.count,
+    required this.firstStart,
+    required this.onViewUpcoming,
+    required this.inline,
+  });
+
+  final int count;
+  final String firstStart;
+  final VoidCallback onViewUpcoming;
+  final bool inline;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final title = l.engageUpcomingCount(count);
+    final message = l.engageNextAvailable(firstStart);
+    final action = FilledButton(
+      onPressed: onViewUpcoming,
+      child: Text(l.engageViewUpcoming),
+    );
+    if (inline) {
+      return Column(
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          action,
+        ],
+      );
+    }
+    return EmptyState(
+      icon: Icons.schedule_outlined,
+      title: title,
+      message: message,
+      action: action,
+    );
+  }
+}
+
+class _UpcomingActionsSheet extends ConsumerWidget {
+  const _UpcomingActionsSheet();
+
+  static Future<void> open(
+    BuildContext context,
+    ValueChanged<String> onOpenItem,
+  ) async {
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => const _UpcomingActionsSheet(),
+    );
+    if (id != null && context.mounted) onOpenItem(id);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final upcoming = ref.watch(filteredUpcomingActionsProvider);
+    final now = ref.watch(currentTimeProvider);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        l.engageUpcomingTitle,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                  ),
+                  CloseButton(onPressed: () => Navigator.pop(context)),
+                ],
+              ),
+            ),
+            Flexible(
+              child: upcoming.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (error, stack) =>
+                    ErrorView(error: error, stackTrace: stack),
+                data: (items) => items.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(l.engageUpcomingCount(0)),
+                      )
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: items.length,
+                        itemBuilder: (context, i) {
+                          final item = items[i];
+                          return ListTile(
+                            title: Text(item.title),
+                            subtitle: Text(
+                              l.startsOnDate(
+                                localizedDeferLabel(
+                                  item.deferUntil!.toLocal(),
+                                  l,
+                                  now: now,
+                                ),
+                              ),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => Navigator.pop(context, item.id),
+                          );
+                        },
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -410,6 +648,12 @@ class _HardLandscapeBand extends ConsumerWidget {
     final calendar = context.gtd.calendar;
     final now = ref.watch(currentTimeProvider);
     final l = AppLocalizations.of(context);
+    final qualifiers = taskAreaQualifiers(
+      items,
+      ref.watch(projectsProvider).valueOrNull,
+      ref.watch(areasProvider).valueOrNull,
+      l,
+    );
     return Container(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
@@ -470,6 +714,7 @@ class _HardLandscapeBand extends ConsumerWidget {
           for (final item in items)
             _BandTile(
               item: item,
+              areaQualifier: qualifiers[item.id],
               onOpenItem: onOpenItem,
               selected: item.id == selectedItemId,
               readOnly: readOnly,
@@ -491,6 +736,7 @@ class _BandTile extends ConsumerWidget {
   const _BandTile({
     required this.item,
     required this.overdue,
+    required this.areaQualifier,
     required this.onOpenItem,
     this.selected = false,
     this.readOnly = false,
@@ -504,6 +750,7 @@ class _BandTile extends ConsumerWidget {
   final ValueChanged<String>? onComplete;
   final Item item;
   final bool overdue;
+  final String? areaQualifier;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -513,6 +760,7 @@ class _BandTile extends ConsumerWidget {
         ItemCard(
           key: itemKey,
           item: item,
+          areaQualifier: areaQualifier,
           highlighted: selected,
           onTap: selected ? null : () => onOpenItem(item.id),
           onComplete: overdue || readOnly
@@ -524,7 +772,7 @@ class _BandTile extends ConsumerWidget {
         if (overdue && !readOnly)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
-            child: ReDecideActions(item: item),
+            child: ReDecideActions(item: item, areaQualifier: areaQualifier),
           ),
         const SizedBox(height: 6),
       ],
@@ -533,7 +781,12 @@ class _BandTile extends ConsumerWidget {
 }
 
 class _FilterStrip extends ConsumerWidget {
-  const _FilterStrip({required this.contexts, required this.filter});
+  const _FilterStrip({
+    required this.contexts,
+    required this.filter,
+    required this.onHighestFirst,
+  });
+  final VoidCallback onHighestFirst;
   final List<GtdContext> contexts;
   final EngageFilter filter;
 
@@ -543,13 +796,64 @@ class _FilterStrip extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final tags = ref.watch(tagsProvider).valueOrNull ?? const [];
     final tag = ref.watch(engageFilterTagProvider);
+    final areas = ref.watch(areasProvider).valueOrNull ?? const [];
+    final area = areas.where((a) => a.id == filter.area?.id).firstOrNull;
+    final mode = ref.watch(actionPriorityModeProvider);
     final contextChips = [
+      if (mode != ActionPriorityMode.disabled)
+        FilterChip(
+          avatar: const Icon(Icons.sort, size: 16),
+          showCheckmark: false,
+          selected: mode == ActionPriorityMode.highestFirst,
+          label: Text(
+            mode == ActionPriorityMode.highestFirst
+                ? l.highestPriorityFirst
+                : l.usualOrder,
+          ),
+          onSelected: (selected) {
+            ref
+                .read(actionPriorityModeProvider.notifier)
+                .set(
+                  selected
+                      ? ActionPriorityMode.highestFirst
+                      : ActionPriorityMode.usualOrder,
+                );
+            if (selected) onHighestFirst();
+          },
+        ),
       if (!filter.isEmpty)
         ActionChip(
           key: const Key('engage-filter-reset'),
           avatar: const Icon(Icons.filter_alt_off_outlined, size: 16),
           label: Text(l.filterReset),
           onPressed: controller.clear,
+        ),
+      if (areas.isNotEmpty)
+        FilterChip(
+          key: const Key('engage-filter-area'),
+          selected: filter.area != null,
+          showCheckmark: false,
+          avatar: const Icon(Icons.flag_outlined, size: 16),
+          label: Text(
+            area?.name ??
+                (filter.area == null ? l.filterAllAreas : l.filterNoArea),
+          ),
+          onSelected: (_) async {
+            final picked = await pickArea(
+              context,
+              areas: areas,
+              currentId: area?.id,
+              defaultLabel: l.filterAllAreas,
+              unassignedLabel: l.filterNoArea,
+              unassignedSelected:
+                  filter.area != null && filter.area?.id == null,
+            );
+            if (context.mounted && picked != null) {
+              controller.setArea(
+                picked.unassigned || picked.id != null ? (id: picked.id) : null,
+              );
+            }
+          },
         ),
       FilterChip(
         selected: filter.contextId == null,
@@ -801,7 +1105,7 @@ class _TodayView extends ConsumerWidget {
               isRelevant: () {
                 if (!context.mounted ||
                     !(route?.isCurrent ?? false) ||
-                    ref.read(doViewProvider) != DoView.today ||
+                    ref.read(effectiveDoViewProvider) != DoView.today ||
                     readOnly) {
                   return false;
                 }
@@ -821,6 +1125,7 @@ class _TodayView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final today = ref.watch(todayViewProvider);
+    final priorityMode = ref.watch(actionPriorityModeProvider);
     final band = ref.watch(engageCalendarBandProvider);
     final planned = ref.watch(plannedTodayProvider);
     final scheme = Theme.of(context).colorScheme;
@@ -834,10 +1139,19 @@ class _TodayView extends ConsumerWidget {
         onRetry: () => ref.invalidate(todayViewProvider),
       ),
       data: (view) {
+        final focused = priorityMode == ActionPriorityMode.highestFirst
+            ? highestPriorityFirst(view.focused)
+            : view.focused;
+        final qualifiers = taskAreaQualifiers(
+          focused,
+          ref.watch(projectsProvider).valueOrNull,
+          ref.watch(areasProvider).valueOrNull,
+          l,
+        );
         if (selectedItemId != null) {
           scrollController.prepare(selectedItemId, [
             ...band.map((item) => item.id),
-            ...view.focused.map((item) => item.id),
+            ...focused.map((item) => item.id),
           ]);
         }
         // Carry-over only exists before the day is planned (Start my day
@@ -867,7 +1181,7 @@ class _TodayView extends ConsumerWidget {
           child: ListView(
             key: const PageStorageKey('do-today'),
             controller: scrollController,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+            padding: EdgeInsets.fromLTRB(16, 12, 16, fabClearance(context)),
             children: [
               if (showPlanCard) ...[
                 _PlanCard(carryOverCount: view.carriedOver.length),
@@ -893,12 +1207,14 @@ class _TodayView extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                for (final item in view.focused) ...[
+                for (final item in focused) ...[
                   ItemCard(
                     key: readOnly
                         ? scrollController.itemKey(item.id)
                         : ValueKey('today-${item.id}'),
                     item: item,
+                    areaQualifier: qualifiers[item.id],
+                    showPriority: priorityMode != ActionPriorityMode.disabled,
                     highlighted: item.id == selectedItemId,
                     onTap: item.id == selectedItemId
                         ? null

@@ -11,6 +11,7 @@ enum ImportSourceApp {
   todoist,
   tickTick,
   nirvana,
+  mindwtr,
   omniFocus,
   plainText,
   appleReminders,
@@ -22,7 +23,7 @@ enum ImportSourceApp {
 /// Things the preview reports as counts so the user knows what was not
 /// carried over as-is. Localized by the UI.
 enum ImportWarning {
-  /// Source checklist or Area information retained in notes.
+  /// Additional source details retained in notes.
   detailsInNotes,
 
   /// Things recurrence cannot be reconstructed from its private blobs.
@@ -58,6 +59,10 @@ enum ImportWarning {
 
   /// Rows or records without a usable title, skipped.
   unreadableRows,
+
+  /// Projects mixing sequential and parallel sections, which now run every
+  /// section in order (ADR 0015).
+  sectionFlowSimplified,
 }
 
 /// Why a file could not be turned into a plan at all.
@@ -70,6 +75,13 @@ enum ImportFailure {
 
   /// Not text or a usable ZIP (binary, corrupt, or too large).
   unreadable,
+
+  /// Looks like JSON but cannot be parsed (damaged or cut off).
+  invalidJson,
+
+  /// An end-to-end encrypted sync file, which cannot be read without the
+  /// passphrase and the source app.
+  encrypted,
 }
 
 final class ImportFormatException implements Exception {
@@ -108,6 +120,8 @@ final class ImportedProject {
     this.status = ProjectStatus.active,
     this.area,
     this.dueAt,
+    this.sequential = false,
+    this.sections = const [],
   });
 
   final String title;
@@ -115,6 +129,10 @@ final class ImportedProject {
   final ProjectStatus status;
   final String? area;
   final DateTime? dueAt;
+  final bool sequential;
+
+  /// Section titles in display order (ADR 0015).
+  final List<String> sections;
 }
 
 /// One task to create. [project] names an [ImportedProject] in the same
@@ -123,15 +141,20 @@ final class ImportedProject {
 final class ImportedItem {
   const ImportedItem({
     required this.title,
+    this.stableId,
     this.status = ItemStatus.nextAction,
     this.notes,
     this.project,
+    this.section,
+    this.sourceOrder,
+    this.area,
     this.tags = const [],
     this.dueAt,
     this.dueIsDateOnly,
     this.deferUntil,
     this.waitingOn,
     this.energy,
+    this.priority,
     this.timeEstimateMinutes,
     this.repeat,
     this.createdAt,
@@ -140,9 +163,15 @@ final class ImportedItem {
   });
 
   final String title;
+  final String? stableId;
   final ItemStatus status;
   final String? notes;
   final String? project;
+
+  /// The title of one of [project]'s sections, or null for none.
+  final String? section;
+  final num? sourceOrder;
+  final String? area;
   final List<String> tags;
   final DateTime? dueAt;
 
@@ -152,11 +181,42 @@ final class ImportedItem {
   final DateTime? deferUntil;
   final String? waitingOn;
   final Energy? energy;
+  final ActionPriority? priority;
   final int? timeEstimateMinutes;
   final ImportedRepeat? repeat;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final DateTime? completedAt;
+}
+
+/// How a Mindwtr file was written; the same stable task IDs apply to both.
+enum MindwtrFormat { csv, json }
+
+/// Mindwtr rows and titles with consequential migration changes.
+final class MindwtrImportDetails {
+  MindwtrImportDetails({
+    required this.sourceRows,
+    this.text,
+    this.format = MindwtrFormat.csv,
+    this.alreadyImported = 0,
+    this.repeatedRows = 0,
+    required List<String> archived,
+    required List<String> cancelled,
+    required List<String> oneTime,
+  }) : archived = List.unmodifiable(archived),
+       cancelled = List.unmodifiable(cancelled),
+       oneTime = List.unmodifiable(oneTime);
+
+  final int sourceRows;
+  // Retain the input so transaction-time filtering also recomputes per-row
+  // warnings, project names and recurrence disclosures.
+  final String? text;
+  final MindwtrFormat format;
+  final int alreadyImported;
+  final int repeatedRows;
+  final List<String> archived;
+  final List<String> cancelled;
+  final List<String> oneTime;
 }
 
 final class ImportPlan {
@@ -165,22 +225,35 @@ final class ImportPlan {
     required this.projects,
     required this.items,
     required this.warnings,
+    this.areas = const [],
     this.fingerprint,
+    this.mindwtrDetails,
   });
 
   /// Source and input content hash, attached by the application decoder.
   final String? fingerprint;
+  final MindwtrImportDetails? mindwtrDetails;
   final ImportSourceApp source;
   final List<ImportedProject> projects;
   final List<ImportedItem> items;
   final Map<ImportWarning, int> warnings;
+
+  /// Area names to create even when no project or task refers to them.
+  final List<String> areas;
+
+  bool get hasImportableData =>
+      items.isNotEmpty || projects.isNotEmpty || areas.isNotEmpty;
 }
 
 /// Accumulates a plan while a parser walks its input. Projects with the same
-/// name inside one file merge (first spelling wins); warnings are counted.
+/// name merge within the selected scope (first spelling wins).
 final class ImportPlanBuilder {
-  final _projects = <String, ImportedProject>{};
+  ImportPlanBuilder({this.scopeProjectsByArea = false});
+
+  final bool scopeProjectsByArea;
+  final _projects = <(String, String), ImportedProject>{};
   final _items = <ImportedItem>[];
+  final _areas = <String>{};
   final _warnings = <ImportWarning, int>{};
 
   void warn(ImportWarning warning, [int count = 1]) {
@@ -189,14 +262,20 @@ final class ImportPlanBuilder {
   }
 
   /// Registers a Project and returns the canonical title items must use.
+  /// [sections] are appended to the Project's sections, merged by name.
   String project(
     String title, {
     String? outcome,
     ProjectStatus status = ProjectStatus.active,
     String? area,
     DateTime? dueAt,
+    bool sequential = false,
+    List<String> sections = const [],
   }) {
-    final key = normalizeName(title);
+    final key = (
+      normalizeName(title),
+      scopeProjectsByArea ? normalizeName(area ?? '') : '',
+    );
     final existing = _projects[key];
     if (existing == null) {
       _projects[key] = ImportedProject(
@@ -205,29 +284,54 @@ final class ImportPlanBuilder {
         status: status,
         area: _blankToNull(area),
         dueAt: dueAt,
+        sequential: sequential,
+        sections: _withSections(const [], sections),
       );
       return title.trim();
     }
-    if (existing.outcome == null && _blankToNull(outcome) != null) {
+    final merged = _withSections(existing.sections, sections);
+    if ((existing.outcome == null && _blankToNull(outcome) != null) ||
+        merged.length != existing.sections.length) {
       _projects[key] = ImportedProject(
         title: existing.title,
-        outcome: outcome!.trim(),
+        outcome: existing.outcome ?? _blankToNull(outcome),
         status: existing.status,
         area: existing.area,
         dueAt: existing.dueAt,
+        sequential: existing.sequential,
+        sections: merged,
       );
     }
     return existing.title;
   }
 
+  static List<String> _withSections(List<String> known, List<String> added) {
+    final keys = {for (final s in known) normalizeName(s)};
+    final more = [
+      for (final s in added)
+        if (s.trim().isNotEmpty && keys.add(normalizeName(s))) s.trim(),
+    ];
+    return more.isEmpty ? known : List.unmodifiable([...known, ...more]);
+  }
+
   void add(ImportedItem item) => _items.add(item);
+
+  /// Registers an Area that may have no project or task.
+  void area(String name) {
+    if (name.trim().isNotEmpty) _areas.add(name.trim());
+  }
 
   bool get hasItems => _items.isNotEmpty;
 
-  ImportPlan build(ImportSourceApp source) => ImportPlan(
+  ImportPlan build(
+    ImportSourceApp source, {
+    MindwtrImportDetails? mindwtrDetails,
+  }) => ImportPlan(
+    mindwtrDetails: mindwtrDetails,
     source: source,
     projects: List.unmodifiable(_projects.values),
     items: List.unmodifiable(_items),
+    areas: List.unmodifiable(_areas),
     warnings: Map.unmodifiable(_warnings),
   );
 }

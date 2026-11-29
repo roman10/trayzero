@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 
@@ -30,12 +28,11 @@ class ProjectFilterId extends ProjectFilterPick {
 /// project (any status) plus an "All projects" row at the top. Pure
 /// selection — no creation, no mutation. Returns `null` when dismissed.
 Future<ProjectFilterPick?> showProjectFilterPicker(
-  BuildContext context,
-  WidgetRef ref, {
+  BuildContext context, {
+  required List<Project> projects,
+  required Map<String, String> labels,
   String? selectedId,
 }) {
-  final projects = ref.read(projectsProvider).valueOrNull ?? const <Project>[];
-
   return showModalBottomSheet<ProjectFilterPick>(
     context: context,
     isScrollControlled: true,
@@ -68,6 +65,7 @@ Future<ProjectFilterPick?> showProjectFilterPicker(
                   ListTile(
                     leading: const Icon(Icons.all_inclusive),
                     title: Text(l10n.filterAllProjects),
+                    selected: selectedId == null,
                     trailing: selectedId == null
                         ? Icon(Icons.check, color: scheme.primary)
                         : null,
@@ -82,7 +80,8 @@ Future<ProjectFilterPick?> showProjectFilterPicker(
                   for (final p in projects)
                     ListTile(
                       leading: const Icon(Icons.folder_outlined),
-                      title: Text(p.title),
+                      title: Text(labels[p.id]!),
+                      selected: selectedId == p.id,
                       subtitle: (p.outcome != null && p.outcome!.isNotEmpty)
                           ? Text(
                               p.outcome!,

@@ -13,6 +13,8 @@
 "All done for today" = "На сегодня всё сделано";
 "Nothing focused yet" = "Пока ничего в фокусе";
 "Plan your day" = "Спланировать день";
+"Today is turned off" = "«Сегодня» выключено";
+"Turn on in More" = "Включить в «Ещё»";
 "Your focused items for today. Tap a circle to complete." = "Ваши задачи в фокусе на сегодня. Нажмите на кружок, чтобы выполнить.";
 "Complete Item" = "Выполнить задачу";
 "Item" = "Задача";
@@ -21,8 +23,15 @@
 "Opens Trayzero's quick capture sheet." = "Открывает быструю запись Trayzero.";
 "Show Today" = "Показать «Сегодня»";
 "Opens the items you focused for today." = "Открывает задачи в фокусе на сегодня.";
-"item in Inbox" = "во «Входящих»";
-"items in Inbox" = "во «Входящих»";
-"+ Capture" = "+ Записать";
 "Trayzero Inbox" = "«Входящие» Trayzero";
 "See your unprocessed inbox count and capture in one tap." = "Сколько записей ждёт во «Входящих» — и запись одним касанием.";
+"Inbox" = "Входящие";
+"Capture" = "Записать";
+"%lld captured" = "Сохранено: %lld";
+"Open Inbox" = "Открыть «Входящие»";
+"Process Inbox" = "Обработать входящие";
+"Inbox list" = "Список входящих";
+"See your inbox items and capture new ones." = "Просматривайте входящие записи и добавляйте новые.";
+"Inbox clear" = "Во входящих пусто";
+"Undo" = "Отменить";
+"Undo completion of %@" = "Отменить выполнение «%@»";

@@ -45,6 +45,7 @@ class _Task {
   final String title;
   final notes = <String?>[];
   final tags = <String>[];
+  String? section;
   String? priority;
   bool assigned = false;
   DateTime? dueAt;
@@ -60,12 +61,13 @@ void _parseProject(
   DateTime now,
 ) {
   final special = specialListStatus(projectName);
-  final project = projectName.isEmpty || special != null
-      ? null
-      : builder.project(projectName);
+  final inProject = projectName.isNotEmpty && special == null;
   final status = special ?? ItemStatus.nextAction;
 
   final tasks = <_Task>[];
+  // A project's sections, empty ones included, become its sections
+  // (ADR 0015). A list such as Inbox has none, so it keeps them in notes.
+  final sections = <String>[];
   // Titles of the open task at each indent level, for subtask notes.
   final parents = <int, String>{};
   String? section;
@@ -77,6 +79,7 @@ void _parseProject(
     final content = table.cell(row, 'CONTENT');
     if (type == 'section') {
       section = content.isEmpty ? null : content;
+      if (section != null) sections.add(section);
       parents.clear();
       continue;
     }
@@ -101,7 +104,9 @@ void _parseProject(
     }
     final task = _Task(title)..tags.addAll(tags);
     task.notes.add(table.cell(row, 'DESCRIPTION'));
-    if (section != null) {
+    if (section != null && inProject) {
+      task.section = section;
+    } else if (section != null) {
       task.notes.add('Section: $section');
       builder.warn(ImportWarning.sectionsInNotes);
     }
@@ -124,6 +129,9 @@ void _parseProject(
     tasks.add(task);
   }
 
+  final project = inProject
+      ? builder.project(projectName, sections: sections)
+      : null;
   _countPriorities(builder, tasks);
   for (final t in tasks) {
     builder.add(
@@ -132,6 +140,7 @@ void _parseProject(
         status: status,
         notes: joinNotes(t.notes),
         project: project,
+        section: t.section,
         tags: t.tags,
         dueAt: t.dueAt,
         deferUntil: t.deferUntil,

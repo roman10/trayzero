@@ -1,7 +1,9 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
+import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 
@@ -55,7 +57,7 @@ void main() {
     expect(await repo.watchAll().first, isEmpty);
   });
 
-  test('delete detaches projects that referenced the area', () async {
+  test('delete detaches tasks and projects that referenced the area', () async {
     final now = DateTime(2026, 5, 14, 9);
     await repo.upsert(const Area(id: 'area-1', name: 'Work'));
     await projects.upsert(Project(
@@ -66,10 +68,19 @@ void main() {
       createdAt: now,
       updatedAt: now,
     ));
+    final items = ItemRepository(db, FakeClock(now));
+    await items.upsert(Item(
+      id: 'task',
+      title: 'Wash dishes',
+      status: ItemStatus.nextAction,
+      areaId: 'area-1',
+      createdAt: now,
+      updatedAt: now,
+    ));
     await repo.delete('area-1');
     expect(await repo.getById('area-1'), isNull);
-    // Project survives but its area reference is cleared.
-    expect((await projects.getById('p1'))?.areaId, isNull);
+    expect((await projects.getById('p1'))!.areaId, isNull);
+    expect((await items.getById('task'))!.areaId, isNull);
   });
 
   test('deleting an area leaves projects of other areas untouched', () async {

@@ -18,11 +18,11 @@ void main() {
   group('groupProjects', () {
     test('no areas: single Active section then status sections', () {
       final sections = groupProjects([
+        _p('x1', ProjectStatus.dropped),
         _p('a1', ProjectStatus.active),
         _p('h1', ProjectStatus.onHold),
         _p('s1', ProjectStatus.someday),
         _p('d1', ProjectStatus.done),
-        _p('x1', ProjectStatus.dropped),
       ], const []);
 
       expect(sections.map((s) => s.kind), [
@@ -30,12 +30,19 @@ void main() {
         ProjectSectionKind.onHold,
         ProjectSectionKind.someday,
         ProjectSectionKind.completed,
+        ProjectSectionKind.dropped,
       ]);
-      // dropped is never surfaced
-      expect(
-        sections.expand((s) => s.projects).map((p) => p.id),
-        isNot(contains('x1')),
+      // Dropped stays reachable, after Completed.
+      expect(sections.last.projects.single.id, 'x1');
+    });
+
+    test('only dropped projects still yield a Dropped section', () {
+      final sections = groupProjects(
+        [_p('x1', ProjectStatus.dropped), _p('x2', ProjectStatus.dropped)],
+        [const Area(id: 'work', name: 'Work')],
       );
+      expect(sections.map((s) => s.kind), [ProjectSectionKind.dropped]);
+      expect(sections.single.projects.map((p) => p.id), ['x1', 'x2']);
     });
 
     test('with areas: active grouped by area order then Unfiled', () {
@@ -65,6 +72,15 @@ void main() {
         [const Area(id: 'work', name: 'Work')],
       );
       expect(sections.map((s) => s.kind), [ProjectSectionKind.onHold]);
+    });
+
+    test('a project with an unknown Area is listed as Unfiled', () {
+      final sections = groupProjects(
+        [_p('g1', ProjectStatus.active, areaId: 'deleted')],
+        [const Area(id: 'work', name: 'Work')],
+      );
+      expect(sections.single.kind, ProjectSectionKind.unfiled);
+      expect(sections.single.projects.single.id, 'g1');
     });
 
     test('empty input yields no sections', () {

@@ -13,6 +13,8 @@
 "All done for today" = "All done for today";
 "Nothing focused yet" = "Nothing focused yet";
 "Plan your day" = "Plan your day";
+"Today is turned off" = "Today is turned off";
+"Turn on in More" = "Turn on in More";
 "Your focused items for today. Tap a circle to complete." = "Your focused items for today. Tap a circle to complete.";
 "Complete Item" = "Complete Item";
 "Item" = "Item";
@@ -21,8 +23,15 @@
 "Opens Trayzero's quick capture sheet." = "Opens Trayzero's quick capture sheet.";
 "Show Today" = "Show Today";
 "Opens the items you focused for today." = "Opens the items you focused for today.";
-"item in Inbox" = "item in Inbox";
-"items in Inbox" = "items in Inbox";
-"+ Capture" = "+ Capture";
 "Trayzero Inbox" = "Trayzero Inbox";
 "See your unprocessed inbox count and capture in one tap." = "See your unprocessed inbox count and capture in one tap.";
+"Inbox" = "Inbox";
+"Capture" = "Capture";
+"%lld captured" = "%lld captured";
+"Open Inbox" = "Open Inbox";
+"Process Inbox" = "Process Inbox";
+"Inbox list" = "Inbox list";
+"See your inbox items and capture new ones." = "See your inbox items and capture new ones.";
+"Inbox clear" = "Inbox clear";
+"Undo" = "Undo";
+"Undo completion of %@" = "Undo completion of %@";

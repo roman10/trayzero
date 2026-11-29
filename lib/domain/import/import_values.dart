@@ -124,7 +124,11 @@ bool isDateOnly(DateTime d) =>
 /// prefixed `RRULE:`), as TickTick and OmniFocus write them. Returns null
 /// when any part has no exact Trayzero equivalent. A `BYMONTHDAY` /
 /// `BYMONTH` that merely restates [anchor] is accepted.
-ImportedRepeat? parseRRule(String raw, {DateTime? anchor}) {
+ImportedRepeat? parseRRule(
+  String raw, {
+  DateTime? anchor,
+  bool dateOnlyUntil = false,
+}) {
   var s = raw.trim();
   if (s.toUpperCase().startsWith('RRULE:')) s = s.substring(6);
   if (s.isEmpty) return null;
@@ -154,7 +158,14 @@ ImportedRepeat? parseRRule(String raw, {DateTime? anchor}) {
   }
   DateTime? until;
   if (parts.containsKey('UNTIL')) {
-    until = parseAbsoluteDate(parts.remove('UNTIL')!.split('T').first);
+    final end = parts.remove('UNTIL')!;
+    // Trayzero includes the whole final day. Mindwtr instant cutoffs
+    // cannot be truncated to a date without potentially adding an occurrence.
+    if (dateOnlyUntil &&
+        !RegExp(r'^(?:\d{8}|\d{4}-\d{2}-\d{2})$').hasMatch(end)) {
+      return null;
+    }
+    until = parseAbsoluteDate(end.split('T').first);
     if (until == null) return null;
   }
   final monthDay = parts.remove('BYMONTHDAY');

@@ -13,6 +13,8 @@
 "All done for today" = "Für heute alles erledigt";
 "Nothing focused yet" = "Noch nichts im Fokus";
 "Plan your day" = "Tag planen";
+"Today is turned off" = "Heute ist ausgeschaltet";
+"Turn on in More" = "In „Mehr“ einschalten";
 "Your focused items for today. Tap a circle to complete." = "Deine Fokus-Einträge für heute. Tippe auf einen Kreis zum Erledigen.";
 "Complete Item" = "Eintrag erledigen";
 "Item" = "Eintrag";
@@ -21,8 +23,15 @@
 "Opens Trayzero's quick capture sheet." = "Öffnet die Schnellerfassung von Trayzero.";
 "Show Today" = "Heute anzeigen";
 "Opens the items you focused for today." = "Öffnet deine Fokus-Einträge für heute.";
-"item in Inbox" = "Eintrag im Eingang";
-"items in Inbox" = "Einträge im Eingang";
-"+ Capture" = "+ Erfassen";
 "Trayzero Inbox" = "Trayzero-Eingang";
 "See your unprocessed inbox count and capture in one tap." = "Sieh, wie viel im Eingang wartet, und erfasse mit einem Tipp.";
+"Inbox" = "Eingang";
+"Capture" = "Erfassen";
+"%lld captured" = "%lld erfasst";
+"Open Inbox" = "Eingang öffnen";
+"Process Inbox" = "Posteingang leeren";
+"Inbox list" = "Eingangsliste";
+"See your inbox items and capture new ones." = "Einträge im Eingang ansehen und neue erfassen.";
+"Inbox clear" = "Eingang leer";
+"Undo" = "Rückgängig";
+"Undo completion of %@" = "Erledigen von „%@“ rückgängig machen";

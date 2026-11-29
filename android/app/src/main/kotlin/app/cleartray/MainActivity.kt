@@ -41,6 +41,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         normalizeLink(intent)
+        // A retained task can receive this before Dart subscribes to widget
+        // events. Keep the latest intent for home_widget's initial read.
+        setIntent(intent)
         super.onNewIntent(intent)
     }
 
@@ -108,17 +111,25 @@ class MainActivity : FlutterActivity() {
                 try {
                     when (call.method) {
                         "takePending" -> result.success(null)
+                        "refreshShortcuts" -> result.success(AppShortcuts.publish(this@MainActivity))
+                        "pinInboxWidget" -> result.success(
+                            CleartrayInboxWidgetProvider.requestPin(this@MainActivity)
+                        )
+                        "publishInboxSnapshot" -> result.success(
+                            InboxListWidgetProvider.publishSnapshot(this@MainActivity, call.arguments as String)
+                        )
                         "readExternalQueue" -> {
-                            val queue = if (call.arguments == ExternalQueue.COMPLETIONS_KEY) {
-                                ExternalQueue.readQueue(this@MainActivity)
-                            } else "[]"
-                            result.success(queue)
+                            result.success(ExternalQueue.readQueue(this@MainActivity, call.arguments as? String))
                         }
                         "acknowledgeExternalQueue" -> {
-                            if (call.argument<String>("key") == ExternalQueue.COMPLETIONS_KEY) {
-                                val receipts = call.argument<List<String>>("receipts").orEmpty()
-                                ExternalQueue.acknowledge(this@MainActivity, receipts.toSet())
+                            val key = call.argument<String>("key")
+                            val receipts = call.argument<List<String>>("receipts").orEmpty()
+                            val rejected = call.argument<List<String>>("rejectedTokens").orEmpty()
+                            ExternalQueue.acknowledge(this@MainActivity, key, receipts.toSet(), rejected.toSet())
+                            if (key == ExternalQueue.CAPTURES_KEY || key == InboxListActions.KEY) {
+                                CleartrayInboxWidgetProvider.refresh(this@MainActivity)
                             }
+                            if (key == TodayWidgetActions.KEY) TodayWidgetProvider.refreshAll(this@MainActivity)
                             result.success(null)
                         }
                         else -> result.notImplemented()

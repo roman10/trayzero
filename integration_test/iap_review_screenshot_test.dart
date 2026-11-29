@@ -177,7 +177,7 @@ class _NullHomeWidgetBridge implements HomeWidgetBridge {
   @override
   Future<void> init() async {}
   @override
-  Future<void> publishInboxCount(int count) async {}
+  Future<void> publishInbox(InboxWidgetSnapshot snapshot) async {}
   @override
   Stream<Uri> get widgetTaps => const Stream.empty();
   @override
@@ -192,6 +192,9 @@ class _NullHomeWidgetBridge implements HomeWidgetBridge {
   Future<void> acknowledgeQueue({
     List<String> completionReceipts = const [],
     List<String> captureReceipts = const [],
+    List<String> inboxActionReceipts = const [],
+    List<String> todayActionReceipts = const [],
+    List<String> rejectedTokens = const [],
   }) async {}
 }
 
@@ -200,6 +203,8 @@ class _NullNotificationScheduler implements NotificationScheduler {
 
   @override
   Future<void> init() async {}
+  @override
+  Future<void> setLabels(NotificationLabels labels) async {}
   @override
   Future<NotificationPermission> permissionStatus() async =>
       NotificationPermission.granted;

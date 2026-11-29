@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/today_widget_background"
+    android:orientation="vertical"
+    android:paddingStart="6dp"
+    android:paddingEnd="6dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp">
+    <include layout="@layout/trayzero_inbox_list_header" />
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:drawableStart="@drawable/ic_widget_check"
+        android:drawablePadding="10dp"
+        android:textColor="@color/today_widget_text"
+        android:textSize="15sp"
+        android:text="@string/today_widget_preview_task_one" />
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:drawableStart="@drawable/ic_widget_check"
+        android:drawablePadding="10dp"
+        android:textColor="@color/today_widget_text"
+        android:textSize="15sp"
+        android:text="@string/today_widget_preview_task_two" />
+</LinearLayout>

@@ -92,7 +92,10 @@ void main() {
 
   for (final locale in AppLocalizations.supportedLocales) {
     testWidgets('Clarify stays usable in $locale at 2x text', (tester) async {
-      await phone(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 640);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final items = ItemRepository(env.db, env.clock);
       await items.upsert(anItem(id: 'a', title: 'Plan a long summer trip'));
       await pumpApp(
@@ -117,8 +120,14 @@ void main() {
       await tapText(tester, l.deferAsap);
       expect(find.text(l.processDetailsTitle), findsOneWidget);
       expect(find.text(l.energyLow), findsOneWidget);
+      final fileButton = find.text(l.processFileNextAction);
+      expect(fileButton.hitTestable(), findsOneWidget);
+      final position = tester.getCenter(fileButton);
       await tapText(tester, l.minutesShort(15));
-      await tapText(tester, l.processFileNextAction);
+      expect(tester.getCenter(fileButton), position);
+      expect(tester.takeException(), isNull);
+      await tester.tap(fileButton);
+      await tester.pumpAndSettle();
       // The Undo snackbar that follows is the one element that does not fit
       // here: the test font (Ahem) is 1em per glyph, so a long translated
       // action ("Rückgängig") overflows 314dp at 2x, which real fonts do not.
@@ -252,6 +261,12 @@ void main() {
         final l = AppLocalizations.of(
           tester.element(find.byType(OnboardingScreen)),
         );
+        for (final label in [l.importFromApp, l.onboardingRestoreAction]) {
+          final action = find.text(label);
+          await tester.ensureVisible(action);
+          await tester.pumpAndSettle();
+          expect(action.hitTestable(), findsOneWidget);
+        }
         for (var i = 0; i < 4; i++) {
           await tapText(tester, l.next);
         }
@@ -365,10 +380,9 @@ void main() {
             onContext: (_) {},
             onProject: (_) {},
             onCreateProject: () {},
+            onPickProject: () {},
             onEnergy: (_) {},
             onTime: (_) {},
-            onConfirm: () {},
-            onBack: () {},
           ),
         ),
       ),
@@ -424,10 +438,10 @@ void main() {
     await pumpApp(
       tester,
       Scaffold(
-        body: Consumer(
-          builder: (context, ref, _) => FilledButton(
+        body: Builder(
+          builder: (context) => FilledButton(
             onPressed: () async {
-              picked = await showProjectPicker(context, ref);
+              picked = await showProjectPicker(context);
             },
             child: const Text('Pick project'),
           ),

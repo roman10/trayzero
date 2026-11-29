@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Быстрая запись во «Входящие» Trayzero</string>
+    <string name="inbox_widget_name">«Входящие» Trayzero</string>
+    <string name="inbox_widget_inbox">Входящие</string>
+    <string name="inbox_widget_capture">+ Записать</string>
+    <string name="inbox_widget_captured">Сохранено: %1$d</string>
+    <string name="inbox_widget_open">Открыть «Входящие». Элементов: %1$d</string>
     <string name="today_widget_name">Сегодня</string>
     <string name="today_widget_description">Ваши задачи в фокусе на сегодня. Нажмите на кружок, чтобы выполнить.</string>
     <string name="today_widget_title">Сегодня</string>
@@ -9,6 +14,8 @@
     <string name="today_widget_empty">Пока ничего в фокусе</string>
     <string name="today_widget_all_done">На сегодня всё сделано</string>
     <string name="today_widget_plan">Спланировать день</string>
+    <string name="today_widget_off">«Сегодня» выключено</string>
+    <string name="today_widget_turn_on">Включить в «Ещё»</string>
     <string name="today_widget_complete">Выполнить «%1$s»</string>
     <string name="today_widget_completion_pending">Ожидается завершение задачи «%1$s»</string>
     <string name="today_widget_pending">В ожидании: %1$d</string>
@@ -22,4 +29,13 @@
     <string name="shortcut_today_long">Показать «Сегодня»</string>
     <string name="shortcut_process_short">Разобрать</string>
     <string name="shortcut_process_long">Разобрать «Входящие»</string>
+    <string name="widget_capture_hint">О чём вы думаете?</string>
+    <string name="widget_capture_submit">Во входящие</string>
+    <string name="widget_capture_error">Не удалось сохранить изменения. Попробуйте ещё раз.</string>
+    <string name="widget_capture_saved">Добавлено во «Входящие»</string>
+    <string name="inbox_list_widget_name">Список входящих</string>
+    <string name="inbox_list_widget_description">Просматривайте, добавляйте и отмечайте выполненными входящие записи.</string>
+    <string name="inbox_list_widget_clear">Во входящих пусто</string>
+    <string name="inbox_list_widget_undo">Отменить</string>
+    <string name="inbox_list_widget_undo_item">Отменить выполнение «%1$s»</string>
 </resources>

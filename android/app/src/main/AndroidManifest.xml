@@ -92,6 +92,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".WidgetCaptureActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.widgetCapture"
+            android:launchMode="singleTop"
+            android:theme="@style/WidgetCaptureTheme"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
         <!-- Launcher identity is separate from the always-enabled native entrypoint.
              Keep these names stable: Android persists the selected component. -->
         <activity
@@ -227,7 +236,7 @@
         <receiver
             android:name=".CleartrayInboxWidgetProvider"
             android:exported="true"
-            android:label="${appLabel} Inbox">
+            android:label="@string/inbox_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
             </intent-filter>
@@ -235,6 +244,22 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/cleartray_inbox_widget_info"/>
         </receiver>
+
+        <receiver
+            android:name=".InboxListWidgetProvider"
+            android:exported="false"
+            android:label="@string/inbox_list_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/trayzero_inbox_list_widget_info"/>
+        </receiver>
+        <service android:name=".InboxFontScaleJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".InboxListActionReceiver" android:exported="false" />
 
         <!-- Today widget (ADR 0009): focused Items with a complete checkbox. -->
         <receiver
@@ -251,7 +276,13 @@
         <!-- Not exported: only this app's widget PendingIntents complete Items. -->
         <receiver
             android:name=".TodayWidgetActionReceiver"
-            android:exported="false" />
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            </intent-filter>
+        </receiver>
 
         <!-- Quick Settings tile "Capture to Trayzero" (ADR 0009). -->
         <service

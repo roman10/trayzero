@@ -96,6 +96,12 @@ void main() {
               return '[{"receipt":"tap1","id":"task1","at":1},'
                   '{"receipt":"corrupt","id":"","at":1}]';
             }
+            if (call.arguments == 'today_actions') {
+              return '[{"receipt":"u1","id":"focus","at":3,"action":"undo","token":"t2"}]';
+            }
+            if (call.arguments == 'inbox_actions') {
+              return '[{"receipt":"i1","id":"milk","at":3,"action":"complete","token":"t1"}]';
+            }
             return '[{"receipt":"capture1","text":"milk","at":2}]';
           }
           return null;
@@ -105,6 +111,8 @@ void main() {
 
         expect(queue.completions.single.receipt, 'tap1');
         expect(queue.captures.single.receipt, 'capture1');
+        expect(queue.inboxActions.single.token, 't1');
+        expect(queue.todayActions.single.token, 't2');
         expect(
           calls
               .where((call) => call.method == 'acknowledgeExternalQueue')
@@ -138,6 +146,33 @@ void main() {
             },
           ],
         );
+      },
+    );
+
+    test(
+      'one unreadable queue does not block the others or lose retries',
+      () async {
+        var unavailable = true;
+        messenger.setMockMethodCallHandler(launch, (call) async {
+          if (call.method != 'readExternalQueue') return null;
+          switch (call.arguments) {
+            case 'inbox_captures':
+              if (unavailable) {
+                throw PlatformException(code: 'external_queue_failed');
+              }
+              return '[{"receipt":"c","text":"Milk","at":1}]';
+            case 'inbox_actions':
+              return '[{"receipt":"a","id":"1","action":"undo","token":"t","at":2}]';
+            default:
+              return '[]';
+          }
+        });
+        final bridge = HomeWidgetBridgeImpl();
+        final first = await bridge.readQueue();
+        expect(first.captures, isEmpty);
+        expect(first.inboxActions.single.receipt, 'a');
+        unavailable = false;
+        expect((await bridge.readQueue()).captures.single.receipt, 'c');
       },
     );
 

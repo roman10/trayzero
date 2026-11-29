@@ -188,7 +188,9 @@ class _NotificationPermissionTile extends ConsumerWidget {
       );
     }
     final ui = notificationStatusUi(l10n, status!);
-    final blocked = ui.actionLabel != null;
+    final needsAction = ui.actionLabel != null;
+    // Only a real block is an error; not-yet-allowed is just "off".
+    final blocked = status == NotificationPermission.permanentlyDenied;
     final tile = ListTile(
       leading: SettingsIconBadge(
         icon: ui.icon,
@@ -196,10 +198,10 @@ class _NotificationPermissionTile extends ConsumerWidget {
       ),
       title: Text(ui.title),
       subtitle: Text(ui.body),
-      isThreeLine: blocked,
-      trailing: blocked ? null : Icon(Icons.check, color: scheme.primary),
+      isThreeLine: needsAction,
+      trailing: needsAction ? null : Icon(Icons.check, color: scheme.primary),
     );
-    if (!blocked) return tile;
+    if (!needsAction) return tile;
     // Action goes on its own full-width row below the status rather than
     // ListTile.trailing, where a long label + icon can overflow on narrow /
     // large-text screens.

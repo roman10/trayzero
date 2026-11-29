@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/locale_resolution.dart';
+import '../../application/today_opt_in_migration.dart' show todayEnabledPrefKey;
 
 const _kAppLocale = 'app_locale';
 const _kOnboardingComplete = 'onboarding_complete_v1';
@@ -16,6 +17,7 @@ const _kCrashReportingEnabled = 'crash_reporting_enabled';
 const _kBackupReminderEnabled = 'backup_reminder_enabled';
 const _kNotificationPrimed = 'notification_primed_v1';
 const _kBackupPromptDone = 'backup_prompt_done_v1';
+const _kTodayEnabled = todayEnabledPrefKey;
 
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
   throw UnimplementedError('Must be overridden in ProviderScope');
@@ -117,6 +119,14 @@ final hapticsEnabledProvider =
   );
 });
 
+final referenceTabEnabledProvider = StateNotifierProvider<_BoolPref, bool>((ref) {
+  return _BoolPref(
+    prefs: ref.watch(sharedPreferencesProvider),
+    key: 'reference_tab_enabled_v1',
+    defaultValue: false,
+  );
+});
+
 final skipDelegationProvider = StateNotifierProvider<_BoolPref, bool>((ref) {
   return _BoolPref(
     prefs: ref.watch(sharedPreferencesProvider),
@@ -165,6 +175,70 @@ final backupPromptDoneProvider = StateNotifierProvider<_BoolPref, bool>((ref) {
     defaultValue: false,
   );
 });
+
+/// Whether the Do tab offers the Today view: Today stars, the daily plan, and
+/// carry-over (ADR 0007). Off by default, because GTD's Engage step is the
+/// Calendar band plus Next Actions; daily planning is an opt-in layer on top.
+/// Turning it off hides that layer and keeps existing focus data. People who
+/// used Today before it became opt-in keep it on ([migrateTodayOptIn]).
+final todayEnabledProvider = StateNotifierProvider<_BoolPref, bool>((ref) {
+  return _BoolPref(
+    prefs: ref.watch(sharedPreferencesProvider),
+    key: _kTodayEnabled,
+    defaultValue: false,
+  );
+});
+
+enum ActionPriorityMode { disabled, highestFirst, usualOrder }
+
+class ActionPriorityModeController extends StateNotifier<ActionPriorityMode> {
+  ActionPriorityModeController(this._prefs)
+    : super(
+        ActionPriorityMode.values.asNameMap()[_prefs.getString(_key)] ??
+            ActionPriorityMode.disabled,
+      );
+
+  static const _key = 'action_priority_mode';
+
+  /// The last sort chosen while priorities were on, so switching priorities
+  /// off and back on restores it instead of resetting to highest-first.
+  static const _sortKey = 'action_priority_sort';
+  final SharedPreferences _prefs;
+
+  Future<void> set(ActionPriorityMode mode) async {
+    state = mode;
+    await _prefs.setString(_key, mode.name);
+    if (mode != ActionPriorityMode.disabled) {
+      await _prefs.setString(_sortKey, mode.name);
+    }
+  }
+
+  /// Turns priorities on with the last chosen sort, or off.
+  Future<void> setEnabled(bool on) async {
+    if (!on) {
+      // set() already records the sort; this also covers people who chose it
+      // before the sort was stored separately.
+      if (state != ActionPriorityMode.disabled) {
+        await _prefs.setString(_sortKey, state.name);
+      }
+      return set(ActionPriorityMode.disabled);
+    }
+    if (state != ActionPriorityMode.disabled) return;
+    final sort = _prefs.getString(_sortKey);
+    await set(
+      sort == ActionPriorityMode.usualOrder.name
+          ? ActionPriorityMode.usualOrder
+          : ActionPriorityMode.highestFirst,
+    );
+  }
+}
+
+final actionPriorityModeProvider =
+    StateNotifierProvider<ActionPriorityModeController, ActionPriorityMode>((
+      ref,
+    ) {
+      return ActionPriorityModeController(ref.watch(sharedPreferencesProvider));
+    });
 
 class _BoolPref extends StateNotifier<bool> {
   _BoolPref({

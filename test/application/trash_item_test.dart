@@ -14,6 +14,7 @@ import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
+import 'package:cleartray/data/repositories/reference_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -215,6 +216,7 @@ void main() {
           scheduler: scheduler,
           saveItem: saveItem,
         ),
+        referenceSections: ReferenceSectionRepository(db),
       );
     });
 
@@ -266,8 +268,52 @@ void main() {
       expect(await items.getById(spawned!), isNull);
     });
 
+    test('undoing a Reference into a new section removes that section',
+        () async {
+      final item = await seedInbox();
+      const d = ReferenceDecision(newSection: 'Songs');
+      await decide(item, d);
+      final sections = ReferenceSectionRepository(db);
+      expect(await sections.watchSections().first, {'songs': 'Songs'});
+
+      await undo(item, d);
+
+      expect((await items.getById('i'))!.status, ItemStatus.inbox);
+      expect(await sections.watchSections().first, isEmpty);
+    });
+
+    test('undo keeps a new section that has since gained another item',
+        () async {
+      final item = await seedInbox();
+      const d = ReferenceDecision(newSection: 'Songs');
+      await decide(item, d);
+      final other = make('o', status: ItemStatus.reference);
+      await items.upsert(other);
+      await ReferenceSectionRepository(db).file('o', 'songs');
+
+      await undo(item, d);
+
+      expect(await ReferenceSectionRepository(db).watchSections().first,
+          {'songs': 'Songs'});
+    });
+
+    test('undoing a Reference into an existing section keeps it', () async {
+      final sections = ReferenceSectionRepository(db);
+      await sections.create('Songs');
+      final item = await seedInbox();
+      const d = ReferenceDecision(sectionId: 'songs');
+      await decide(item, d);
+
+      await undo(item, d);
+
+      expect(await sections.watchSections().first, {'songs': 'Songs'});
+    });
+
     test('only Convert-to-Project is not undoable', () {
-      expect(const ToProjectDecision().isUndoable, isFalse);
+      expect(
+        const ToProjectDecision(firstActionTitle: 'Next step').isUndoable,
+        isFalse,
+      );
       expect(const TrashDecision().isUndoable, isTrue);
       expect(const DoItNowDecision().isUndoable, isTrue);
     });

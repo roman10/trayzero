@@ -1,5 +1,6 @@
 import '../core/clock.dart';
 import '../core/notification_scheduler.dart';
+import '../core/notification_strings.dart';
 import '../data/repositories/item_repository.dart';
 import '../domain/entities/entities.dart';
 import '../domain/item_invariants.dart';
@@ -44,17 +45,23 @@ final class RearmItemReminders {
     required Clock clock,
     required int leadTimeMinutes,
     required int deferSurfaceMinutes,
+    NotificationStrings strings = NotificationStrings.english,
   }) : _items = items,
        _scheduler = scheduler,
        _clock = clock,
        _leadTimeMinutes = leadTimeMinutes,
-       _deferSurfaceMinutes = deferSurfaceMinutes;
+       _deferSurfaceMinutes = deferSurfaceMinutes,
+       _strings = strings;
 
   final ItemRepository _items;
   final NotificationScheduler _scheduler;
   final Clock _clock;
   final int _leadTimeMinutes;
   final int _deferSurfaceMinutes;
+
+  /// Rewriting every request in [strings] is also how a language change
+  /// reaches reminders that are already scheduled.
+  final NotificationStrings _strings;
 
   Future<void> call() async {
     await migrateItemReminderIds(
@@ -96,6 +103,7 @@ final class RearmItemReminders {
         // so a stray next-action dueAt is dropped (no "Due:" we'd ignore).
         enforceStatusDateInvariant(item),
         scheduler: _scheduler,
+        strings: _strings,
         now: _clock.now(),
         leadTimeMinutes: _leadTimeMinutes,
         deferSurfaceMinutes: _deferSurfaceMinutes,

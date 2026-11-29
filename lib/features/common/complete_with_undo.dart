@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../application/find_project_needing_next_step.dart';
 import '../../application/providers.dart';
 import '../../core/haptic_feedback.dart';
+import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../projects/next_step_prompt_sheet.dart';
 import 'play_haptic.dart';
 import 'undo_snack_bar.dart';
 
 /// Completes [itemId] and shows an "Undo" snackbar. Undo fully reverses the
 /// completion — including deleting any recurrence instance that completing
 /// the item just spawned — and restores it to the list it came from.
+///
+/// When the item was the last open step of an active project, a sheet then
+/// asks what comes next (see [showNextStepPrompt]).
 ///
 /// [onCompleted] receives the feedback lifetime after a successful completion.
 /// It can schedule follow-up work once Undo has finished.
@@ -23,23 +29,76 @@ Future<void> completeWithUndo(
   void Function(Future<void> settled)? onCompleted,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  final navigator = Navigator.of(context);
+  final route = ModalRoute.of(context);
   final l10n = AppLocalizations.of(context);
-  // The snackbar can outlive its list screen. Resolve Undo before awaiting or
-  // navigating so its callback never reads a disposed WidgetRef.
+  // The snackbar can outlive its list screen. Resolve providers before
+  // awaiting or navigating so no callback reads a disposed WidgetRef.
   final undo = ref.read(undoCompleteProvider);
-  final completion = await ref.read(completeItemProvider).complete(itemId);
-  if (!context.mounted || completion == null) return;
+  final findProjectNeedingNextStep = ref.read(
+    findProjectNeedingNextStepProvider,
+  );
+  final changeProjectStatus = ref.read(changeProjectStatusProvider);
+  final complete = ref.read(completeItemProvider).complete;
+  final nextStep = await ref.read(findNextProjectStepProvider).before(itemId);
+  final completion = await complete(itemId);
+  if (completion == null) return;
+  final nextUp = await nextStep();
+  if (!context.mounted) return;
   playHaptic(ref, HapticCue.taskCompleted);
+  String? closedProjectId;
   messenger.hideCurrentSnackBar();
   final bar = messenger.showSnackBar(
     undoSnackBar(
       context,
-      message: l10n.completed,
-      onUndo: () =>
-          undo(itemId, spawnedRecurrenceId: completion.spawnedRecurrenceId),
+      message: nextUp == null
+          ? l10n.completed
+          : l10n.completedNextUp(nextUp.title),
+      onUndo: () async {
+        await undo(itemId, spawnedRecurrenceId: completion.spawnedRecurrenceId);
+        // The step is open again, so the project the prompt closed is not.
+        final projectId = closedProjectId;
+        if (projectId != null) {
+          await changeProjectStatus(projectId, ProjectStatus.active);
+        }
+      },
     ),
   );
   onCompleted?.call(bar.closed.then((_) {}));
+  // A recurring step just spawned its next occurrence: still an open step.
+  if (completion.spawnedRecurrenceId != null) return;
+  closedProjectId = await promptForNextStep(
+    navigator,
+    route,
+    findProjectNeedingNextStep,
+    itemId,
+  );
+}
+
+/// Asks what comes next when [itemId] was the last open step of an active
+/// project. Uses [navigator] rather than the caller's context, which is often
+/// a list row that disappears with the completed item. Skipped when [route]
+/// is no longer on top, e.g. while an earlier prompt is still showing.
+///
+/// Returns the project's id when the user closed the project from the prompt.
+Future<String?> promptForNextStep(
+  NavigatorState navigator,
+  ModalRoute<dynamic>? route,
+  FindProjectNeedingNextStep findProjectNeedingNextStep,
+  String itemId,
+) async {
+  final needed = await findProjectNeedingNextStep(itemId);
+  if (needed == null || !navigator.mounted || !(route?.isCurrent ?? true)) {
+    return null;
+  }
+  final result = await showNextStepPrompt(
+    navigator.context,
+    project: needed.project,
+    contextId: needed.completed.contextId,
+  );
+  return result == NextStepPromptResult.completedProject
+      ? needed.project.id
+      : null;
 }
 
 /// Batch variant of [completeWithUndo]: completes every id in [itemIds] and

@@ -13,6 +13,8 @@
 "All done for today" = "今天的事项都完成了";
 "Nothing focused yet" = "尚未聚焦任何事项";
 "Plan your day" = "规划今天";
+"Today is turned off" = "“今天”已关闭";
+"Turn on in More" = "在“更多”中开启";
 "Your focused items for today. Tap a circle to complete." = "今天聚焦的事项。点按圆圈即可完成。";
 "Complete Item" = "完成事项";
 "Item" = "事项";
@@ -21,8 +23,15 @@
 "Opens Trayzero's quick capture sheet." = "打开 Trayzero 的快速收集面板。";
 "Show Today" = "查看今天";
 "Opens the items you focused for today." = "打开今天聚焦的事项。";
-"item in Inbox" = "项在收件箱";
-"items in Inbox" = "项在收件箱";
-"+ Capture" = "+ 收集";
 "Trayzero Inbox" = "Trayzero 收件箱";
 "See your unprocessed inbox count and capture in one tap." = "查看收件箱中待处理的数量，一点即可收集。";
+"Inbox" = "收件箱";
+"Capture" = "收集";
+"%lld captured" = "已收集 %lld 项";
+"Open Inbox" = "打开收件箱";
+"Process Inbox" = "处理收件箱";
+"Inbox list" = "收件箱列表";
+"See your inbox items and capture new ones." = "查看收件箱条目并记录新想法。";
+"Inbox clear" = "收件箱为空";
+"Undo" = "撤销";
+"Undo completion of %@" = "撤销完成“%@”";

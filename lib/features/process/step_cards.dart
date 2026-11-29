@@ -4,12 +4,23 @@ import 'package:intl/intl.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/localized_dates.dart';
+import '../projects/adaptive_project_field.dart';
 import '../common/notes_text.dart';
 import '../common/localized_entity_labels.dart';
 
 class CapturedCard extends StatefulWidget {
-  const CapturedCard({required this.item, super.key});
+  const CapturedCard({
+    required this.item,
+    this.assignment,
+    this.onEdit,
+    super.key,
+  });
   final Item item;
+  final String? assignment;
+
+  /// Opens the title and notes editor, from the edit button or a tap anywhere
+  /// on the card. Null disables both, e.g. while a decision is saving.
+  final VoidCallback? onEdit;
 
   @override
   State<CapturedCard> createState() => _CapturedCardState();
@@ -28,59 +39,97 @@ class _CapturedCardState extends State<CapturedCard> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final scheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
     // Keep long captures bounded so reaching a decision does not require
     // scrolling through the whole note. The card and page scroll independently.
     final maxHeight = MediaQuery.sizeOf(context).height * 0.4;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
+    return Material(
+      color: scheme.surfaceContainerHighest,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: scheme.outlineVariant),
+        side: BorderSide(color: scheme.outlineVariant),
       ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: Scrollbar(
-          controller: _scrollController,
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            primary: false,
+      child: InkWell(
+        onTap: widget.onEdit,
+        // Screen readers get the labelled edit button instead.
+        excludeFromSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 6, 6, 18),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  AppLocalizations.of(context).capturedLabel,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.8,
-                    color: scheme.primary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  item.title,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3,
-                  ),
-                ),
-                if (item.notes != null && item.notes!.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  NotesText(
-                    text: item.notes!,
-                    baseStyle: TextStyle(
-                      fontSize: 14,
-                      color: scheme.onSurfaceVariant,
-                      height: 1.4,
+                // Outside the scroll view so editing stays one tap away
+                // however long the note.
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.capturedLabel,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.8,
+                          color: scheme.primary,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                    IconButton(
+                      tooltip: l10n.processEditCaptured,
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: widget.onEdit,
+                    ),
+                  ],
+                ),
+                Flexible(child: _content(context, item, scheme)),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context, Item item, ColorScheme scheme) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Scrollbar(
+        controller: _scrollController,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          primary: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                item.title,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  height: 1.3,
+                ),
+              ),
+              if (widget.assignment case final label?) ...[
+                const SizedBox(height: 4),
+                Text(label, style: Theme.of(context).textTheme.bodyMedium),
+              ],
+              if (item.notes != null && item.notes!.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                NotesText(
+                  text: item.notes!,
+                  baseStyle: TextStyle(
+                    fontSize: 14,
+                    color: scheme.onSurfaceVariant,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -108,12 +157,14 @@ class StepActionable extends StatelessWidget {
   const StepActionable({
     required this.onYes,
     required this.onReference,
+    required this.onFileIn,
     required this.onSomeday,
     required this.onTrash,
     super.key,
   });
   final VoidCallback onYes;
   final VoidCallback onReference;
+  final VoidCallback onFileIn;
   final VoidCallback onSomeday;
   final VoidCallback onTrash;
   @override
@@ -132,10 +183,38 @@ class StepActionable extends StatelessWidget {
         const SizedBox(height: 12),
         const Divider(),
         const SizedBox(height: 4),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.bookmark_outline),
-          label: Text(l10n.actionableReference),
-          onPressed: onReference,
+        Material(
+          shape: StadiumBorder(
+            side: BorderSide(color: Theme.of(context).colorScheme.outline),
+          ),
+          clipBehavior: Clip.antiAlias,
+          color: Colors.transparent,
+          child: IntrinsicHeight(
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: TextButton(
+                    onPressed: onReference,
+                    child: Text(
+                      l10n.actionableReference,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: TextButton(
+                    onPressed: onFileIn,
+                    child: Text(
+                      l10n.referenceFileIn,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
@@ -339,10 +418,12 @@ class StepDetail extends StatelessWidget {
     required this.onContext,
     required this.onProject,
     required this.onCreateProject,
+    required this.onPickProject,
     required this.onEnergy,
     required this.onTime,
-    required this.onConfirm,
-    required this.onBack,
+    this.actions,
+    this.prioritySelector,
+    this.areaField,
     this.tags,
     super.key,
   });
@@ -357,13 +438,15 @@ class StepDetail extends StatelessWidget {
   final ValueChanged<String?> onContext;
   final ValueChanged<String?> onProject;
   final VoidCallback onCreateProject;
+  final VoidCallback onPickProject;
   final ValueChanged<Energy?> onEnergy;
   final ValueChanged<int?> onTime;
-  final VoidCallback onConfirm;
-  final VoidCallback onBack;
+  final Widget? actions;
 
   /// The optional Tags row (ADR 0010); null hides it, as when no tag exists.
   final Widget? tags;
+  final Widget? prioritySelector;
+  final Widget? areaField;
 
   @override
   Widget build(BuildContext context) {
@@ -388,6 +471,16 @@ class StepDetail extends StatelessWidget {
             ],
           ),
         ),
+        AdaptiveProjectField(
+          inlineSection: (chips) =>
+              StepSection(label: l10n.projectSection, child: chips),
+          projects: projects,
+          selectedId: selectedProjectId,
+          onProject: onProject,
+          onCreate: onCreateProject,
+          onPick: onPickProject,
+        ),
+        ?areaField,
         StepSection(
           label: l10n.energySection,
           child: Wrap(
@@ -416,31 +509,8 @@ class StepDetail extends StatelessWidget {
             ],
           ),
         ),
-        StepSection(
-          label: l10n.projectSection,
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              ChoiceChip(
-                label: Text(l10n.none),
-                selected: selectedProjectId == null,
-                onSelected: (_) => onProject(null),
-              ),
-              for (final p in projects)
-                ChoiceChip(
-                  label: Text(p.title),
-                  selected: selectedProjectId == p.id,
-                  onSelected: (sel) => onProject(sel ? p.id : null),
-                ),
-              ActionChip(
-                avatar: const Icon(Icons.add, size: 18),
-                label: Text(l10n.newProject),
-                onPressed: onCreateProject,
-              ),
-            ],
-          ),
-        ),
+        if (prioritySelector != null)
+          StepSection(label: l10n.prioritySection, child: prioritySelector!),
         if (tags != null) StepSection(label: l10n.tagsSection, child: tags!),
         if (deferUntil != null)
           Padding(
@@ -465,23 +535,7 @@ class StepDetail extends StatelessWidget {
               ],
             ),
           ),
-        const SizedBox(height: 16),
-        Wrap(
-          alignment: WrapAlignment.end,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            TextButton(
-              onPressed: onBack,
-              child: Text(AppLocalizations.of(context).back),
-            ),
-            FilledButton.icon(
-              icon: const Icon(Icons.check),
-              label: Text(l10n.processFileNextAction),
-              onPressed: onConfirm,
-            ),
-          ],
-        ),
+        if (actions != null) ...[const SizedBox(height: 16), actions!],
       ],
     );
   }

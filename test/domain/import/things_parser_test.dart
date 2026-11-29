@@ -20,14 +20,14 @@ void main() {
       expect(plan.projects.single.title, 'Kitchen');
       expect(plan.projects.single.area, 'Family');
       expect(plan.projects.single.outcome, 'New cabinets');
+      expect(plan.projects.single.sections, ['Preparation']);
       expect(plan.items, hasLength(3));
       final action = plan.items.singleWhere((i) => i.title == 'Measure walls');
       expect(action.project, 'Kitchen');
+      expect(action.section, 'Preparation');
       expect(action.tags, ['@home', 'weekend']);
-      expect(
-        action.notes,
-        'Bring tape\n\n[x] Find tape\n\n[ ] Take a photo\n\nSection: Preparation',
-      );
+      expect(action.notes, 'Bring tape\n\n[x] Find tape\n\n[ ] Take a photo');
+      expect(plan.warnings[ImportWarning.sectionsInNotes], isNull);
       expect(action.deferUntil, DateTime(2026, 11, 4));
       expect(action.dueAt, DateTime(2026, 11, 10));
       expect(
@@ -61,8 +61,59 @@ void main() {
       },
     );
     final action = plan.items.singleWhere((i) => i.title == 'Measure walls');
-    expect(action.notes, 'Bring tape\n\nSection: Preparation');
+    expect(action.notes, 'Bring tape');
     expect(plan.warnings[ImportWarning.detailsInNotes], isNull);
+  });
+
+  test('open headings become sections in heading order (ADR 0015)', () {
+    final plan = parse(
+      modify: (db) {
+        db.execute('''
+          INSERT INTO TMTask (uuid, type, title, project, "index", status)
+          VALUES ('install', 2, 'Install', 'project', -1, 0),
+                 ('blank', 2, '  ', 'project', 3, 0),
+                 ('empty', 2, 'Order parts', 'project', 4, 0),
+                 ('archived', 2, 'Old plans', 'project', 5, 3)
+        ''');
+        db.execute('UPDATE TMTask SET "index"=1 WHERE uuid=\'heading\'');
+        db.execute('''
+          INSERT INTO TMTask (uuid, type, title, project, heading, "index")
+          VALUES ('fit', 0, 'Fit doors', NULL, 'install', 9),
+                 ('loose', 0, 'Pick colour', 'project', NULL, 0),
+                 ('untitled', 0, 'Sand edges', NULL, 'blank', 1)
+        ''');
+      },
+    );
+    // Empty open headings stay, as Things shows them; archived ones do not.
+    expect(plan.projects.single.sections, [
+      'Install',
+      'Preparation',
+      'Order parts',
+    ]);
+    String? sectionOf(String title) =>
+        plan.items.singleWhere((i) => i.title == title).section;
+    expect(sectionOf('Fit doors'), 'Install');
+    expect(sectionOf('Measure walls'), 'Preparation');
+    expect(sectionOf('Pick colour'), isNull);
+    expect(sectionOf('Sand edges'), isNull);
+    expect(
+      plan.items.singleWhere((i) => i.title == 'Sand edges').project,
+      'Kitchen',
+    );
+    expect(plan.warnings[ImportWarning.sectionsInNotes], isNull);
+  });
+
+  test('a heading outside an imported project stays in notes', () {
+    final plan = parse(
+      modify: (db) {
+        db.execute("UPDATE TMTask SET type=0 WHERE uuid='project'");
+      },
+    );
+    final action = plan.items.singleWhere((i) => i.title == 'Measure walls');
+    expect(action.project, isNull);
+    expect(action.section, isNull);
+    expect(action.notes, endsWith('Section: Preparation'));
+    expect(plan.warnings[ImportWarning.sectionsInNotes], 1);
   });
 
   test('children of trashed headings and closed projects stay excluded', () {
@@ -129,6 +180,7 @@ void main() {
     );
     final action = plan.items.singleWhere((i) => i.title == 'Measure walls');
     expect(action.project, 'Kitchen');
+    expect(action.section, 'Preparation');
     expect(action.dueAt, DateTime(2026, 11, 10));
   });
 

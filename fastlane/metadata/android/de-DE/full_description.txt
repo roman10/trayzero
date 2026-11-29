@@ -1,0 +1,38 @@
+Den Kopf frei bekommen und wissen, was als Nächstes ansteht: Trayzero ist deine persönliche GTD-Aufgabenverwaltung. Sammle Gedanken im Posteingang, kläre die nächsten Schritte und plane deinen Tag mit der Getting-Things-Done-Methode (GTD).
+
+Deine Aufgaben, Notizen und Anhänge bleiben auf deinem Gerät. Du kannst offline arbeiten und brauchst kein Trayzero-Konto. Alle Funktionen sind ohne Kauf nutzbar. Es gibt keine Werbung.
+
+Gedanken festhalten
+Erfasse Aufgaben von überall in der App, teile Texte und Links mit Trayzero oder nutze das Widget. Halte Gedanken per Spracherkennung fest und ergänze Fotos oder Sprachnotizen.
+
+Den Posteingang leeren
+„Posteingang leeren“ führt dich durch jede Entscheidung: Ist etwas zu tun? Dauert es weniger als zwei Minuten? Wird daraus ein nächster Schritt, ein Projekt, etwas zum Delegieren oder eine Idee für später?
+
+Dein Projektplaner für klare nächste Schritte
+Nutze eigene Listen für „Nächste Schritte“, „Warten auf“, „Irgendwann / Vielleicht“, Kalender und Referenz. Halte das gewünschte Ergebnis eines Projekts fest und erkenne, wo der nächste Schritt fehlt. Kontexte, Tags und Fokusbereiche helfen dir, Beruf und Alltag zu strukturieren.
+
+Passende Schritte finden
+Filtere nach Kontext, verfügbarer Zeit und Energie. So wird aus deiner Aufgabenliste ein Aufgabenplaner für das, was gerade möglich ist. Wenn du magst, schalte „Heute“ unter „Mehr“ ein und stelle jeden Morgen eine kurze Fokusliste zusammen.
+
+Wöchentlich den Überblick behalten
+Der „Wöchentliche Rückblick“ führt dich durch Posteingang, Listen, Projekte und Kalender. Dein Fortschritt wird gespeichert, damit du später weitermachen kannst.
+
+An Wichtiges denken
+Lege Fristen, zurückgestellte Aufgaben, Nachfragen und Wiederholungen fest. Aus der Erinnerung heraus kannst du Aufgaben abhaken oder verschieben. Auf Wunsch verbindest du einen Systemkalender. Benachrichtigungen hängen von deinen Geräteberechtigungen und Einstellungen ab.
+
+Bestehende Aufgaben mitnehmen
+Importiere unterstützte Exporte aus Todoist, TickTick, Nirvana, Google Tasks, Things 3 und OmniFocus oder füge eine Textliste ein. Microsoft To Do lässt sich für einen einmaligen Import verbinden. Prüfe die Vorschau und mache einen Import bei Bedarf rückgängig. Unterstützte Felder hängen von der Quelle ab.
+
+Sicherungen selbst verwalten
+Exportiere JSON-Sicherungen inklusive Anhängen und stelle sie wieder her, oder sichere automatisch in einen gewählten Ordner. Die Dateien sind unverschlüsselt. Wählst du einen Cloud-Ordner, übernimmt dessen Anbieter die Synchronisierung. Trayzero bietet keine gemeinsamen Aufgabenlisten, Zusammenarbeit oder geräteübergreifende Aufgabensynchronisierung.
+
+Datenschutz mit klaren Entscheidungen
+Aufgabeninhalte werden nicht an einen Trayzero-Server übertragen. Optionale Importe, Kalenderverbindung, Spracherkennung und Cloud-Ordner nutzen die von dir gewählten Dienste. Käufe laufen über Google Play Billing und werden auf deinem Gerät geprüft; Aufgabeninhalte sind daran nicht beteiligt. Details stehen in der Datenschutzerklärung.
+
+Offener Quellcode, freiwillige Unterstützung
+Helles und dunkles Design, anpassbare Darstellung und Bedienungshilfen sind enthalten. Freiwillige Trinkgelder und ein Unterstützerabo finanzieren die Entwicklung; sie schalten keine Funktionen frei. Quellcode: github.com/roman10/trayzero.
+
+Trayzero ist eine unabhängige App und steht in keiner Verbindung zur David Allen Company. Sie wird von ihr weder unterstützt noch gesponsert. „Getting Things Done“ und „GTD“ sind Marken der David Allen Company.
+
+Nutzungsbedingungen (EULA): https://trayzero.app/terms
+Datenschutzerklärung: https://trayzero.app/privacy

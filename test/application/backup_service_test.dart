@@ -1,12 +1,15 @@
 import 'package:drift/native.dart';
+import 'package:cleartray/data/repositories/reference_section_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/data/db/database.dart';
+import 'package:cleartray/data/db/merge_duplicate_contexts.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/tag_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
+import 'package:cleartray/data/repositories/project_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/application/backup_service.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
@@ -66,6 +69,7 @@ void main() {
       contextId: 'c1',
       projectId: 'p1',
       projectSortOrder: 3,
+      priority: ActionPriority.high,
       createdAt: now,
       updatedAt: now,
     ));
@@ -85,6 +89,140 @@ void main() {
     expect(restored?.contextId, 'c1');
     expect(restored?.projectId, 'p1');
     expect(restored?.projectSortOrder, 3);
+    expect(restored?.priority, ActionPriority.high);
+    final row = (snapshot['items']! as List).single as Map;
+    row.remove('priority');
+    await backup.import(snapshot);
+    expect((await items.getById('i1'))?.priority, ActionPriority.high);
+    row['priority'] = null;
+    await backup.import(snapshot);
+    expect((await items.getById('i1'))?.priority, isNull);
+  });
+
+  group('contexts restored onto a device', () {
+    late ItemRepository items;
+    late ContextRepository contexts;
+    final now = DateTime(2026, 5, 14);
+
+    setUp(() async {
+      items = ItemRepository(db, clock);
+      contexts = ContextRepository(db);
+      await contexts.upsertAll(const [
+        GtdContext(id: 'c1', name: '@home', icon: 'cottage', color: 1),
+        GtdContext(id: 'c2', name: '@phone', icon: 'phone', color: 2),
+      ]);
+      await items.upsert(Item(
+        id: 'i1',
+        title: 'Fix the gate',
+        status: ItemStatus.nextAction,
+        contextId: 'c1',
+        createdAt: now,
+        updatedAt: now,
+      ));
+    });
+
+    test('a fresh install\'s seeded contexts take the backup\'s instead of '
+        'listing each name twice', () async {
+      final snapshot = await backup.export();
+      await items.delete('i1');
+      await contexts.delete('c1');
+      await contexts.delete('c2');
+      // A fresh install seeds the same names under its own ids.
+      await contexts.upsertAll(const [
+        GtdContext(id: 'seed-home', name: '@Home', icon: 'home', color: 9),
+        GtdContext(id: 'seed-phone', name: '@phone', icon: 'phone', color: 9),
+        GtdContext(id: 'seed-office', name: '@office', icon: 'work', color: 9),
+      ]);
+
+      await backup.import(snapshot);
+
+      final restored = {for (final c in await contexts.all()) c.id: c};
+      expect(restored.keys.toSet(), {'seed-home', 'seed-phone', 'seed-office'});
+      expect(restored['seed-home']?.name, '@home');
+      expect(restored['seed-home']?.icon, 'cottage');
+      expect(restored['seed-home']?.color, 1);
+      expect((await items.getById('i1'))?.contextId, 'seed-home');
+    });
+
+    test('a context the backup renamed frees its name for another', () async {
+      final snapshot = await backup.export();
+      final rows = (snapshot['contexts']! as List).cast<Map<String, Object?>>();
+      rows.firstWhere((m) => m['id'] == 'c1')['name'] = '@house';
+      rows.add({...rows.first, 'id': 'c3', 'name': '@home'});
+      (snapshot['items']! as List).cast<Map>().single['contextId'] = 'c3';
+
+      await backup.import(snapshot);
+
+      final names = {for (final c in await contexts.all()) c.id: c.name};
+      expect(names, {'c1': '@house', 'c2': '@phone', 'c3': '@home'});
+      expect((await items.getById('i1'))?.contextId, 'c3');
+    });
+
+    // A device that hit the 1.0.10 restore bug lists @home twice: the
+    // backup's copy and the fresh install's seeded one.
+    Future<void> listHomeTwice() async {
+      await contexts.upsert(const GtdContext(
+          id: 'c1-seed', name: '@home', icon: 'home', color: 9));
+      await items.upsertAll([
+        Item(
+          id: 'i2',
+          title: 'Water the plants',
+          status: ItemStatus.nextAction,
+          contextId: 'c1',
+          createdAt: now,
+          updatedAt: now,
+        ),
+        Item(
+          id: 'i3',
+          title: 'Filed under the seeded copy',
+          status: ItemStatus.nextAction,
+          contextId: 'c1-seed',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ]);
+    }
+
+    test('a backup that lists a context twice restores it once', () async {
+      await listHomeTwice();
+      final snapshot = await backup.export();
+      for (final id in ['i1', 'i2', 'i3']) {
+        await items.delete(id);
+      }
+      for (final id in ['c1', 'c1-seed', 'c2']) {
+        await contexts.delete(id);
+      }
+      await contexts.upsertAll(const [
+        GtdContext(id: 'seed-home', name: '@home', icon: 'home', color: 9),
+        GtdContext(id: 'seed-phone', name: '@phone', icon: 'phone', color: 9),
+      ]);
+
+      await backup.import(snapshot);
+
+      final restored = await contexts.all();
+      expect(restored.map((c) => c.name), unorderedEquals(['@home', '@phone']));
+      // The copy holding most of the user's Items keeps its customizations.
+      final home = restored.firstWhere((c) => c.name == '@home');
+      expect([home.icon, home.color], ['cottage', 1]);
+      for (final id in ['i1', 'i2', 'i3']) {
+        expect((await items.getById(id))?.contextId, home.id);
+      }
+    });
+
+    test('restoring a backup from before the merge keeps one context',
+        () async {
+      await listHomeTwice();
+      final snapshot = await backup.export();
+      await mergeDuplicateContexts(db);
+      expect((await contexts.all()).map((c) => c.id), ['c1', 'c2']);
+
+      await backup.import(snapshot);
+
+      expect((await contexts.all()).map((c) => c.id), ['c1', 'c2']);
+      for (final id in ['i1', 'i2', 'i3']) {
+        expect((await items.getById(id))?.contextId, 'c1');
+      }
+    });
   });
 
   test('round-trips Today focus and project review (format v7)', () async {
@@ -111,13 +249,220 @@ void main() {
     await items.setFocusedAt({'i1': focusedAt});
 
     final snapshot = await backup.export();
-    expect(snapshot['version'], 8);
+    expect(snapshot['version'], BackupService.formatVersion);
     await items.delete('i1');
     await projects.delete('p1');
     await backup.import(snapshot);
 
     expect((await items.getById('i1'))!.focusedAt, focusedAt);
     expect((await projects.getById('p1'))!.lastReviewedAt, reviewedAt);
+  });
+
+  test('round-trips project sequential mode (format v10)', () async {
+    final projects = ProjectRepository(db);
+    final now = DateTime(2026, 5, 14);
+    for (final (id, sequential) in [('seq', true), ('par', false)]) {
+      await projects.upsert(Project(
+        id: id,
+        title: id,
+        status: ProjectStatus.active,
+        sequential: sequential,
+        createdAt: now,
+        updatedAt: now,
+      ));
+    }
+
+    final snapshot = await backup.export();
+    expect(snapshot['version'], BackupService.formatVersion);
+    await projects.delete('seq');
+    await projects.delete('par');
+    await backup.import(snapshot);
+
+    expect((await projects.getById('seq'))!.sequential, isTrue);
+    expect((await projects.getById('par'))!.sequential, isFalse);
+  });
+
+  test('restore clears a Project Area missing from backup and device',
+      () async {
+    final projects = ProjectRepository(db);
+    final now = DateTime(2026, 5, 14);
+    await AreaRepository(db).upsert(const Area(id: 'kept', name: 'Kept'));
+    for (final (id, area) in [('p1', 'kept'), ('p2', 'ghost')]) {
+      await projects.upsert(Project(
+        id: id,
+        title: id,
+        status: ProjectStatus.active,
+        areaId: area,
+        createdAt: now,
+        updatedAt: now,
+      ));
+    }
+    final snapshot = await backup.export();
+
+    await backup.import(snapshot);
+
+    expect((await projects.getById('p1'))!.areaId, 'kept');
+    expect((await projects.getById('p2'))!.areaId, isNull);
+  });
+
+  test('restores a pre-v10 backup without the field as parallel', () async {
+    final projects = ProjectRepository(db);
+    final now = DateTime(2026, 5, 14);
+    await projects.upsert(Project(
+      id: 'p1',
+      title: 'Demo',
+      status: ProjectStatus.active,
+      sequential: true,
+      createdAt: now,
+      updatedAt: now,
+    ));
+    final snapshot = await backup.export();
+    snapshot['version'] = 9;
+    for (final m in (snapshot['projects'] as List).cast<Map>()) {
+      m.remove('sequential');
+    }
+    await projects.delete('p1');
+
+    await backup.import(snapshot);
+
+    expect((await projects.getById('p1'))!.sequential, isFalse);
+  });
+
+  group('project sections (format v11)', () {
+    late ProjectRepository projects;
+    late ProjectSectionRepository sections;
+    final now = DateTime(2026, 5, 14);
+    Item action(String id, {String? sectionId}) => Item(
+      id: id,
+      title: id,
+      status: ItemStatus.nextAction,
+      projectId: 'p',
+      sectionId: sectionId,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    setUp(() async {
+      projects = ProjectRepository(db);
+      sections = ProjectSectionRepository(db);
+      await projects.upsert(Project(
+        id: 'p',
+        title: 'Room',
+        status: ProjectStatus.active,
+        sequential: true,
+        createdAt: now,
+        updatedAt: now,
+      ));
+      await sections.create('p', 'Paint', id: 's1');
+      await sections.create('p', 'Shelves', id: 's2');
+      await backup.items.upsert(action('a', sectionId: 's2'));
+      await backup.items.upsert(action('b'));
+    });
+
+    test('round-trip sections and Item sections', () async {
+      final snapshot = await backup.export();
+      expect(snapshot['version'], 11);
+      await projects.delete('p');
+      await backup.items.delete('a');
+      await backup.items.delete('b');
+
+      await backup.import(snapshot);
+
+      expect(
+        [for (final s in await sections.getForProject('p')) (s.id, s.title)],
+        [('s1', 'Paint'), ('s2', 'Shelves')],
+      );
+      expect((await backup.items.getById('a'))!.sectionId, 's2');
+      expect((await backup.items.getById('b'))!.sectionId, isNull);
+    });
+
+    test('an older backup restores with no new sections', () async {
+      final snapshot = await backup.export();
+      snapshot['version'] = 10;
+      snapshot.remove('projectSections');
+      for (final m in (snapshot['items'] as List).cast<Map>()) {
+        m.remove('sectionId');
+      }
+      await projects.delete('p');
+      await backup.items.delete('a');
+
+      await backup.import(snapshot);
+
+      expect(await sections.all(), isEmpty);
+      expect((await backup.items.getById('a'))!.sectionId, isNull);
+    });
+
+    test('an older backup keeps this device\'s section in place', () async {
+      final snapshot = await backup.export();
+      snapshot.remove('projectSections');
+      for (final m in (snapshot['items'] as List).cast<Map>()) {
+        m.remove('sectionId');
+      }
+
+      await backup.import(snapshot);
+
+      expect((await backup.items.getById('a'))!.sectionId, 's2');
+    });
+
+    test('rejects an Item in a section of another Project', () async {
+      final snapshot = await backup.export();
+      final items = (snapshot['items'] as List).cast<Map>();
+      items.firstWhere((m) => m['id'] == 'a')['projectId'] = null;
+      expect(() => backup.validate(snapshot), throwsFormatException);
+
+      final orphan = await backup.export();
+      (orphan['projectSections'] as List).cast<Map>().first['projectId'] =
+          'missing';
+      expect(() => backup.validate(orphan), throwsFormatException);
+    });
+
+    test('rejects a format newer than this app knows', () async {
+      final snapshot = await backup.export();
+      snapshot['version'] = BackupService.formatVersion + 1;
+      expect(() => backup.validate(snapshot), throwsFormatException);
+    });
+  });
+
+  test('section backups round-trip and older imports preserve filing', () async {
+    final library = ReferenceSectionRepository(db);
+    final now = clock.now();
+    await backup.items.upsert(Item(
+      id: 'r',
+      title: 'Music',
+      status: ItemStatus.reference,
+      createdAt: now,
+      updatedAt: now,
+    ));
+    await library.create(' Songs ');
+    await library.create('songs');
+    await library.create('Books');
+    await library.file('r', 'books');
+    await expectLater(
+      library.moveWithUndo(['r', 'missing'], newName: 'Draft'),
+      throwsA(isA<Exception>()),
+    );
+    expect(await library.watchFilings().first, {'r': 'books'});
+    expect((await library.watchSections().first).containsKey('draft'), isFalse);
+    await library.rename('songs', 'Songss');
+    await library.file('r', 'songss');
+    await library.rename('songss', 'Songs');
+    final snapshot = await backup.export();
+    await db.delete(db.referenceSections).go();
+    await backup.import(snapshot);
+    expect(await library.watchSections().first, {'songs': 'Songs', 'books': 'Books'});
+    expect(await library.watchFilings().first, {'r': 'songs'});
+    final legacy = Map<String, Object?>.from(snapshot)
+      ..remove('referenceSections')
+      ..['version'] = 8;
+    final row = Map<String, Object?>.from(
+      (snapshot['items']! as List).single as Map,
+    )..remove('referenceSectionId');
+    legacy['items'] = [row];
+    await backup.import(legacy);
+    expect(await library.watchFilings().first, {'r': 'songs'});
+    row['referenceSectionId'] = null;
+    await backup.import(legacy);
+    expect(await library.watchFilings().first, isEmpty);
   });
 
   group('tags (format v8)', () {
@@ -148,7 +493,7 @@ void main() {
 
     test('round-trips tags, people, and item links', () async {
       final snapshot = await backup.export();
-      expect(snapshot['version'], 8);
+      expect(snapshot['version'], BackupService.formatVersion);
       await items.deleteAll(['i1', 'i2']);
       await tags.delete('t1');
       await tags.delete('t2');

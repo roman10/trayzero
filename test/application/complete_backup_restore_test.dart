@@ -91,7 +91,11 @@ void main() {
       ),
     );
     await ItemRepository(source, clock).upsert(
-      item('Portable task').copyWith(projectId: 'project', contextId: 'ctx'),
+      item('Portable task').copyWith(
+        projectId: 'project',
+        contextId: 'ctx',
+        areaId: 'area',
+      ),
     );
     for (final kind in AttachmentKind.values) {
       final a = Attachment(
@@ -118,6 +122,22 @@ void main() {
     return backup(source, sourceFiles).export();
   }
 
+  test('restore preserves a local assignment when the field is absent', () async {
+    final raw = await snapshot();
+    final service = backup(target, targetFiles);
+    await service.import(raw);
+    final items = ItemRepository(target, clock);
+    final row = (raw['items']! as List).single as Map<String, Object?>;
+
+    row.remove('areaId');
+    await service.import(raw);
+    expect((await items.getById('i'))!.areaId, 'area');
+
+    row['areaId'] = null;
+    await service.import(raw);
+    expect((await items.getById('i'))!.areaId, isNull);
+  });
+
   test(
     'fresh-device JSON restore preserves all attachment bytes and Review history',
     () async {
@@ -134,6 +154,7 @@ void main() {
         (await ItemRepository(target, clock).getById('i'))!.projectId,
         'project',
       );
+      expect((await ItemRepository(target, clock).getById('i'))!.areaId, 'area');
       expect(
         (await ProjectRepository(target).getById('project'))!.areaId,
         'area',

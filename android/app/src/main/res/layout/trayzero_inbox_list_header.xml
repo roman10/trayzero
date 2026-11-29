@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical">
+
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1">
+
+        <TextView
+            android:id="@+id/inbox_list_header"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:paddingStart="6dp"
+            android:paddingEnd="4dp"
+            android:gravity="center_vertical"
+            android:text="@string/inbox_widget_inbox"
+            android:textColor="@color/today_widget_accent"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:ellipsize="end"
+            android:maxLines="1" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/inbox_list_open"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+
+            <ImageView
+                android:id="@+id/inbox_list_header_undo"
+                android:layout_width="48dp"
+                android:layout_height="match_parent"
+                android:scaleType="center"
+                android:src="@drawable/ic_widget_undo"
+                android:visibility="invisible" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/inbox_list_header_process"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:minWidth="48dp"
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp"
+        android:gravity="center"
+        android:text="@string/shortcut_process_short"
+        android:contentDescription="@string/shortcut_process_long"
+        android:textColor="@color/today_widget_accent"
+        android:textSize="14sp"
+        android:maxLines="1"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/inbox_list_capture"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:minWidth="48dp"
+        android:maxWidth="135dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:background="@drawable/today_widget_button_background"
+        android:text="@string/inbox_widget_capture"
+        android:textAllCaps="false"
+        android:textSize="14sp"
+        android:textColor="@color/today_widget_on_accent"
+        android:ellipsize="end"
+        android:maxLines="1" />
+</LinearLayout>

@@ -186,6 +186,102 @@ void main() {
     expect(env.scheduler.cancelled, contains(notificationIdFor('r1', 2)));
   });
 
+  // A next action cannot carry a hard date and the button runs headless, so
+  // a Ready item that also has a deadline is filed in Calendar instead of
+  // silently losing the date and its Due: reminder.
+  group('Move to Next Actions on an item with a deadline', () {
+    Future<void> tapMove(String id) {
+      final c = env.container();
+      return HandleNotificationResponse(
+        scheduler: env.scheduler,
+        completeItem: c.read(completeItemProvider),
+        moveToNextActions: c.read(moveItemToNextActionsProvider),
+        clock: env.clock,
+        navigate: (_) {},
+      ).call(event(
+        NotificationPayload(
+          kind: NotificationKind.ready,
+          itemId: id,
+          title: 'Ready',
+          body: '',
+        ),
+        actionId: NotificationAction.moveToNextActions.id,
+      ));
+    }
+
+    test('files it in Calendar and keeps the date and Due: reminder',
+        () async {
+      final items = env.container().read(itemRepositoryProvider);
+      final due = DateTime(2026, 5, 22, 17);
+      await items.upsert(
+        anItem(
+          id: 'd1',
+          status: ItemStatus.someday,
+          dueAt: due,
+          deferUntil: DateTime(2026, 5, 19, 8),
+        ),
+      );
+
+      await tapMove('d1');
+
+      final moved = await items.getById('d1');
+      expect(moved!.status, ItemStatus.calendar);
+      expect(moved.dueAt, due);
+      expect(moved.deferUntil, isNull);
+      expect(
+        env.scheduler.scheduled.map((s) => (s.id, s.at)),
+        contains((notificationIdFor('d1', 1), due)),
+      );
+      expect(env.scheduler.cancelled, contains(notificationIdFor('d1', 2)));
+      expect(
+        env.scheduler.cancelled,
+        isNot(contains(notificationIdFor('d1', 1))),
+      );
+    });
+
+    test('keeps a past deadline so the item shows as overdue', () async {
+      final items = env.container().read(itemRepositoryProvider);
+      final due = DateTime(2026, 5, 18, 17);
+      await items.upsert(
+        anItem(
+          id: 'd2',
+          status: ItemStatus.waiting,
+          dueAt: due,
+          deferUntil: DateTime(2026, 5, 19, 8),
+        ),
+      );
+
+      await tapMove('d2');
+
+      final moved = await items.getById('d2');
+      expect(moved!.status, ItemStatus.calendar);
+      expect(moved.dueAt, due);
+    });
+
+    test('keeps a repeating item\'s defer anchor as before', () async {
+      final items = env.container().read(itemRepositoryProvider);
+      final due = DateTime(2026, 5, 22, 17);
+      final defer = DateTime(2026, 5, 19);
+      await items.upsert(
+        anItem(
+          id: 'd3',
+          status: ItemStatus.calendar,
+          recurrence: Recurrence.weekly,
+          dueAt: due,
+          deferUntil: defer,
+        ),
+      );
+
+      await tapMove('d3');
+
+      final moved = await items.getById('d3');
+      expect(moved!.status, ItemStatus.calendar);
+      expect(moved.dueAt, due);
+      expect(moved.deferUntil, defer);
+      expect(moved.recurrence, Recurrence.weekly);
+    });
+  });
+
   test('an undecodable payload is a no-op', () async {
     final b = build();
     await b.handler.call((payload: 'garbage', actionId: null, id: 1));

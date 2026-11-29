@@ -71,12 +71,29 @@ void main() {
         final l10n = AppLocalizations.of(
           tester.element(find.byType(IntervalStepper)),
         );
-        expect(find.text(cadence.localizedInterval(l10n, 2)), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(cadence.localizedInterval(l10n, 2)),
+          findsOneWidget,
+        );
+        final field = find.descendant(
+          of: find.byType(IntervalStepper),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(field, '1000');
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.repeatNumberRangeError(1)), findsOneWidget);
+        expect(interval, 2);
+        await tester.enterText(field, '2');
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.repeatNumberRangeError(1)), findsNothing);
         await tester.ensureVisible(find.byTooltip(l10n.increaseRepeatInterval));
         await tester.tap(find.byTooltip(l10n.increaseRepeatInterval));
         await tester.pumpAndSettle();
         expect(interval, 3);
-        expect(find.text(cadence.localizedInterval(l10n, 3)), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(cadence.localizedInterval(l10n, 3)),
+          findsOneWidget,
+        );
         if (cadence == Recurrence.weekly) {
           final monday = find.widgetWithText(
             FilterChip,
@@ -103,11 +120,25 @@ void main() {
           expect(week, -1);
           expect(weekday, DateTime.tuesday);
         }
+        final countField = find.descendant(
+          of: find.byType(RecurrenceEndPicker),
+          matching: find.byType(TextField),
+        );
+        await tester.ensureVisible(countField);
+        await tester.enterText(countField, '1');
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.repeatNumberRangeError(2)), findsOneWidget);
+        expect(count, 10);
+        await tester.enterText(countField, '10');
+        await tester.pumpAndSettle();
         await tester.ensureVisible(find.byTooltip(l10n.increaseRepeatCount));
         await tester.tap(find.byTooltip(l10n.increaseRepeatCount));
         await tester.pumpAndSettle();
         expect(count, 11);
-        expect(find.text(l10n.repeatAfterOccurrences(11)), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(l10n.repeatAfterOccurrences(11)),
+          findsOneWidget,
+        );
         expect(tester.takeException(), null);
       });
     }

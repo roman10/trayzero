@@ -48,7 +48,9 @@ void main() {
       buildNumber: '57',
       buildSignature: '',
     );
-    env = await TestEnv.create(prefsValues: {'onboarding_complete_v1': true});
+    env = await TestEnv.create(
+      prefsValues: {'onboarding_complete_v1': true, 'today_enabled': true},
+    );
     prompter = _Prompter();
     container = env.container([
       appReviewPrompterProvider.overrideWithValue(prompter),

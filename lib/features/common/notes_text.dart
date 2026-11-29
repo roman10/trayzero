@@ -13,42 +13,31 @@ import 'package:url_launcher/url_launcher.dart';
 class NotesText extends StatelessWidget {
   const NotesText({
     required this.text,
-    required this.baseStyle,
+    this.baseStyle,
+    this.enableLinks = true,
     this.maxLines,
     this.overflow,
     super.key,
   });
 
   final String text;
-  final TextStyle baseStyle;
+  final TextStyle? baseStyle;
+  final bool enableLinks;
   final int? maxLines;
   final TextOverflow? overflow;
 
-  Future<void> _open(BuildContext context, LinkableElement link) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final uri = Uri.parse(link.url);
-      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!ok) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text("Couldn't open link")),
-        );
-      }
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't open link")),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    final style = baseStyle ?? DefaultTextStyle.of(context).style;
+    if (!enableLinks) {
+      return Text(text, style: style, maxLines: maxLines, overflow: overflow);
+    }
     final scheme = Theme.of(context).colorScheme;
     // flutter_linkify's Linkify hardcodes textScaleFactor: 1.0, which would
     // make notes ignore the OS font-size setting (unlike the plain Text it
     // replaced). Derive the linear factor at the card's font size so links
     // scale with accessibility text settings like the rest of the app.
-    final fontSize = baseStyle.fontSize ?? 14.0;
+    final fontSize = style.fontSize ?? 14.0;
     final textScaleFactor =
         MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
     return Linkify(
@@ -57,13 +46,77 @@ class NotesText extends StatelessWidget {
       overflow: overflow ?? TextOverflow.clip,
       textScaleFactor: textScaleFactor,
       linkifiers: const [UrlLinkifier(), EmailLinkifier()],
-      style: baseStyle,
-      linkStyle: baseStyle.copyWith(
+      style: style,
+      linkStyle: style.copyWith(
         color: scheme.primary,
         decoration: TextDecoration.underline,
         decorationColor: scheme.primary,
       ),
-      onOpen: (link) => _open(context, link),
+      onOpen: (link) => _openLink(context, link.url),
+    );
+  }
+}
+
+Future<void> _openLink(BuildContext context, String url) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final ok = await launchUrl(
+      Uri.parse(url),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!ok) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't open link")),
+      );
+    }
+  } catch (_) {
+    messenger.showSnackBar(const SnackBar(content: Text("Couldn't open link")));
+  }
+}
+
+/// A reference may store a shared website entirely in its title.
+class ReferenceTitle extends StatelessWidget {
+  const ReferenceTitle(
+    this.title, {
+    this.style,
+    this.enableLinks = true,
+    super.key,
+  });
+
+  final String title;
+  final TextStyle? style;
+  final bool enableLinks;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = title.trim();
+    final uri = Uri.tryParse(value);
+    if (!enableLinks ||
+        uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty ||
+        value.contains(RegExp(r'\s')) ||
+        value.endsWith('…')) {
+      return Text(title, style: style);
+    }
+
+    final color = Theme.of(context).colorScheme.primary;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Semantics(
+        link: true,
+        child: InkWell(
+          onTap: () => _openLink(context, value),
+          child: Text(
+            title,
+            style: (style ?? const TextStyle()).copyWith(
+              color: color,
+              decoration: TextDecoration.underline,
+              decorationColor: color,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

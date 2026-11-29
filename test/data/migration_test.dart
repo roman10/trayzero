@@ -6,6 +6,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/core/search_text.dart';
 import 'package:cleartray/data/db/database.dart';
+import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/data/repositories/review_repository.dart';
@@ -15,7 +16,8 @@ import 'package:cleartray/domain/entities/entities.dart';
 /// Opens older SQLite schemas through the same Drift migration used by the app.
 void main() {
   test(
-    'v14 → v15 adds Item indexes and keeps every row and column unchanged',
+    'v14 upgrade adds Item Areas, indexes, widget receipts, sequential '
+    'projects and project sections and preserves user data',
     () async {
       final directory = await Directory.systemTemp.createTemp('migration_v14_');
       addTearDown(() => directory.delete(recursive: true));
@@ -26,9 +28,21 @@ void main() {
       addTearDown(raw.dispose);
       expect(raw.select('PRAGMA user_version').single['user_version'], 14);
 
-      const newIndexes = {
+      const newSchemaEntries = {
         'index:items_project_id',
         'index:items_status_completed_at',
+        'table:inbox_widget_receipts',
+        'index:sqlite_autoindex_inbox_widget_receipts_1',
+        'index:inbox_widget_successor',
+        'table:reference_sections',
+        'table:reference_filings',
+        'index:sqlite_autoindex_reference_sections_1',
+        'index:sqlite_autoindex_reference_filings_1',
+        'trigger:inbox_widget_reopened',
+        'trigger:inbox_widget_successor_edited',
+        'table:project_sections',
+        'index:sqlite_autoindex_project_sections_1',
+        'index:project_sections_project_id',
       };
       final tables = [
         for (final row in raw.select(
@@ -54,7 +68,7 @@ void main() {
       };
       final rowsBefore = snapshot();
       final schemaBefore = schemaOf(raw);
-      expect(schemaBefore.keys.toSet().intersection(newIndexes), isEmpty);
+      expect(schemaBefore.keys.toSet().intersection(newSchemaEntries), isEmpty);
 
       // Keep the fixture representative of every v14 table and column.
       for (final entry in rowsBefore.entries) {
@@ -89,16 +103,45 @@ void main() {
         await migrated.close();
       }
 
-      expect(raw.select('PRAGMA user_version').single['user_version'], 15);
-      expect(snapshot(), rowsBefore);
+      expect(
+        raw.select('PRAGMA user_version').single['user_version'],
+        migrated.schemaVersion,
+      );
+      final rowsAfter = snapshot();
+      for (final item in rowsAfter['items']!) {
+        expect(item, containsPair('area_id', null));
+        item.remove('area_id');
+        expect(item, containsPair('priority', null));
+        item.remove('priority');
+        // v22: every existing Item is in no project section.
+        expect(item, containsPair('section_id', null));
+        item.remove('section_id');
+      }
+      for (final batch in rowsAfter['import_batches']!) {
+        expect(batch, containsPair('mindwtr_receipt', null));
+        batch.remove('mindwtr_receipt');
+      }
+      // v21 adds `projects.sequential`; every existing project is parallel.
+      for (final project in rowsAfter['projects']!) {
+        expect(project, containsPair('sequential', 0));
+        project.remove('sequential');
+      }
+      expect(rowsAfter, rowsBefore);
       final schemaAfter = schemaOf(raw);
       expect(
         schemaAfter.keys.toSet().difference(schemaBefore.keys.toSet()),
-        newIndexes,
+        newSchemaEntries,
       );
       expect(
-        Map.of(schemaAfter)..removeWhere((key, _) => newIndexes.contains(key)),
-        schemaBefore,
+        Map.of(schemaAfter)
+          ..removeWhere((key, _) => newSchemaEntries.contains(key))
+          ..remove('table:items')
+          ..remove('table:import_batches')
+          ..remove('table:projects'),
+        schemaBefore
+          ..remove('table:items')
+          ..remove('table:import_batches')
+          ..remove('table:projects'),
       );
       expect(raw.select('PRAGMA foreign_key_check'), isEmpty);
       expect(raw.select('PRAGMA integrity_check').single.values.single, 'ok');
@@ -113,9 +156,170 @@ void main() {
       } finally {
         await freshDb.close();
       }
-      expect(schemaOf(fresh), schemaAfter);
+      expect(
+        fresh.select('PRAGMA table_info(items)'),
+        raw.select('PRAGMA table_info(items)'),
+      );
+      expect(
+        fresh.select('PRAGMA foreign_key_list(items)'),
+        raw.select('PRAGMA foreign_key_list(items)'),
+      );
+      expect(
+        fresh.select('PRAGMA table_info(import_batches)'),
+        raw.select('PRAGMA table_info(import_batches)'),
+      );
+      expect(
+        fresh.select('PRAGMA table_info(projects)'),
+        raw.select('PRAGMA table_info(projects)'),
+      );
+      expect(
+        schemaOf(fresh)
+          ..remove('table:items')
+          ..remove('table:import_batches')
+          ..remove('table:projects'),
+        schemaAfter
+          ..remove('table:items')
+          ..remove('table:import_batches')
+          ..remove('table:projects'),
+      );
     },
   );
+
+  test(
+    'v19 upgrade retains duplicate detection for older import batches',
+    () async {
+      final raw = sqlite3.openInMemory();
+      addTearDown(raw.dispose);
+      AppDatabase open() => AppDatabase.forTesting(
+        NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+      );
+      final seed = open();
+      await seed.into(seed.importBatches).insert(
+        ImportBatchesCompanion.insert(
+          id: 'earlier',
+          fingerprint: 'original-export',
+        ),
+      );
+      await seed.close();
+      raw.execute('ALTER TABLE import_batches DROP COLUMN mindwtr_receipt');
+      raw.execute('PRAGMA user_version = 19');
+
+      final upgraded = open();
+      addTearDown(upgraded.close);
+      final batch = await upgraded.select(upgraded.importBatches).getSingle();
+      expect(batch.id, 'earlier');
+      expect(batch.fingerprint, 'original-export');
+      expect(batch.receipt, isNull);
+    },
+  );
+
+  test('v20 → v21 adds sequential projects, defaulting to parallel', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    final now = DateTime(2026, 11, 28, 8);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    final seed = open();
+    await ProjectRepository(seed).upsert(
+      Project(
+        id: 'p',
+        title: 'Garage',
+        status: ProjectStatus.active,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await seed.close();
+    raw.execute('ALTER TABLE projects DROP COLUMN sequential');
+    raw.execute('PRAGMA user_version = 20');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final projects = ProjectRepository(migrated);
+    final project = (await projects.getById('p'))!;
+    expect(project.title, 'Garage');
+    expect(project.sequential, isFalse);
+
+    await projects.setSequential('p', true, now);
+    expect((await projects.getById('p'))!.sequential, isTrue);
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+  });
+
+  test('v22 → v23 merges contexts listed twice by a restore', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    final now = DateTime(2026, 11, 29, 8);
+    final edited = DateTime(2026, 11, 1);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    final seed = open();
+    // A 1.0.10 restore onto a fresh install: the seeded copies beside the
+    // backup's, which carry the user's Items and customizations.
+    await ContextRepository(seed).upsertAll(const [
+      GtdContext(id: 'seed-home', name: '@home', icon: 'home', color: 1,
+          sortOrder: 3),
+      GtdContext(id: 'backup-home', name: '@home', icon: 'cottage', color: 7,
+          sortOrder: 3),
+      // Both untouched: the lower id wins the tie.
+      GtdContext(id: 'seed-phone', name: '@phone', icon: 'phone', color: 2),
+      GtdContext(id: 'backup-phone', name: '@phone', icon: 'phone', color: 2),
+      // Not exactly the same name, so not merged.
+      GtdContext(id: 'upper-home', name: '@Home', icon: 'label', color: 3),
+      GtdContext(id: 'garage', name: '@garage', icon: 'label', color: 4),
+    ]);
+    final items = ItemRepository(seed, FakeClock(now));
+    Item item(String id, String? contextId) => Item(
+      id: id,
+      title: id,
+      status: ItemStatus.nextAction,
+      contextId: contextId,
+      createdAt: edited,
+      updatedAt: edited,
+    );
+    await items.upsertAll([
+      item('fix-gate', 'backup-home'),
+      item('water-plants', 'backup-home'),
+      item('added-after-restore', 'seed-home'),
+      item('recased', 'upper-home'),
+      item('sweep', 'garage'),
+      item('loose', null),
+    ]);
+    await seed.close();
+    raw.execute('PRAGMA user_version = 22');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final contexts = {
+      for (final c in await ContextRepository(migrated).all()) c.id: c,
+    };
+    expect(contexts.keys.toSet(),
+        {'backup-home', 'backup-phone', 'upper-home', 'garage'});
+    final home = contexts['backup-home']!;
+    expect([home.name, home.icon, home.color, home.sortOrder],
+        ['@home', 'cottage', 7, 3]);
+    final upgraded = ItemRepository(migrated, FakeClock(now));
+    final contextOf = {
+      for (final i in await upgraded.allRestorable()) i.id: i.contextId,
+    };
+    expect(contextOf, {
+      'fix-gate': 'backup-home',
+      'water-plants': 'backup-home',
+      'added-after-restore': 'backup-home',
+      'recased': 'upper-home',
+      'sweep': 'garage',
+      'loose': null,
+    });
+    expect((await upgraded.getById('added-after-restore'))!.updatedAt, edited);
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+  });
 
   test(
     'v13 → v14 adds persistent import history without changing items',
@@ -539,7 +743,10 @@ void main() {
     addTearDown(migrated.close);
     await migrated.customSelect('SELECT 1').get();
 
-    expect(raw.select('PRAGMA user_version').single['user_version'], 15);
+    expect(
+      raw.select('PRAGMA user_version').single['user_version'],
+      migrated.schemaVersion,
+    );
     expect(
       raw.select('SELECT rowid, * FROM items').map(Map.of).toList(),
       rowsBefore,

@@ -18,6 +18,7 @@ import '../features/process/process_inbox_screen.dart';
 import '../features/projects/organize_actions_screen.dart';
 import '../features/projects/projects_screen.dart';
 import '../features/review/review_screen.dart';
+import '../features/review/reference_library.dart';
 import '../features/review/weekly_review_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_controller.dart';
@@ -43,6 +44,19 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: onboardingComplete ? '/inbox' : '/onboarding',
     routes: [
       GoRoute(
+        path: '/review/reference',
+        builder: (_, _) => const ReferenceLibrary(),
+        routes: [
+          GoRoute(
+            path: 'list',
+            builder: (_, state) => ReferenceLibrary(
+              browseItems: true,
+              sectionId: state.uri.queryParameters['section'],
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
         path: '/review/weekly',
         name: 'weekly-review',
         parentNavigatorKey: _rootKey,
@@ -55,14 +69,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/capture',
-        name: 'capture',
-        parentNavigatorKey: _rootKey,
-        pageBuilder: (context, state) => MaterialPage(
-          fullscreenDialog: true,
-          child: CaptureScreen(
-            initialText: state.uri.queryParameters['text'],
-          ),
-        ),
+        redirect: (_, state) =>
+            state.uri.replace(path: '/inbox/capture').toString(),
       ),
       GoRoute(
         path: '/item/:id',
@@ -78,11 +86,19 @@ final routerProvider = Provider<GoRouter>((ref) {
             return ProjectItemWorkspace(itemId: id, projectId: projectId);
           }
           final source = state.uri.queryParameters['workspace'];
-          if (source == 'inbox' || source == 'do' || source == 'search') {
+          if (source == 'inbox' ||
+              source == 'do' ||
+              source == 'search' ||
+              source == 'reference') {
+            final section = state.uri.queryParameters['section'];
             final offset = state.extra is double ? state.extra as double : 0.0;
             return ItemWorkspace(
               itemId: id,
-              queryParameters: {'workspace': source!},
+              queryParameters: {
+                'workspace': source!,
+                if (source == 'reference' && section != null)
+                  'section': section,
+              },
               routeExtra: state.extra,
               minPrimaryWidth: source == 'inbox' ? 240 : 320,
               navigationLocation: source == 'search' ? null : '/$source',
@@ -93,6 +109,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                   initialScrollOffset: offset,
                 ),
                 'do' => EngageScreen(
+                  onOpenItem: select,
+                  selectedItemId: id,
+                  initialScrollOffset: offset,
+                ),
+                'reference' => ReferenceLibrary(
+                  basePath: referenceTabPath,
+                  browseItems: section != null,
+                  sectionId: section,
                   onOpenItem: select,
                   selectedItemId: id,
                   initialScrollOffset: offset,
@@ -118,6 +142,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/today/plan',
         name: 'daily-plan',
         parentNavigatorKey: _rootKey,
+        // Stale widgets, shortcuts, and App Intents can still ask for the
+        // plan after Today is turned off; land on Do instead.
+        redirect: (_, _) => ref.read(todayEnabledProvider) ? null : '/do',
         builder: (_, _) => const DailyPlanScreen(),
       ),
       GoRoute(
@@ -176,7 +203,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/settings/import',
         name: 'app-import',
         parentNavigatorKey: _rootKey,
-        builder: (_, _) => const AppImportScreen(),
+        builder: (_, state) => AppImportScreen(
+          fromOnboarding: state.uri.queryParameters['onboarding'] == '1',
+        ),
       ),
       GoRoute(
         path: '/settings/import/:source',
@@ -188,6 +217,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             ? '/settings/import'
             : null,
         builder: (_, state) => AppImportSourceScreen(
+          fromOnboarding: state.uri.queryParameters['onboarding'] == '1',
           source: ImportSourceApp.values.byName(
             state.pathParameters['source']!,
           ),
@@ -197,7 +227,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/settings/appearance',
         name: 'appearance',
         parentNavigatorKey: _rootKey,
-        builder: (_, _) => const AppearanceScreen(),
+        pageBuilder: (_, state) => _AppearancePage(
+          key: state.pageKey,
+          name: state.name ?? state.path,
+          arguments: <String, String>{
+            ...state.pathParameters,
+            ...state.uri.queryParameters,
+          },
+          restorationId: state.pageKey.value,
+          child: const AppearanceScreen(),
+        ),
       ),
       GoRoute(
         path: '/settings/reminders',
@@ -241,12 +280,39 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'inbox',
             pageBuilder: (_, _) =>
                 _noTransitionPage(const InboxScreen()),
+            routes: [
+              GoRoute(
+                path: 'capture',
+                name: 'capture',
+                parentNavigatorKey: _rootKey,
+                pageBuilder: (_, state) => CapturePage(
+                  key: state.pageKey,
+                  initialText: state.uri.queryParameters['text'],
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: '/do',
             name: 'do',
             pageBuilder: (_, _) =>
                 _noTransitionPage(const EngageScreen()),
+          ),
+          GoRoute(
+            path: '/reference',
+            pageBuilder: (_, _) => _noTransitionPage(
+              const ReferenceLibrary(basePath: referenceTabPath),
+            ),
+            routes: [
+              GoRoute(
+                path: 'list',
+                builder: (_, state) => ReferenceLibrary(
+                  basePath: referenceTabPath,
+                  browseItems: true,
+                  sectionId: state.uri.queryParameters['section'],
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: '/projects',
@@ -272,6 +338,59 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
+class _AppearancePage extends MaterialPage<void> {
+  const _AppearancePage({
+    required super.key,
+    required super.name,
+    required super.arguments,
+    required super.restorationId,
+    required super.child,
+  });
+
+  @override
+  Route<void> createRoute(BuildContext context) {
+    return Theme.of(context).platform == TargetPlatform.android
+        ? _AppearanceZoomRoute(this)
+        : super.createRoute(context);
+  }
+}
+
+class _AppearanceZoomRoute extends PageRoute<void>
+    with MaterialRouteTransitionMixin<void> {
+  _AppearanceZoomRoute(_AppearancePage page)
+    : super(settings: page, allowSnapshotting: false);
+
+  _AppearancePage get _page => settings as _AppearancePage;
+
+  @override
+  bool get maintainState => _page.maintainState;
+
+  @override
+  Widget buildContent(BuildContext context) => _page.child;
+
+  // Paint both pages live during the zoom. The page underneath owns its own
+  // route and uses this delegate, which must also opt out of snapshotting.
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition => _buildLiveTransition;
+
+  static Widget? _buildLiveTransition(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    bool _,
+    Widget? child,
+  ) {
+    final theme = Theme.of(context);
+    return theme.pageTransitionsTheme.delegatedTransition(theme.platform)?.call(
+      context,
+      animation,
+      secondaryAnimation,
+      false,
+      child,
+    );
+  }
+}
+
 final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 final _shellKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
 
@@ -284,7 +403,7 @@ CustomTransitionPage<void> _noTransitionPage(Widget child) =>
 /// Identifier for each bottom-nav tab. Used to look up its localized label
 /// via [AppLocalizations] in the shell so the const [navTabs] table itself
 /// stays free of locale-bound strings.
-enum NavTabKey { inbox, doIt, projects, review, more }
+enum NavTabKey { inbox, doIt, projects, reference, review, more }
 
 /// Mapping of bottom-nav indices ↔ root paths. [labelKey] picks the
 /// localized label at render time (see `app_shell.dart`).
@@ -322,10 +441,17 @@ const navTabs =
   ),
 ];
 
+const referenceTab = (
+  path: '/reference',
+  labelKey: NavTabKey.reference,
+  icon: Icons.bookmark_outline,
+  filled: Icons.bookmark,
+);
+
 /// The self-contained shell tabs, derived from [navTabs] so the two can
 /// never drift apart. Anything *not* in here is a detail route that lives
 /// on top of a tab.
-final _shellPaths = {for (final t in navTabs) t.path};
+final _shellPaths = {for (final t in navTabs) t.path, referenceTab.path};
 
 /// Whether [location] is one of the self-contained bottom-nav tabs (vs. a
 /// detail route that sits on top of one). Compared by path, so a query
@@ -360,21 +486,32 @@ class DeepLinkStep {
 /// How to open an external deep link so the destination always has a real
 /// screen behind it.
 ///
-/// A shell tab is self-contained, so we just switch to it. Every other
-/// route is a detail screen that pops itself — mark-complete, delete, the
-/// capture sheet closing, or the plain system back gesture. Opened bare via
-/// `.go()` from a notification tap or a home-screen widget on a cold start,
-/// that pop lands on an empty navigator: a black screen. Anchoring a tab
-/// ([anchor], the Inbox by default) beneath it gives the pop somewhere to
-/// return to.
-List<DeepLinkStep> deepLinkPlan(String location, {String anchor = '/inbox'}) =>
-    isShellLocation(location)
-    ? [DeepLinkStep.go(location)]
-    : [DeepLinkStep.go(anchor), DeepLinkStep.push(location)];
+/// Capture is a child of Inbox, so one navigation builds the entire stack
+/// even if the widget link arrives before the first frame. Standalone detail
+/// routes return to [anchor] when they pop. Without one, a More subpage
+/// (`/settings/...`) returns to More, the weekly review wizard returns to the
+/// Review tab, and anything else to Inbox. Because the plan starts with a
+/// `go`, an already-open copy of the destination is replaced, never stacked.
+List<DeepLinkStep> deepLinkPlan(String location, {String? anchor}) {
+  final path = Uri.parse(location).path;
+  if (isShellLocation(location) ||
+      path == '/capture' ||
+      path == '/inbox/capture') {
+    return [DeepLinkStep.go(location)];
+  }
+  final base =
+      anchor ??
+      (path.startsWith('/settings/')
+          ? '/settings'
+          : path == '/review/weekly'
+          ? '/review'
+          : '/inbox');
+  return [DeepLinkStep.go(base), DeepLinkStep.push(location)];
+}
 
 /// Executes [deepLinkPlan] for [location] on [router]. The single funnel
 /// every notification / home-widget deep link goes through.
-void openDeepLink(GoRouter router, String location, {String anchor = '/inbox'}) {
+void openDeepLink(GoRouter router, String location, {String? anchor}) {
   for (final step in deepLinkPlan(location, anchor: anchor)) {
     switch (step.kind) {
       case DeepLinkNav.go:

@@ -461,6 +461,58 @@ void main() {
     },
   );
 
+  testWidgets('Start over is confirmed, then opens a fresh session', (
+    tester,
+  ) async {
+    await openReview(tester, step: WeeklyReviewStep.someday);
+    final original = (await c.read(reviewRepositoryProvider).all()).single;
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Resume weekly review'), findsOneWidget);
+
+    await tester.tap(find.text('Start over'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start the weekly review over?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(
+      (await c.read(reviewRepositoryProvider).all()).single.id,
+      original.id,
+    );
+    expect(find.text('Resume weekly review'), findsOneWidget);
+
+    await tester.tap(find.text('Start over'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Start over').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Step 1 of 7'), findsOneWidget);
+    final rows = await c.read(reviewRepositoryProvider).all();
+    expect(rows.single.id, isNot(original.id));
+    expect(rows.single.currentStep, WeeklyReviewStep.capture);
+  });
+
+  testWidgets('a session from over a week ago offers a fresh review', (
+    tester,
+  ) async {
+    await ReviewRepository(env.db).insert(
+      ReviewLog(
+        id: 'stale',
+        type: ReviewType.weekly,
+        startedAt: env.clock.now().subtract(const Duration(days: 8)),
+        currentStep: WeeklyReviewStep.projects,
+      ),
+    );
+    // openReview taps the plain "Weekly review" card when no step is given.
+    await openReview(tester);
+    expect(find.text('Step 1 of 7'), findsOneWidget);
+    final rows = await c.read(reviewRepositoryProvider).all();
+    expect(rows.single.id, isNot('stale'));
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Resume weekly review'), findsOneWidget);
+    expect(find.text('Start over'), findsOneWidget);
+  });
+
   testWidgets('capture prevents navigation until the write finishes', (
     tester,
   ) async {
@@ -569,6 +621,43 @@ void main() {
       await tester.pump(const Duration(seconds: 6));
     },
   );
+
+  testWidgets('review actions identify the Area of same-named projects', (
+    tester,
+  ) async {
+    final seed = env.container();
+    for (final name in ['Home', 'School']) {
+      await seed
+          .read(areaRepositoryProvider)
+          .upsert(Area(id: name, name: name));
+      await seed
+          .read(projectRepositoryProvider)
+          .upsert(
+            Project(
+              id: name,
+              title: 'Renovation',
+              areaId: name,
+              status: ProjectStatus.active,
+              createdAt: env.clock.now(),
+              updatedAt: env.clock.now(),
+            ),
+          );
+    }
+    await openReview(tester, step: WeeklyReviewStep.projects);
+    for (final name in ['Home', 'School']) {
+      final title = 'Renovation · $name';
+      await tester.ensureVisible(find.text(title));
+      await tester.ensureVisible(
+        find.descendant(
+          of: find.ancestor(of: find.text(title), matching: find.byType(Card)),
+          matching: find.text('Done'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Done · $title'), findsOneWidget);
+      expect(find.bySemanticsLabel('On hold · $title'), findsOneWidget);
+    }
+  });
 
   testWidgets('projects can be marked reviewed; quiet ones are flagged', (
     tester,
@@ -702,6 +791,55 @@ void main() {
       expect(find.text('No next action defined'), findsNothing);
     },
   );
+
+  testWidgets('weekly task actions distinguish inherited and assigned Areas', (
+    tester,
+  ) async {
+    final seed = env.container();
+    for (final name in ['Home', 'School']) {
+      await seed
+          .read(areaRepositoryProvider)
+          .upsert(Area(id: name, name: name));
+    }
+    await seed
+        .read(projectRepositoryProvider)
+        .upsert(
+          Project(
+            id: 'fair',
+            title: 'School fair',
+            areaId: 'School',
+            status: ProjectStatus.active,
+            createdAt: env.clock.now(),
+            updatedAt: env.clock.now(),
+          ),
+        );
+    final items = seed.read(itemRepositoryProvider);
+    for (final status in [ItemStatus.nextAction, ItemStatus.waiting]) {
+      for (final area in [null, 'Home']) {
+        await items.upsert(
+          anItem(
+            id: '${status.name}-$area',
+            title: 'Confirm quote',
+            projectId: 'fair',
+            status: status,
+          ).copyWith(areaId: area),
+        );
+      }
+    }
+    await openReview(tester, step: WeeklyReviewStep.actions);
+    void expectAreaActions() {
+      for (final area in ['School', 'Home']) {
+        expect(
+          find.bySemanticsLabel('Mark Confirm quote · $area done'),
+          findsOneWidget,
+        );
+      }
+    }
+
+    expectAreaActions();
+    await next(tester);
+    expectAreaActions();
+  });
 
   testWidgets('completion Undo still works after leaving the review', (
     tester,

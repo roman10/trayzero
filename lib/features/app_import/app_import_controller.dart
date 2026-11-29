@@ -9,6 +9,7 @@ import '../../application/import_from_app.dart';
 import '../../application/providers.dart';
 import '../../domain/import/import_plan.dart';
 import '../../domain/import/import_resolution.dart';
+import '../settings/settings_controller.dart';
 
 /// Steps of the import-from-another-app flow (ADR 0008).
 enum AppImportStep {
@@ -27,6 +28,8 @@ enum AppImportError {
   unrecognized,
   noTasks,
   unreadable,
+  invalidJson,
+  encrypted,
   writeFailed,
   undoFailed,
   microsoftSignIn,
@@ -68,6 +71,9 @@ class AppImportState {
     this.appleLists = const [],
     this.selectedAppleListIds = const {},
     this.previouslyImported = false,
+    this.viewingHistory = false,
+    this.keptTasks = 0,
+    this.prioritiesTurnedOn = false,
   });
 
   final AppImportStep step;
@@ -79,6 +85,12 @@ class AppImportState {
   final List<AppleRemindersList> appleLists;
   final Set<String> selectedAppleListIds;
   final bool previouslyImported;
+  final bool viewingHistory;
+  final int keptTasks;
+
+  /// The import brought priorities in, so the action-priorities setting was
+  /// switched on to make them visible.
+  final bool prioritiesTurnedOn;
 
   /// Back must not interrupt a write in progress.
   bool get busy =>
@@ -314,6 +326,8 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
           ImportFailure.unrecognized => AppImportError.unrecognized,
           ImportFailure.noTasks => AppImportError.noTasks,
           ImportFailure.unreadable => AppImportError.unreadable,
+          ImportFailure.invalidJson => AppImportError.invalidJson,
+          ImportFailure.encrypted => AppImportError.encrypted,
         },
       );
     } catch (_) {
@@ -340,10 +354,30 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
     }
   }
 
+  /// Reopens a saved receipt from the source page, where it can be undone.
+  void showLastImport(ImportReceipt receipt) {
+    final history = receipt.history;
+    if (history == null || state.busy || state.step != AppImportStep.sources) {
+      return;
+    }
+    state = AppImportState(
+      step: AppImportStep.done,
+      source: history.source,
+      receipt: receipt,
+      viewingHistory: true,
+    );
+  }
+
   /// Writes the previewed plan in one transaction.
   Future<void> confirm() async {
     final plan = state.plan;
-    if (plan == null || state.step != AppImportStep.preview) return;
+    if (plan == null ||
+        state.step != AppImportStep.preview ||
+        !plan.hasImportableData ||
+        (plan.mindwtrDetails != null &&
+            (state.preview?.writesNothing ?? false))) {
+      return;
+    }
     final before = state;
     state = AppImportState(
       step: AppImportStep.importing,
@@ -355,12 +389,41 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
     try {
       final receipt = await _import(plan);
       if (_disposed) return;
+      if (receipt.history != null) ref.invalidate(lastImportProvider);
+      if (plan.mindwtrDetails != null &&
+          receipt.itemIds.isEmpty &&
+          receipt.projectIds.isEmpty &&
+          receipt.areaIds.isEmpty) {
+        final preview = await _import.preview(plan);
+        if (!_disposed) {
+          state = AppImportState(
+            step: AppImportStep.preview,
+            source: before.source,
+            plan: plan,
+            preview: preview,
+          );
+        }
+        return;
+      }
+      // Priorities are off by default, which would hide the ones just
+      // imported. Remember what the import switched on so Undo can restore it.
+      final priorities = ref.read(actionPriorityModeProvider.notifier);
+      final turnedOn =
+          receipt.hasPriorities &&
+          ref.read(actionPriorityModeProvider) == ActionPriorityMode.disabled;
+      if (turnedOn) await priorities.setEnabled(true);
+      await _rememberPrioritiesTurnedOn(
+        receipt,
+        turnedOn ? ref.read(actionPriorityModeProvider) : null,
+      );
+      if (_disposed) return;
       state = AppImportState(
         step: AppImportStep.done,
         source: before.source,
         preview: before.preview,
         previouslyImported: before.previouslyImported,
         receipt: receipt,
+        prioritiesTurnedOn: turnedOn,
       );
     } catch (_) {
       // The transaction rolled back: nothing was added.
@@ -378,6 +441,44 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
     }
   }
 
+  static const _prioritiesMarkerKey = 'import_turned_on_priorities';
+
+  String? _receiptKey(ImportReceipt receipt) =>
+      receipt.batchId ?? receipt.itemIds.firstOrNull;
+
+  /// Stored in preferences (not the receipt) because the switch happens after
+  /// the import transaction commits; it also survives reopening the last
+  /// import. One marker for all sources: each import overwrites or clears
+  /// it, so only the most recent import can switch priorities back off.
+  /// Undoing an older import from another source leaves the setting as is,
+  /// which is the safe side, since a later import may rely on it.
+  Future<void> _rememberPrioritiesTurnedOn(
+    ImportReceipt receipt,
+    ActionPriorityMode? mode,
+  ) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    final key = _receiptKey(receipt);
+    if (mode == null || key == null) {
+      await prefs.remove(_prioritiesMarkerKey);
+    } else {
+      await prefs.setString(_prioritiesMarkerKey, '$key|${mode.name}');
+    }
+  }
+
+  /// Switches priorities back off if this import turned them on and the user
+  /// has not changed the sort since.
+  Future<void> _restorePriorities(ImportReceipt receipt) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    final marker = prefs.getString(_prioritiesMarkerKey);
+    final key = _receiptKey(receipt);
+    if (marker == null || key == null || !marker.startsWith('$key|')) return;
+    await prefs.remove(_prioritiesMarkerKey);
+    final mode = marker.substring(key.length + 1);
+    if (ref.read(actionPriorityModeProvider).name == mode) {
+      await ref.read(actionPriorityModeProvider.notifier).setEnabled(false);
+    }
+  }
+
   /// Removes everything the import added.
   Future<void> undo() async {
     final receipt = state.receipt;
@@ -389,11 +490,19 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
       preview: before.preview,
       previouslyImported: before.previouslyImported,
       receipt: receipt,
+      viewingHistory: before.viewingHistory,
     );
     try {
-      await _import.undo(receipt);
+      final kept = await _import.undo(receipt);
+      await _restorePriorities(receipt);
       if (_disposed) return;
-      state = AppImportState(step: AppImportStep.undone, source: before.source);
+      ref.invalidate(lastImportProvider);
+      state = AppImportState(
+        step: AppImportStep.undone,
+        source: before.source,
+        viewingHistory: before.viewingHistory,
+        keptTasks: kept,
+      );
     } catch (_) {
       if (_disposed) return;
       state = AppImportState(
@@ -402,6 +511,7 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
         preview: before.preview,
         previouslyImported: before.previouslyImported,
         receipt: receipt,
+        viewingHistory: before.viewingHistory,
         error: AppImportError.undoFailed,
       );
     }
@@ -422,3 +532,9 @@ final appImportSourcesProvider = Provider<List<ImportSourceApp>>(
       if (source != ImportSourceApp.appleReminders) source,
   ],
 );
+
+/// The latest import from each source that can still be undone.
+final lastImportProvider = FutureProvider.autoDispose
+    .family<ImportReceipt?, ImportSourceApp>(
+      (ref, source) => ref.watch(importFromAppProvider).latestImport(source),
+    );

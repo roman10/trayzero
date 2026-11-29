@@ -178,8 +178,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get onboardingSeedTitle => '준비 완료';
 
   @override
-  String get onboardingSeedBody =>
-      '기본 컨텍스트(@phone, @computer, @errands, @home, @office, @anywhere, @waiting)가 미리 들어 있어요. 설정에서 추가하거나 수정할 수 있어요.';
+  String onboardingSeedBody(String more, String contexts) {
+    return '기본 컨텍스트(@phone, @computer, @errands, @home, @office, @anywhere, @waiting)가 미리 들어 있어요. $more → $contexts에서 추가하거나 수정할 수 있어요.';
+  }
 
   @override
   String get onboardingSeedSampleLabel => '샘플 프로젝트 만들기';
@@ -198,13 +199,18 @@ class AppLocalizationsKo extends AppLocalizations {
   String get projectSectionOnHold => '보류';
 
   @override
+  String get projectSectionDropped => '중단';
+
+  @override
   String get sampleProjectTitle => 'GTD를 최대한 활용하기';
 
   @override
   String get sampleProjectOutcome => '매일 인박스를 0으로 비우고 매주 금요일에 주간 검토를 진행하기.';
 
   @override
-  String get sampleItemReadPrimer => '설정에서 GTD 입문 안내 읽기';
+  String sampleItemReadPrimer(String guide, String more) {
+    return '$more에서 ‘$guide’ 읽기';
+  }
 
   @override
   String get sampleItemEmptyEmail => '이메일 받은편지함을 여기로 비우기';
@@ -304,6 +310,16 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String linkedInboxItemsSnackbar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count개 항목을 프로젝트에 연결했어요. 처리할 때까지 인박스에 남아 있어요.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String movedItemsSnackbar(int count, String destination) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -316,6 +332,11 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String selectionCountTitle(int count) {
     return '$count개 선택됨';
+  }
+
+  @override
+  String captureShowProjects(int count) {
+    return '프로젝트 $count개 모두 보기';
   }
 
   @override
@@ -379,6 +400,48 @@ class AppLocalizationsKo extends AppLocalizations {
   String get actionableYes => '네 — 실행이 필요함';
 
   @override
+  String get thirdTab => '세 번째 탭';
+
+  @override
+  String get referenceInReview => '검토에서 참고 자료를 열 수 있어요.';
+
+  @override
+  String get projectsInMore => '더보기에서 프로젝트를 열 수 있어요.';
+
+  @override
+  String get referenceRename => '섹션 이름 변경';
+
+  @override
+  String get referenceRemove => '섹션 삭제';
+
+  @override
+  String referenceRemoveTitle(String name) {
+    return '“$name” 섹션을 삭제할까요?';
+  }
+
+  @override
+  String referenceRemoveBody(int count) {
+    return '미분류로 돌아가는 참고 자료: $count개.';
+  }
+
+  @override
+  String get referenceNameTaken => '같은 이름의 섹션이 이미 있습니다.';
+
+  @override
+  String get referenceFindSection => '섹션 찾기';
+
+  @override
+  String get referenceSearchHint => '섹션, 항목, 메모 검색';
+
+  @override
+  String referenceCreateNamed(String name) {
+    return '“$name” 만들기';
+  }
+
+  @override
+  String get referenceFileIn => '분류 위치…';
+
+  @override
   String get actionableReference => '아니요 — 참고 자료로 보관';
 
   @override
@@ -412,7 +475,26 @@ class AppLocalizationsKo extends AppLocalizations {
   String get capturedLabel => '수집됨';
 
   @override
+  String get processEditCaptured => '제목과 메모 편집';
+
+  @override
   String get engageTitle => '지금 실행';
+
+  @override
+  String engageUpcomingCount(int count) {
+    return '예정된 행동 $count개';
+  }
+
+  @override
+  String engageNextAvailable(String date) {
+    return '다음 행동 시작일은 $date입니다.';
+  }
+
+  @override
+  String get engageViewUpcoming => '예정된 행동 보기';
+
+  @override
+  String get engageUpcomingTitle => '예정된 행동';
 
   @override
   String get engageEmptyTitle => '아직 다음 행동이 없어요';
@@ -594,7 +676,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get somedayEmpty => '언젠가 / 어쩌면 항목이 없어요.';
 
   @override
-  String get referenceEmpty => '참고 자료가 없어요.';
+  String get referenceEmpty => '아직 참고 자료가 없어요';
+
+  @override
+  String get referenceEmptyMessage =>
+      '받은 편지함 항목을 참고 자료로 처리하면 여기에 보관돼요. 원하면 섹션에 넣을 수도 있어요.';
 
   @override
   String get completedThisWeek => '이번 주 완료';
@@ -798,6 +884,60 @@ class AppLocalizationsKo extends AppLocalizations {
   String get weeklyBackupReminderDescription => '매주 일요일 아침에 내보내서 저장하라고 알려드려요.';
 
   @override
+  String notificationDueTitle(String title) {
+    return '마감: $title';
+  }
+
+  @override
+  String notificationSoonTitle(String title) {
+    return '곧 마감: $title';
+  }
+
+  @override
+  String notificationReadyTitle(String title) {
+    return '시작 가능: $title';
+  }
+
+  @override
+  String get notificationReadyBody => '보류된 항목을 이제 진행할 수 있어요.';
+
+  @override
+  String get notificationWeeklyReviewTitle => '주간 검토 시간이에요';
+
+  @override
+  String get notificationWeeklyReviewBody =>
+      '인박스, 목록, 프로젝트를 훑어보고 시스템을 믿을 수 있게 유지하세요.';
+
+  @override
+  String get notificationBackupTitle => 'Trayzero 데이터를 백업하세요';
+
+  @override
+  String notificationBackupBody(String more, String backup) {
+    return '$more → $backup에서 이 기기 밖에 사본을 저장하세요.';
+  }
+
+  @override
+  String get notificationActionSnooze => '1일 후 다시 알림';
+
+  @override
+  String get notificationActionDone => '완료로 표시';
+
+  @override
+  String get notificationActionMoveToNextActions => '다음 행동으로 이동';
+
+  @override
+  String get notificationActionStartReview => '검토 시작';
+
+  @override
+  String get notificationActionBackUpNow => '지금 백업';
+
+  @override
+  String get notificationChannelName => '알림';
+
+  @override
+  String get notificationChannelDescription => '할 일과 검토를 위한 Trayzero 알림';
+
+  @override
   String get importConfirmTitle => '이 백업을 가져올까요?';
 
   @override
@@ -851,6 +991,14 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get titleLabel => '제목';
+
+  @override
+  String get titleRequired => '제목을 입력하세요';
+
+  @override
+  String titleRequiredKeepsPrevious(String title) {
+    return '제목은 필수입니다. 이대로 나가면 “$title”(으)로 유지됩니다.';
+  }
 
   @override
   String get notesLabel => '메모';
@@ -1001,6 +1149,27 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get areaOfFocus => '관심 영역';
+
+  @override
+  String get useProjectArea => '프로젝트 영역 사용';
+
+  @override
+  String projectAreaName(String name) {
+    return '$name (프로젝트에서 상속)';
+  }
+
+  @override
+  String get filterNoArea => '영역 없음';
+
+  @override
+  String get filterAllAreas => '모든 영역';
+
+  @override
+  String get areasUsage =>
+      '작업 및 프로젝트 상세 화면에서 영역을 지정하세요. 다음 행동에서는 영역 필터로 전환할 수 있습니다.';
+
+  @override
   String get areasTitle => '책임 영역';
 
   @override
@@ -1010,8 +1179,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get renameArea => '영역 이름 변경';
 
   @override
-  String get areasEmptyMessage =>
-      '아직 영역이 없어요. 영역은 건강, 커리어, 가족처럼 프로젝트를 묶는 지속적인 책임의 범주예요.';
+  String get areasEmptyMessage => '집, 학교, 개인 등의 영역을 만들어 작업과 프로젝트를 묶으세요.';
 
   @override
   String get areaNameHint => '예: 건강, 커리어, 가족';
@@ -1022,7 +1190,7 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get deleteAreaWarning => '이 영역의 프로젝트는 미분류 상태가 돼요 (삭제되지는 않아요).';
+  String get deleteAreaWarning => '작업과 프로젝트는 유지되며 이 영역에 대한 연결이 해제됩니다.';
 
   @override
   String get contextsTitle => '컨텍스트';
@@ -1053,6 +1221,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get deleteContextWarning => '이 컨텍스트를 사용하는 항목은 컨텍스트를 잃게 돼요.';
+
+  @override
+  String get contextNameTaken => '같은 이름의 컨텍스트가 이미 있습니다.';
 
   @override
   String get calendarSyncTitle => '캘린더 동기화';
@@ -1125,6 +1296,35 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get gtdStage1Body =>
       '신경 쓰이는 것은 무엇이든 인박스에 던져 넣으세요 — 할 일, 아이디어, 걱정. 거르지도, 정리하지도 마세요.';
+
+  @override
+  String get captureHomeScreenTitle => '홈 화면에서 수집';
+
+  @override
+  String get captureAndroidWidgetHelp =>
+      '받은함 위젯을 추가하면 생각을 수집하고 홈 화면으로 돌아갈 수 있어요. 항목 제목도 보려면 위젯 목록에서 받은함 목록을 선택하세요.';
+
+  @override
+  String get captureWidgetManual =>
+      '홈 화면을 길게 누른 후 위젯 → Trayzero → Trayzero 받은함를 선택하세요.';
+
+  @override
+  String get captureAddWidget => '받은함 위젯 추가';
+
+  @override
+  String get captureIosWidgetHelp =>
+      '홈 화면을 길게 누르고 편집 → 위젯 추가를 누른 뒤 Trayzero를 검색해 받은함 위젯을 선택하세요. 항목 제목도 보려면 위젯 목록에서 받은함 목록을 선택하세요.';
+
+  @override
+  String get capturePinShortcutHelp =>
+      '한 번에 열려면 Trayzero의 ‘받은함에 추가’ 동작으로 단축어를 만드세요. 텍스트를 ‘매번 묻기’로 설정하고 단축어 메뉴에서 ‘홈 화면에 추가’를 선택하세요.';
+
+  @override
+  String get captureShortcutsHelp =>
+      '단축어에서 Trayzero를 찾아 ‘받은함에 추가’를 실행하면 Trayzero를 열지 않고 텍스트를 수집할 수 있어요.';
+
+  @override
+  String get captureOpenShortcuts => '단축어 열기';
 
   @override
   String get gtdStage2Body =>
@@ -1334,6 +1534,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get weeklyReviewResume => '주간 검토 이어하기';
 
   @override
+  String get weeklyReviewStartOver => '처음부터 다시 하기';
+
+  @override
+  String get weeklyReviewStartOverTitle => '주간 검토를 처음부터 다시 할까요?';
+
+  @override
+  String get weeklyReviewStartOverBody =>
+      '이 검토의 진행 위치가 지워지고 첫 단계부터 다시 시작합니다. 항목과 프로젝트에 이미 적용한 변경 사항은 그대로 유지됩니다.';
+
+  @override
   String get weeklyReviewProgressSaved => '화면을 나가도 진행 상황이 저장됩니다.';
 
   @override
@@ -1374,6 +1584,11 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get singleStepProject => '아니요 — 프로젝트입니다';
+
+  @override
+  String projectFirstActionTitle(String title) {
+    return '“$title”의 다음 행동 정하기';
+  }
 
   @override
   String get projectRule => '프로젝트는 둘 이상의 행동이 필요하고 1년 안에 달성할 수 있는 결과입니다.';
@@ -1437,6 +1652,11 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get noProject => '프로젝트 없음';
+
+  @override
+  String repeatNumberRangeError(int minimum) {
+    return '$minimum에서 999 사이의 숫자를 입력하세요.';
+  }
 
   @override
   String get decreaseRepeatInterval => '반복 간격 줄이기';
@@ -1999,6 +2219,16 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String importWarnSectionFlow(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '프로젝트 $count개에 순차 섹션과 병렬 섹션이 섞여 있어 모든 섹션을 순서대로 진행하도록 바꾸었습니다',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String importDoneTitle(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2009,7 +2239,26 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get importLastImport => '최근 가져오기';
+
+  @override
+  String get importUndoConfirmTitle => '이 가져오기를 취소할까요?';
+
+  @override
+  String get importUndoHint =>
+      '가져오기를 취소하면 가져온 뒤 변경하지 않은 작업이 삭제됩니다. 수정한 작업은 유지됩니다.';
+
+  @override
+  String importUndoKept(int count) {
+    return '수정한 작업 $count개를 유지했습니다.';
+  }
+
+  @override
   String get importDoneBody => '마음이 바뀌었나요? 실행 취소는 이번 가져오기로 추가된 것만 정확히 제거합니다.';
+
+  @override
+  String get importPrioritiesTurnedOn =>
+      '가져온 우선순위가 보이도록 작업 우선순위를 켰습니다. 더보기 › 워크플로에서 끌 수 있습니다.';
 
   @override
   String get importUndo => '가져오기 취소';
@@ -2022,6 +2271,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get importUndoneBody => '이번 가져오기로 추가된 모든 항목을 제거했습니다.';
+
+  @override
+  String get importRemindersBlockedBody => '가져온 작업의 미리 알림을 받으려면 알림을 켜세요.';
 
   @override
   String get importRemindersFailed => '일부 알림을 아직 예약하지 못했습니다. 다음에 앱을 열 때 설정됩니다.';
@@ -2037,6 +2289,14 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get importErrorUnreadable =>
       '이 파일을 읽을 수 없습니다. 텍스트, CSV 또는 ZIP 내보내기를 선택하세요.';
+
+  @override
+  String get importErrorInvalidJson =>
+      '이 Mindwtr 파일이 손상되었거나 불완전합니다. 백업을 다시 내보낸 뒤 다시 시도하세요.';
+
+  @override
+  String get importErrorEncrypted =>
+      '이 Mindwtr 파일은 암호화되어 있어 Trayzero에서 읽을 수 없습니다. 동기화 파일 대신 Mindwtr에서 설정 → 데이터 → 백업 내보내기(JSON)를 사용하세요.';
 
   @override
   String get importErrorWrite => '가져오기에 실패했습니다. 아무것도 추가되지 않았습니다.';
@@ -2199,7 +2459,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String importWarnDetailsInNotes(int count) {
-    return '작업 $count개의 체크리스트 또는 영역 정보를 메모에 보관합니다';
+    return '작업 $count개의 추가 정보를 메모에 보관합니다';
   }
 
   @override
@@ -2277,7 +2537,28 @@ class AppLocalizationsKo extends AppLocalizations {
       '2분 규칙 다음에 바로 한 가지 행동으로 끝낼 수 있는지 확인합니다.';
 
   @override
+  String get todaySettingTitle => '오늘 및 하루 계획';
+
+  @override
+  String get todaySettingDescription =>
+      '실행에 오늘 보기를 추가합니다. 집중할 항목에 별표를 하고 매일 아침 계획하세요. 선택 사항이며, GTD는 이 기능 없이도 작동합니다.';
+
+  @override
   String get moreGroupData => '데이터';
+
+  @override
+  String get moreGroupWorkflow => '워크플로';
+
+  @override
+  String moreRemindersSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count개 켜짐',
+      zero: '모두 꺼짐',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get moreOn => '켜짐';
@@ -2402,6 +2683,58 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get importSubTickTick => '백업 CSV';
+
+  @override
+  String importMindwtrRepeatedRows(int count) {
+    return '파일에서 건너뛸 중복 행: $count개.';
+  }
+
+  @override
+  String importMindwtrAlreadyImported(int count) {
+    return '이미 가져온 작업: $count개. 이 작업들은 건너뜁니다.';
+  }
+
+  @override
+  String importMindwtrTotal(int imported, int total) {
+    return '작업 $total개 중 $imported개를 가져옵니다';
+  }
+
+  @override
+  String importArchivedTask(String title) {
+    return '‘$title’ 작업은 보관되어 있어 건너뜁니다.';
+  }
+
+  @override
+  String importArchivedTasks(int count) {
+    return '보관된 작업 $count개를 건너뜁니다';
+  }
+
+  @override
+  String importCancelledTask(String title) {
+    return '‘$title’ 작업은 취소되어 건너뜁니다.';
+  }
+
+  @override
+  String importCancelledTasks(int count) {
+    return '취소된 작업 $count개를 건너뜁니다';
+  }
+
+  @override
+  String importOneTimeTask(String title) {
+    return '‘$title’ 작업은 반복 없이 가져옵니다.';
+  }
+
+  @override
+  String importOneTimeTasks(int count) {
+    return '작업 $count개를 반복 없이 가져옵니다';
+  }
+
+  @override
+  String get importStepMindwtr =>
+      'Mindwtr에서 설정 → 데이터 → 백업 내보내기(JSON)를 선택하세요. CSV 내보내기도 사용할 수 있습니다.';
+
+  @override
+  String get importNoteMindwtr => '첫 번째 컨텍스트는 작업에 지정되고 나머지는 태그로 저장됩니다.';
 
   @override
   String get importSubNirvana => 'CSV 또는 JSON 내보내기';
@@ -2626,6 +2959,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get notificationActionEnable => '알림 켜기';
 
   @override
+  String get notificationActionTurnOn => '켜기';
+
+  @override
   String get notificationActionOpenSettings => '설정 열기';
 
   @override
@@ -2730,6 +3066,92 @@ class AppLocalizationsKo extends AppLocalizations {
   String get projectChangeStatus => '상태 변경';
 
   @override
+  String get projectInactiveBanner =>
+      '프로젝트가 다시 진행 중이 될 때까지 이 프로젝트의 행동은 ‘실행’에 표시되지 않아요.';
+
+  @override
+  String get projectMakeActive => '진행 중으로 변경';
+
+  @override
+  String projectStatusChanged(String status) {
+    String _temp0 = intl.Intl.selectLogic(status, {
+      'active': '프로젝트가 다시 진행 중이에요',
+      'onHold': '프로젝트를 보류했어요',
+      'someday': '프로젝트를 ‘언젠가’로 옮겼어요',
+      'done': '프로젝트를 완료로 표시했어요',
+      'dropped': '프로젝트를 중단했어요',
+      'other': '프로젝트 상태를 변경했어요',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get projectModeParallel => '병렬';
+
+  @override
+  String get projectModeSequential => '순차';
+
+  @override
+  String get projectSequentialHint =>
+      '‘실행’에는 첫 번째 미완료 단계만 표시돼요. 드래그해 순서를 바꿀 수 있어요.';
+
+  @override
+  String get projectStepNext => '다음';
+
+  @override
+  String get projectStepQueued => '대기 중';
+
+  @override
+  String get projectStepsSection => '단계';
+
+  @override
+  String get projectAddSection => '섹션 추가';
+
+  @override
+  String get projectSectionNewTitle => '새 섹션';
+
+  @override
+  String get projectSectionRename => '이름 변경';
+
+  @override
+  String get projectSectionRenameTitle => '섹션 이름 변경';
+
+  @override
+  String get projectSectionNameHint => '섹션 이름';
+
+  @override
+  String get projectSectionMoveUp => '위로 이동';
+
+  @override
+  String get projectSectionMoveDown => '아래로 이동';
+
+  @override
+  String get projectSectionDelete => '섹션 삭제';
+
+  @override
+  String projectSectionDeleted(String name) {
+    return '“$name” 섹션을 삭제했어요';
+  }
+
+  @override
+  String projectSectionAddAction(String name) {
+    return '“$name”에 행동 추가';
+  }
+
+  @override
+  String get projectSectionOptions => '섹션 옵션';
+
+  @override
+  String get projectSequentialSectionsHint =>
+      '‘실행’에는 섹션마다 첫 번째 미완료 단계가 표시돼요. 드래그해 순서나 섹션을 바꿀 수 있어요.';
+
+  @override
+  String get itemProjectSection => '섹션';
+
+  @override
+  String get itemProjectSectionNone => '섹션 없음';
+
+  @override
   String get projectAwaitingTooltip => '대기 중 — 대기 또는 예정 항목으로 진행 중';
 
   @override
@@ -2771,6 +3193,21 @@ class AppLocalizationsKo extends AppLocalizations {
       other: '필터 때문에 다음 행동 $count개가 숨겨져 있어요',
     );
     return '$_temp0';
+  }
+
+  @override
+  String engageQueuedStepsHidden(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '대기 중인 프로젝트 단계 $count개 숨김',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String completedNextUp(String title) {
+    return '완료했어요. 다음: $title';
   }
 
   @override
@@ -2943,7 +3380,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get restoreFolderReading => '읽는 중…';
 
   @override
-  String get onboardingRestoreAction => '다른 기기에서 오셨나요? 백업 복원';
+  String get onboardingRestoreAction => 'Trayzero 백업 복원';
 
   @override
   String folderBackupStale(int days) {
@@ -3275,4 +3712,134 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get sendFeedback => '의견 보내기';
+
+  @override
+  String get referenceBrowse => '전체 보기';
+
+  @override
+  String referenceBrowseCount(int count) {
+    return '참고 자료 $count개 모두 보기';
+  }
+
+  @override
+  String get referenceNewSection => '새 섹션';
+
+  @override
+  String get referenceFile => '섹션 선택';
+
+  @override
+  String get referenceSectionLabel => '섹션';
+
+  @override
+  String get referenceAll => '모든 참고 자료';
+
+  @override
+  String get referenceUnfiled => '미분류';
+
+  @override
+  String get referenceLoadError => '참고 자료를 불러오지 못했습니다.';
+
+  @override
+  String backupReferenceSections(int count) {
+    return '참고 자료 섹션 ($count)';
+  }
+
+  @override
+  String get prioritySection => '우선순위';
+
+  @override
+  String get actionPriorities => '행동 우선순위 사용';
+
+  @override
+  String get actionPrioritiesDescription =>
+      '명료화할 때 우선순위를 지정하고 다음 행동을 중요도순으로 정렬합니다.';
+
+  @override
+  String get highestPriorityFirst => '높은 우선순위부터';
+
+  @override
+  String get usualOrder => '기본 순서';
+
+  @override
+  String get priorityLow => '낮음';
+
+  @override
+  String get priorityMedium => '중간';
+
+  @override
+  String get priorityHigh => '높음';
+
+  @override
+  String priorityLabel(String level) {
+    return '우선순위: $level';
+  }
+
+  @override
+  String nextStepPromptTitle(String project) {
+    return '$project의 다음 단계는?';
+  }
+
+  @override
+  String get nextStepPromptMessage =>
+      '이 프로젝트의 마지막 남은 단계였어요. 다음 행동을 추가해 계속 진행하세요.';
+
+  @override
+  String get nextStepPromptCompleteProject => '프로젝트 완료로 표시';
+
+  @override
+  String get nextStepPromptNotNow => '나중에';
+
+  @override
+  String deadlineSheetTitleAll(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count개 항목에 마감일이 있습니다',
+      one: '이 항목에 마감일이 있습니다',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deadlineSheetTitleSome(int dated, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      dated,
+      locale: localeName,
+      other: '$total개 중 $dated개 항목에 마감일이 있습니다',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineSheetBody => '다음 행동에는 마감일을 둘 수 없습니다.';
+
+  @override
+  String deadlineKeepInCalendar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '마감일 유지하고 캘린더로',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineKeepInCalendarHint => '알림은 그대로 유지됩니다.';
+
+  @override
+  String get deadlineKeepMixedHint =>
+      '알림은 그대로 유지됩니다. 마감일이 없는 항목은 다음 행동으로 이동합니다.';
+
+  @override
+  String deadlineRemove(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '마감일 삭제',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineRemoveHint => '다음 행동으로 이동하고 알림을 취소합니다.';
 }

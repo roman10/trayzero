@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/engage/today_controller.dart';
+import '../features/settings/settings_controller.dart';
 import 'router.dart';
 
 /// Where a `cleartray://` link leads (ADR 0009).
@@ -41,24 +42,33 @@ class AppLinkTarget {
 /// Pure: maps a link from a widget, tile, shortcut, or App Intent to a
 /// router target. The link name is the host (`cleartray://today`); a bare
 /// path (`cleartray:today`) is accepted too. Unknown links open the Inbox.
-AppLinkTarget resolveAppLink(Uri uri) {
+///
+/// While Today is turned off ([todayEnabled] false), Today and plan links
+/// open the Do tab's Next actions, and `settings` opens More, where the
+/// Today widget's "turn on" button leads.
+AppLinkTarget resolveAppLink(Uri uri, {bool todayEnabled = true}) {
   final name = uri.host.isNotEmpty ? uri.host : uri.path.replaceAll('/', '');
   switch (name) {
     case 'capture':
       return const AppLinkTarget('/capture');
     case 'today':
-      return const AppLinkTarget('/do', showToday: true);
+      return AppLinkTarget('/do', showToday: todayEnabled);
     case 'plan':
-      return const AppLinkTarget('/today/plan', anchor: '/do', showToday: true);
+      return todayEnabled
+          ? const AppLinkTarget('/today/plan', anchor: '/do', showToday: true)
+          : const AppLinkTarget('/do');
     case 'process':
       return const AppLinkTarget('/process');
+    case 'settings':
+      return const AppLinkTarget('/settings');
     case 'item':
       final id = uri.queryParameters['id'];
       if (id != null && id.isNotEmpty) {
+        final fromInbox = uri.queryParameters['source'] == 'inbox';
         return AppLinkTarget(
           '/item/${Uri.encodeComponent(id)}',
-          anchor: '/do',
-          showToday: true,
+          anchor: fromInbox ? '/inbox' : '/do',
+          showToday: !fromInbox && todayEnabled,
         );
       }
   }
@@ -67,7 +77,10 @@ AppLinkTarget resolveAppLink(Uri uri) {
 
 /// Opens [uri] through the shared deep-link funnel.
 void openAppLink(ProviderContainer container, Uri uri) {
-  final target = resolveAppLink(uri);
+  final target = resolveAppLink(
+    uri,
+    todayEnabled: container.read(todayEnabledProvider),
+  );
   if (target.showToday) {
     unawaited(container.read(doViewProvider.notifier).set(DoView.today));
   }

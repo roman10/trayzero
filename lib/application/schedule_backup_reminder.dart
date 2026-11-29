@@ -1,6 +1,7 @@
 import '../core/clock.dart';
 import '../core/notification_intent.dart';
 import '../core/notification_scheduler.dart';
+import '../core/notification_strings.dart';
 
 const int backupReminderId = 990002;
 
@@ -8,26 +9,27 @@ final class ScheduleBackupReminder {
   ScheduleBackupReminder({
     required NotificationScheduler scheduler,
     required Clock clock,
+    NotificationStrings strings = NotificationStrings.english,
   })  : _scheduler = scheduler,
-        _clock = clock;
+        _clock = clock,
+        _strings = strings;
 
   final NotificationScheduler _scheduler;
   final Clock _clock;
+  final NotificationStrings _strings;
 
-  static const _title = 'Back up your Trayzero data';
-  static const _body =
-      'Settings → Export backup → save to iCloud Drive or Google Drive.';
-
+  // The body names the real path (More → Backup & restore); tapping the
+  // notification opens that screen directly.
   Future<void> call() => _scheduler.schedule(
         id: backupReminderId,
         at: _nextSunday9am(_clock.now()),
-        title: _title,
-        body: _body,
+        title: _strings.backupTitle,
+        body: _strings.backupBody,
         repeat: ScheduleRepeat.weekly,
-        payload: const NotificationPayload(
+        payload: NotificationPayload(
           kind: NotificationKind.backup,
-          title: _title,
-          body: _body,
+          title: _strings.backupTitle,
+          body: _strings.backupBody,
         ).encode(),
       );
 }

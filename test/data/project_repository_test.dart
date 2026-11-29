@@ -112,4 +112,31 @@ void main() {
 
     expect((await repo.getById('a'))!.lastReviewedAt, isNull);
   });
+
+  test('updateDetails clears an Area deleted since the editor opened',
+      () async {
+    await repo.upsert(project('a'));
+
+    await repo.updateDetails('a',
+        title: 'Renamed',
+        areaId: 'gone',
+        dueAt: null,
+        now: DateTime(2026, 5, 15));
+
+    final saved = (await repo.getById('a'))!;
+    expect(saved.title, 'Renamed');
+    expect(saved.areaId, isNull);
+  });
+
+  test('updateDetails keeps an Area that exists', () async {
+    await db
+        .into(db.areas)
+        .insert(AreasCompanion.insert(id: 'work', name: 'Work'));
+    await repo.upsert(project('a'));
+
+    await repo.updateDetails('a',
+        title: 'P', areaId: 'work', dueAt: null, now: DateTime(2026, 5, 15));
+
+    expect((await repo.getById('a'))!.areaId, 'work');
+  });
 }

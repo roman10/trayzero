@@ -1,83 +1,132 @@
 import WidgetKit
 import SwiftUI
 
-private let appGroupId = "group.app.cleartray"
-private let inboxCountKey = "inbox_count"
-
 struct InboxEntry: TimelineEntry {
     let date: Date
     let count: Int
+    let captured: Int
 }
 
 struct InboxProvider: TimelineProvider {
     func placeholder(in context: Context) -> InboxEntry {
-        InboxEntry(date: Date(), count: 0)
+        InboxEntry(date: Date(), count: 3, captured: 0)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (InboxEntry) -> Void) {
-        completion(currentEntry())
+        completion(context.isPreview ? placeholder(in: context) : currentEntry())
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<InboxEntry>) -> Void) {
         let entry = currentEntry()
-        // Refresh hourly. The Flutter side also requests a manual update on
-        // every inbox-count change via HomeWidget.updateWidget.
+        // Capture, acknowledgment, and Inbox count changes also request a reload.
         let next = Calendar.current.date(byAdding: .hour, value: 1, to: entry.date) ?? entry.date
         completion(Timeline(entries: [entry], policy: .after(next)))
     }
 
     private func currentEntry() -> InboxEntry {
-        let defaults = UserDefaults(suiteName: appGroupId)
-        let count = defaults?.integer(forKey: inboxCountKey) ?? 0
-        return InboxEntry(date: Date(), count: count)
+        InboxEntry(
+            date: Date(),
+            count: TrayzeroShared.defaults?.integer(forKey: "inbox_count") ?? 0,
+            captured: (try? TrayzeroShared.readQueue(TrayzeroShared.inboxCapturesKey).count) ?? 0
+        )
     }
 }
 
 struct CleartrayInboxWidgetEntryView: View {
+    @Environment(\.widgetFamily) private var family
     var entry: InboxEntry
 
-    private static let brand = Color(red: 0.824, green: 0.376, blue: 0.122) // #D2601F brand seed
+    private static let surface = Color(red: 146 / 255, green: 61 / 255, blue: 17 / 255)
 
-    /// iOS 17 adds system content margins around widget content.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 2) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        count
+                        inbox
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        count
+                        inbox
+                    }
+                }
+                if entry.captured > 0 {
+                    Text("\(entry.captured) captured")
+                        .font(.caption)
+                        .lineLimit(1)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isLink)
+            .accessibilityHint(Text("Open Inbox"))
+
+            Spacer(minLength: 0)
+
+            if family == .systemMedium {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        capture(fitsWidth: true)
+                        Link(destination: URL(string: "cleartray://process")!) {
+                            Text("Process Inbox")
+                                .font(.subheadline.weight(.semibold))
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 10)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                                .background {
+                                    Capsule().strokeBorder(.white.opacity(0.65))
+                                }
+                        }
+                    }
+                    capture()
+                }
+            } else {
+                capture()
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(Self.contentPadding)
+        .inboxWidgetBackground(Self.surface)
+        .widgetURL(URL(string: "cleartray://inbox"))
+    }
+
+    private func capture(fitsWidth: Bool = false) -> some View {
+        Link(destination: URL(string: "cleartray://capture")!) {
+            Label("Capture", systemImage: "plus")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: fitsWidth, vertical: false)
+                .padding(.horizontal, fitsWidth ? 10 : 0)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+                .background(.black.opacity(0.22), in: Capsule())
+        }
+        .widgetAccentable()
+    }
+
+    private var count: some View {
+        Text(entry.count.formatted())
+            .font(.title.weight(.bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+    }
+
+    private var inbox: some View {
+        Text("Inbox")
+            .font(.subheadline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
     private static var contentPadding: CGFloat {
         if #available(iOSApplicationExtension 17.0, *) { return 0 }
         return 14
     }
-
-    var body: some View {
-        ZStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(entry.count)")
-                    .font(.system(size: 36, weight: .bold))
-                    .foregroundColor(.white)
-                Text(entry.count == 1 ? "item in Inbox" : "items in Inbox")
-                    .font(.system(size: 13))
-                    .foregroundColor(.white.opacity(0.8))
-                Spacer()
-                HStack {
-                    Spacer()
-                    Link(destination: URL(string: "cleartray://capture")!) {
-                        Text("+ Capture")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Color.black.opacity(0.25))
-                            .clipShape(Capsule())
-                    }
-                    Spacer()
-                }
-            }
-            .padding(Self.contentPadding)
-        }
-        .inboxWidgetBackground(Self.brand)
-        .widgetURL(URL(string: "cleartray://inbox"))
-    }
 }
 
 private extension View {
-    /// iOS 17 requires `containerBackground`; without it the widget shows
-    /// "Please adopt containerBackground API" instead of its content.
     @ViewBuilder
     func inboxWidgetBackground(_ color: Color) -> some View {
         if #available(iOSApplicationExtension 17.0, *) {
@@ -89,10 +138,8 @@ private extension View {
 }
 
 struct CleartrayInboxWidget: Widget {
-    let kind: String = "CleartrayInboxWidget"
-
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: InboxProvider()) { entry in
+        StaticConfiguration(kind: TrayzeroShared.inboxWidgetKind, provider: InboxProvider()) { entry in
             CleartrayInboxWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Trayzero Inbox")

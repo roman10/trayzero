@@ -1,67 +1,63 @@
-# Store screenshot captions
+# Trayzero store screenshot galleries
 
-Marketing headlines for the store screenshots, added in a post-capture framing step. The step
-needs no device, emulator, or simulator. Each raw capture (real app UI, fictional data) is scaled
-without changing its aspect ratio and placed under one large headline on the Trayzero cream and
-amber background.
+Trayzero's headed gallery leads with the task workflow. On phones, the first three
+screens show how you clear the inbox, capture what is on your mind and find a next
+action. The iPad opens with the side-by-side Inbox workspace. The first card in
+each gallery uses a deep amber ground, followed by cream cards. Each card pairs
+one large headline with a real capture of the feature it describes.
 
-| path | what |
-|---|---|
-| `play/<locale>.toml` | Google Play captions: raw source folder, fastlane output folder, canvas size, one `headline` per screenshot |
-| `ios/<locale>.toml` | App Store captions, in the same format |
-| `../tool/caption_screenshots.py` | renderer (Python 3.11+ and ImageMagick 7 `magick`) |
+The Play caption band uses 15.5% of the canvas height. The visible app UI spans
+about 82% of each card's width and height, preserving its aspect ratio and keeping
+app navigation visible. Each Play locale pairs local-language headlines with app
+UI and example tasks in the same language. This follows both stores' advice to
+lead with real app UI and the strongest features. Visual review establishes
+legibility and fit. An experiment would be needed to measure conversion lift.
+[Apple asset best practices](https://developer.apple.com/app-store/asset-best-practices/) · [Google Play preview asset guidance](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en)
 
-Current sets:
+## Prepared files
 
-| set | raw source | output (what fastlane and `aso ocr` read) | size |
+| Store | Locale and placement | Size | Files |
 |---|---|---|---|
-| `play/en-US` | `docs/mobile/play-store-listing/releases/1.0.8-52/` | `mobile/fastlane/metadata/android/en-US/images/phoneScreenshots/` | 1080×1920 (9:16) |
-| `ios/en-US` | `docs/app-store-listing/releases/1.0.8-52/iphone-6.9/` | `mobile/ios/fastlane/screenshots/en-US/` | 1320×2868 (6.9-inch iPhone) |
+| Google Play | English (U.S.) phone | 1080 × 1920 | [8 PNGs](../fastlane/metadata/android/en-US/images/phoneScreenshots/) |
+| Google Play | German phone | 1080 × 1920 | [8 PNGs](../fastlane/metadata/android/de-DE/images/phoneScreenshots/) |
+| Google Play | Portuguese (Brazil) phone | 1080 × 1920 | [8 PNGs](../fastlane/metadata/android/pt-BR/images/phoneScreenshots/) |
+| App Store | English (U.S.) iPhone Dynamic Island large | 1320 × 2868 | [8 PNGs](../ios/fastlane/screenshots/en-US/) |
+| App Store | English (U.S.) iPhone Dynamic Island medium | 1206 × 2622 | [8 PNGs](../ios/fastlane/screenshots/en-US/iphone-6.3/) |
+| App Store | English (U.S.) iPad 13-inch | 2064 × 2752 | [8 PNGs](../ios/fastlane/screenshots/en-US/ipad-13/) |
+| App Store | German iPhone Dynamic Island large | 1320 × 2868 | [8 PNGs](../ios/fastlane/screenshots/de-DE/) |
+| App Store | German iPhone Dynamic Island medium | 1206 × 2622 | [8 PNGs](../ios/fastlane/screenshots/de-DE/iphone-6.3/) |
+| App Store | German iPad 13-inch | 2064 × 2752 | [8 PNGs](../ios/fastlane/screenshots/de-DE/ipad-13/) |
 
-en-GB on the App Store inherits the en-US screenshots. No other locale has its own screenshots yet.
+Upload by placement and numeric filename order. The root iOS folder contains the
+large iPhone PNGs, with medium iPhone and iPad in separate subfolders. For German
+iPhone and iPad placements, capture with the iOS driver and
+`--dart-define=TRAYZERO_SCREENSHOT_LOCALE=de`, then render
+`mobile/store_captions/ios/de-DE.toml`. The driver saves raw captures under
+`docs/app-store-listing/screenshots/<device>/de-DE/`.
+Each Play TOML includes localized `alt` text in upload order for the matching
+screenshots. [Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) · [Google Play translation guidance](https://support.google.com/googleplay/android-developer/answer/9844778?hl=en)
 
 ## Render and check
 
+The renderer uses the release workspace’s `mobile/` layout and original
+captures. Run from that workspace’s root with Python 3.11+, ImageMagick 7 and
+the macOS `Avenir-Next-Heavy` font. Set `font` in a TOML file to override the default.
+
 ```bash
-python3 mobile/tool/caption_screenshots.py            # render every set
+python3 mobile/tool/caption_screenshots.py
 python3 mobile/tool/caption_screenshots.py mobile/store_captions/play/en-US.toml
-python3 mobile/tool/caption_screenshots.py --check    # exit 1 if any output is stale
-~/startup/aso/bin/aso ocr trayzero                    # OCR the outputs against aso/targets/
+python3 mobile/tool/caption_screenshots.py --check
 ```
 
-The output is deterministic: the same inputs give byte-identical RGB PNGs (no alpha, no
-timestamp chunks). The renderer fails if a headline wraps past two lines or if a source image is
-too wide for the canvas. Fonts come from ImageMagick (default `Helvetica-Bold`). For CJK
-locales, set `font = "/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc"` (or another file path)
-in that locale's TOML.
+The TOMLs under `play/` and `ios/` identify each original capture and its export
+path. The iPhone TOML shares headlines between its large and medium variants.
+Use `\n` for a deliberate line break. The renderer checks the text fits on one
+or two lines and requires a capture at the exact canvas dimensions. With the
+same font and ImageMagick build, the RGB PNGs are reproducible. The renderer
+writes local files and preserves the original capture folders and release packets.
 
-## Writing captions
-
-- Write one benefit headline per screenshot, about 2 to 6 words. Use a `\n` to control the
-  break across two lines.
-- The headline must describe what that screenshot actually shows. No AI, sync, sharing or
-  ranking claims (see `aso/decisions/`).
-- Take keywords from the storefront's `aso/targets/<cc>.txt` (the locale-to-storefront map is
-  `STOREFRONT_LOCALES` in the toolkit's `aso/lint.py`). Work them in naturally and never as a
-  list. Write non-English captions natively, not as literal translations, and have a native
-  speaker review them.
-- Apple reportedly OCR-indexes caption text (vendor-reported, unverified). On Play, captions
-  affect conversion only.
-
-## Add a locale
-
-1. Capture raw screenshots for the locale with the existing harness (see the Play and App Store
-   listing READMEs) into a docs folder.
-2. Copy `play/en-US.toml` or `ios/en-US.toml` to `<platform>/<locale>.toml`. Point
-   `source_dir` and `output_dir` at the locale, then write the headlines.
-3. Render, run `aso ocr trayzero --platform <platform>`, and view the PNGs before committing.
-
-## Revert to raw screenshots
-
-The raw captures stay unchanged in their docs folders. To ship uncaptioned screenshots,
-`git revert` the caption commit. Alternatively, copy the raw PNGs back into the output folder
-and delete the matching TOML.
-
-Rendering only writes files. Nothing is uploaded. If you use fastlane `supply` or `deliver` for
-listing text only, pass `--skip_upload_screenshots` / `skip_screenshots`. Otherwise these
-folders are uploaded.
+When adding a language, capture the actual localized UI with fictional localized
+tasks and write the captions and alt text for that audience. Review the first
+three cards at thumbnail size, then open each image at full size to check the UI
+and accents. For text-only Fastlane updates use `--skip_upload_screenshots` with
+Supply or `skip_screenshots` with Deliver.

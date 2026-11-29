@@ -52,6 +52,24 @@ void main() {
           total: 7,
         ),
         (
+          source: ImportSourceApp.mindwtr,
+          name: 'mindwtr_export.csv',
+          bytes: () => fixture('mindwtr_export.csv'),
+          total: 3,
+        ),
+        (
+          source: ImportSourceApp.mindwtr,
+          name: 'mindwtr_gtd.csv',
+          bytes: () => fixture('mindwtr_gtd.csv'),
+          total: 4,
+        ),
+        (
+          source: ImportSourceApp.mindwtr,
+          name: 'mindwtr_backup.json',
+          bytes: () => fixture('mindwtr_backup.json'),
+          total: 4,
+        ),
+        (
           source: ImportSourceApp.nirvana,
           name: 'nirvana_export.csv',
           bytes: () => fixture('nirvana_export.csv'),
@@ -99,6 +117,15 @@ void main() {
         ),
       ];
 
+  // Sections (ADR 0015) the fixtures' headings create, by fixture name.
+  const sections = {
+    'todoist_garage.csv': 1,
+    'todoist.zip': 1,
+    'ticktick_backup.csv': 1,
+    'main.sqlite': 1,
+    'things.zip': 1,
+  };
+
   for (final sample in cases) {
     test(
       '${sample.source.name}/${sample.name}: preview, persist, duplicate, Undo',
@@ -114,6 +141,7 @@ void main() {
           for (final table in [
             'items',
             'projects',
+            'project_sections',
             'contexts',
             'tags',
             'areas',
@@ -162,10 +190,19 @@ void main() {
             entry.key.name: entry.value,
         });
 
+        if (sections[sample.name] case final count?) {
+          expect(firstSnapshot['project_sections'], hasLength(count));
+        }
+
         final second = await importer(plan);
         expect(
           second.itemIds.toSet().intersection(first.itemIds.toSet()),
           isEmpty,
+        );
+        expect(
+          (await snapshot())['project_sections'],
+          firstSnapshot['project_sections'],
+          reason: 'A second import reuses sections by name',
         );
         expect(second.projectIds, isEmpty);
         expect(second.contextIds, isEmpty);
@@ -173,7 +210,11 @@ void main() {
         expect(second.areaIds, isEmpty);
         expect(
           await env.db.select(env.db.items).get(),
-          hasLength(2 * sample.total + 1),
+          hasLength(
+            sample.source == ImportSourceApp.mindwtr
+                ? sample.total + 1
+                : 2 * sample.total + 1,
+          ),
         );
         await importer.undo(second);
         expect(await snapshot(), firstSnapshot);
@@ -188,6 +229,44 @@ void main() {
       },
     );
   }
+
+  test(
+    'Mindwtr CSV then JSON of the same tasks adds no duplicate tasks',
+    () async {
+      final env = await TestEnv.create(now: DateTime(2026, 11, 4, 10));
+      addTearDown(env.dispose);
+      final importer = env.container().read(importFromAppProvider);
+      final csv = importer.parseFile(
+        ImportSourceApp.mindwtr,
+        fileName: 'mindwtr_gtd.csv',
+        bytes: fixture('mindwtr_gtd.csv'),
+      );
+      final first = await importer(csv);
+      expect(first.itemIds, hasLength(4));
+      final json = importer.parseFile(
+        ImportSourceApp.mindwtr,
+        fileName: 'mindwtr_backup.json',
+        bytes: fixture('mindwtr_backup.json'),
+      );
+      expect(json.mindwtrDetails!.format, MindwtrFormat.json);
+      // The preview names the four tasks as already imported.
+      final preview = await importer.preview(json);
+      expect(preview.total, 0);
+      expect(preview.mindwtrDetails!.alreadyImported, 4);
+      final second = await importer(json);
+      expect(second.itemIds, isEmpty);
+      // The JSON also carries an empty project and area the CSV could not.
+      expect(second.projectIds, hasLength(1));
+      expect(second.areaIds, hasLength(1));
+      expect(await env.db.select(env.db.items).get(), hasLength(4));
+      // The older CSV receipt keeps working through Undo of the newer import.
+      expect((await importer.latestImport(ImportSourceApp.mindwtr))!.batchId, second.batchId);
+      await importer.undo(second);
+      expect((await importer.latestImport(ImportSourceApp.mindwtr))!.batchId, first.batchId);
+      await importer.undo(first);
+      expect(await env.db.select(env.db.items).get(), isEmpty);
+    },
+  );
 
   test(
     'generated 1000-task Todoist CSV preserves every quoted Unicode note and title',

@@ -96,6 +96,78 @@ void main() {
       });
     });
 
+    group('weekday abbreviations', () {
+      final abbreviated = <String, DateTime>{
+        'Call mom fri': DateTime(2026, 10, 30),
+        'Call mom Fri': DateTime(2026, 10, 30),
+        'Call mom on fri': DateTime(2026, 10, 30),
+        'Call mom tue': DateTime(2026, 11, 3),
+        'Call mom tues': DateTime(2026, 11, 3),
+        'Call mom next tue': DateTime(2026, 11, 3),
+        'Call mom thur': DateTime(2026, 10, 29),
+        'Call mom thurs': DateTime(2026, 10, 29),
+        'Call mom this thu': DateTime(2026, 10, 29),
+        'Call mom next mon': DateTime(2026, 11, 2),
+        'Call mom this wed': DateTime(2026, 10, 28),
+        'Call mom next wed': DateTime(2026, 11, 4),
+        'Call mom next sat': DateTime(2026, 10, 31),
+        'Call mom this sun': DateTime(2026, 11, 1),
+      };
+      abbreviated.forEach((input, expected) {
+        test(input, () {
+          final r = parse(input);
+          expect(r.deferUntil, expected);
+          expect(r.dueAt, isNull);
+          expect(r.title, 'Call mom');
+        });
+      });
+
+      test('due, by and a trailing ! make a due date', () {
+        final cases = <String, DateTime>{
+          'Pay rent due fri': DateTime(2026, 10, 30),
+          'Pay rent by tues': DateTime(2026, 11, 3),
+          'Pay rent fri!': DateTime(2026, 10, 30),
+          'Pay rent due sat': DateTime(2026, 10, 31),
+          'Pay rent by sun': DateTime(2026, 11, 1),
+          'Pay rent due on mon': DateTime(2026, 11, 2),
+          'Pay rent due thu': DateTime(2026, 10, 29),
+        };
+        cases.forEach((input, expected) {
+          final r = parse(input);
+          expect(r.dueAt, expected, reason: input);
+          expect(r.deferUntil, isNull, reason: input);
+          expect(r.title, 'Pay rent', reason: input);
+        });
+      });
+
+      test('abbreviations that are also words or names need a marker', () {
+        for (final input in [
+          'Sat down with Bob',
+          'Buy a sun hat',
+          'Put on sun cream',
+          'Turn on sat nav',
+          'Sun lounger on sale',
+          'Wed anniversary gift',
+          'Mon ami Pierre visits',
+          "C'mon, finish the deck",
+          'Call Thu about dinner',
+          'Check on Thu',
+          'Buy fries',
+          'Fix the friction hinge',
+          'Watch Tuesdays show',
+          'Tag +fri and #tue',
+        ]) {
+          expect(parse(input).dateToken, isNull, reason: input);
+        }
+      });
+
+      test('a marked abbreviation still leaves earlier words alone', () {
+        final r = parse('Sat down with Bob, follow up next sat');
+        expect(r.deferUntil, DateTime(2026, 10, 31));
+        expect(r.title, 'Sat down with Bob, follow up');
+      });
+    });
+
     test('a month/day already past rolls to next year', () {
       expect(parse('Renew passport Jan 2').deferUntil, DateTime(2027, 1, 2));
     });
@@ -215,6 +287,78 @@ void main() {
       expect(parse('Sweep #cleanthegarage').projectId, 'p-garage');
       expect(parse('Sweep #clean').projectId, 'p-garage');
       expect(parse('Plant #garden').projectId, 'p-garden');
+    });
+
+    test('longest complete project name wins without consuming later text', () {
+      final beds = projects.first.copyWith(title: 'Garden beds');
+      final spring = projects.last.copyWith(
+        title: 'Garden beds for spring',
+        status: ProjectStatus.active,
+      );
+      QuickCaptureParse garden(String text) => parseQuickCapture(
+        text,
+        now: now,
+        projects: [...projects, beds, spring],
+        tags: tags,
+      );
+      final r = garden(
+        'Compare mulch #GARDEN beds for spring +kitchen tomorrow',
+      );
+      expect(r.title, 'Compare mulch');
+      expect(r.projectId, spring.id);
+      expect(r.tagNames, ['Kitchen']);
+      expect(r.deferUntil, isNotNull);
+      expect(
+        garden('Compare mulch #Garden beds outside').title,
+        'Compare mulch outside',
+      );
+      expect(garden('Compare mulch #Garden bedspread').projectId, 'p-garden');
+      expect(
+        garden('Compare mulch #Garden bedspread').title,
+        'Compare mulch bedspread',
+      );
+    });
+
+    test('a literal project title can include emoji and punctuation', () {
+      final project = projects.first.copyWith(title: '🌱 Garden (spring)');
+      final result = parseQuickCapture(
+        'Compare mulch #🌱 Garden (spring) tomorrow',
+        now: now,
+        projects: [project],
+      );
+      expect(result.projectId, project.id);
+      expect(result.title, 'Compare mulch');
+      expect(result.deferUntil, isNotNull);
+    });
+
+    test('duplicate complete names keep their full span until selected', () {
+      final options = [
+        projects.first.copyWith(title: 'Garden beds', areaId: 'home'),
+        projects[2].copyWith(title: 'Garden beds', areaId: 'school'),
+        projects[1],
+      ];
+      const draft = 'Compare mulch #Garden beds';
+      final prompt = parseQuickCapture(draft, now: now, projects: options);
+      expect(prompt.title, draft);
+      expect(prompt.projectPrompt!.source, '#Garden beds');
+      expect(prompt.projectPrompt!.choices, options.take(2).toList());
+      final picked = parseQuickCapture(
+        draft,
+        now: now,
+        projects: options,
+        selectedProject: (source: '#Garden beds', id: options[1].id),
+      );
+      expect(picked.projectId, options[1].id);
+      expect(picked.title, 'Compare mulch');
+      expect(
+        parseQuickCapture(
+          draft,
+          now: now,
+          projects: options,
+          ignored: {picked.tokens.single.key},
+        ).title,
+        draft,
+      );
     });
 
     test('a unique word start matches ("#garage" → "Clean the garage")', () {

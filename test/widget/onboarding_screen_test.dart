@@ -129,6 +129,68 @@ void main() {
     expect((await tester.runAsync(() => ProjectRepository(env.db).watchAll().first))!, hasLength(1));
   });
 
+  // The More tab (navMore) replaced Settings; first-run copy must point at
+  // screens that exist, in every language.
+  for (final locale in AppLocalizations.supportedLocales) {
+    test('$locale first-run copy names More and its real rows', () {
+      final l = lookupAppLocalizations(locale);
+      final body = l.onboardingSeedBody(l.navMore, l.contextsLabel);
+      expect(body, contains('${l.navMore} → ${l.contextsLabel}'));
+      final primer = l.sampleItemReadPrimer(l.moreHowGtdWorks, l.navMore);
+      expect(primer, contains(l.moreHowGtdWorks));
+      expect(primer, contains(l.navMore));
+    });
+  }
+
+  testWidgets('first-run copy and the primer sample point to More',
+      (tester) async {
+    await _pumpRouted(tester, env);
+    await _realDelay(tester);
+    final l = AppLocalizations.of(
+      tester.element(find.byType(OnboardingScreen)),
+    );
+    for (var page = 0; page < 4; page++) {
+      await tester.tap(find.text(l.next));
+      await tester.pumpAndSettle();
+    }
+    expect(
+      find.textContaining('You can add or edit them in More → Contexts.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Settings'), findsNothing);
+    await tester.tap(find.text(l.onboardingFinish));
+    await _realDelay(tester);
+    final titles = await tester.runAsync(
+      () async => [
+        for (final row in await env.db.select(env.db.items).get()) row.title,
+      ],
+    );
+    expect(titles, contains('Read “How GTD works” in More'));
+  });
+
+  testWidgets('a double tap on Finish seeds the sample only once',
+      (tester) async {
+    await _pumpRouted(tester, env);
+    await _realDelay(tester);
+    final l = AppLocalizations.of(
+      tester.element(find.byType(OnboardingScreen)),
+    );
+    for (var page = 0; page < 4; page++) {
+      await tester.tap(find.text(l.next));
+      await tester.pumpAndSettle();
+    }
+    // Both taps land before the first seeding write finishes.
+    await tester.tap(find.text(l.onboardingFinish));
+    await tester.tap(find.text(l.onboardingFinish), warnIfMissed: false);
+    await _realDelay(tester);
+    expect(
+      (await tester.runAsync(
+        () => ProjectRepository(env.db).watchAll().first,
+      ))!,
+      hasLength(1),
+    );
+  });
+
   testWidgets('first run defaults the sample on and Finish seeds it',
       (tester) async {
     await _pumpRouted(tester, env);

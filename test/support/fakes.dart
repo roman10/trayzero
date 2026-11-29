@@ -43,8 +43,15 @@ class FakeNotificationScheduler implements NotificationScheduler {
   bool exactAlarmsAllowed = true;
   int exactAlarmRequestCount = 0;
 
+  /// Every [setLabels] call, in order.
+  final List<NotificationLabels> labels = [];
+
   @override
   Future<void> init() async => ready = true;
+
+  @override
+  Future<void> setLabels(NotificationLabels labels) async =>
+      this.labels.add(labels);
 
   @override
   Future<NotificationPermission> permissionStatus() async => status;

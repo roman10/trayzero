@@ -9,11 +9,14 @@ import '../core/due_status.dart';
 import '../core/home_widget_bridge.dart';
 import '../core/id_generator.dart';
 import '../core/notification_scheduler.dart';
+import '../core/notification_strings.dart';
 import '../core/result.dart';
 import '../core/system_settings.dart';
 import '../core/week.dart';
 import '../data/providers.dart';
 import '../domain/entities/entities.dart';
+import '../domain/project_availability.dart';
+import '../domain/project_sequence.dart';
 import '../domain/tags.dart';
 import '../features/settings/settings_controller.dart';
 import 'backup_service.dart';
@@ -23,6 +26,7 @@ import 'change_project_status.dart';
 import 'start_weekly_review.dart';
 import 'save_weekly_review_step.dart';
 import 'finish_weekly_review.dart';
+import 'find_project_needing_next_step.dart';
 import 'batch_delete_items.dart';
 import 'capture_item.dart';
 import 'check_exact_alarm_permission.dart';
@@ -33,6 +37,7 @@ import 'current_time.dart';
 import 'delete_item.dart';
 import 'drain_external_queue.dart';
 import 'export_backup.dart';
+import 'find_next_project_step.dart';
 import 'finish_daily_review.dart';
 import 'import_backup.dart';
 import 'import_from_app.dart';
@@ -50,6 +55,7 @@ import 'process_inbox_decision.dart';
 import 'rearm_item_reminders.dart';
 import 'restore_item_reminders.dart';
 import 'rearm_standing_reminders.dart';
+import 'relocalize_reminders.dart';
 import 'reorder_project_actions.dart';
 import 'request_exact_alarm_permission.dart';
 import 'request_notification_permission.dart';
@@ -84,6 +90,15 @@ final finishWeeklyReviewProvider = Provider<FinishWeeklyReview>(
 final incompleteWeeklyReviewProvider = StreamProvider<ReviewLog?>(
   (ref) => ref.watch(reviewRepositoryProvider).watchIncompleteWeekly(),
 );
+
+/// The unfinished Weekly Review that opening the review would resume, or
+/// null when the next start is fresh (none, or too old to resume).
+final resumableWeeklyReviewProvider = Provider.autoDispose<ReviewLog?>((ref) {
+  final review = ref.watch(incompleteWeeklyReviewProvider).valueOrNull;
+  if (review == null) return null;
+  final now = ref.watch(currentTimeProvider);
+  return isResumableWeeklyReview(review, now) ? review : null;
+});
 final reviewItemsProvider = StreamProvider.autoDispose<List<Item>>(
   (ref) => ref.watch(itemRepositoryProvider).watchActiveForReview(),
 );
@@ -179,6 +194,7 @@ final saveItemProvider = Provider<SaveItem>(
     clock: ref.watch(clockProvider),
     leadTimeMinutes: ref.watch(reminderLeadTimeProvider),
     deferSurfaceMinutes: ref.watch(deferSurfaceMinutesProvider),
+    strings: ref.watch(notificationStringsProvider),
   ),
 );
 
@@ -207,8 +223,37 @@ final drainExternalQueueProvider = Provider<DrainExternalQueue>((ref) {
       // The database can commit a widget action while the app is backgrounded
       // and the reactive publisher is waiting for a foreground frame.
       final now = clock.now().toLocal();
-      final focused = await items.getFocused(since: _startOfDay(now));
-      await bridge.publishToday(buildTodayWidgetSnapshot(focused, now));
+      final today = _startOfDay(now);
+      if (!ref.read(todayEnabledProvider)) {
+        await bridge.publishToday(TodayWidgetSnapshot.off(today));
+        return;
+      }
+      final inactive = inactiveProjectIds(
+        await ref.read(projectRepositoryProvider).watchAll().first,
+      );
+      final focused = withoutInactiveProjectItems(
+        await items.getFocused(since: today),
+        inactive,
+      );
+      final (actions, waiting, calendar) = await (
+        items.watchByStatus(ItemStatus.nextAction, now: now).first,
+        items.watchByStatus(ItemStatus.waiting).first,
+        items.watchCalendar().first,
+      ).wait;
+      await bridge.publishToday(
+        ref.read(todayEnabledProvider)
+            ? buildTodayWidgetSnapshot(
+                focused,
+                now,
+                priorityFirst:
+                    ref.read(actionPriorityModeProvider) ==
+                    ActionPriorityMode.highestFirst,
+                nextActions: withoutInactiveProjectItems(actions, inactive),
+                waiting: waiting,
+                calendar: calendar,
+              )
+            : TodayWidgetSnapshot.off(today),
+      );
     },
   );
 });
@@ -227,6 +272,14 @@ final undoCompleteProvider = Provider<UndoComplete>(
     saveItem: ref.watch(saveItemProvider),
   ),
 );
+
+final findProjectNeedingNextStepProvider =
+    Provider<FindProjectNeedingNextStep>(
+      (ref) => FindProjectNeedingNextStep(
+        items: ref.watch(itemRepositoryProvider),
+        projects: ref.watch(projectRepositoryProvider),
+      ),
+    );
 
 final deleteItemProvider = Provider<DeleteItem>(
   (ref) => DeleteItem(
@@ -294,6 +347,13 @@ final moveItemToNextActionsProvider = Provider<MoveItemToNextActions>(
   ),
 );
 
+final findNextProjectStepProvider = Provider<FindNextProjectStep>(
+  (ref) => FindNextProjectStep(
+    items: ref.watch(itemRepositoryProvider),
+    projects: ref.watch(projectRepositoryProvider),
+  ),
+);
+
 final reorderProjectActionsProvider = Provider<ReorderProjectActions>(
   (ref) => ReorderProjectActions(
     items: ref.watch(itemRepositoryProvider),
@@ -315,6 +375,7 @@ final undoProcessDecisionProvider = Provider<UndoProcessDecision>(
     saveItem: ref.watch(saveItemProvider),
     restoreTrashedItem: ref.watch(restoreTrashedItemProvider),
     undoComplete: ref.watch(undoCompleteProvider),
+    referenceSections: ref.watch(referenceSectionRepositoryProvider),
   ),
 );
 
@@ -368,6 +429,7 @@ final scheduleWeeklyReviewReminderProvider =
       (ref) => ScheduleWeeklyReviewReminder(
         scheduler: ref.watch(notificationSchedulerProvider),
         clock: ref.watch(clockProvider),
+        strings: ref.watch(notificationStringsProvider),
       ),
     );
 
@@ -381,6 +443,7 @@ final scheduleBackupReminderProvider = Provider<ScheduleBackupReminder>(
   (ref) => ScheduleBackupReminder(
     scheduler: ref.watch(notificationSchedulerProvider),
     clock: ref.watch(clockProvider),
+    strings: ref.watch(notificationStringsProvider),
   ),
 );
 
@@ -419,6 +482,17 @@ final rearmItemRemindersProvider = Provider<RearmItemReminders>(
     clock: ref.watch(clockProvider),
     leadTimeMinutes: ref.watch(reminderLeadTimeProvider),
     deferSurfaceMinutes: ref.watch(deferSurfaceMinutesProvider),
+    strings: ref.watch(notificationStringsProvider),
+  ),
+);
+
+/// Read from `main()` whenever the reminder language changes.
+final relocalizeRemindersProvider = Provider<RelocalizeReminders>(
+  (ref) => RelocalizeReminders(
+    scheduler: ref.watch(notificationSchedulerProvider),
+    labels: ref.watch(notificationStringsProvider).labels,
+    rearmItems: ref.watch(rearmItemRemindersProvider),
+    rearmStanding: ref.watch(rearmStandingRemindersProvider),
   ),
 );
 
@@ -448,6 +522,7 @@ final importBackupProvider = Provider<ImportBackup>(
       clock: ref.watch(clockProvider),
       leadTimeMinutes: ref.watch(reminderLeadTimeProvider),
       deferSurfaceMinutes: ref.watch(deferSurfaceMinutesProvider),
+      strings: ref.watch(notificationStringsProvider),
     ).call,
   ),
 );
@@ -476,6 +551,10 @@ final inboxItemsProvider = StreamProvider<List<Item>>(
   (ref) => ref.watch(itemRepositoryProvider).watchInbox(),
 );
 
+final inboxWidgetSnapshotProvider = StreamProvider<InboxWidgetSnapshot>(
+  (ref) => ref.watch(itemRepositoryProvider).watchInboxWidget(),
+);
+
 final inboxCountProvider = StreamProvider<int>(
   (ref) => ref.watch(itemRepositoryProvider).watchInboxCount(),
 );
@@ -484,37 +563,137 @@ final keptItemCountProvider = StreamProvider<int>(
   (ref) => ref.watch(itemRepositoryProvider).watchKeptCount(),
 );
 
-final _nextActionsSourceProvider = StreamProvider<List<Item>>(
+final nextActionsSourceProvider = StreamProvider<List<Item>>(
   (ref) => ref.watch(itemRepositoryProvider).watchByStatus(ItemStatus.nextAction),
 );
 
+/// Ids of Projects that are not active; their actions are not available.
+final inactiveProjectIdsProvider =
+    Provider.autoDispose<AsyncValue<Set<String>>>(
+      (ref) => ref.watch(projectsProvider).whenData(inactiveProjectIds),
+    );
+
+/// Next actions of active Projects and of no Project.
+final _activeNextActionsProvider =
+    Provider.autoDispose<AsyncValue<List<Item>>>((ref) {
+      final source = ref.watch(nextActionsSourceProvider);
+      final inactive = ref.watch(inactiveProjectIdsProvider);
+      if (inactive.hasError) {
+        return AsyncError(inactive.error!, inactive.stackTrace!);
+      }
+      if (!inactive.hasValue) return const AsyncLoading();
+      return source.whenData(
+        (items) => withoutInactiveProjectItems(items, inactive.value!),
+      );
+    });
+
+typedef _NextActionGroups = ({List<Item> available, List<Item> upcoming});
+
 /// Keep the database subscription stable while the clock changes. Refresh
 /// exactly at the next defer, and on clock ticks/resume, without a DB write.
-final nextActionsProvider = Provider.autoDispose<AsyncValue<List<Item>>>((ref) {
-  ref.watch(currentTimeProvider);
-  // A database emission may arrive between clock ticks; use the actual
-  // instant when filtering and scheduling its next transition.
-  final now = ref.watch(clockProvider).now();
-  final source = ref.watch(_nextActionsSourceProvider);
-  return source.whenData((items) {
-    DateTime? next;
-    final available = <Item>[];
-    for (final item in items) {
-      final defer = item.deferUntil;
-      if (defer == null || !defer.isAfter(now)) {
-        available.add(item);
-      } else if (next == null || defer.isBefore(next)) {
-        next = defer;
-      }
-    }
-    if (next != null) {
-      final cancel = ref.read(clockProvider).scheduleAt(next, () {
-        ref.read(currentTimeProvider.notifier).refresh();
+final _nextActionGroupsProvider =
+    Provider.autoDispose<AsyncValue<_NextActionGroups>>((ref) {
+      ref.watch(currentTimeProvider);
+      // A database emission may arrive between clock ticks; use the actual
+      // instant when filtering and scheduling its next transition.
+      final now = ref.watch(clockProvider).now();
+      final source = ref.watch(_activeNextActionsProvider);
+      return source.whenData((items) {
+        DateTime? next;
+        final available = <Item>[];
+        final upcoming = <Item>[];
+        for (final item in items) {
+          final defer = item.deferUntil;
+          if (defer == null || !defer.isAfter(now)) {
+            available.add(item);
+          } else {
+            upcoming.add(item);
+            if (next == null || defer.isBefore(next)) next = defer;
+          }
+        }
+        if (next != null) {
+          final cancel = ref.read(clockProvider).scheduleAt(next, () {
+            ref.read(currentTimeProvider.notifier).refresh();
+          });
+          ref.onDispose(cancel);
+        }
+        return (available: available, upcoming: upcoming);
       });
-      ref.onDispose(cancel);
-    }
-    return available;
-  });
+    });
+
+final _sequentialProjectStepsProvider = StreamProvider<List<Item>>(
+  (ref) => ref.watch(itemRepositoryProvider).watchSequentialProjectSteps(),
+);
+
+/// Next actions waiting their turn in a sequential Project
+/// (`domain/project_sequence.dart`).
+final queuedStepIdsProvider = Provider.autoDispose<AsyncValue<Set<String>>>(
+  (ref) => ref.watch(_sequentialProjectStepsProvider).whenData(queuedStepIds),
+);
+
+/// [_nextActionGroupsProvider] without queued steps. A deferred current step
+/// stays in upcoming; the steps queued behind it stay hidden.
+final _sequencedNextActionGroupsProvider =
+    Provider.autoDispose<AsyncValue<_NextActionGroups>>((ref) {
+      final groups = ref.watch(_nextActionGroupsProvider);
+      final queued = ref.watch(queuedStepIdsProvider);
+      final todayEnabled = ref.watch(todayEnabledProvider);
+      if (queued.hasError) return AsyncError(queued.error!, queued.stackTrace!);
+      if (!queued.hasValue) return const AsyncLoading();
+      return groups.whenData(
+        (g) => (
+          available: withoutQueuedSteps(
+            g.available,
+            queued.value!,
+            todayEnabled: todayEnabled,
+          ),
+          upcoming: withoutQueuedSteps(
+            g.upcoming,
+            queued.value!,
+            todayEnabled: todayEnabled,
+          ),
+        ),
+      );
+    });
+
+/// The available next actions: started, and not queued behind an earlier
+/// step of a sequential Project. Every "what can I do now" surface reads
+/// this; Search and the Project screen show all Items.
+final nextActionsProvider = Provider.autoDispose<AsyncValue<List<Item>>>(
+  (ref) => ref
+      .watch(_sequencedNextActionGroupsProvider)
+      .whenData((groups) => groups.available),
+);
+
+final upcomingNextActionsProvider =
+    Provider.autoDispose<AsyncValue<List<Item>>>(
+      (ref) => ref.watch(_sequencedNextActionGroupsProvider).whenData((groups) {
+        return [...groups.upcoming]..sort((a, b) {
+          final byStart = a.deferUntil!.compareTo(b.deferUntil!);
+          return byStart != 0 ? byStart : a.title.compareTo(b.title);
+        });
+      }),
+    );
+
+/// Next actions (started or upcoming) left out because they are queued, for
+/// the Do tab's hint. The Do filters narrow them in `engage_controller.dart`.
+final hiddenQueuedStepsProvider = Provider.autoDispose<AsyncValue<List<Item>>>((
+  ref,
+) {
+  final all = ref.watch(_nextActionGroupsProvider);
+  final shown = ref.watch(_sequencedNextActionGroupsProvider);
+  if (all.hasError) return AsyncError(all.error!, all.stackTrace!);
+  if (shown.hasError) return AsyncError(shown.error!, shown.stackTrace!);
+  final allGroups = all.valueOrNull;
+  final shownGroups = shown.valueOrNull;
+  if (allGroups == null || shownGroups == null) return const AsyncLoading();
+  final shownIds = {
+    for (final i in [...shownGroups.available, ...shownGroups.upcoming]) i.id,
+  };
+  return AsyncData([
+    for (final i in [...allGroups.available, ...allGroups.upcoming])
+      if (!shownIds.contains(i.id)) i,
+  ]);
 });
 
 final waitingForProvider = StreamProvider<List<Item>>(
@@ -589,19 +768,52 @@ final completedTodayProvider = StreamProvider.autoDispose<List<Item>>((ref) {
 
 /// Items focused for Today, carried over from earlier days, or completed
 /// today after being focused (ADR 0007). Re-queried at local midnight.
-final focusedItemsProvider = StreamProvider.autoDispose<List<Item>>((ref) {
+final focusedItemsSourceProvider = StreamProvider.autoDispose<List<Item>>((
+  ref,
+) {
   final since = ref.watch(currentTimeProvider.select(_startOfDay));
   return ref.watch(itemRepositoryProvider).watchFocused(since: since);
 });
 
+/// [focusedItemsSourceProvider] without the open Items of inactive Projects.
+final focusedItemsProvider = Provider.autoDispose<AsyncValue<List<Item>>>((
+  ref,
+) {
+  final source = ref.watch(focusedItemsSourceProvider);
+  final inactive = ref.watch(inactiveProjectIdsProvider);
+  if (inactive.hasError) {
+    return AsyncError(inactive.error!, inactive.stackTrace!);
+  }
+  if (!inactive.hasValue) return const AsyncLoading();
+  return source.whenData(
+    (items) => withoutInactiveProjectItems(items, inactive.value!),
+  );
+});
+
 /// Mirrors focused items to the widget when the app changes them.
-final todayWidgetSnapshotProvider = Provider.autoDispose<TodayWidgetSnapshot?>(
-  (ref) {
-    final now = ref.watch(currentTimeProvider);
-    final items = ref.watch(focusedItemsProvider).valueOrNull;
-    return items == null ? null : buildTodayWidgetSnapshot(items, now);
-  },
-);
+final todayWidgetSnapshotProvider = Provider.autoDispose<TodayWidgetSnapshot?>((
+  ref,
+) {
+  final now = ref.watch(currentTimeProvider);
+  if (!ref.watch(todayEnabledProvider)) {
+    final local = now.toLocal();
+    return TodayWidgetSnapshot.off(
+      DateTime(local.year, local.month, local.day),
+    );
+  }
+  final items = ref.watch(focusedItemsProvider).valueOrNull;
+  if (items == null) return null;
+  return buildTodayWidgetSnapshot(
+    items,
+    now,
+    priorityFirst:
+        ref.watch(actionPriorityModeProvider) ==
+        ActionPriorityMode.highestFirst,
+    nextActions: ref.watch(nextActionsProvider).valueOrNull,
+    waiting: ref.watch(waitingForProvider).valueOrNull,
+    calendar: ref.watch(_calendarSourceProvider).valueOrNull,
+  );
+});
 
 DateTime _startOfDay(DateTime now) => DateTime(now.year, now.month, now.day);
 
@@ -624,6 +836,17 @@ final activeProjectsProvider = StreamProvider<List<Project>>(
   (ref) =>
       ref.watch(projectRepositoryProvider).watchByStatus(ProjectStatus.active),
 );
+
+/// Active destinations, plus the assigned project so it can be kept or cleared.
+final projectChoicesProvider = Provider.autoDispose
+    .family<AsyncValue<List<Project>>, String?>((ref, currentId) {
+      return ref.watch(projectsProvider).whenData((projects) => [
+        ...projects.where(
+          (p) => p.id == currentId && p.status != ProjectStatus.active,
+        ),
+        ...projects.where((p) => p.status == ProjectStatus.active),
+      ]);
+    });
 
 final contextsProvider = StreamProvider<List<GtdContext>>(
   (ref) => ref.watch(contextRepositoryProvider).watchAll(),
@@ -669,6 +892,18 @@ final projectItemsProvider =
   (ref, id) => ref.watch(itemRepositoryProvider).watchForProject(id),
 );
 
+/// One project's sections in display order (ADR 0015).
+final projectSectionListProvider =
+    StreamProvider.autoDispose.family<List<Section>, String>(
+  (ref, id) => ref.watch(projectSectionRepositoryProvider).watchForProject(id),
+);
+
+/// Every project section's title by id, for the Project label on cards.
+final projectSectionTitlesProvider =
+    StreamProvider.autoDispose<Map<String, String>>(
+  (ref) => ref.watch(projectSectionRepositoryProvider).watchTitles(),
+);
+
 /// Completion history for one project. Kept separate from
 /// [projectItemsProvider] so the active lists never pay for done rows.
 final completedProjectItemsProvider =
@@ -694,4 +929,11 @@ final importFromAppProvider = Provider<ImportFromApp>(
 
 final prepareAppleRemindersImportProvider = Provider<PrepareAppleRemindersImport>(
   (ref) => PrepareAppleRemindersImport(ref.watch(appleRemindersGatewayProvider)),
+);
+
+final referenceSectionsProvider = StreamProvider.autoDispose<Map<String, String>>(
+  (ref) => ref.watch(referenceSectionRepositoryProvider).watchSections(),
+);
+final referenceFilingsProvider = StreamProvider.autoDispose<Map<String, String>>(
+  (ref) => ref.watch(referenceSectionRepositoryProvider).watchFilings(),
 );

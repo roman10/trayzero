@@ -6,7 +6,9 @@ import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/tags.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_fab.dart';
 import '../common/error_view.dart';
+import '../common/fab_clearance.dart';
 import '../common/tag_picker.dart';
 import '../settings/settings_tiles.dart';
 
@@ -22,10 +24,10 @@ class TagsScreen extends ConsumerWidget {
     final counts = ref.watch(tagOpenCountsProvider).valueOrNull ?? const {};
     return Scaffold(
       appBar: AppBar(title: Text(l10n.tagsAndPeopleLabel)),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: AdaptiveExtendedFab(
         onPressed: () => _editTag(context, ref),
         icon: const Icon(Icons.add),
-        label: Text(l10n.newTag),
+        label: l10n.newTag,
       ),
       body: tags.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -44,7 +46,7 @@ class TagsScreen extends ConsumerWidget {
             );
           }
           return ListView(
-            padding: const EdgeInsets.only(top: 8, bottom: 96),
+            padding: EdgeInsets.only(top: 8, bottom: fabClearance(context)),
             children: [
               SettingsGroup(
                 children: [

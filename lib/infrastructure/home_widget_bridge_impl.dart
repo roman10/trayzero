@@ -23,13 +23,13 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   }) : _launchChannel = launchChannel;
 
   static const _appGroupId = 'group.app.cleartray';
-  // Qualified, so updates also resolve in the `.debug` application id.
-  static const _androidInboxProvider =
-      'app.cleartray.CleartrayInboxWidgetProvider';
   static const _iOSInboxWidget = 'CleartrayInboxWidget';
   static const _androidTodayProvider = 'app.cleartray.TodayWidgetProvider';
   static const _iOSTodayWidget = 'TrayzeroTodayWidget';
 
+  static const inboxSnapshotKey = 'inbox_snapshot';
+  static const inboxActionsKey = 'inbox_actions';
+  static const todayActionsKey = 'today_actions';
   static const todaySnapshotKey = 'today_snapshot';
   static const todayCompletionsKey = 'today_completions';
   static const inboxCapturesKey = 'inbox_captures';
@@ -37,6 +37,10 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   final MethodChannel _launchChannel;
   Future<void>? _init;
   String? _lastTodayJson;
+  bool? _lastTodayOff;
+  String? _lastInboxJson;
+  Future<void> _inboxWrite = Future.value();
+  Future<void> _todayWrite = Future.value();
   final _pendingLinks = <Uri>[];
   late final StreamController<Uri> _widgetTapController =
       StreamController<Uri>.broadcast(
@@ -114,32 +118,79 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   }
 
   @override
-  Future<void> publishInboxCount(int count) async {
+  Future<void> publishInbox(InboxWidgetSnapshot snapshot) {
+    // Both the reactive listener and queue drain can publish. Keep storage and
+    // the count-only widget in order when a slow write overlaps the next one.
+    final write = _inboxWrite.then((_) => _writeInbox(snapshot));
+    _inboxWrite = write.catchError((Object _) {});
+    return write;
+  }
+
+  Future<void> _writeInbox(InboxWidgetSnapshot snapshot) async {
     await init();
     if (!Platform.isAndroid && !Platform.isIOS) return;
-    try {
-      await HomeWidget.saveWidgetData<int>('inbox_count', count);
-      await HomeWidget.updateWidget(
-        qualifiedAndroidName: _androidInboxProvider,
-        iOSName: _iOSInboxWidget,
+    final json = jsonEncode({
+      ...snapshot.toJson(),
+      if (Platform.isAndroid && snapshot.appliedCaptureReceipts.isNotEmpty)
+        'appliedCaptureReceipts': snapshot.appliedCaptureReceipts,
+    });
+    if (json == _lastInboxJson) return;
+    if (Platform.isAndroid) {
+      final published = await _launchChannel.invokeMethod<bool>(
+        'publishInboxSnapshot',
+        json,
       );
-    } on Object catch (_) {
-      // Widget not installed — no-op.
+      if (published == true) _lastInboxJson = json;
+      return;
     }
+    final saved = await HomeWidget.saveWidgetData<String>(
+      inboxSnapshotKey,
+      json,
+    );
+    final countSaved = await HomeWidget.saveWidgetData<int>(
+      'inbox_count',
+      snapshot.count,
+    );
+    if (saved != true || countSaved != true) {
+      throw StateError('Could not save the Inbox widget snapshot');
+    }
+    await Future.wait([
+      HomeWidget.updateWidget(iOSName: _iOSInboxWidget),
+      HomeWidget.updateWidget(iOSName: 'TrayzeroInboxListWidget'),
+    ]);
+    _lastInboxJson = json;
   }
 
   @override
-  Future<void> publishToday(TodayWidgetSnapshot snapshot) async {
+  Future<void> publishToday(TodayWidgetSnapshot snapshot) {
+    final write = _todayWrite.then((_) => _writeToday(snapshot));
+    _todayWrite = write.catchError((Object _) {});
+    return write;
+  }
+
+  Future<void> _writeToday(TodayWidgetSnapshot snapshot) async {
     await init();
     if (!Platform.isAndroid && !Platform.isIOS) return;
     final json = jsonEncode(snapshot.toJson());
-    if (json == _lastTodayJson) return;
-    final saved = await HomeWidget.saveWidgetData<String>(todaySnapshotKey, json);
-    if (saved != true) {
-      throw StateError('Could not save the Today widget snapshot');
+    if (json != _lastTodayJson) {
+      final saved = await HomeWidget.saveWidgetData<String>(
+        todaySnapshotKey,
+        json,
+      );
+      if (saved != true) {
+        throw StateError('Could not save the Today widget snapshot');
+      }
+      await _refreshToday();
+      _lastTodayJson = json;
     }
-    await _refreshToday();
-    _lastTodayJson = json;
+    // Keep a failed shortcut publication pending even if the widget snapshot
+    // has already been saved and the next snapshot is identical.
+    if (Platform.isAndroid && snapshot.off != _lastTodayOff) {
+      final published = await _launchChannel.invokeMethod<bool>(
+        'refreshShortcuts',
+      );
+      if (published == true) _lastTodayOff = snapshot.off;
+    }
   }
 
   Future<void> _refreshToday() => HomeWidget.updateWidget(
@@ -150,24 +201,31 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   @override
   Future<ExternalQueue> readQueue() async {
     await init();
-    try {
-      return ExternalQueue(
-        completions: await _read(todayCompletionsKey, completionFrom),
-        captures: await _read(inboxCapturesKey, captureFrom),
-      );
-    } on MissingPluginException {
-      return const ExternalQueue();
-    }
+    return ExternalQueue(
+      completions: await _read(todayCompletionsKey, completionFrom),
+      captures: await _read(inboxCapturesKey, captureFrom),
+      inboxActions: await _read(inboxActionsKey, inboxActionFrom),
+      todayActions: Platform.isIOS
+          ? const []
+          : await _read(todayActionsKey, inboxActionFrom),
+    );
   }
 
   Future<List<T>> _read<T>(
     String key,
     T? Function(Map<String, Object?>) parse,
   ) async {
-    final raw = await _launchChannel.invokeMethod<String>(
-      'readExternalQueue',
-      key,
-    );
+    String? raw;
+    try {
+      raw = await _launchChannel.invokeMethod<String>('readExternalQueue', key);
+    } on MissingPluginException {
+      return [];
+    } on PlatformException catch (e) {
+      // Each native queue is stored independently. Retry this one on the
+      // next drain while still applying work from the others.
+      debugPrint('[widget] Could not read $key: ${e.code}');
+      return [];
+    }
     final entries = <T>[];
     final malformedReceipts = <String>[];
     for (final data in decodeQueue(raw)) {
@@ -179,7 +237,13 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
         malformedReceipts.add(receipt);
       }
     }
-    await _acknowledge(key, malformedReceipts);
+    try {
+      await _acknowledge(key, malformedReceipts);
+    } on PlatformException catch (e) {
+      debugPrint(
+        '[widget] Could not acknowledge malformed $key entries: ${e.code}',
+      );
+    }
     return entries;
   }
 
@@ -187,10 +251,23 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   Future<void> acknowledgeQueue({
     List<String> completionReceipts = const [],
     List<String> captureReceipts = const [],
+    List<String> inboxActionReceipts = const [],
+    List<String> todayActionReceipts = const [],
+    List<String> rejectedTokens = const [],
   }) async {
     await init();
     await _acknowledge(todayCompletionsKey, completionReceipts);
     await _acknowledge(inboxCapturesKey, captureReceipts);
+    await _acknowledge(
+      inboxActionsKey,
+      inboxActionReceipts,
+      rejectedTokens: rejectedTokens,
+    );
+    await _acknowledge(
+      todayActionsKey,
+      todayActionReceipts,
+      rejectedTokens: rejectedTokens,
+    );
     if (completionReceipts.isNotEmpty) {
       // Skipped entries can leave the snapshot unchanged, so they also need
       // a refresh to clear the widget's pending overlay.
@@ -202,11 +279,16 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
     }
   }
 
-  Future<void> _acknowledge(String key, List<String> receipts) async {
+  Future<void> _acknowledge(
+    String key,
+    List<String> receipts, {
+    List<String> rejectedTokens = const [],
+  }) async {
     if (receipts.isEmpty) return;
     await _launchChannel.invokeMethod<void>('acknowledgeExternalQueue', {
       'key': key,
       'receipts': receipts,
+      if (rejectedTokens.isNotEmpty) 'rejectedTokens': rejectedTokens,
     });
   }
 
@@ -245,6 +327,27 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
       return null;
     }
     return (receipt: receipt, id: id, at: at);
+  }
+
+  @visibleForTesting
+  static QueuedInboxAction? inboxActionFrom(Map<String, Object?> e) {
+    final tap = completionFrom(e);
+    final token = e['token'];
+    final action = switch (e['action']) {
+      'complete' => InboxWidgetAction.complete,
+      'undo' => InboxWidgetAction.undo,
+      _ => null,
+    };
+    if (tap == null || token is! String || token.isEmpty || action == null) {
+      return null;
+    }
+    return (
+      receipt: tap.receipt,
+      id: tap.id,
+      at: tap.at,
+      token: token,
+      action: action,
+    );
   }
 
   @visibleForTesting

@@ -1,10 +1,17 @@
+import 'package:cleartray/data/db/database.dart'
+    show ReferenceFilingRow, ReferenceSectionRow;
 import 'package:cleartray/data/repositories/context_repository.dart';
+import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/features/search/search_screen.dart';
+import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import '../support/harness.dart';
 
@@ -52,6 +59,52 @@ void main() {
     }
   });
 
+  testWidgets('hides the Area filter until an Area exists', (tester) async {
+    await pumpApp(tester, const SearchScreen(), env: env);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('search-filter-area')), findsNothing);
+  });
+
+  testWidgets('Area filter browses by effective Area and No area', (
+    tester,
+  ) async {
+    await AreaRepository(env.db).upsert(const Area(id: 'home', name: 'Home'));
+    await projects.upsert(
+      _project(id: 'p', title: 'Garden').copyWith(areaId: 'home'),
+    );
+    await items.upsert(
+      anItem(id: 'a', title: 'Own area task').copyWith(areaId: 'home'),
+    );
+    await items.upsert(
+      anItem(id: 'b', title: 'Inherited task', projectId: 'p'),
+    );
+    await items.upsert(anItem(id: 'c', title: 'Loose task'));
+
+    await pumpApp(tester, const SearchScreen(), env: env);
+    await tester.pumpAndSettle();
+    final chip = find.byKey(const Key('search-filter-area'));
+    expect(find.text('All areas'), findsOneWidget);
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Home').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Own area task'), findsOneWidget);
+    expect(find.text('Inherited task'), findsOneWidget);
+    expect(find.text('Loose task'), findsNothing);
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No area').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Loose task'), findsOneWidget);
+    expect(find.text('Own area task'), findsNothing);
+
+    await type(tester, 'task');
+    expect(find.text('Loose task'), findsOneWidget);
+    expect(find.text('Inherited task'), findsNothing);
+  });
+
   testWidgets('No context browses unassigned items and combines with text', (
     tester,
   ) async {
@@ -94,11 +147,15 @@ void main() {
     expect(find.text('Report unassigned'), findsNothing);
     expect(find.text('Report at home'), findsOneWidget);
 
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report at home'), findsOneWidget);
+    expect(find.text('Report unassigned'), findsNothing);
+    expect(find.text('Buy milk'), findsNothing);
+
     await tester.tap(noContext);
     await tester.pumpAndSettle();
     expect(tester.widget<FilterChip>(home).selected, isFalse);
-    await tester.tap(find.byTooltip('Clear search'));
-    await tester.pumpAndSettle();
     expect(find.text('Buy milk'), findsOneWidget);
 
     await items.upsert(unassigned.copyWith(contextId: 'home'));
@@ -228,17 +285,31 @@ void main() {
     tester,
   ) async {
     useWideSurface(tester);
-    await projects.upsert(_project(id: 'p1', title: 'Website'));
+    for (final area in ['School', 'Home']) {
+      await AreaRepository(env.db).upsert(Area(id: area, name: area));
+      await projects.upsert(
+        _project(id: area, title: 'Website').copyWith(areaId: area),
+      );
+    }
+    await ContextRepository(env.db).upsert(
+      const GtdContext(id: 'desk', name: '@desk', icon: 'home', color: 0),
+    );
     await items.upsert(
       anItem(
         id: 'a',
         title: 'Report alpha',
         status: ItemStatus.nextAction,
-        projectId: 'p1',
+        contextId: 'desk',
+        projectId: 'School',
       ),
     );
     await items.upsert(
-      anItem(id: 'b', title: 'Report beta', status: ItemStatus.nextAction),
+      anItem(
+        id: 'b',
+        title: 'Report beta',
+        status: ItemStatus.nextAction,
+        projectId: 'Home',
+      ),
     );
 
     await pumpApp(tester, const SearchScreen(), env: env);
@@ -249,13 +320,59 @@ void main() {
     // Open the project picker chip and choose the project.
     await tester.tap(find.widgetWithText(FilterChip, 'All projects'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'Website'));
+    expect(find.widgetWithText(ListTile, 'Website · Home'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, 'Website · School'));
     await tester.pumpAndSettle();
 
     expect(find.text('Report alpha'), findsOneWidget);
     expect(find.text('Report beta'), findsNothing);
+    await type(tester, '');
+    expect(find.text('Report alpha'), findsOneWidget);
+    expect(find.text('Report beta'), findsNothing);
+    await tester.tap(find.widgetWithText(FilterChip, 'No context'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report alpha'), findsNothing);
+    await tester.tap(find.widgetWithText(FilterChip, '@desk'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report alpha'), findsOneWidget);
     // The chip now reflects the active project selection.
-    expect(find.widgetWithText(FilterChip, 'Website'), findsOneWidget);
+    expect(find.widgetWithText(FilterChip, 'Website · School'), findsOneWidget);
+  });
+
+  testWidgets('a deleted selected context stops filtering and selecting', (
+    tester,
+  ) async {
+    final contexts = ContextRepository(env.db);
+    await contexts.upsert(
+      const GtdContext(id: 'dup', name: '@home', icon: 'home', color: 0),
+    );
+    await items.upsert(
+      anItem(id: 'a', title: 'Report at home', contextId: 'dup'),
+    );
+    await items.upsert(anItem(id: 'b', title: 'Report loose'));
+
+    await pumpApp(tester, const SearchScreen(), env: env);
+    await type(tester, 'report');
+    await tester.tap(find.widgetWithText(FilterChip, '@home'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report loose'), findsNothing);
+
+    // A merge or delete removes the context; the filter must not keep
+    // pointing at it.
+    await items.upsert(anItem(id: 'a', title: 'Report at home'));
+    await contexts.delete('dup');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Report at home'), findsOneWidget);
+    expect(find.text('Report loose'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilterChip>(find.widgetWithText(FilterChip, 'All contexts'))
+          .selected,
+      isTrue,
+    );
+    expect(find.byTooltip('Clear filters'), findsNothing);
   });
 
   testWidgets('a deleted selected project self-heals to all projects', (
@@ -293,5 +410,167 @@ void main() {
     expect(find.widgetWithText(FilterChip, 'All projects'), findsOneWidget);
     expect(find.text('Report alpha'), findsOneWidget);
     expect(find.text('Report beta'), findsOneWidget);
+  });
+
+  testWidgets('reference results show their section', (tester) async {
+    await env.db
+        .into(env.db.referenceSections)
+        .insert(const ReferenceSectionRow(id: 'songs', name: 'Songs'));
+    await items.upsert(
+      anItem(id: 'a', title: 'Chords alpha', status: ItemStatus.reference),
+    );
+    await items.upsert(
+      anItem(id: 'b', title: 'Chords beta', status: ItemStatus.reference),
+    );
+    await items.upsert(
+      anItem(id: 'c', title: 'Chords gamma', status: ItemStatus.nextAction),
+    );
+    await env.db
+        .into(env.db.referenceFilings)
+        .insert(const ReferenceFilingRow(itemId: 'a', sectionId: 'songs'));
+
+    await pumpApp(tester, const SearchScreen(), env: env);
+    await type(tester, 'chords');
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Songs'), findsOneWidget);
+    expect(find.text('Unfiled'), findsOneWidget);
+    expect(find.text('Chords gamma'), findsOneWidget);
+  });
+
+  group('project results', () {
+    final group = find.byKey(const Key('search-project-results'));
+    Finder inGroup(String text) =>
+        find.descendant(of: group, matching: find.text(text));
+
+    testWidgets('a matching project is listed above items and opens', (
+      tester,
+    ) async {
+      await projects.upsert(_project(id: 'p1', title: 'Launch website'));
+      await items.upsert(
+        anItem(id: 'a', title: 'Website copy', status: ItemStatus.nextAction),
+      );
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const SearchScreen()),
+          GoRoute(
+            path: '/project/:id',
+            builder: (_, state) => Scaffold(
+              body: Text('project page ${state.pathParameters['id']}'),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: env.container(),
+          child: MaterialApp.router(
+            routerConfig: router,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await type(tester, 'WEBSITE');
+
+      expect(find.text('PROJECTS'), findsOneWidget);
+      expect(inGroup('Launch website'), findsOneWidget);
+      expect(find.text('Website copy'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Launch website')).dy,
+        lessThan(tester.getTopLeft(find.text('Website copy')).dy),
+      );
+
+      await tester.tap(find.text('Launch website'));
+      await tester.pumpAndSettle();
+      expect(find.text('project page p1'), findsOneWidget);
+    });
+
+    testWidgets('a project match alone replaces the no-results hint', (
+      tester,
+    ) async {
+      await projects.upsert(
+        _project(
+          id: 'p1',
+          title: 'Old garage sale',
+        ).copyWith(status: ProjectStatus.dropped),
+      );
+      await projects.upsert(_project(id: 'p2', title: 'Garage shelves'));
+
+      await pumpApp(tester, const SearchScreen(), env: env);
+      await type(tester, 'garage');
+
+      expect(find.textContaining('No results'), findsNothing);
+      // Active first; an inactive project names its status.
+      expect(
+        tester.getTopLeft(inGroup('Garage shelves')).dy,
+        lessThan(tester.getTopLeft(inGroup('Old garage sale')).dy),
+      );
+      expect(inGroup('Dropped'), findsOneWidget);
+      expect(find.byType(ItemCard), findsNothing);
+    });
+
+    testWidgets('only a text query lists projects', (tester) async {
+      await AreaRepository(env.db).upsert(const Area(id: 'home', name: 'Home'));
+      await projects.upsert(
+        _project(id: 'p1', title: 'Garden').copyWith(areaId: 'home'),
+      );
+      await items.upsert(anItem(id: 'a', title: 'Weed', projectId: 'p1'));
+
+      await pumpApp(tester, const SearchScreen(), env: env);
+      await tester.pumpAndSettle();
+      // Browsing by Area with no text lists items only.
+      await tester.tap(find.byKey(const Key('search-filter-area')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Home'));
+      await tester.pumpAndSettle();
+      expect(find.text('Weed'), findsOneWidget);
+      expect(group, findsNothing);
+
+      await type(tester, 'gard');
+      expect(inGroup('Garden'), findsOneWidget);
+    });
+
+    testWidgets('the Area filter applies; a project filter hides the group', (
+      tester,
+    ) async {
+      useWideSurface(tester);
+      for (final area in ['School', 'Home']) {
+        await AreaRepository(env.db).upsert(Area(id: area, name: area));
+        await projects.upsert(
+          _project(id: area, title: 'Website').copyWith(areaId: area),
+        );
+      }
+      await items.upsert(
+        anItem(id: 'a', title: 'Website copy', projectId: 'School'),
+      );
+
+      await pumpApp(tester, const SearchScreen(), env: env);
+      await type(tester, 'website');
+      // Same-named projects are told apart by Area.
+      expect(inGroup('Website · School'), findsOneWidget);
+      expect(inGroup('Website · Home'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('search-filter-area')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Home'));
+      await tester.pumpAndSettle();
+      expect(inGroup('Website · Home'), findsOneWidget);
+      expect(inGroup('Website · School'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('search-filter-area')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'All areas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilterChip, 'All projects'));
+      await tester.pumpAndSettle();
+      // The picker sheet sits above the results' own project row.
+      await tester.tap(find.widgetWithText(ListTile, 'Website · School').last);
+      await tester.pumpAndSettle();
+      expect(group, findsNothing);
+      expect(find.text('Website copy'), findsOneWidget);
+    });
   });
 }
