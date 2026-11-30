@@ -1,1 +1,24 @@
-{}
+{
+  "appName": "Trayzero",
+  "@appName": {
+    "description": "App brand name. Do not translate."
+  },
+  "cancel": "Anuluj",
+  "save": "Zapisz",
+  "delete": "Usuń",
+  "add": "Dodaj",
+  "ok": "OK",
+  "next": "Dalej",
+  "back": "Wróć",
+  "skip": "Pomiń",
+  "done": "Gotowe",
+  "undo": "Cofnij",
+  "retry": "Spróbuj Ponownie",
+  "settings": "Ustawienia",
+  "enable": "Włącz",
+  "none": "Żadne",
+  "notSet": "Nie ustawiono",
+  "search": "Szukaj",
+  "select": "Wybierz",
+  "selectAll": "Wszystko"
+}
