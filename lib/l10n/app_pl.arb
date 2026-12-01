@@ -13,12 +13,13 @@
   "skip": "Pomiń",
   "done": "Gotowe",
   "undo": "Cofnij",
-  "retry": "Spróbuj Ponownie",
+  "retry": "Spróbuj ponownie",
   "settings": "Ustawienia",
   "enable": "Włącz",
   "none": "Żadne",
   "notSet": "Nie ustawiono",
   "search": "Szukaj",
   "select": "Wybierz",
-  "selectAll": "Wszystko"
+  "selectAll": "Wybierz wszystko",
+  "selectNone": "Żadne"
 }
