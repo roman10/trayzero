@@ -20,6 +20,42 @@
   "notSet": "Nie ustawiono",
   "search": "Szukaj",
   "select": "Wybierz",
-  "selectAll": "Wybierz wszystko",
-  "selectNone": "Żadne"
+  "selectAll": "Zaznacz wszystko",
+  "selectNone": "Nic",
+  "inbox": "Skrzynka odbiorcza",
+  "@inbox": {
+    "description": "GTD term — the universal capture bucket."
+  },
+  "projects": "Projekty",
+  "review": "Przegląd",
+  "more": "Więcej",
+  "@more": {
+    "description": "Bottom-nav label leading to Settings/More."
+  },
+  "navInbox": "Skrzynka",
+  "navDo": "Zrób",
+  "navProjects": "Projekty",
+  "navReview": "Przegląd",
+  "navMore": "Więcej",
+  "capture": "Przechwyć",
+  "@capture": {
+    "description": "GTD stage 1 — record anything that has your attention."
+  },
+  "clarify": "Porządkuj",
+  "@clarify": {
+    "description": "GTD stage 2 — decide what each captured item is."
+  },
+  "organize": "Organizuj",
+  "@organize": {
+    "description": "GTD stage 3 — file outcomes onto the right list."
+  },
+  "reflect": "Przeglądaj",
+  "@reflect": {
+    "description": "GTD stage 4 — review your lists regularly."
+  },
+  "engage": "Rób",
+  "@engage": {
+    "description": "GTD stage 5 — actually do the work."
+  },
+  "nextAction": "Do zrobienia"
 }
