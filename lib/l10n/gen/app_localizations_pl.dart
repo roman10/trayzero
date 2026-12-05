@@ -51,7 +51,7 @@ class AppLocalizationsPl extends AppLocalizations {
   String get enable => 'Włącz';
 
   @override
-  String get none => 'Brak';
+  String get none => 'Żadne';
 
   @override
   String get notSet => 'Nie ustawiono';
@@ -63,13 +63,13 @@ class AppLocalizationsPl extends AppLocalizations {
   String get select => 'Wybierz';
 
   @override
-  String get selectAll => 'Wszystko';
+  String get selectAll => 'Zaznacz wszystko';
 
   @override
   String get selectNone => 'Nic';
 
   @override
-  String get inbox => 'Skrzynka';
+  String get inbox => 'Skrzynka odbiorcza';
 
   @override
   String get projects => 'Projekty';
@@ -84,7 +84,7 @@ class AppLocalizationsPl extends AppLocalizations {
   String get navInbox => 'Skrzynka';
 
   @override
-  String get navDo => 'Działaj';
+  String get navDo => 'Zrób';
 
   @override
   String get navProjects => 'Projekty';
@@ -96,22 +96,22 @@ class AppLocalizationsPl extends AppLocalizations {
   String get navMore => 'Więcej';
 
   @override
-  String get capture => 'Zapisz myśl';
+  String get capture => 'Przechwyć';
 
   @override
-  String get clarify => 'Doprecyzuj';
+  String get clarify => 'Porządkuj';
 
   @override
-  String get organize => 'Uporządkuj';
+  String get organize => 'Organizuj';
 
   @override
-  String get reflect => 'Przejrzyj';
+  String get reflect => 'Przeglądaj';
 
   @override
-  String get engage => 'Działaj';
+  String get engage => 'Rób';
 
   @override
-  String get nextAction => 'Następne działanie';
+  String get nextAction => 'Do zrobienia';
 
   @override
   String get waitingFor => 'Oczekujące';
