@@ -116,6 +116,12 @@ void main() {
         // v22: every existing Item is in no project section.
         expect(item, containsPair('section_id', null));
         item.remove('section_id');
+        // v24: every existing Calendar item stays an action (ADR 0016).
+        expect(item, containsPair('is_appointment', 0));
+        item.remove('is_appointment');
+        // v25: every existing Calendar item keeps its time (ADR 0019).
+        expect(item, containsPair('is_all_day', 0));
+        item.remove('is_all_day');
       }
       for (final batch in rowsAfter['import_batches']!) {
         expect(batch, containsPair('mindwtr_receipt', null));

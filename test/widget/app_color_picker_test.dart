@@ -354,7 +354,22 @@ void main() {
         await tester.pumpAndSettle();
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: '$locale');
-        await tester.ensureVisible(find.byKey(const ValueKey('palette_rose')));
+        // The list builds lazily and continues below the palette with the
+        // widget text setting: scroll from the top until the swatch is built.
+        final list = find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        tester.state<ScrollableState>(list).position.jumpTo(0);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('palette_rose')),
+          100,
+          scrollable: list,
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('palette_rose')));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: '$locale');

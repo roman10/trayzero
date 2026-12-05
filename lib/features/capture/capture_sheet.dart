@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,11 +9,15 @@ import 'package:intl/intl.dart';
 import '../../application/current_time.dart';
 import '../../application/providers.dart';
 import '../../core/dictation.dart';
+import '../../core/platform_capabilities.dart';
+import '../../domain/capture_lines.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/quick_capture_parser.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/keyboard_shortcut_actions.dart';
 import '../common/localized_dates.dart';
 import '../common/localized_entity_labels.dart';
+import '../common/undo_snack_bar.dart';
 import '../settings/settings_controller.dart';
 
 /// Returns the last saved Item, including when continued capture is dismissed.
@@ -30,20 +35,38 @@ Future<Item?> showCaptureSheet(
         from: context,
         to: navigator.context,
       ),
-      onCaptured: (item) => lastCaptured = item,
+      onCaptured: (items) => lastCaptured = items.lastOrNull,
     ),
   );
   return result ?? lastCaptured;
 }
 
-ModalBottomSheetRoute<Item> _captureRoute(
+Route<Item> _captureRoute(
   BuildContext context, {
   String? initialText,
   Page<Item>? page,
   CapturedThemes? capturedThemes,
-  required ValueChanged<Item> onCaptured,
+  required ValueChanged<List<Item>> onCaptured,
+  VoidCallback? onUndoOffered,
 }) {
   final localizations = MaterialLocalizations.of(context);
+  CaptureSheet sheet() => CaptureSheet(
+    initialText: initialText,
+    onCaptured: onCaptured,
+    onUndoOffered: onUndoOffered,
+  );
+  if (isDesktop) {
+    return DialogRoute<Item>(
+      context: context,
+      settings: page,
+      themes: capturedThemes,
+      builder: (_) => Dialog(
+        constraints: const BoxConstraints(maxWidth: 540),
+        insetPadding: const EdgeInsets.all(24),
+        child: sheet(),
+      ),
+    );
+  }
   return ModalBottomSheetRoute<Item>(
     settings: page,
     capturedThemes: capturedThemes,
@@ -56,8 +79,7 @@ ModalBottomSheetRoute<Item> _captureRoute(
       localizations.bottomSheetLabel,
     ),
     modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
-    builder: (_) =>
-        CaptureSheet(initialText: initialText, onCaptured: onCaptured),
+    builder: (_) => sheet(),
   );
 }
 
@@ -70,15 +92,18 @@ class CapturePage extends Page<Item> {
   @override
   Route<Item> createRoute(BuildContext context) {
     var capturedCount = 0;
+    var undoOffered = false;
     final route = _captureRoute(
       context,
       page: this,
       initialText: initialText,
-      onCaptured: (_) => capturedCount++,
+      onCaptured: (items) => capturedCount = items.length,
+      onUndoOffered: () => undoOffered = true,
     );
     unawaited(
       route.popped.then((_) {
-        if (!context.mounted || capturedCount == 0) return;
+        // The sheet's own Undo snackbar already reports its last brain dump.
+        if (!context.mounted || capturedCount == 0 || undoOffered) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -104,9 +129,20 @@ String appendDictation(String prefix, String transcript) {
 }
 
 class CaptureSheet extends ConsumerStatefulWidget {
-  const CaptureSheet({super.key, this.initialText, this.onCaptured});
+  const CaptureSheet({
+    super.key,
+    this.initialText,
+    this.onCaptured,
+    this.onUndoOffered,
+  });
   final String? initialText;
-  final ValueChanged<Item>? onCaptured;
+
+  /// Every Item this sheet session saved and has not undone, oldest first.
+  /// Called after each save and each Undo.
+  final ValueChanged<List<Item>>? onCaptured;
+
+  /// Called when closing after a multi-item save shows an Undo snackbar.
+  final VoidCallback? onUndoOffered;
 
   @override
   ConsumerState<CaptureSheet> createState() => _CaptureSheetState();
@@ -118,7 +154,10 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   /// Recognitions the user turned back into text ("Keep as text"), by
   /// [CaptureToken.key], so they stay unrecognized while typing continues.
   final Set<String> _ignored = {};
-  ({String source, String id})? _selectedProject;
+
+  /// Chosen projects for ambiguous `#` mentions: mention source → project id.
+  /// A choice applies to every line that mentions the same words.
+  final Map<String, String> _selectedProjects = {};
   late final TextEditingController _notes;
   final _titleFocus = FocusNode();
   Dictation? _dictation;
@@ -131,11 +170,24 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   bool _savingAndContinuing = false;
   bool _saved = false;
   bool _saveFailed = false;
+  bool _confirmingDiscard = false;
+
+  /// Quitting the desktop app would otherwise drop the draft silently.
+  AppLifecycleListener? _exitGuard;
 
   /// The keyboard's Done was pressed with an empty title. Shown inline: a
   /// snackbar would sit under this modal sheet, out of sight.
   bool _emptySubmitted = false;
-  int _capturedCount = 0;
+
+  /// Items saved in this sheet session and not undone, oldest first.
+  final List<Item> _captured = [];
+
+  /// The last save while continuing, when it made several Items: the sheet
+  /// covers snackbars, so their Undo is offered inline.
+  List<Item> _lastBatch = const [];
+
+  /// "Keep as one" was chosen: stop suggesting a comma split for this draft.
+  bool _keptAsOne = false;
 
   @override
   void initState() {
@@ -144,6 +196,9 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
     // Rebuild on every edit so the parse, highlights, and chips stay live.
     _title.addListener(_onTitleChanged);
     _notes = TextEditingController()..addListener(_onTitleChanged);
+    if (isDesktop) {
+      _exitGuard = AppLifecycleListener(onExitRequested: _onExitRequested);
+    }
     // On cold launch the new Inbox navigator also requests focus while it
     // mounts. Focus the composer after those first-frame requests run.
     unawaited(
@@ -156,7 +211,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   }
 
   void _selectProject(String source, String id) {
-    setState(() => _selectedProject = (source: source, id: id));
+    setState(() => _selectedProjects[source] = id);
   }
 
   Future<void> _showProjectMatches(
@@ -187,21 +242,33 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
 
   void _onTitleChanged() {
     if (!mounted) return;
-    if (_selectedProject != null &&
-        _parse().projectId != _selectedProject!.id) {
-      _selectedProject = null;
+    if (_selectedProjects.isNotEmpty) {
+      // A choice lapses once its mention is edited away.
+      final resolved = {
+        for (final t in _parse().tokens)
+          if (t.kind == CaptureTokenKind.project) t.source: t.projectId,
+      };
+      _selectedProjects.removeWhere((source, id) => resolved[source] != id);
     }
     if (_hasTitle) _emptySubmitted = false;
+    if (_title.text.isEmpty) _keptAsOne = false;
     setState(() {});
   }
 
   /// Saving needs a title; notes alone are not a capture.
   bool get _hasTitle => _title.text.trim().isNotEmpty;
 
-  /// Quick-capture parse of the current title (ADR 0007). Dates are English
-  /// keywords, so they are recognized only when the app language is English;
-  /// `@context`, `#project`, and `+tag` work in every language.
-  QuickCaptureParse _parse() => parseQuickCapture(
+  /// Enter on a blank title explains why nothing can be added, instead of
+  /// stacking empty lines.
+  void _onBlankLineBreak() {
+    if (mounted) setState(() => _emptySubmitted = true);
+  }
+
+  /// Quick-capture parse of each line of the title (ADR 0007): every
+  /// non-blank line becomes one Item. Dates are English keywords, so they
+  /// are recognized only when the app language is English; `@context`,
+  /// `#project`, and `+tag` work in every language.
+  CaptureDraftParse _parse() => parseCaptureDraft(
     _title.text,
     now: ref.read(currentTimeProvider),
     contexts: ref.read(contextsProvider).valueOrNull ?? const [],
@@ -209,11 +276,73 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
     tags: ref.read(tagsProvider).valueOrNull ?? const [],
     parseDates: AppLocalizations.of(context).localeName.startsWith('en'),
     ignored: _ignored,
-    selectedProject: _selectedProject,
+    selectedProjects: _selectedProjects,
   );
+
+  void _replaceTitle(String text) {
+    _title.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _titleFocus.requestFocus();
+  }
+
+  /// Joins a multi-line draft back into one Item.
+  void _keepAsOne() {
+    _keptAsOne = true;
+    _replaceTitle(joinCaptureLines(_title.text));
+  }
+
+  /// Puts each comma-separated part on its own line; the user can still edit
+  /// them before adding.
+  void _splitAtCommas() => _replaceTitle(splitAtCommas(_title.text));
+
+  void _reportCaptured() =>
+      widget.onCaptured?.call(List.unmodifiable(_captured));
+
+  /// Undo for the last multi-item save while continuing.
+  Future<void> _undoLastBatch() async {
+    final batch = _lastBatch;
+    if (batch.isEmpty || _saving) return;
+    final ids = {for (final i in batch) i.id};
+    setState(() => _lastBatch = const []);
+    try {
+      await ref.read(batchDeleteItemsProvider)(ids.toList());
+    } catch (_) {
+      if (mounted) setState(() => _saveFailed = true);
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _captured.removeWhere((i) => ids.contains(i.id)));
+    _reportCaptured();
+  }
+
+  /// The sheet hides snackbars beneath it, so a closing multi-item save
+  /// shows its Undo snackbar on the screen below.
+  void _offerUndo(List<Item> batch) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    // Resolved now: the snackbar outlives this sheet and its ref.
+    final delete = ref.read(batchDeleteItemsProvider);
+    final ids = [for (final i in batch) i.id];
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      undoSnackBar(
+        context,
+        message: AppLocalizations.of(context).captureAddedCount(batch.length),
+        onUndo: () => unawaited(
+          delete(ids).catchError((Object _) {
+            // Best effort: the Items stay in the Inbox to delete by hand.
+          }),
+        ),
+      ),
+    );
+    widget.onUndoOffered?.call();
+  }
 
   @override
   void dispose() {
+    _exitGuard?.dispose();
     _title.removeListener(_onTitleChanged);
     _title.dispose();
     _notes.removeListener(_onTitleChanged);
@@ -306,9 +435,9 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
 
   Future<void> _save({bool continueCapture = false}) async {
     if (_saving || _saved || _speechBusy) return;
-    final parsed = _parse();
-    final title = parsed.title.trim();
-    if (title.isEmpty) {
+    final lines = captureLines(_title.text);
+    final parsed = _parse().lines;
+    if (parsed.isEmpty) {
       setState(() => _emptySubmitted = true);
       _titleFocus.requestFocus();
       return;
@@ -322,24 +451,32 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
       _listening = false;
     });
     unawaited(_cancelDictation());
+    final batch = <Item>[];
     try {
-      final item = await capture(
-        title: title,
-        notes: notes.isEmpty ? null : notes,
-        contextId: parsed.contextId,
-        projectId: parsed.projectId,
-        deferUntil: parsed.deferUntil,
-        dueAt: parsed.dueAt,
-        tagNames: parsed.tagNames,
-      );
+      // One Item per line, each with its own recognized details.
+      for (final line in parsed) {
+        batch.add(
+          await capture(
+            title: line.title.trim(),
+            notes: notes.isEmpty ? null : notes,
+            contextId: line.contextId,
+            projectId: line.projectId,
+            deferUntil: line.deferUntil,
+            dueAt: line.dueAt,
+            tagNames: line.tagNames,
+          ),
+        );
+      }
       if (!mounted) return;
-      widget.onCaptured?.call(item);
+      _captured.addAll(batch);
+      _reportCaptured();
       setState(() {
-        _capturedCount++;
         _saved = !continueCapture;
+        _lastBatch = continueCapture && batch.length > 1 ? batch : const [];
         if (continueCapture) {
           _ignored.clear();
-          _selectedProject = null;
+          _selectedProjects.clear();
+          _keptAsOne = false;
           _title.clear();
           _notes.clear();
           _dictationFailed = false;
@@ -353,10 +490,23 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
           if (mounted) _titleFocus.requestFocus();
         });
       } else {
-        Navigator.of(context).pop(item);
+        if (batch.length > 1) _offerUndo(batch);
+        Navigator.of(context).pop(batch.last);
       }
     } catch (_) {
-      if (mounted) setState(() => _saveFailed = true);
+      if (!mounted) return;
+      setState(() {
+        _saveFailed = true;
+        if (batch.isNotEmpty) {
+          // Keep only the lines not yet saved, so a retry never duplicates.
+          _captured.addAll(batch);
+          _lastBatch = const [];
+          _title.text = [
+            for (final line in lines.skip(batch.length)) line.text,
+          ].join('\n');
+        }
+      });
+      if (batch.isNotEmpty) _reportCaptured();
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -371,7 +521,23 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   /// button): confirm before discarding typed text. While a save is in flight
   /// the pop is simply ignored.
   Future<void> _onPopBlocked(bool didPop, Object? result) async {
-    if (didPop || _saving) return;
+    if (didPop || _saving || _confirmingDiscard) return;
+    final discard = await _confirmDiscard();
+    if (discard && mounted && !_saving) Navigator.of(context).pop();
+  }
+
+  /// Asks before an app quit discards typed text. Keeping the draft cancels
+  /// the quit.
+  Future<AppExitResponse> _onExitRequested() async {
+    if (!_hasUnsavedText) return AppExitResponse.exit;
+    if (_confirmingDiscard || !mounted) return AppExitResponse.cancel;
+    return await _confirmDiscard()
+        ? AppExitResponse.exit
+        : AppExitResponse.cancel;
+  }
+
+  Future<bool> _confirmDiscard() async {
+    _confirmingDiscard = true;
     final discard = await showDialog<bool>(
       context: context,
       builder: (ctx) {
@@ -395,11 +561,21 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
         );
       },
     );
-    if (discard == true && mounted && !_saving) Navigator.of(context).pop();
+    _confirmingDiscard = false;
+    return discard == true;
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => CallbackShortcuts(
+    // Enter adds a line in both fields, so a hardware keyboard saves with
+    // ⌘↩ / Ctrl+Enter.
+    bindings: {
+      submitShortcut(Theme.of(context).platform): () => unawaited(_save()),
+    },
+    child: _buildSheet(context),
+  );
+
+  Widget _buildSheet(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
     final l10n = AppLocalizations.of(context);
@@ -409,8 +585,13 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
     final projects = ref.watch(activeProjectsProvider).valueOrNull ?? const [];
     final tags = ref.watch(tagsProvider).valueOrNull ?? const [];
     final parsed = _parse();
+    final itemCount = parsed.lines.length;
+    final commaCount = itemCount == 1 && !_keptAsOne
+        ? commaSplitCount(_title.text)
+        : 0;
     final projectLabels =
-        parsed.projectPrompt != null || parsed.projectId != null
+        parsed.projectPrompt != null ||
+            parsed.tokens.any((t) => t.kind == CaptureTokenKind.project)
         ? projectChoiceLabels(
             projects,
             ref.watch(areasProvider).valueOrNull ?? const [],
@@ -446,27 +627,30 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
                           ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: _listening ? l10n.stopDictation : l10n.dictate,
-                        onPressed: _saving || _speechBusy
-                            ? null
-                            : _toggleListen,
-                        icon: _speechBusy
-                            ? const SizedBox.square(
-                                dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                      if (!isDesktop)
+                        IconButton(
+                          tooltip: _listening
+                              ? l10n.stopDictation
+                              : l10n.dictate,
+                          onPressed: _saving || _speechBusy
+                              ? null
+                              : _toggleListen,
+                          icon: _speechBusy
+                              ? const SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Icon(
+                                  _listening ? Icons.mic : Icons.mic_none,
+                                  color: _listening
+                                      ? scheme.error
+                                      : scheme.primary,
                                 ),
-                              )
-                            : Icon(
-                                _listening ? Icons.mic : Icons.mic_none,
-                                color: _listening
-                                    ? scheme.error
-                                    : scheme.primary,
-                              ),
-                      ),
+                        ),
                       IconButton(
-                        tooltip: _capturedCount == 0 ? l10n.cancel : l10n.done,
+                        tooltip: _captured.isEmpty ? l10n.cancel : l10n.done,
                         onPressed: _saving
                             ? null
                             : () => Navigator.of(context).maybePop(),
@@ -474,61 +658,41 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
                       ),
                     ],
                   ),
-                  if (_capturedCount > 0)
+                  if (_captured.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4, bottom: 8),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.check_circle_outline,
-                              size: 16,
-                              color: scheme.primary,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                l10n.captureAddedCount(_capturedCount),
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: scheme.primary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                      child: _InlineNotice(
+                        icon: Icons.check_circle_outline,
+                        message: l10n.captureAddedCount(_captured.length),
+                        color: scheme.primary,
+                        actionLabel: _lastBatch.isEmpty ? null : l10n.undo,
+                        onAction: _saving ? null : _undoLastBatch,
                       ),
                     ),
                   const SizedBox(height: 4),
-                  TextField(
-                    enabled: !_saving,
-                    controller: _title,
-                    focusNode: _titleFocus,
-                    autofocus: true,
-                    textInputAction: TextInputAction.done,
-                    textCapitalization: TextCapitalization.sentences,
-                    maxLines: 1,
-                    style: const TextStyle(fontSize: 16),
-                    decoration: InputDecoration(
-                      hintText: l10n.captureHint,
-                      border: const OutlineInputBorder(),
-                      errorText: _saveFailed
-                          ? l10n.saveError
-                          : (_emptySubmitted ? l10n.captureEmptyError : null),
-                      errorMaxLines: 3,
-                      helperText: _title.text.isEmpty
-                          ? (englishDates
-                                ? l10n.captureTipDates
-                                : l10n.captureTipSigils)
-                          : null,
-                      helperMaxLines: 3,
+                  _titleField(l10n, englishDates),
+                  if (itemCount > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: _InlineNotice(
+                        icon: Icons.content_cut,
+                        message: l10n.captureSplitNotice(itemCount),
+                        color: scheme.onSurfaceVariant,
+                        actionLabel: l10n.captureKeepAsOne,
+                        onAction: _saving ? null : _keepAsOne,
+                      ),
+                    )
+                  else if (commaCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: _InlineNotice(
+                        icon: Icons.call_split,
+                        message: l10n.captureCommaSuggestion(commaCount),
+                        color: scheme.onSurfaceVariant,
+                        actionLabel: l10n.captureSplitAtCommas,
+                        onAction: _saving ? null : _splitAtCommas,
+                      ),
                     ),
-                    // Keep the keyboard up on Done: a valid title closes the
-                    // sheet anyway, and an empty one shows the error inline.
-                    onEditingComplete: () {},
-                    onSubmitted: (_) => _save(),
-                  ),
                   if (parsed.projectPrompt case final prompt?)
                     Wrap(
                       spacing: 8,
@@ -567,7 +731,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
                           spacing: 6,
                           runSpacing: 6,
                           children: [
-                            for (final token in parsed.tokens)
+                            for (final token in parsed.distinctTokens)
                               _TokenChip(
                                 key: ValueKey(token.key),
                                 token: token,
@@ -595,6 +759,12 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
                     decoration: InputDecoration(
                       hintText: l10n.captureNotesHint,
                       border: const OutlineInputBorder(),
+                      // Notes are never dropped: a brain dump saves them on
+                      // every Item it makes.
+                      helperText: itemCount > 1
+                          ? l10n.captureNotesEachItem
+                          : null,
+                      helperMaxLines: 3,
                     ),
                   ),
                   if (_dictationFailed) ...[
@@ -606,6 +776,9 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
                   ],
                   const SizedBox(height: 16),
                   _CaptureActions(
+                    submitLabel: itemCount > 1
+                        ? l10n.captureSubmitCount(itemCount)
+                        : l10n.captureSubmit,
                     disabled: _saving || _speechBusy || !_hasTitle,
                     saving: _saving,
                     continuing: _savingAndContinuing,
@@ -618,6 +791,113 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
           ),
         ),
       ),
+    );
+  }
+
+  /// The brain dump: one Item per line. Enter adds a line (it explains the
+  /// empty-title error instead when nothing is typed yet); the field grows
+  /// to a few lines, then scrolls.
+  Widget _titleField(AppLocalizations l10n, bool englishDates) => TextField(
+    enabled: !_saving,
+    controller: _title,
+    focusNode: _titleFocus,
+    autofocus: true,
+    keyboardType: TextInputType.multiline,
+    textInputAction: TextInputAction.newline,
+    textCapitalization: TextCapitalization.sentences,
+    minLines: 1,
+    maxLines: 6,
+    inputFormatters: [_BlankLineGuard(_onBlankLineBreak)],
+    style: const TextStyle(fontSize: 16),
+    decoration: InputDecoration(
+      hintText: l10n.captureHint,
+      border: const OutlineInputBorder(),
+      errorText: _saveFailed
+          ? l10n.saveError
+          : (_emptySubmitted ? l10n.captureEmptyError : null),
+      errorMaxLines: 3,
+      helperText: _title.text.isEmpty
+          ? (englishDates ? l10n.captureTipDates : l10n.captureTipSigils)
+          : null,
+      helperMaxLines: 3,
+    ),
+  );
+}
+
+/// Rejects a line break that would leave the title blank, reporting it
+/// through [onBlocked]: Enter on an empty brain dump has nothing to split.
+class _BlankLineGuard extends TextInputFormatter {
+  _BlankLineGuard(this.onBlocked);
+
+  final VoidCallback onBlocked;
+
+  static int _breaks(String text) => '\n'.allMatches(text).length;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (newValue.text.trim().isEmpty &&
+        _breaks(newValue.text) > _breaks(oldValue.text)) {
+      onBlocked();
+      return oldValue;
+    }
+    return newValue;
+  }
+}
+
+/// A one-line status under the title with an optional text action. Wraps,
+/// so the action moves below the message at large text sizes or with long
+/// translations instead of squeezing it.
+class _InlineNotice extends StatelessWidget {
+  const _InlineNotice({
+    required this.icon,
+    required this.message,
+    required this.color,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String message;
+  final Color color;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = actionLabel;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  message,
+                  style: TextStyle(fontSize: 12.5, color: color),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (label != null)
+          TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            onPressed: onAction,
+            child: Text(label),
+          ),
+      ],
     );
   }
 }
@@ -755,6 +1035,7 @@ class _TokenChip extends StatelessWidget {
 /// and accessibility text readable without shrinking fonts or clipping labels.
 class _CaptureActions extends StatelessWidget {
   const _CaptureActions({
+    required this.submitLabel,
     required this.disabled,
     required this.saving,
     required this.continuing,
@@ -762,6 +1043,7 @@ class _CaptureActions extends StatelessWidget {
     required this.onSubmit,
   });
 
+  final String submitLabel;
   final bool disabled;
   final bool saving;
   final bool continuing;
@@ -794,7 +1076,7 @@ class _CaptureActions extends StatelessWidget {
       icon: saving && !continuing
           ? progress()
           : const Icon(Icons.add, size: 18),
-      label: Text(l10n.captureSubmit),
+      label: Text(submitLabel),
     );
     double requiredWidth(String label) {
       final painter = TextPainter(
@@ -810,7 +1092,7 @@ class _CaptureActions extends StatelessWidget {
     }
 
     final continueWidth = requiredWidth(l10n.captureAddContinue);
-    final finishWidth = requiredWidth(l10n.captureSubmit);
+    final finishWidth = requiredWidth(submitLabel);
     return LayoutBuilder(
       builder: (context, constraints) {
         final buttonWidth = (constraints.maxWidth - 12) / 2;

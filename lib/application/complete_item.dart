@@ -6,6 +6,7 @@ import '../data/repositories/item_repository.dart';
 import '../domain/entities/entities.dart';
 import '../domain/recurrence/recurrence_policy.dart';
 import 'save_item.dart';
+import 'notification_canceller.dart';
 
 final class ItemCompletion {
   const ItemCompletion({required this.spawnedRecurrenceId});
@@ -52,7 +53,7 @@ final class CompleteItem {
   Future<String?> call(String id, {DateTime? at}) async =>
       (await complete(id, at: at))?.spawnedRecurrenceId;
 
-  /// Returns null if the item is missing or already done.
+  /// Returns null for a missing item, a completed item, or a project capture.
   Future<ItemCompletion?> complete(String id, {DateTime? at}) async {
     final now = _completionTime(at);
     final completion = await _items.completeWithSuccessor(
@@ -61,9 +62,9 @@ final class CompleteItem {
       (item) => _successor(item, now),
     );
     if (completion == null) return null;
-    await _scheduler.cancel(notificationIdFor(id, 1));
-    await _scheduler.cancel(notificationIdFor(id, 2));
-    await _scheduler.cancel(notificationIdFor(id, 3));
+    await NotificationCanceller(
+      _scheduler,
+    ).cancelAll([for (final salt in [1, 2, 3]) notificationIdFor(id, salt)]);
     final next = completion.successor;
     if (next != null) await _saveItem.reconcileReminders(next);
     return ItemCompletion(spawnedRecurrenceId: next?.id);
@@ -83,9 +84,9 @@ final class CompleteItem {
     for (final id in affected) {
       final item = await _items.getById(id);
       if (item == null) {
-        for (final salt in [1, 2, 3]) {
-          await _scheduler.cancel(notificationIdFor(id, salt));
-        }
+        await NotificationCanceller(_scheduler).cancelAll([
+          for (final salt in [1, 2, 3]) notificationIdFor(id, salt),
+        ]);
       } else {
         await _saveItem.reconcileReminders(item);
       }
@@ -148,9 +149,10 @@ final class UndoComplete {
       // The spawned instance was saved via SaveItem, so it may carry
       // Due:/Soon:/Ready: reminders. Cancel them before deleting the row, or
       // they'd fire for a record that no longer exists (mirrors DeleteItem).
-      await _scheduler.cancel(notificationIdFor(spawnedRecurrenceId, 1));
-      await _scheduler.cancel(notificationIdFor(spawnedRecurrenceId, 2));
-      await _scheduler.cancel(notificationIdFor(spawnedRecurrenceId, 3));
+      await NotificationCanceller(_scheduler).cancelAll([
+        for (final salt in [1, 2, 3])
+          notificationIdFor(spawnedRecurrenceId, salt),
+      ]);
       await _items.delete(spawnedRecurrenceId);
     }
     final current = await _items.getById(id);

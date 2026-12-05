@@ -250,6 +250,10 @@ class AppLocalizationsJa extends AppLocalizations {
       '処理する項目はありません。気になっていることを頭から出すには「収集」をタップ——あとでまとめて処理できます。';
 
   @override
+  String get inboxEmptyMessageDesktop =>
+      '処理する項目はありません。気になっていることを頭から出すには「収集」をクリック——あとでまとめて処理できます。';
+
+  @override
   String get inboxEmptyAction => '何か収集する';
 
   @override
@@ -354,6 +358,45 @@ class AppLocalizationsJa extends AppLocalizations {
   String get captureSubmit => '受信箱に追加';
 
   @override
+  String captureSubmitCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count件を受信箱に追加',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String captureSplitNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count件（1行に1件）',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get captureKeepAsOne => '1件にまとめる';
+
+  @override
+  String captureCommaSuggestion(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'カンマで$count件に分けますか？',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get captureSplitAtCommas => '分ける';
+
+  @override
+  String get captureNotesEachItem => 'メモは各項目に追加されます';
+
+  @override
   String get dictate => '音声入力';
 
   @override
@@ -438,7 +481,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get referenceFileIn => '分類先…';
+  String get referenceNewSectionAction => '新しいセクション…';
 
   @override
   String get actionableReference => 'いいえ——資料として残す';
@@ -743,10 +786,11 @@ class AppLocalizationsJa extends AppLocalizations {
       '各プロジェクトの成果を確認しましょう。停滞しているプロジェクトに次のアクションを追加するか、保留または完了にします。連絡待ちや予定済みの作業も進捗として扱います。';
 
   @override
-  String get reviewStep6Title => '今後2週間を見渡す';
+  String get reviewStep6Title => '振り返りと見通し';
 
   @override
-  String get reviewStep6Body => 'カレンダーの予定をチェック。今のうちに準備できることはありますか？';
+  String get reviewStep6Body =>
+      '先週のカレンダーで、フォローアップが必要なものはありますか？今後2週間に向けて、今のうちに準備できることはありますか？';
 
   @override
   String get reviewStep7Title => 'いつか / たぶんを見直す';
@@ -827,6 +871,22 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get hapticFeedback => '触覚フィードバック';
+
+  @override
+  String get homeScreenWidgetsSection => 'ホーム画面ウィジェット';
+
+  @override
+  String get widgetTextLabel => 'ウィジェットの文字';
+
+  @override
+  String get widgetTextStandard => '標準';
+
+  @override
+  String get widgetTextCompact => 'コンパクト';
+
+  @override
+  String get widgetTextDescription =>
+      'コンパクトにすると、より多くのタスクを表示できます。ウィジェットは引き続き端末の文字サイズに従います。';
 
   @override
   String get languageLabel => '言語';
@@ -1029,6 +1089,17 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dueLabel => '期限';
 
   @override
+  String get dueByLabel => '期限';
+
+  @override
+  String dueByDate(String date) {
+    return '$dateまで';
+  }
+
+  @override
+  String get deadlineBeforeStart => '期限は開始日以降にしてください。';
+
+  @override
   String get deferUntilLabel => '保留期限';
 
   @override
@@ -1058,6 +1129,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get markComplete => '完了にする';
+
+  @override
+  String get moreDetails => 'その他の詳細';
 
   @override
   String get reopen => '再開';
@@ -1284,6 +1358,10 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get gtdDiagramSubtitle =>
       '気になることをすべて頭から出し、信頼できる仕組みに収める5つのステップ。ハイライトされたリストをタップするとそこに移動できます。';
+
+  @override
+  String get gtdDiagramSubtitleDesktop =>
+      '気になることをすべて頭から出し、信頼できる仕組みに収める5つのステップ。ハイライトされたリストをクリックするとそこに移動できます。';
 
   @override
   String get gtdAttribution => 'メソッド：デビッド・アレン · gettingthingsdone.com';
@@ -1582,21 +1660,28 @@ class AppLocalizationsJa extends AppLocalizations {
   String get singleStepProject => 'いいえ — プロジェクトです';
 
   @override
-  String projectFirstActionTitle(String title) {
-    return '「$title」の次の行動を決める';
-  }
+  String get processCreateAndSetUpProject => 'プロジェクトを作成して設定';
+
+  @override
+  String get processCreateProjectAndContinue => '作成して続ける';
+
+  @override
+  String get processBackToInbox => '受信トレイの処理に戻る';
+
+  @override
+  String get projectOriginalCapture => '元の入力';
 
   @override
   String get projectRule => 'プロジェクトとは、複数の行動が必要で、1年以内に達成できる成果のことです。';
 
   @override
-  String get deferQuestion => '決まった日や時間はありますか？';
+  String get deferQuestion => 'いつ取りかかれますか？';
 
   @override
-  String get deferAsap => 'いいえ — できるだけ早く行う';
+  String get deferAsap => '今すぐ着手できる';
 
   @override
-  String get deferCalendar => 'はい — カレンダーに入れる';
+  String get deferCalendar => 'カレンダーに予定を入れる';
 
   @override
   String get deferChooseDate => '指定日まで延期する';
@@ -1606,6 +1691,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get processFileNextAction => '次の行動として保存';
+
+  @override
+  String get processFileCalendar => 'カレンダーに保存';
 
   @override
   String minutesShort(int minutes) {
@@ -1912,6 +2000,51 @@ class AppLocalizationsJa extends AppLocalizations {
       count,
       locale: localeName,
       other: '今日$count件完了',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String todayEstimateTotal(String duration) {
+    return '見積もり 約$duration';
+  }
+
+  @override
+  String todayWithoutEstimate(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '見積もりなし $count件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHoursShort(int hours) {
+    return '$hours時間';
+  }
+
+  @override
+  String durationHoursMinutesShort(int hours, int minutes) {
+    return '$hours時間$minutes分';
+  }
+
+  @override
+  String durationHoursLong(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours時間',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationMinutesLong(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes分',
     );
     return '$_temp0';
   }
@@ -2831,6 +2964,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get importStepPlainText2 => '下の「テキストを貼り付け」をタップして貼り付けます。';
 
   @override
+  String get importStepPlainText2Desktop => '下の「テキストを貼り付け」をクリックして貼り付けます。';
+
+  @override
   String get importNotePlainText =>
       '基本的なテキスト取り込みのみ。他アプリのデータベースエクスポートには対応していません。';
 
@@ -3063,6 +3199,65 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get projectChangeStatus => 'ステータスを変更';
+
+  @override
+  String get projectShare => 'コピーを共有…';
+
+  @override
+  String get projectShareTitle => 'コピーを共有';
+
+  @override
+  String projectShareActionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '未完了のアクション$count件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String projectShareSectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'セクション$count個',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get projectShareIncludeNotes => 'メモを含める';
+
+  @override
+  String get projectShareIncludeCompleted => '完了済みを含める';
+
+  @override
+  String get projectShareCopyNote => 'コピーを送信します。後からの変更は同期されません。';
+
+  @override
+  String get projectShareAction => '共有';
+
+  @override
+  String get projectShareCopy => 'テキストをコピー';
+
+  @override
+  String projectShareOpenLink(String link) {
+    return 'Trayzeroで開く: $link';
+  }
+
+  @override
+  String get projectShareCopied => 'コピーしました。メッセージに貼り付けてください。';
+
+  @override
+  String get projectShareFailed => '共有を開けませんでした。「テキストをコピー」をお使いください。';
+
+  @override
+  String get importSharedProjectNotice =>
+      '共有されたテキストはTrayzeroのプロジェクトです。コピーとして読み込むか、テキストを受信箱の1件として残せます。';
+
+  @override
+  String get importSharedAddToInbox => '受信箱に1件として追加';
 
   @override
   String get projectInactiveBanner => 'プロジェクトが再び進行中になるまで、そのアクションは「実行」に表示されません。';
@@ -3448,6 +3643,60 @@ class AppLocalizationsJa extends AppLocalizations {
   String get backupFolderTitle => 'バックアップフォルダ';
 
   @override
+  String get backupDesktopSave => 'バックアップを保存…';
+
+  @override
+  String get backupDesktopSaveSubtitle => 'バックアップファイルでデータを移行';
+
+  @override
+  String get backupDesktopOpen => 'バックアップを開く…';
+
+  @override
+  String get backupDesktopFootnote =>
+      'データを移行するには、一方のデバイスでバックアップを保存し、もう一方で開きます。';
+
+  @override
+  String get backupDesktopReading => 'バックアップを開いています…';
+
+  @override
+  String get backupDesktopSaving => 'バックアップを保存しています…';
+
+  @override
+  String get backupDesktopSaved => 'バックアップを保存しました。';
+
+  @override
+  String get backupDesktopOpenError =>
+      'バックアップファイルを読み込めませんでした。ファイルにアクセスできることを確認して、もう一度お試しください。';
+
+  @override
+  String get backupDesktopSaveError =>
+      'バックアップファイルを保存できませんでした。もう一度試すか、別の保存先を選択してください。';
+
+  @override
+  String get backupDesktopNeverSaved => '未保存';
+
+  @override
+  String get backupDesktopLastSavedToday => '最終保存：今日';
+
+  @override
+  String get backupDesktopLastSavedYesterday => '最終保存：昨日';
+
+  @override
+  String backupDesktopLastSavedDaysAgo(int days) {
+    return '最終保存：$days日前';
+  }
+
+  @override
+  String get backupDesktopPromptTitle => 'タスクのバックアップを保存';
+
+  @override
+  String get backupDesktopPromptBody =>
+      'タスクはこのコンピュータにのみ保存されています。クラウドフォルダや外付けドライブなど、安全な場所にバックアップファイルを保存してください。';
+
+  @override
+  String get backupDesktopPromptDismiss => '後で';
+
+  @override
   String get backupExportTitle => 'コピーを書き出し';
 
   @override
@@ -3655,7 +3904,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get calendarRules =>
-      'Trayzero は日付設定済みのカレンダー項目を端末の選択したカレンダーに公開します。通常のタスクの期限は対象外です。\n\nタイトル、メモ、時刻、繰り返しは Trayzero で編集してください。更新時にカレンダーアプリでの編集が上書きされる場合があります。予定の長さは現在 1 時間です。\n\n項目を完了、ごみ箱へ移動、またはカレンダーから移動すると、次の更新でリンクした予定を削除します。繰り返しは次の回に進みます。\n\n一時停止すると予定とリンクが残ります。接続解除時はリンクした予定を残すか削除するか選べます。Trayzero の項目は削除されません。';
+      'Trayzero は日付設定済みのカレンダー項目を端末の選択したカレンダーに公開します。通常のタスクの期限は対象外です。\n\nタイトル、メモ、時刻、繰り返しは Trayzero で編集してください。更新時にカレンダーアプリでの編集が上書きされる場合があります。予定の長さは現在 1 時間です。\n\n項目を完了、ごみ箱へ移動、またはカレンダーから移動すると、次の更新でリンクした予定を削除します。繰り返しは次の回に進みます。\n\n一時停止すると予定とリンクが残ります。接続解除時はリンクした予定を残すか削除するか選べます。Trayzero の項目は削除されません。\n\n「出席するだけ」の項目は、終わった後も予定が残ります。';
 
   @override
   String get calendarBringEvents => '予定を Trayzero に取り込む';
@@ -3782,54 +4031,60 @@ class AppLocalizationsJa extends AppLocalizations {
   String get nextStepPromptNotNow => '今はしない';
 
   @override
-  String deadlineSheetTitleAll(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count 件に期限があります',
-    );
-    return '$_temp0';
+  String get projectAddReference => '資料を追加';
+
+  @override
+  String projectReferenceCount(int count) {
+    return '資料（$count件）';
   }
 
   @override
-  String deadlineSheetTitleSome(int dated, int total) {
-    String _temp0 = intl.Intl.pluralLogic(
-      dated,
-      locale: localeName,
-      other: '$total 件中 $dated 件に期限があります',
-    );
-    return '$_temp0';
+  String projectShowAllReferences(int count) {
+    return '$count件の資料をすべて表示';
   }
 
   @override
-  String get deadlineSheetBody => '次の行動には期限を設定できません。';
+  String get projectShowFewerReferences => '表示する資料を減らす';
 
   @override
-  String deadlineKeepInCalendar(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '期限を残してカレンダーへ',
-    );
-    return '$_temp0';
-  }
+  String get projectRemoveReference => 'プロジェクトから外す';
 
   @override
-  String get deadlineKeepInCalendarHint => 'リマインダーはそのまま残ります。';
+  String get projectReferenceRemoved => 'プロジェクトから外しました。資料には残ります。';
 
   @override
-  String get deadlineKeepMixedHint => 'リマインダーはそのまま残ります。期限のない項目は次の行動へ移動します。';
+  String get projectDeleteReference => '資料を削除';
 
   @override
-  String deadlineRemove(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '期限を削除',
-    );
-    return '$_temp0';
-  }
+  String get projectDeleteReferenceTitle => '資料を削除しますか？';
 
   @override
-  String get deadlineRemoveHint => '次の行動へ移動し、リマインダーを取り消します。';
+  String get projectDeleteReferenceBody => '資料とすべての添付ファイルが完全に削除されます。';
+
+  @override
+  String get trayzeroHelp => 'Trayzero ヘルプ';
+
+  @override
+  String get appointmentSwitch => '出席するだけ';
+
+  @override
+  String get appointmentSwitchHelp => '終わったら自動で完了';
+
+  @override
+  String get allDaySwitch => '終日';
+
+  @override
+  String get allDaySwitchHelp => '時刻ではなく日付で予定';
+
+  @override
+  String get calendarLengthHint => '所要時間にもなります。未設定なら1時間。';
+
+  @override
+  String get reviewCalendarLookBack => '過去7日間：フォローアップが必要なものは？';
+
+  @override
+  String get reviewCalendarAhead => '未完了と今後の予定';
+
+  @override
+  String get shareLinkBroken => 'この共有リストのリンクは不完全か、新しいバージョンの Trayzero が必要です。';
 }

@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../domain/entities/entities.dart';
 import '../db/database.dart';
 import '../mappers.dart';
+import '../db/distinct_rows.dart';
 
 class ReviewRepository {
   ReviewRepository(this._db);
@@ -11,7 +12,7 @@ class ReviewRepository {
   Stream<List<ReviewLog>> watchAll() {
     final query = _db.select(_db.reviews)
       ..orderBy([(t) => OrderingTerm.desc(t.startedAt)]);
-    return query.watch().map((rows) => rows.map((r) => r.toEntity()).toList());
+    return query.watch().distinctRows().map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 
   Future<List<ReviewLog>> all() async =>

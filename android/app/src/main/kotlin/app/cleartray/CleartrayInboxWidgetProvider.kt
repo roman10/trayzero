@@ -13,6 +13,7 @@ import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
+import app.cleartray.WidgetTextSize.setSp
 import java.text.NumberFormat
 
 class CleartrayInboxWidgetProvider : HomeWidgetProvider() {
@@ -24,8 +25,9 @@ class CleartrayInboxWidgetProvider : HomeWidgetProvider() {
     ) {
         val snapshot = InboxListWidgetProvider.readSnapshot(context, widgetData)
         val count = snapshot.displayedCount(InboxListActions.feedback(widgetData)) ?: 0
-        val compact = views(context, count, wide = false)
-        val wide = views(context, count, wide = true)
+        val compactText = WidgetTextSize.compact(widgetData)
+        val compact = views(context, count, wide = false, compactText)
+        val wide = views(context, count, wide = true, compactText)
         // At larger font sizes give the localized two-line button more room.
         val wideWidth = 280 * context.resources.configuration.fontScale.coerceIn(1f, 1.25f)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -52,8 +54,14 @@ class CleartrayInboxWidgetProvider : HomeWidgetProvider() {
         }
     }
 
-    internal fun views(context: Context, count: Int, wide: Boolean) =
+    internal fun views(context: Context, count: Int, wide: Boolean, compactText: Boolean = false) =
         RemoteViews(context.packageName, R.layout.cleartray_inbox_widget).apply {
+            if (compactText) {
+                setSp(R.id.widget_count, WidgetTextSize.COUNT_SP)
+                setSp(R.id.widget_label, WidgetTextSize.COUNT_LABEL_SP)
+                setSp(R.id.widget_capture_button, WidgetTextSize.COUNT_BUTTON_SP)
+                setSp(R.id.widget_process_button, WidgetTextSize.COUNT_BUTTON_SP)
+            }
             setTextViewText(R.id.widget_count, NumberFormat.getIntegerInstance().format(count))
             setContentDescription(R.id.widget_root, context.getString(R.string.inbox_widget_open, count))
 

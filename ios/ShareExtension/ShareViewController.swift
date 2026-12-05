@@ -2,12 +2,8 @@ import UIKit
 import Social
 import UniformTypeIdentifiers
 
-/// Receives text/URL shares and saves the receive_sharing_intent wire format
-/// before opening the host. The host's SceneDelegate forwards cold/warm URLs.
+/// Saves text and links in the App Group for Trayzero to import on next open.
 class ShareViewController: SLComposeServiceViewController {
-    private let appGroupId = "group.app.cleartray"
-    private let urlScheme = "ShareMedia-app.cleartray" // expected by receive_sharing_intent
-
     private var posting = false
 
     override func isContentValid() -> Bool { return !posting }
@@ -52,64 +48,16 @@ class ShareViewController: SLComposeServiceViewController {
                 self.extensionContext?.cancelRequest(withError: error)
                 return
             }
-            guard let defaults = UserDefaults(suiteName: self.appGroupId) else {
-                self.extensionContext?.cancelRequest(withError: CocoaError(.fileWriteUnknown))
-                return
-            }
             let text = ([typed] + collected.compactMap { $0 })
                 .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
                 .joined(separator: "\n\n")
-            do {
-                if try SharePayload.persist(text, to: defaults) { self.openHostApp() }
-                self.completeRequest()
-            } catch {
-                self.extensionContext?.cancelRequest(withError: error)
+            guard TrayzeroShared.enqueueSharedText(text) else {
+                self.extensionContext?.cancelRequest(withError: CocoaError(.fileWriteUnknown))
+                return
             }
+            self.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
         }
     }
 
     override func configurationItems() -> [Any]! { return [] }
-
-    private func openHostApp() {
-        guard let url = URL(string: "\(urlScheme)://dataUrl=ShareKey") else { return }
-        var responder: UIResponder? = self
-        while responder != nil {
-            if let app = responder as? UIApplication {
-                // Match the plugin's supported redirect paths: iOS 18 no
-                // longer accepts the legacy openURL: selector.
-                if #available(iOS 18.0, *) {
-                    app.open(url, options: [:], completionHandler: nil)
-                } else {
-                    _ = app.perform(NSSelectorFromString("openURL:"), with: url)
-                }
-                return
-            }
-            responder = responder?.next
-        }
-    }
-
-    private func completeRequest() {
-        extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
-    }
-}
-
-/// Kept independent of UIKit so the native tests exercise the exact payload
-/// written by the extension against the installed plugin's Codable decoder.
-enum SharePayload {
-    private struct Media: Encodable {
-        let path: String
-        let type = "text"
-    }
-
-    @discardableResult
-    static func persist(_ text: String, to defaults: UserDefaults) throws -> Bool {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return false }
-        let data = try JSONEncoder().encode([Media(path: text)])
-        defaults.set(data, forKey: "ShareKey")
-        defaults.removeObject(forKey: "ShareMessageKey")
-        defaults.removeObject(forKey: "shared_text") // obsolete custom format
-        defaults.synchronize() // publish before the host process is opened
-        return true
-    }
 }

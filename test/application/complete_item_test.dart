@@ -48,11 +48,16 @@ void main() {
         updatedAt: DateTime(2026, 5, 14),
       ),
     );
+    // Alarms armed by an earlier save of the item.
+    for (final salt in [1, 2, 3]) {
+      scheduler.pending[notificationIdFor('i1', salt)] = null;
+    }
     await completeItem('i1');
     final fetched = await items.getById('i1');
     expect(fetched?.status, ItemStatus.done);
     expect(fetched?.completedAt, isNotNull);
     expect(scheduler.cancelled, hasLength(3)); // due + defer + soon ids
+    expect(scheduler.pending, isEmpty);
     expect(scheduler.cancelled, contains(notificationIdFor('i1', 3)));
   });
 
@@ -69,6 +74,25 @@ void main() {
     await completeItem('i1');
     final active = await items.allActive();
     expect(active, isEmpty);
+  });
+
+  test('a retained project capture cannot complete or spawn a recurrence', () async {
+    final now = clock.now();
+    await items.upsert(
+      Item(
+        id: 'i1',
+        title: 'Plan the offsite',
+        status: ItemStatus.project,
+        dueAt: now,
+        recurrence: Recurrence.weekly,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+
+    expect(await completeItem.complete('i1'), isNull);
+    expect((await items.getById('i1'))?.status, ItemStatus.project);
+    expect(await items.getById('next-1'), isNull);
   });
 
   test('recurring items spawn a fresh instance with advanced dates', () async {
@@ -177,9 +201,15 @@ void main() {
       expect(await items.getById(sid), isNull);
       // Undo must also tear down the spawned occurrence's reminders, or they'd
       // fire for a row that no longer exists.
+      // Only reminders that exist need a cancel (NotificationCanceller).
+      expect(
+        scheduler.scheduled.map((r) => r.id),
+        contains(notificationIdFor(sid, 1)),
+      );
       expect(scheduler.cancelled, contains(notificationIdFor(sid, 1)));
-      expect(scheduler.cancelled, contains(notificationIdFor(sid, 2)));
-      expect(scheduler.cancelled, contains(notificationIdFor(sid, 3)));
+      for (final salt in [1, 2, 3]) {
+        expect(scheduler.pending, isNot(contains(notificationIdFor(sid, salt))));
+      }
     },
   );
 

@@ -22,6 +22,7 @@ import '../features/settings/settings_controller.dart';
 import 'backup_service.dart';
 import 'add_agenda_item.dart';
 import 'add_project_next_action.dart';
+import 'add_project_reference.dart';
 import 'change_project_status.dart';
 import 'start_weekly_review.dart';
 import 'save_weekly_review_step.dart';
@@ -29,9 +30,11 @@ import 'finish_weekly_review.dart';
 import 'find_project_needing_next_step.dart';
 import 'batch_delete_items.dart';
 import 'capture_item.dart';
+import 'capture_shared_text.dart';
 import 'check_exact_alarm_permission.dart';
 import 'check_notification_permission.dart';
 import 'complete_item.dart';
+import 'complete_past_appointments.dart';
 import 'convert_to_project.dart';
 import 'current_time.dart';
 import 'delete_item.dart';
@@ -110,6 +113,17 @@ final addProjectNextActionProvider = Provider<AddProjectNextAction>(
     ids: ref.watch(idGeneratorProvider),
   ),
 );
+final addProjectReferenceProvider = Provider<AddProjectReference>(
+  (ref) => AddProjectReference(
+    database: ref.watch(databaseProvider),
+    projects: ref.watch(projectRepositoryProvider),
+    saveItem: ref.watch(saveItemProvider),
+    attachments: ref.watch(attachmentRepositoryProvider),
+    clock: ref.watch(clockProvider),
+    ids: ref.watch(idGeneratorProvider),
+  ),
+);
+
 final changeProjectStatusProvider = Provider<ChangeProjectStatus>(
   (ref) => ChangeProjectStatus(
     projects: ref.watch(projectRepositoryProvider),
@@ -126,6 +140,14 @@ final captureItemProvider = Provider<CaptureItem>(
     dueMinutesOfDay: ref.watch(deferSurfaceMinutesProvider),
     database: ref.watch(databaseProvider),
     tags: ref.watch(manageTagsProvider),
+  ),
+);
+
+final captureSharedTextProvider = Provider<CaptureSharedText>(
+  (ref) => CaptureSharedText(
+    items: ref.watch(itemRepositoryProvider),
+    clock: ref.watch(clockProvider),
+    ids: ref.watch(idGeneratorProvider),
   ),
 );
 
@@ -205,6 +227,14 @@ final completeItemProvider = Provider<CompleteItem>(
     clock: ref.watch(clockProvider),
     ids: ref.watch(idGeneratorProvider),
     saveItem: ref.watch(saveItemProvider),
+  ),
+);
+
+final completePastAppointmentsProvider = Provider<CompletePastAppointments>(
+  (ref) => CompletePastAppointments(
+    items: ref.watch(itemRepositoryProvider),
+    completeItem: ref.watch(completeItemProvider),
+    clock: ref.watch(clockProvider),
   ),
 );
 
@@ -330,6 +360,7 @@ final convertToProjectProvider = Provider<ConvertToProject>(
   (ref) => ConvertToProject(
     database: ref.watch(databaseProvider),
     projects: ref.watch(projectRepositoryProvider),
+    items: ref.watch(itemRepositoryProvider),
     saveItem: ref.watch(saveItemProvider),
     clock: ref.watch(clockProvider),
     ids: ref.watch(idGeneratorProvider),
@@ -714,19 +745,21 @@ final completedThisWeekProvider = StreamProvider.autoDispose<List<Item>>((ref) {
   return ref.watch(itemRepositoryProvider).watchCompletedSince(since);
 });
 
-/// All active, non-trashed items that have a due date, ordered by dueAt.
-/// Split below into past-due ("needs re-decision") vs upcoming so a passed
-/// hard-landscape date prompts a conscious choice instead of silently
-/// lingering in the Calendar list.
+/// Scheduled Calendar items ordered by dueAt.
 final _calendarSourceProvider = StreamProvider<List<Item>>(
   (ref) => ref.watch(itemRepositoryProvider).watchCalendar(),
+);
+
+final _reviewCalendarProvider = StreamProvider.autoDispose<List<Item>>(
+  (ref) =>
+      ref.watch(itemRepositoryProvider).watchCalendar(includeDeadlines: true),
 );
 
 /// Items whose due day is in the past — they need rescheduling, completing,
 /// or dropping (GTD: a missed hard date is a decision, not a notification).
 final pastDueItemsProvider = Provider.autoDispose<List<Item>>((ref) {
   final now = ref.watch(currentTimeProvider);
-  final all = ref.watch(_calendarSourceProvider).valueOrNull ?? const [];
+  final all = ref.watch(_reviewCalendarProvider).valueOrNull ?? const [];
   return all
       .where((i) => dueStatusOf(i.dueAt!, now).phase == DuePhase.overdue)
       .toList();
@@ -735,7 +768,7 @@ final pastDueItemsProvider = Provider.autoDispose<List<Item>>((ref) {
 /// Today + upcoming due items — the live hard landscape.
 final calendarItemsProvider = Provider.autoDispose<List<Item>>((ref) {
   final now = ref.watch(currentTimeProvider);
-  final all = ref.watch(_calendarSourceProvider).valueOrNull ?? const [];
+  final all = ref.watch(_reviewCalendarProvider).valueOrNull ?? const [];
   return all
       .where((i) => dueStatusOf(i.dueAt!, now).phase != DuePhase.overdue)
       .toList();

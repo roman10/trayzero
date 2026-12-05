@@ -14,8 +14,7 @@ import 'reminder_delivery_recovery.dart';
 /// (the commitment is no longer real). A missed date is a decision, not a
 /// passive badge — so these are explicit buttons, never a swipe.
 ///
-/// Reschedule only changes `dueAt`; `status` stays `calendar`, so the item
-/// simply moves from overdue back onto the upcoming hard landscape.
+/// Reschedule updates the date while retaining the item’s existing status.
 ///
 /// Shared by the Review › "Needs re-decision" bucket and the Do screen's
 /// hard-landscape band so both surfaces stay behaviourally identical.

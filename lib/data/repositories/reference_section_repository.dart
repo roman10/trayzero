@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../db/database.dart';
+import '../db/distinct_rows.dart';
 
 typedef ReferenceMove = ({String? destination, Map<String, String?> previous});
 
@@ -12,11 +13,13 @@ class ReferenceSectionRepository {
       (db.select(db.referenceSections)
             ..orderBy([(s) => OrderingTerm.asc(s.id)]))
           .watch()
+          .distinctRows()
           .map((rows) => {for (final row in rows) row.id: row.name});
 
   Stream<Map<String, String>> watchFilings() => db
       .select(db.referenceFilings)
       .watch()
+      .distinctRows()
       .map((rows) => {for (final row in rows) row.itemId: row.sectionId});
 
   Future<String> create(String name) async {

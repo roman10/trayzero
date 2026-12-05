@@ -6,6 +6,7 @@ import '../../core/clock.dart';
 import '../../core/id_generator.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_sheet.dart';
 import '../common/error_view.dart';
 import '../common/localized_entity_labels.dart';
 
@@ -34,7 +35,7 @@ Future<Project?> showNewProjectSheet(
 ) async {
   final areas = ref.read(areasProvider).valueOrNull ?? const <Area>[];
 
-  final result = await showModalBottomSheet<_NewProjectResult>(
+  final result = await showAdaptiveSheet<_NewProjectResult>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -233,7 +234,7 @@ Future<ProjectPick?> showProjectPicker(
   BuildContext context, {
   String? currentId,
   bool allowNone = true,
-}) => showModalBottomSheet<ProjectPick>(
+}) => showAdaptiveSheet<ProjectPick>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,

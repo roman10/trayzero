@@ -252,6 +252,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Nothing to clarify. Tap Capture to brain-dump anything that has your attention — you\'ll process it later.';
 
   @override
+  String get inboxEmptyMessageDesktop =>
+      'Nothing to clarify. Click Capture to brain-dump anything that has your attention — you\'ll process it later.';
+
+  @override
   String get inboxEmptyAction => 'Capture something';
 
   @override
@@ -365,6 +369,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get captureSubmit => 'Add to inbox';
 
   @override
+  String captureSubmitCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add $count to inbox',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String captureSplitNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items, one per line',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get captureKeepAsOne => 'Keep as one';
+
+  @override
+  String captureCommaSuggestion(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Split at commas into $count?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get captureSplitAtCommas => 'Split';
+
+  @override
+  String get captureNotesEachItem => 'Notes are added to each item';
+
+  @override
   String get dictate => 'Dictate';
 
   @override
@@ -450,7 +493,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get referenceFileIn => 'File in…';
+  String get referenceNewSectionAction => 'New section…';
 
   @override
   String get actionableReference => 'No — keep as reference';
@@ -772,11 +815,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Review each outcome. Give stalled projects a next action, put them on hold, or mark them done. Waiting and scheduled work count as movement.';
 
   @override
-  String get reviewStep6Title => 'Look at the next two weeks';
+  String get reviewStep6Title => 'Look back and ahead';
 
   @override
   String get reviewStep6Body =>
-      'Check your calendar items. Anything you can prepare for now?';
+      'Anything from last week’s calendar to follow up? Anything in the next two weeks you can prepare for now?';
 
   @override
   String get reviewStep7Title => 'Review someday / maybe';
@@ -858,6 +901,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hapticFeedback => 'Haptic feedback';
+
+  @override
+  String get homeScreenWidgetsSection => 'Home screen widgets';
+
+  @override
+  String get widgetTextLabel => 'Widget text';
+
+  @override
+  String get widgetTextStandard => 'Standard';
+
+  @override
+  String get widgetTextCompact => 'Compact';
+
+  @override
+  String get widgetTextDescription =>
+      'Compact fits more tasks. Widgets still follow your phone\'s text size.';
 
   @override
   String get languageLabel => 'Language';
@@ -1064,6 +1123,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dueLabel => 'Due';
 
   @override
+  String get dueByLabel => 'Due by';
+
+  @override
+  String dueByDate(String date) {
+    return 'Due by $date';
+  }
+
+  @override
+  String get deadlineBeforeStart =>
+      'The deadline must be on or after the start date.';
+
+  @override
   String get deferUntilLabel => 'Defer until';
 
   @override
@@ -1094,6 +1165,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get markComplete => 'Mark complete';
+
+  @override
+  String get moreDetails => 'More details';
 
   @override
   String get reopen => 'Reopen';
@@ -1327,6 +1401,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get gtdDiagramSubtitle =>
       'Five steps to get every open loop out of your head and into a system you trust. Tap a highlighted list to jump there.';
+
+  @override
+  String get gtdDiagramSubtitleDesktop =>
+      'Five steps to get every open loop out of your head and into a system you trust. Click a highlighted list to jump there.';
 
   @override
   String get gtdAttribution => 'Method by David Allen · gettingthingsdone.com';
@@ -1638,22 +1716,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get singleStepProject => 'No — this is a project';
 
   @override
-  String projectFirstActionTitle(String title) {
-    return 'Define next action for \"$title\"';
-  }
+  String get processCreateAndSetUpProject => 'Create and set up project';
+
+  @override
+  String get processCreateProjectAndContinue => 'Create and continue';
+
+  @override
+  String get processBackToInbox => 'Back to inbox processing';
+
+  @override
+  String get projectOriginalCapture => 'Original capture';
 
   @override
   String get projectRule =>
       'A project is any outcome that needs more than one action step and can finish within a year.';
 
   @override
-  String get deferQuestion => 'Does it have a specific day or time?';
+  String get deferQuestion => 'When can you do this?';
 
   @override
-  String get deferAsap => 'No — do it as soon as I can';
+  String get deferAsap => 'Available now';
 
   @override
-  String get deferCalendar => 'Yes — put it on the calendar';
+  String get deferCalendar => 'Schedule on the calendar';
 
   @override
   String get deferChooseDate => 'Defer until a date';
@@ -1663,6 +1748,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get processFileNextAction => 'File as next action';
+
+  @override
+  String get processFileCalendar => 'File to calendar';
 
   @override
   String minutesShort(int minutes) {
@@ -1990,6 +2078,54 @@ class AppLocalizationsEn extends AppLocalizations {
       locale: localeName,
       other: '$count done today',
       one: '1 done today',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String todayEstimateTotal(String duration) {
+    return 'Estimated: about $duration';
+  }
+
+  @override
+  String todayWithoutEstimate(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count without estimate',
+      one: '1 without estimate',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHoursShort(int hours) {
+    return '$hours h';
+  }
+
+  @override
+  String durationHoursMinutesShort(int hours, int minutes) {
+    return '$hours h $minutes min';
+  }
+
+  @override
+  String durationHoursLong(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '1 hour',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationMinutesLong(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
     );
     return '$_temp0';
   }
@@ -2986,6 +3122,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importStepPlainText2 => 'Tap Paste text below and paste them.';
 
   @override
+  String get importStepPlainText2Desktop =>
+      'Click Paste text below and paste them.';
+
+  @override
   String get importNotePlainText =>
       'Basic text import only. Database exports from other apps are not supported.';
 
@@ -3231,6 +3371,68 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get projectChangeStatus => 'Change status';
+
+  @override
+  String get projectShare => 'Share a copy…';
+
+  @override
+  String get projectShareTitle => 'Share a copy';
+
+  @override
+  String projectShareActionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count open actions',
+      one: '1 open action',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String projectShareSectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sections',
+      one: '1 section',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get projectShareIncludeNotes => 'Include notes';
+
+  @override
+  String get projectShareIncludeCompleted => 'Include completed';
+
+  @override
+  String get projectShareCopyNote => 'Sends a copy. Later changes won\'t sync.';
+
+  @override
+  String get projectShareAction => 'Share';
+
+  @override
+  String get projectShareCopy => 'Copy text';
+
+  @override
+  String projectShareOpenLink(String link) {
+    return 'Open in Trayzero: $link';
+  }
+
+  @override
+  String get projectShareCopied => 'Copied. Paste it into any message.';
+
+  @override
+  String get projectShareFailed =>
+      'Couldn\'t open sharing. Try Copy text instead.';
+
+  @override
+  String get importSharedProjectNotice =>
+      'This shared text is a Trayzero project. Import it as a copy, or keep the text as one Inbox item.';
+
+  @override
+  String get importSharedAddToInbox => 'Add as 1 Inbox item';
 
   @override
   String get projectInactiveBanner =>
@@ -3644,6 +3846,66 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupFolderTitle => 'Backup folder';
 
   @override
+  String get backupDesktopSave => 'Save backup…';
+
+  @override
+  String get backupDesktopSaveSubtitle => 'Move your data with a backup file';
+
+  @override
+  String get backupDesktopOpen => 'Open backup…';
+
+  @override
+  String get backupDesktopFootnote =>
+      'To move your data, save a backup on one device and open it on the other.';
+
+  @override
+  String get backupDesktopReading => 'Opening backup…';
+
+  @override
+  String get backupDesktopSaving => 'Saving backup…';
+
+  @override
+  String get backupDesktopSaved => 'Backup saved.';
+
+  @override
+  String get backupDesktopOpenError =>
+      'Couldn’t read the backup file. Check that it’s available and try again.';
+
+  @override
+  String get backupDesktopSaveError =>
+      'Couldn’t save the backup file. Try again or choose another location.';
+
+  @override
+  String get backupDesktopNeverSaved => 'Never saved';
+
+  @override
+  String get backupDesktopLastSavedToday => 'Last saved today';
+
+  @override
+  String get backupDesktopLastSavedYesterday => 'Last saved yesterday';
+
+  @override
+  String backupDesktopLastSavedDaysAgo(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days',
+      one: '1 day',
+    );
+    return 'Last saved $_temp0 ago';
+  }
+
+  @override
+  String get backupDesktopPromptTitle => 'Save a backup of your tasks';
+
+  @override
+  String get backupDesktopPromptBody =>
+      'Your tasks are stored only on this computer. Save a backup file somewhere safe, such as a cloud folder or an external drive.';
+
+  @override
+  String get backupDesktopPromptDismiss => 'Not now';
+
+  @override
   String get backupExportTitle => 'Export a copy';
 
   @override
@@ -3871,7 +4133,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarRules =>
-      'Trayzero publishes scheduled Calendar items to your chosen device calendar. Ordinary task deadlines are excluded.\n\nEdit linked titles, notes, times and recurrence in Trayzero. Updating can overwrite edits made in your calendar app. Events currently use a one-hour duration.\n\nCompleting, trashing or moving an item off Calendar removes its linked event on the next update. A recurring series advances to the next occurrence.\n\nPausing keeps events and their links. Disconnecting lets you keep or remove linked events. Trayzero items are never deleted by disconnecting.';
+      'Trayzero publishes scheduled Calendar items to your chosen device calendar. Ordinary task deadlines are excluded.\n\nEdit linked titles, notes, times and recurrence in Trayzero. Updating can overwrite edits made in your calendar app. Events currently use a one-hour duration.\n\nCompleting, trashing or moving an item off Calendar removes its linked event on the next update. A recurring series advances to the next occurrence.\n\nPausing keeps events and their links. Disconnecting lets you keep or remove linked events. Trayzero items are never deleted by disconnecting.\n\nItems marked Just show up keep their event once they have taken place.';
 
   @override
   String get calendarBringEvents => 'Bring events into Trayzero';
@@ -3999,60 +4261,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nextStepPromptNotNow => 'Not now';
 
   @override
-  String deadlineSheetTitleAll(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'These $count items have deadlines',
-      one: 'This item has a deadline',
-    );
-    return '$_temp0';
+  String get projectAddReference => 'Add reference';
+
+  @override
+  String projectReferenceCount(int count) {
+    return 'Reference ($count)';
   }
 
   @override
-  String deadlineSheetTitleSome(int dated, int total) {
-    String _temp0 = intl.Intl.pluralLogic(
-      dated,
-      locale: localeName,
-      other: '$dated of $total items have deadlines',
-      one: '1 of $total items has a deadline',
-    );
-    return '$_temp0';
+  String projectShowAllReferences(int count) {
+    return 'Show all $count references';
   }
 
   @override
-  String get deadlineSheetBody => 'Next actions don\'t carry deadlines.';
+  String get projectShowFewerReferences => 'Show fewer references';
 
   @override
-  String deadlineKeepInCalendar(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Keep deadlines in Calendar',
-      one: 'Keep deadline in Calendar',
-    );
-    return '$_temp0';
-  }
+  String get projectRemoveReference => 'Remove from project';
 
   @override
-  String get deadlineKeepInCalendarHint => 'The reminder stays on.';
+  String get projectReferenceRemoved =>
+      'Removed from project. Kept in Reference.';
 
   @override
-  String get deadlineKeepMixedHint =>
-      'Reminders stay on. Items without a deadline go to Next action.';
+  String get projectDeleteReference => 'Delete reference';
 
   @override
-  String deadlineRemove(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Remove deadlines',
-      one: 'Remove deadline',
-    );
-    return '$_temp0';
-  }
+  String get projectDeleteReferenceTitle => 'Delete reference?';
 
   @override
-  String get deadlineRemoveHint =>
-      'Move to Next action and cancel the reminder.';
+  String get projectDeleteReferenceBody =>
+      'This permanently deletes the reference and all its attachments.';
+
+  @override
+  String get trayzeroHelp => 'Trayzero Help';
+
+  @override
+  String get appointmentSwitch => 'Just show up';
+
+  @override
+  String get appointmentSwitchHelp => 'Done when it’s over';
+
+  @override
+  String get allDaySwitch => 'All day';
+
+  @override
+  String get allDaySwitchHelp => 'For a day, not a time';
+
+  @override
+  String get calendarLengthHint =>
+      'Also sets how long it lasts. 1 hour when not set.';
+
+  @override
+  String get reviewCalendarLookBack => 'Last 7 days: anything to follow up?';
+
+  @override
+  String get reviewCalendarAhead => 'Open and coming up';
+
+  @override
+  String get shareLinkBroken =>
+      'This shared list link is incomplete or needs a newer version of Trayzero.';
 }

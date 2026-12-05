@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.RemoteViews
@@ -23,6 +24,7 @@ import kotlin.math.roundToInt
 import androidx.core.os.BundleCompat
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
+import app.cleartray.WidgetTextSize.setSp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
@@ -209,9 +211,10 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
             val count = snapshot.displayedCount(feedback)
             // Feedback is persisted in tap order, independent of Inbox sort order and timeout length.
             val lastUndo = feedback.lastOrNull { !it.undoing && it.expires > now }
+            val compact = WidgetTextSize.compact(data)
             ids.forEach { id ->
                 val options = manager.getAppWidgetOptions(id)
-                fun atSize(size: SizeF) = views(context, rows, count, size, lastUndo)
+                fun atSize(size: SizeF) = views(context, rows, count, size, lastUndo, compact)
                 val remoteViews = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val sizes = BundleCompat.getParcelableArrayList(
                         options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
@@ -263,28 +266,33 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
 
         internal fun views(
             context: Context, rows: List<Row>, count: Int?, size: SizeF,
-            lastUndo: InboxListActions.Feedback? = null,
+            lastUndo: InboxListActions.Feedback? = null, compact: Boolean = false,
         ): RemoteViews {
             val inbox = LaunchLinks.pendingIntent(context, "cleartray://inbox")
             val header = buildString {
                 append(context.getString(R.string.inbox_widget_inbox))
                 if (count != null) append(" · ").append(NumberFormat.getIntegerInstance().format(count))
             }
-            // Header, footer and individual rows all have 48dp touch targets.
+            // Header and footer have 48dp touch targets. Rows are 48dp tall, or
+            // 36dp with compact widget text.
             val fontScale = context.resources.configuration.fontScale
-            val slots = ((size.height - 8 - 48) / 48).toInt().coerceAtLeast(0)
+            val rowHeight = if (compact) 36 else 48
+            val available = size.height - 8 - 48
+            val slots = (available / rowHeight).toInt().coerceAtLeast(0)
             val showProcess = ((count ?: 0) > 0) &&
-                slots >= (if (rows.isEmpty()) 1 else 2)
+                available >= 48 + (if (rows.isEmpty()) 0 else rowHeight)
             val compactCapture = size.width < 230 * fontScale
             val processInHeader = compactCapture && showProcess && rows.size >= slots &&
-                compactHeaderFits(context, header, size.width)
+                compactHeaderFits(context, header, size.width, compact = compact)
             val processInFooter = showProcess && !processInHeader
-            val capacity = if (processInFooter) slots - 1 else slots
+            val capacity = if (processInFooter) {
+                ((available - 48) / rowHeight).toInt().coerceAtLeast(0)
+            } else slots
             return RemoteViews(context.packageName, R.layout.trayzero_inbox_list_widget).apply {
                 // Keep Process and the checkboxes in place when Undo expires. Use
                 // the count alone if the compact header needs room for Undo.
                 val countOnly = processInHeader && lastUndo != null && count != null &&
-                    !compactHeaderFits(context, header, size.width, withUndo = true)
+                    !compactHeaderFits(context, header, size.width, withUndo = true, compact = compact)
                 setTextViewText(R.id.inbox_list_header,
                     if (countOnly) NumberFormat.getIntegerInstance().format(count) else header)
                 val density = context.resources.displayMetrics.density
@@ -292,6 +300,7 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
                 val end = ((if (lastUndo == null) 4 else 52) * density).roundToInt()
                 val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
                 setViewPadding(R.id.inbox_list_header, if (rtl) end else start, 0, if (rtl) start else end, 0)
+                if (compact) setSp(R.id.inbox_list_header, WidgetTextSize.INBOX_HEADER_SP)
                 setContentDescription(R.id.inbox_list_open, header)
                 setOnClickPendingIntent(R.id.inbox_list_open, inbox)
                 val captureLabel = context.getString(R.string.inbox_widget_capture)
@@ -306,13 +315,13 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
                 setContentDescription(R.id.inbox_list_capture, captureLabel)
                 setOnClickPendingIntent(R.id.inbox_list_capture, WidgetCaptureActivity.pendingIntent(context))
                 removeAllViews(R.id.inbox_list_rows)
-                rows.take(capacity).forEach { addView(R.id.inbox_list_rows, rowViews(context, it)) }
+                rows.take(capacity).forEach { addView(R.id.inbox_list_rows, rowViews(context, it, compact)) }
                 val process = LaunchLinks.pendingIntent(context, "cleartray://process")
                 setViewVisibility(R.id.inbox_list_header_process, if (processInHeader) View.VISIBLE else View.GONE)
                 setOnClickPendingIntent(R.id.inbox_list_header_process, process)
                 setViewVisibility(R.id.inbox_list_process, if (processInFooter) View.VISIBLE else View.GONE)
                 setOnClickPendingIntent(R.id.inbox_list_process, process)
-                val clear = slots > 0 && rows.isEmpty() && count == 0
+                val clear = available >= 48 && rows.isEmpty() && count == 0
                 setViewVisibility(R.id.inbox_list_clear, if (clear) View.VISIBLE else View.GONE)
                 setOnClickPendingIntent(R.id.inbox_list_clear, inbox)
             }
@@ -320,9 +329,12 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
 
         // Measure the actual localized labels with the configured fonts, including the
         // Inbox count. Controls must retain a full label and 48dp tap target.
-        private fun compactHeaderFits(context: Context, title: String, widthDp: Float, withUndo: Boolean = false): Boolean {
+        private fun compactHeaderFits(
+            context: Context, title: String, widthDp: Float, withUndo: Boolean = false, compact: Boolean = false,
+        ): Boolean {
             val header = LayoutInflater.from(context).inflate(R.layout.trayzero_inbox_list_header, null)
             val titleView = header.findViewById<TextView>(R.id.inbox_list_header)
+            if (compact) titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, WidgetTextSize.INBOX_HEADER_SP)
             val processView = header.findViewById<TextView>(R.id.inbox_list_header_process)
             val captureView = header.findViewById<TextView>(R.id.inbox_list_capture)
             titleView.text = title
@@ -343,8 +355,9 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
             return required <= (widthDp * density).roundToInt()
         }
 
-        private fun rowViews(context: Context, row: Row): RemoteViews =
-            RemoteViews(context.packageName, R.layout.trayzero_inbox_list_row).apply {
+        private fun rowViews(context: Context, row: Row, compact: Boolean): RemoteViews =
+            (if (compact) RemoteViews(context.packageName, R.layout.trayzero_inbox_list_row_compact)
+            else RemoteViews(context.packageName, R.layout.trayzero_inbox_list_row)).apply {
                 setTextViewText(R.id.inbox_row_title, row.title)
                 setOnClickPendingIntent(R.id.inbox_row_title, LaunchLinks.pendingIntent(context,
                     "cleartray://item?id=${Uri.encode(row.id)}&source=inbox"))

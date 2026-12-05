@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/harness.dart';
 
 void main() {
-  test('refiling preserves an existing recurrence tickler', () {
+  test('refiling preserves the deadline and existing recurrence start', () {
     final defer = DateTime(2026, 5, 15);
     final changed = changeItemStatus(
       anItem(
@@ -18,16 +18,16 @@ void main() {
       ItemStatus.nextAction,
     );
     expect(changed.deferUntil, defer);
-    expect(changed.dueAt, isNull);
+    expect(changed.dueAt, DateTime(2026, 5, 20));
   });
 
-  test('refiling a one-off commitment does not create a tickler', () {
+  test('refiling a one-off commitment preserves the deadline without adding a start', () {
     final changed = changeItemStatus(
       anItem(status: ItemStatus.calendar, dueAt: DateTime(2026, 5, 20)),
       ItemStatus.nextAction,
     );
     expect(changed.deferUntil, isNull);
-    expect(changed.dueAt, isNull);
+    expect(changed.dueAt, DateTime(2026, 5, 20));
   });
 
   test('refiling a repeating Calendar item preserves its series', () async {
@@ -46,12 +46,13 @@ void main() {
         ItemStatus.nextAction,
       ),
     );
-    expect(saved.dueAt, isNull);
-    expect(saved.deferUntil, due);
+    expect(saved.dueAt, due);
+    expect(saved.deferUntil, isNull);
     final nextId = await c.read(completeItemProvider)('repeat');
     expect(nextId, isNotNull);
     final next = await c.read(itemRepositoryProvider).getById(nextId!);
-    expect(next!.deferUntil, due.add(const Duration(days: 1)));
+    expect(next!.dueAt, due.add(const Duration(days: 1)));
+    expect(next.deferUntil, isNull);
   });
 
   test('undated Calendar filing rejects before persistence', () {
@@ -71,7 +72,11 @@ void main() {
       final due = env.clock.now().add(const Duration(days: 2));
       await c.read(saveItemProvider)(
         changeItemStatus(
-          anItem(id: 'a', status: ItemStatus.nextAction),
+          anItem(
+            id: 'a',
+            status: ItemStatus.nextAction,
+            deferUntil: due.add(const Duration(days: 1)),
+          ),
           ItemStatus.calendar,
           dueAt: due,
         ),
@@ -81,6 +86,7 @@ void main() {
           .watchCalendar()
           .first;
       expect(calendar.single.dueAt, due);
+      expect(calendar.single.deferUntil, isNull);
     },
   );
 
@@ -120,6 +126,10 @@ void main() {
       addTearDown(env.dispose);
       final c = env.container();
       final future = env.clock.now().add(const Duration(days: 2));
+      // Alarms armed while the work was still open.
+      for (final salt in [1, 2, 3]) {
+        env.scheduler.pending[notificationIdFor('a', salt)] = null;
+      }
       await c.read(saveItemProvider)(
         anItem(
           id: 'a',
@@ -133,6 +143,7 @@ void main() {
       for (final salt in [1, 2, 3]) {
         expect(env.scheduler.cancelled, contains(notificationIdFor('a', salt)));
       }
+      expect(env.scheduler.pending, isEmpty);
     });
   }
 }

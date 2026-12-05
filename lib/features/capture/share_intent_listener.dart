@@ -1,20 +1,33 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 import '../../application/providers.dart';
 import '../../core/clock.dart';
-import '../../core/id_generator.dart';
-import '../../domain/entities/entities.dart';
+import '../../core/platform_capabilities.dart';
+import '../../domain/import/shared_project_text.dart';
 import '../../l10n/gen/app_localizations.dart';
 
-/// Wraps a child and listens to inbound share intents. Any incoming text
-/// is silently added to the Inbox and a snackbar is shown.
+/// Wraps a child and listens to inbound share intents. Incoming text is
+/// silently added to the Inbox and a snackbar is shown, except a Project
+/// shared as Trayzero text (ADR 0017): that opens the import preview through
+/// [onSharedProject], which offers the Inbox as an alternative.
 class ShareIntentListener extends ConsumerStatefulWidget {
-  const ShareIntentListener({required this.child, super.key});
+  const ShareIntentListener({
+    required this.child,
+    this.onSharedProject,
+    super.key,
+  });
   final Widget child;
+
+  /// Opens the import preview for a recognized Project. Null keeps every
+  /// share as an Inbox item.
+  final void Function(SharedProjectImport shared)? onSharedProject;
 
   @override
   ConsumerState<ShareIntentListener> createState() =>
@@ -22,12 +35,24 @@ class ShareIntentListener extends ConsumerStatefulWidget {
 }
 
 class _ShareIntentListenerState extends ConsumerState<ShareIntentListener> {
+  static const _channel = MethodChannel('app.cleartray/launch_link');
+  static const _queue = 'shared_text_captures';
+
   StreamSubscription<List<SharedMediaFile>>? _sub;
+  AppLifecycleListener? _lifecycle;
+  bool _draining = false;
+  bool _drainAgain = false;
 
   @override
   void initState() {
     super.initState();
-    _init();
+    if (!isDesktop) _init();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      _lifecycle = AppLifecycleListener(onResume: _drainIOSQueue);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _drainIOSQueue();
+      });
+    }
   }
 
   Future<void> _init() async {
@@ -43,46 +68,88 @@ class _ShareIntentListenerState extends ConsumerState<ShareIntentListener> {
   }
 
   Future<void> _handle(List<SharedMediaFile> shared) async {
-    final ids = ref.read(idGeneratorProvider);
-    final clock = ref.read(clockProvider);
-    final repo = ref.read(itemRepositoryProvider);
+    if (shared.length == 1 && _openProject(shared.single.path)) return;
+    final capture = ref.read(captureSharedTextProvider);
     for (final m in shared) {
-      final text = (m.path).trim();
-      if (text.isEmpty) continue;
-      final now = clock.now();
-      await repo.upsert(
-        Item(
-          id: ids.newId(),
-          title: _shareTitle(text),
-          notes: text.length > 120 ? text : null,
-          status: ItemStatus.inbox,
-          createdAt: now,
-          updatedAt: now,
-        ),
-      );
+      await capture(m.path);
     }
-    if (!mounted || shared.isEmpty) return;
+    _showCaptured(shared.length);
+  }
+
+  bool _openProject(String original) {
+    final openProject = widget.onSharedProject;
+    if (openProject == null) return false;
+    final text = sharedProjectText(
+      original,
+      now: ref.read(clockProvider).now(),
+    );
+    if (text == null) return false;
+    openProject((original: original, text: text));
+    return true;
+  }
+
+  Future<void> _drainIOSQueue() async {
+    if (_draining) {
+      _drainAgain = true;
+      return;
+    }
+    _draining = true;
+    try {
+      do {
+        _drainAgain = false;
+        await _importQueuedShares();
+      } while (mounted && _drainAgain);
+    } on MissingPluginException {
+      // Widget tests do not have the iOS plugin.
+    } catch (e) {
+      debugPrint('[share] Could not import pending iOS shares: $e');
+    } finally {
+      _draining = false;
+    }
+  }
+
+  Future<void> _importQueuedShares() async {
+    final raw = await _channel.invokeMethod<String>(
+      'readExternalQueue',
+      _queue,
+    );
+    if (!mounted || raw == null) return;
+    final entries = jsonDecode(raw) as List<dynamic>;
+    var captured = 0;
+    for (final entry in entries) {
+      if (!mounted) break;
+      if (entry case {
+        'receipt': final String receipt,
+        'text': final String text,
+      }) {
+        if (!_openProject(text)) {
+          final saved = await ref.read(captureSharedTextProvider)(
+            text,
+            receipt: receipt,
+          );
+          if (saved) captured++;
+        }
+        await _channel.invokeMethod<void>('acknowledgeExternalQueue', {
+          'key': _queue,
+          'receipts': [receipt],
+        });
+      }
+    }
+    _showCaptured(captured);
+  }
+
+  void _showCaptured(int count) {
+    if (!mounted || count == 0) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          AppLocalizations.of(context).sharedAddedToInbox(shared.length),
-        ),
+        content: Text(AppLocalizations.of(context).sharedAddedToInbox(count)),
       ),
     );
   }
 
-  /// Leave room for the ellipsis without splitting a UTF-16 surrogate pair.
-  /// SQLite would otherwise replace the orphaned surrogate with U+FFFD.
-  static String _shareTitle(String text) {
-    if (text.length <= 120) return text;
-    var end = 117;
-    final unit = text.codeUnitAt(end - 1);
-    if (unit >= 0xD800 && unit <= 0xDBFF) end--;
-    return '${text.substring(0, end)}…';
-  }
-
   @override
   void dispose() {
+    _lifecycle?.dispose();
     _sub?.cancel();
     super.dispose();
   }

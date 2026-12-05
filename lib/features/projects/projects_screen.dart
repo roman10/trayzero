@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../application/providers.dart';
+import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
@@ -133,12 +134,16 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           ),
         ],
       ),
-      floatingActionButton: AdaptiveExtendedFab(
-        heroTag: 'projects-fab',
-        onPressed: () => showNewProjectSheet(context, ref),
-        icon: const Icon(Icons.add),
-        label: l10n.newProject,
-      ),
+      // On desktop the empty state's own New project button is enough.
+      floatingActionButton:
+          isDesktop && (projects.valueOrNull?.isEmpty ?? false)
+          ? null
+          : AdaptiveExtendedFab(
+              heroTag: 'projects-fab',
+              onPressed: () => showNewProjectSheet(context, ref),
+              icon: const Icon(Icons.add),
+              label: l10n.newProject,
+            ),
       body: projects.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, st) => ErrorView(

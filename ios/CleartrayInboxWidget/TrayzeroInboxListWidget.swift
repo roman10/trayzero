@@ -16,6 +16,8 @@ private struct InboxListEntry: TimelineEntry {
     let rows: [InboxListRow]
     var hasSnapshot = true
     var isPreview = false
+    /// Appearance › Widget text is Compact: smaller text and shorter rows.
+    var compact = TrayzeroShared.compactWidgetText
 }
 
 private struct InboxListProvider: TimelineProvider {
@@ -128,6 +130,8 @@ private struct InboxListView: View {
     private let inboxURL = URL(string: "cleartray://inbox")!
     private let captureURL = URL(string: "cleartray://capture")!
     private let processURL = URL(string: "cleartray://process")!
+    /// Compact rows are 25% shorter. Header controls and checkbox widths keep 44pt.
+    private var rowHeight: CGFloat { entry.compact ? 33 : 44 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -163,8 +167,8 @@ private struct InboxListView: View {
         HStack(spacing: 6) {
             Link(destination: inboxURL) {
                 HStack(spacing: 4) {
-                    Text("Inbox").font(.headline)
-                    Text(entry.count.formatted()).font(.subheadline)
+                    Text("Inbox").font(entry.compact ? .subheadline.weight(.semibold) : .headline)
+                    Text(entry.count.formatted()).font(entry.compact ? .footnote : .subheadline)
                 }
                 .frame(minHeight: 44)
             }
@@ -195,7 +199,7 @@ private struct InboxListView: View {
     private var captureLabel: some View {
         Link(destination: captureURL) {
             Label("Capture", systemImage: "plus")
-                .font(.subheadline.weight(.semibold))
+                .font(entry.compact ? .footnote.weight(.semibold) : .subheadline.weight(.semibold))
                 .frame(minHeight: 44)
         }
     }
@@ -214,16 +218,17 @@ private struct InboxListView: View {
             }
             Link(destination: itemURL(row.id)) {
                 Text(row.title)
-                    .font(.subheadline)
+                    .font(entry.compact ? .footnote : .subheadline)
                     .lineLimit(1)
                     .strikethrough(row.token != nil && !row.undoPending)
                     .privacySensitive()
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
                     .contentShape(Rectangle())
             }
             if #available(iOS 17.0, *), let token = row.token, !row.undoPending {
                 Button(intent: UndoInboxItemIntent(row.id, token: token)) {
-                    Text("Undo").font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
+                    Text("Undo").font(entry.compact ? .footnote.weight(.semibold) : .subheadline.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: rowHeight)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Undo completion of \(row.title)"))
@@ -233,8 +238,8 @@ private struct InboxListView: View {
 
     private func checkmark(checked: Bool) -> some View {
         Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-            .font(.title3)
-            .frame(width: 44, height: 44)
+            .font(entry.compact ? .body : .title3)
+            .frame(width: 44, height: rowHeight)
             .contentShape(Rectangle())
     }
 

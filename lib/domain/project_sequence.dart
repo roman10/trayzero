@@ -100,8 +100,7 @@ Set<String> queuedStepIds(Iterable<Item> steps) {
 }
 
 /// A queued step still surfaces as a next action once the user has committed
-/// it to Today. (A next action never carries a due date: that would make it
-/// a calendar Item, see `enforceStatusDateInvariant`.)
+/// it to Today. A deadline alone does not make a queued step actionable.
 bool surfacesWhileQueued(Item item) => item.focusedAt != null;
 
 /// [nextActions] without the queued steps in [queuedIds] that have no reason

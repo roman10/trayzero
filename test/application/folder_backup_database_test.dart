@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cleartray/application/automatic_folder_backup.dart';
@@ -6,6 +7,7 @@ import 'package:cleartray/application/providers.dart'
 import 'package:cleartray/core/folder_backup.dart';
 import 'package:cleartray/data/providers.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/folder_backup_fake.dart';
@@ -44,9 +46,7 @@ void main() {
               ),
             );
       });
-      await pumpEventQueue();
-      env.clock.advance(const Duration(seconds: 5));
-      await pumpEventQueue();
+      await _settleScheduledBackup(env, container);
       expect(files.snapshots, hasLength(2));
       final restored = jsonDecode(files.snapshots.last) as Map;
       expect(restored['items'][0]['title'], 'Saved together');
@@ -91,9 +91,7 @@ void main() {
           .read(automaticFolderBackupProvider.notifier)
           .chooseFolder();
       Future<Map> nextSnapshot(int count) async {
-        await pumpEventQueue();
-        env.clock.advance(const Duration(seconds: 5));
-        await pumpEventQueue();
+        await _settleScheduledBackup(env, container);
         expect(files.snapshots, hasLength(count));
         return jsonDecode(files.snapshots.last) as Map;
       }
@@ -130,9 +128,7 @@ void main() {
       var savedCount = files.snapshots.length;
 
       Future<Map<String, dynamic>> savedSnapshot() async {
-        await pumpEventQueue();
-        env.clock.advance(const Duration(seconds: 5));
-        await pumpEventQueue();
+        await _settleScheduledBackup(env, container);
         expect(files.snapshots, hasLength(++savedCount));
         return jsonDecode(files.snapshots.last) as Map<String, dynamic>;
       }
@@ -190,4 +186,28 @@ void main() {
       expect(snapshot['items'][0]['tagIds'], isEmpty);
     },
   );
+}
+
+// Advancing the debounce starts the export. Its background isolate can finish
+// after the event queue drains, so wait for the controller to finish writing.
+Future<void> _settleScheduledBackup(
+  TestEnv env,
+  ProviderContainer container,
+) async {
+  await pumpEventQueue();
+  final finished = Completer<void>();
+  final subscription = container.listen(automaticFolderBackupProvider, (
+    previous,
+    next,
+  ) {
+    if (previous?.busy == true && !next.busy && !finished.isCompleted) {
+      finished.complete();
+    }
+  });
+  try {
+    env.clock.advance(const Duration(seconds: 5));
+    await finished.future.timeout(const Duration(seconds: 10));
+  } finally {
+    subscription.close();
+  }
 }

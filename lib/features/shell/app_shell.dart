@@ -6,11 +6,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../application/providers.dart';
 import '../../app/router.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_workspace.dart';
 import '../settings/settings_controller.dart';
 
-String _navTabLabel(AppLocalizations l, NavTabKey key) {
+/// The localized label of a shell tab.
+String navTabLabel(AppLocalizations l, NavTabKey key) {
   switch (key) {
     case NavTabKey.inbox:
       return l.navInbox;
@@ -23,7 +25,7 @@ String _navTabLabel(AppLocalizations l, NavTabKey key) {
     case NavTabKey.review:
       return l.navReview;
     case NavTabKey.more:
-      return l.navMore;
+      return isDesktop ? l.settings : l.navMore;
   }
 }
 
@@ -47,13 +49,7 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final referencePinned = ref.watch(referenceTabEnabledProvider);
-    final tabs = [
-      for (final tab in navTabs)
-        if (tab.labelKey == NavTabKey.projects && referencePinned)
-          referenceTab
-        else
-          tab,
-    ];
+    final tabs = shellTabs(referencePinned: referencePinned);
     final activePath = switch (location) {
       '/projects' when referencePinned => '/settings',
       '/reference' when !referencePinned => '/review',
@@ -75,17 +71,43 @@ class AppShell extends ConsumerWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const baseRailWidth = 80.0;
+        final desktop = isDesktop;
+        final baseRailWidth = desktop ? 72.0 : 80.0;
+        // The compact panel leaves room around its icon target so the rail's
+        // label transition fits while the window shrinks.
+        final railDestinationWidth = desktop ? 64.0 : baseRailWidth;
+        const sidebarWidth = 184.0;
         const labelPadding = 8.0;
-        final railWidth =
-            baseRailWidth *
-            math.max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
-        final rail = hasNavigationRailRoom(
-          context,
-          constraints,
-          railWidth: baseRailWidth,
-          detailWidth: detailBodyWidth ?? 560,
+        final scale = math.max(
+          1.0,
+          MediaQuery.textScalerOf(context).scale(14) / 14,
         );
+        final detailWidth = detailBodyWidth ?? 560;
+        final extended =
+            desktop &&
+            hasNavigationRailRoom(
+              context,
+              constraints,
+              railWidth: sidebarWidth,
+              detailWidth: detailWidth,
+            );
+        final railWidth = (extended ? sidebarWidth : baseRailWidth) * scale;
+        // A compact desktop rail can stay visible without requiring room for
+        // two panes. Root details retain the existing workspace width budget.
+        final compactDesktopRail =
+            desktop &&
+            detailBodyWidth == null &&
+            constraints.maxWidth >= (baseRailWidth + 396) * scale &&
+            constraints.maxHeight >= 360 * scale;
+        final rail =
+            extended ||
+            compactDesktopRail ||
+            hasNavigationRailRoom(
+              context,
+              constraints,
+              railWidth: baseRailWidth,
+              detailWidth: detailWidth,
+            );
         final keyboard = MediaQuery.viewInsetsOf(context).bottom;
         final body = SafeArea(
           top: false,
@@ -118,36 +140,57 @@ class AppShell extends ConsumerWidget {
                     excluding: !rail,
                     child: SafeArea(
                       child: NavigationRail(
-                        minWidth: railWidth,
-                        labelType: NavigationRailLabelType.all,
+                        backgroundColor: desktop
+                            ? Theme.of(context).colorScheme.surfaceContainerLow
+                            : null,
+                        minWidth: railDestinationWidth * scale,
+                        minExtendedWidth: desktop ? sidebarWidth * scale : null,
+                        extended: extended,
+                        labelType: desktop
+                            ? NavigationRailLabelType.none
+                            : NavigationRailLabelType.all,
                         scrollable: true,
                         selectedIndex: index < 0 ? 0 : index,
                         onDestinationSelected: select,
                         destinations: [
                           for (var i = 0; i < tabs.length; i++)
                             NavigationRailDestination(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: labelPadding,
-                              ),
-                              icon: _IconWithBadge(
+                              padding: desktop
+                                  ? null
+                                  : const EdgeInsets.symmetric(
+                                      horizontal: labelPadding,
+                                    ),
+                              icon: _RailIcon(
                                 icon: tabs[i].icon,
                                 badge: i == 0 && inboxCount > 0
                                     ? inboxCount
                                     : null,
+                                tooltip: desktop && !extended
+                                    ? navTabLabel(l, tabs[i].labelKey)
+                                    : null,
                               ),
-                              selectedIcon: _IconWithBadge(
+                              selectedIcon: _RailIcon(
                                 icon: tabs[i].filled,
                                 badge: i == 0 && inboxCount > 0
                                     ? inboxCount
                                     : null,
+                                tooltip: desktop && !extended
+                                    ? navTabLabel(l, tabs[i].labelKey)
+                                    : null,
                               ),
-                              label: SizedBox(
-                                width: railWidth - 2 * labelPadding,
-                                child: Text(
-                                  _navTabLabel(l, tabs[i].labelKey),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
+                              label: desktop
+                                  ? Text(
+                                      navTabLabel(l, tabs[i].labelKey),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    )
+                                  : SizedBox(
+                                      width: railWidth - 2 * labelPadding,
+                                      child: Text(
+                                        navTabLabel(l, tabs[i].labelKey),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
                             ),
                         ],
                       ),
@@ -184,14 +227,31 @@ class AppShell extends ConsumerWidget {
                           icon: tabs[i].filled,
                           badge: i == 0 && inboxCount > 0 ? inboxCount : null,
                         ),
-                        label: _navTabLabel(l, tabs[i].labelKey),
-                        tooltip: _navTabLabel(l, tabs[i].labelKey),
+                        label: navTabLabel(l, tabs[i].labelKey),
+                        tooltip: navTabLabel(l, tabs[i].labelKey),
                       ),
                   ],
                 ),
         );
       },
     );
+  }
+}
+
+class _RailIcon extends StatelessWidget {
+  const _RailIcon({required this.icon, this.badge, this.tooltip});
+
+  final IconData icon;
+  final int? badge;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = _IconWithBadge(icon: icon, badge: badge);
+    final label = tooltip;
+    return label == null
+        ? child
+        : Tooltip(message: label, excludeFromSemantics: true, child: child);
   }
 }
 

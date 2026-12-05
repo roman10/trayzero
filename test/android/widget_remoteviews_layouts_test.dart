@@ -117,6 +117,9 @@ void main() {
         'trayzero_inbox_list_widget',
         'trayzero_today_widget',
         'trayzero_today_widget_header',
+        // Rows for Appearance › Widget text: Compact.
+        'trayzero_today_widget_row_compact',
+        'trayzero_inbox_list_row_compact',
       ]),
     );
     for (final name in all.keys) {

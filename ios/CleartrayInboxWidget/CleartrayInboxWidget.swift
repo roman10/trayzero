@@ -5,6 +5,8 @@ struct InboxEntry: TimelineEntry {
     let date: Date
     let count: Int
     let captured: Int
+    /// Appearance › Widget text is Compact: smaller text.
+    var compact = TrayzeroShared.compactWidgetText
 }
 
 struct InboxProvider: TimelineProvider {
@@ -69,7 +71,7 @@ struct CleartrayInboxWidgetEntryView: View {
                         capture(fitsWidth: true)
                         Link(destination: URL(string: "cleartray://process")!) {
                             Text("Process Inbox")
-                                .font(.subheadline.weight(.semibold))
+                                .font(buttonFont)
                                 .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 10)
                                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -94,7 +96,7 @@ struct CleartrayInboxWidgetEntryView: View {
     private func capture(fitsWidth: Bool = false) -> some View {
         Link(destination: URL(string: "cleartray://capture")!) {
             Label("Capture", systemImage: "plus")
-                .font(.subheadline.weight(.semibold))
+                .font(buttonFont)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .fixedSize(horizontal: fitsWidth, vertical: false)
@@ -108,16 +110,20 @@ struct CleartrayInboxWidgetEntryView: View {
 
     private var count: some View {
         Text(entry.count.formatted())
-            .font(.title.weight(.bold))
+            .font(entry.compact ? .title2.weight(.bold) : .title.weight(.bold))
             .lineLimit(1)
             .minimumScaleFactor(0.6)
     }
 
     private var inbox: some View {
         Text("Inbox")
-            .font(.subheadline)
+            .font(entry.compact ? .footnote : .subheadline)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
+    }
+
+    private var buttonFont: Font {
+        entry.compact ? .footnote.weight(.semibold) : .subheadline.weight(.semibold)
     }
 
     private static var contentPadding: CGFloat {

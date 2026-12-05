@@ -42,6 +42,7 @@ void main() {
       files: files,
       clock: clock,
       changes: changes.stream,
+      encode: encodeSnapshotNow,
       export: () async {
         exports++;
         if (exportFails) throw StateError('Missing attachment');
@@ -93,25 +94,55 @@ void main() {
     'resume ignores timestamp churn but catches edits missed before termination',
     () async {
       await enable();
-      controller.dispose();
-      controller = AutomaticFolderBackup(
-        preferences: prefs,
-        files: files,
-        clock: clock,
-        changes: changes.stream,
-        export: () async => {
-          ...jsonDecode(files.snapshots.first) as Map<String, dynamic>,
-          'exportedAt': 'different',
-          'items': [
-            {'id': 'one', 'title': title},
-          ],
-        },
-      );
+      // A relaunch: a new controller with no in-process change history.
+      void relaunch() {
+        controller.dispose();
+        controller = AutomaticFolderBackup(
+          preferences: prefs,
+          files: files,
+          clock: clock,
+          changes: changes.stream,
+          encode: encodeSnapshotNow,
+          export: () async {
+            exports++;
+            return {
+              ...jsonDecode(files.snapshots.first) as Map<String, dynamic>,
+              'exportedAt': 'different',
+              'items': [
+                {'id': 'one', 'title': title},
+              ],
+            };
+          },
+        );
+      }
+
+      relaunch();
       await controller.resume();
       expect(files.snapshots, hasLength(1));
       title = 'Changed while app was dead';
+      relaunch();
       await controller.resume();
       expect(files.snapshots, hasLength(2));
+    },
+  );
+
+  test(
+    'resume and pause skip the export when nothing changed since the last check',
+    () async {
+      await enable();
+      final before = exports;
+      await controller.resume();
+      await controller.pause();
+      await controller.resume();
+      expect(exports, before);
+      expect(files.snapshots, hasLength(1));
+      // Any committed edit makes the next check export and compare again.
+      title = 'Edited';
+      edit();
+      await controller.pause();
+      expect(exports, before + 1);
+      expect(files.snapshots, hasLength(2));
+      expect(jsonDecode(files.snapshots.last)['items'][0]['title'], 'Edited');
     },
   );
 
@@ -205,6 +236,7 @@ void main() {
     await enable();
     files.writeGate = Completer<void>();
     title = 'First';
+    edit();
     final saving = controller.resume();
     await settle();
     title = 'Latest';

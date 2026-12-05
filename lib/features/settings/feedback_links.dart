@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'settings_tiles.dart';
 
@@ -19,7 +20,7 @@ final externalLinkLauncherProvider = Provider<Future<bool> Function(Uri)>(
       (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
 );
 
-/// Both actions are always available, independent of automatic prompt quotas.
+/// Manual feedback and mobile store rating actions.
 class FeedbackSettingsRows extends ConsumerWidget {
   const FeedbackSettingsRows({super.key});
 
@@ -63,12 +64,13 @@ class FeedbackSettingsRows extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     return Column(
       children: [
-        SettingsRow(
-          icon: Icons.rate_review_outlined,
-          title: l.rateTrayzero,
-          onTap: () =>
-              _open(context, ref, trayzeroRatingUrl(defaultTargetPlatform)),
-        ),
+        if (!isDesktop)
+          SettingsRow(
+            icon: Icons.rate_review_outlined,
+            title: l.rateTrayzero,
+            onTap: () =>
+                _open(context, ref, trayzeroRatingUrl(defaultTargetPlatform)),
+          ),
         SettingsRow(
           icon: Icons.mail_outline,
           title: l.sendFeedback,

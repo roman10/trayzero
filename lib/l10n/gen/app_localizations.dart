@@ -11,6 +11,7 @@ import 'app_localizations_es.dart';
 import 'app_localizations_fr.dart';
 import 'app_localizations_ja.dart';
 import 'app_localizations_ko.dart';
+import 'app_localizations_pl.dart';
 import 'app_localizations_pt.dart';
 import 'app_localizations_ru.dart';
 import 'app_localizations_zh.dart';
@@ -107,6 +108,7 @@ abstract class AppLocalizations {
     Locale('fr'),
     Locale('ja'),
     Locale('ko'),
+    Locale('pl'),
     Locale('pt'),
     Locale('ru'),
     Locale('zh'),
@@ -575,6 +577,12 @@ abstract class AppLocalizations {
   /// **'Nothing to clarify. Tap Capture to brain-dump anything that has your attention — you\'ll process it later.'**
   String get inboxEmptyMessage;
 
+  /// Desktop variant of inboxEmptyMessage (pointer wording).
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to clarify. Click Capture to brain-dump anything that has your attention — you\'ll process it later.'**
+  String get inboxEmptyMessageDesktop;
+
   /// No description provided for @inboxEmptyAction.
   ///
   /// In en, this message translates to:
@@ -676,6 +684,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add to inbox'**
   String get captureSubmit;
+
+  /// Add button label when a brain dump holds several lines, each saved as its own Inbox Item.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, other{Add {count} to inbox}}'**
+  String captureSubmitCount(int count);
+
+  /// Notice in the capture sheet: the draft will be saved as this many Inbox Items, one per line.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, other{{count} items, one per line}}'**
+  String captureSplitNotice(int count);
+
+  /// Action that joins the lines of a brain dump back into a single Inbox Item.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep as one'**
+  String get captureKeepAsOne;
+
+  /// Suggestion shown for a single line containing commas; the Split action puts each comma-separated part on its own line. Never automatic.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, other{Split at commas into {count}?}}'**
+  String captureCommaSuggestion(int count);
+
+  /// Action for captureCommaSuggestion: split the line at its commas.
+  ///
+  /// In en, this message translates to:
+  /// **'Split'**
+  String get captureSplitAtCommas;
+
+  /// Helper under the notes field when a brain dump becomes several Inbox Items: the notes are saved on every one of them.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes are added to each item'**
+  String get captureNotesEachItem;
 
   /// No description provided for @dictate.
   ///
@@ -821,11 +865,11 @@ abstract class AppLocalizations {
   /// **'Create “{name}”'**
   String referenceCreateNamed(String name);
 
-  /// No description provided for @referenceFileIn.
+  /// No description provided for @referenceNewSectionAction.
   ///
   /// In en, this message translates to:
-  /// **'File in…'**
-  String get referenceFileIn;
+  /// **'New section…'**
+  String get referenceNewSectionAction;
 
   /// No description provided for @actionableReference.
   ///
@@ -1358,13 +1402,13 @@ abstract class AppLocalizations {
   /// No description provided for @reviewStep6Title.
   ///
   /// In en, this message translates to:
-  /// **'Look at the next two weeks'**
+  /// **'Look back and ahead'**
   String get reviewStep6Title;
 
   /// No description provided for @reviewStep6Body.
   ///
   /// In en, this message translates to:
-  /// **'Check your calendar items. Anything you can prepare for now?'**
+  /// **'Anything from last week’s calendar to follow up? Anything in the next two weeks you can prepare for now?'**
   String get reviewStep6Body;
 
   /// No description provided for @reviewStep7Title.
@@ -1516,6 +1560,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Haptic feedback'**
   String get hapticFeedback;
+
+  /// No description provided for @homeScreenWidgetsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Home screen widgets'**
+  String get homeScreenWidgetsSection;
+
+  /// No description provided for @widgetTextLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Widget text'**
+  String get widgetTextLabel;
+
+  /// No description provided for @widgetTextStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get widgetTextStandard;
+
+  /// No description provided for @widgetTextCompact.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get widgetTextCompact;
+
+  /// Under the Widget text setting in Appearance. Compact uses smaller text on all home screen widgets; the system text size still applies.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact fits more tasks. Widgets still follow your phone\'s text size.'**
+  String get widgetTextDescription;
 
   /// No description provided for @languageLabel.
   ///
@@ -1883,6 +1957,24 @@ abstract class AppLocalizations {
   /// **'Due'**
   String get dueLabel;
 
+  /// No description provided for @dueByLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Due by'**
+  String get dueByLabel;
+
+  /// Next action deadline chip with a localized date.
+  ///
+  /// In en, this message translates to:
+  /// **'Due by {date}'**
+  String dueByDate(String date);
+
+  /// No description provided for @deadlineBeforeStart.
+  ///
+  /// In en, this message translates to:
+  /// **'The deadline must be on or after the start date.'**
+  String get deadlineBeforeStart;
+
   /// No description provided for @deferUntilLabel.
   ///
   /// In en, this message translates to:
@@ -1936,6 +2028,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mark complete'**
   String get markComplete;
+
+  /// Row that folds an item's less-used fields (energy, time, area, priority, tags) out of sight; tap to show them.
+  ///
+  /// In en, this message translates to:
+  /// **'More details'**
+  String get moreDetails;
 
   /// No description provided for @reopen.
   ///
@@ -2302,6 +2400,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Five steps to get every open loop out of your head and into a system you trust. Tap a highlighted list to jump there.'**
   String get gtdDiagramSubtitle;
+
+  /// Desktop variant of gtdDiagramSubtitle (pointer wording).
+  ///
+  /// In en, this message translates to:
+  /// **'Five steps to get every open loop out of your head and into a system you trust. Click a highlighted list to jump there.'**
+  String get gtdDiagramSubtitleDesktop;
 
   /// No description provided for @gtdAttribution.
   ///
@@ -2843,11 +2947,29 @@ abstract class AppLocalizations {
   /// **'No — this is a project'**
   String get singleStepProject;
 
-  /// Title of the first next action created when Clarify turns an inbox item into a project. Saved into the user's data.
+  /// No description provided for @processCreateAndSetUpProject.
   ///
   /// In en, this message translates to:
-  /// **'Define next action for \"{title}\"'**
-  String projectFirstActionTitle(String title);
+  /// **'Create and set up project'**
+  String get processCreateAndSetUpProject;
+
+  /// No description provided for @processCreateProjectAndContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Create and continue'**
+  String get processCreateProjectAndContinue;
+
+  /// No description provided for @processBackToInbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to inbox processing'**
+  String get processBackToInbox;
+
+  /// No description provided for @projectOriginalCapture.
+  ///
+  /// In en, this message translates to:
+  /// **'Original capture'**
+  String get projectOriginalCapture;
 
   /// No description provided for @projectRule.
   ///
@@ -2858,19 +2980,19 @@ abstract class AppLocalizations {
   /// No description provided for @deferQuestion.
   ///
   /// In en, this message translates to:
-  /// **'Does it have a specific day or time?'**
+  /// **'When can you do this?'**
   String get deferQuestion;
 
   /// No description provided for @deferAsap.
   ///
   /// In en, this message translates to:
-  /// **'No — do it as soon as I can'**
+  /// **'Available now'**
   String get deferAsap;
 
   /// No description provided for @deferCalendar.
   ///
   /// In en, this message translates to:
-  /// **'Yes — put it on the calendar'**
+  /// **'Schedule on the calendar'**
   String get deferCalendar;
 
   /// No description provided for @deferChooseDate.
@@ -2890,6 +3012,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'File as next action'**
   String get processFileNextAction;
+
+  /// No description provided for @processFileCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'File to calendar'**
+  String get processFileCalendar;
 
   /// Short duration label for a number of minutes.
   ///
@@ -3316,6 +3444,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 done today} other{{count} done today}}'**
   String todayDoneCount(int count);
+
+  /// Spoken/accessible form of the total estimated time of today's open starred tasks. {duration} is e.g. '1 hour 57 minutes'. Shown visually as '≈ 1 h 57 min'.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated: about {duration}'**
+  String todayEstimateTotal(String duration);
+
+  /// Part of the Today total line: open starred tasks that have no time estimate and are not counted in the total.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 without estimate} other{{count} without estimate}}'**
+  String todayWithoutEstimate(int count);
+
+  /// Compact duration of whole hours, e.g. '2 h'.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h'**
+  String durationHoursShort(int hours);
+
+  /// Compact duration, e.g. '1 h 57 min'.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h {minutes} min'**
+  String durationHoursMinutesShort(int hours, int minutes);
+
+  /// Spoken hours part of a duration, e.g. '1 hour'.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{1 hour} other{{hours} hours}}'**
+  String durationHoursLong(int hours);
+
+  /// Spoken minutes part of a duration, e.g. '57 minutes'.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{1 minute} other{{minutes} minutes}}'**
+  String durationMinutesLong(int minutes);
 
   /// Empty Today list title.
   ///
@@ -4655,6 +4819,12 @@ abstract class AppLocalizations {
   /// **'Tap Paste text below and paste them.'**
   String get importStepPlainText2;
 
+  /// Desktop variant of importStepPlainText2 (pointer wording).
+  ///
+  /// In en, this message translates to:
+  /// **'Click Paste text below and paste them.'**
+  String get importStepPlainText2Desktop;
+
   /// Plain text good-to-know note.
   ///
   /// In en, this message translates to:
@@ -5038,6 +5208,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Change status'**
   String get projectChangeStatus;
+
+  /// Project overflow menu item: opens a sheet to send a one-way copy of the project as text through the system share sheet (ADR 0017).
+  ///
+  /// In en, this message translates to:
+  /// **'Share a copy…'**
+  String get projectShare;
+
+  /// Heading of the sheet that shares a copy of a project as text.
+  ///
+  /// In en, this message translates to:
+  /// **'Share a copy'**
+  String get projectShareTitle;
+
+  /// Share-a-copy sheet summary: number of open actions that will be included.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 open action} other{{count} open actions}}'**
+  String projectShareActionCount(int count);
+
+  /// Share-a-copy sheet summary: number of project sections that will be included.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 section} other{{count} sections}}'**
+  String projectShareSectionCount(int count);
+
+  /// Share-a-copy sheet switch: include the project outcome and action notes. On by default.
+  ///
+  /// In en, this message translates to:
+  /// **'Include notes'**
+  String get projectShareIncludeNotes;
+
+  /// Share-a-copy sheet switch: include completed actions (marked done). Off by default.
+  ///
+  /// In en, this message translates to:
+  /// **'Include completed'**
+  String get projectShareIncludeCompleted;
+
+  /// Share-a-copy sheet: explains that the recipient gets a copy and later edits do not sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends a copy. Later changes won\'t sync.'**
+  String get projectShareCopyNote;
+
+  /// Share-a-copy sheet primary button: opens the system share sheet with the project text.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get projectShareAction;
+
+  /// Share-a-copy sheet secondary button: copies the project text to the clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy text'**
+  String get projectShareCopy;
+
+  /// Last line of a project shared as text: a link that opens the list in Trayzero (ADR 0018). Keep the link placeholder at the end.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in Trayzero: {link}'**
+  String projectShareOpenLink(String link);
+
+  /// Snackbar after copying a project as text.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied. Paste it into any message.'**
+  String get projectShareCopied;
+
+  /// Error shown in the share-a-copy sheet when the system share sheet could not open.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open sharing. Try Copy text instead.'**
+  String get projectShareFailed;
+
+  /// Import preview opened from text shared into the app that looks like a Trayzero project: explains the choice.
+  ///
+  /// In en, this message translates to:
+  /// **'This shared text is a Trayzero project. Import it as a copy, or keep the text as one Inbox item.'**
+  String get importSharedProjectNotice;
+
+  /// Import preview button for shared project text: keep the shared text as a single Inbox item instead of importing it.
+  ///
+  /// In en, this message translates to:
+  /// **'Add as 1 Inbox item'**
+  String get importSharedAddToInbox;
 
   /// Project screen: banner body under the status name of a project that is on hold, someday, done or dropped; explains why its actions are missing from the Do tab.
   ///
@@ -5549,6 +5803,102 @@ abstract class AppLocalizations {
   /// **'Backup folder'**
   String get backupFolderTitle;
 
+  /// No description provided for @backupDesktopSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save backup…'**
+  String get backupDesktopSave;
+
+  /// No description provided for @backupDesktopSaveSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Move your data with a backup file'**
+  String get backupDesktopSaveSubtitle;
+
+  /// No description provided for @backupDesktopOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open backup…'**
+  String get backupDesktopOpen;
+
+  /// No description provided for @backupDesktopFootnote.
+  ///
+  /// In en, this message translates to:
+  /// **'To move your data, save a backup on one device and open it on the other.'**
+  String get backupDesktopFootnote;
+
+  /// No description provided for @backupDesktopReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening backup…'**
+  String get backupDesktopReading;
+
+  /// No description provided for @backupDesktopSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving backup…'**
+  String get backupDesktopSaving;
+
+  /// No description provided for @backupDesktopSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup saved.'**
+  String get backupDesktopSaved;
+
+  /// No description provided for @backupDesktopOpenError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t read the backup file. Check that it’s available and try again.'**
+  String get backupDesktopOpenError;
+
+  /// No description provided for @backupDesktopSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save the backup file. Try again or choose another location.'**
+  String get backupDesktopSaveError;
+
+  /// Desktop: no backup file has been saved yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Never saved'**
+  String get backupDesktopNeverSaved;
+
+  /// No description provided for @backupDesktopLastSavedToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Last saved today'**
+  String get backupDesktopLastSavedToday;
+
+  /// No description provided for @backupDesktopLastSavedYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Last saved yesterday'**
+  String get backupDesktopLastSavedYesterday;
+
+  /// No description provided for @backupDesktopLastSavedDaysAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'Last saved {days, plural, =1{1 day} other{{days} days}} ago'**
+  String backupDesktopLastSavedDaysAgo(int days);
+
+  /// No description provided for @backupDesktopPromptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a backup of your tasks'**
+  String get backupDesktopPromptTitle;
+
+  /// No description provided for @backupDesktopPromptBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your tasks are stored only on this computer. Save a backup file somewhere safe, such as a cloud folder or an external drive.'**
+  String get backupDesktopPromptBody;
+
+  /// No description provided for @backupDesktopPromptDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get backupDesktopPromptDismiss;
+
   /// No description provided for @backupExportTitle.
   ///
   /// In en, this message translates to:
@@ -5918,7 +6268,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarRules.
   ///
   /// In en, this message translates to:
-  /// **'Trayzero publishes scheduled Calendar items to your chosen device calendar. Ordinary task deadlines are excluded.\n\nEdit linked titles, notes, times and recurrence in Trayzero. Updating can overwrite edits made in your calendar app. Events currently use a one-hour duration.\n\nCompleting, trashing or moving an item off Calendar removes its linked event on the next update. A recurring series advances to the next occurrence.\n\nPausing keeps events and their links. Disconnecting lets you keep or remove linked events. Trayzero items are never deleted by disconnecting.'**
+  /// **'Trayzero publishes scheduled Calendar items to your chosen device calendar. Ordinary task deadlines are excluded.\n\nEdit linked titles, notes, times and recurrence in Trayzero. Updating can overwrite edits made in your calendar app. Events currently use a one-hour duration.\n\nCompleting, trashing or moving an item off Calendar removes its linked event on the next update. A recurring series advances to the next occurrence.\n\nPausing keeps events and their links. Disconnecting lets you keep or remove linked events. Trayzero items are never deleted by disconnecting.\n\nItems marked Just show up keep their event once they have taken place.'**
   String get calendarRules;
 
   /// No description provided for @calendarBringEvents.
@@ -6131,53 +6481,113 @@ abstract class AppLocalizations {
   /// **'Not now'**
   String get nextStepPromptNotNow;
 
-  /// Sheet title when every Item being filed as a next action has a deadline.
+  /// No description provided for @projectAddReference.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{This item has a deadline} other{These {count} items have deadlines}}'**
-  String deadlineSheetTitleAll(int count);
+  /// **'Add reference'**
+  String get projectAddReference;
 
-  /// Sheet title when some of the Items being filed as next actions have a deadline.
+  /// No description provided for @projectReferenceCount.
   ///
   /// In en, this message translates to:
-  /// **'{dated, plural, =1{1 of {total} items has a deadline} other{{dated} of {total} items have deadlines}}'**
-  String deadlineSheetTitleSome(int dated, int total);
+  /// **'Reference ({count})'**
+  String projectReferenceCount(int count);
 
-  /// Sheet explanation: filing as a next action would drop the hard date.
+  /// No description provided for @projectShowAllReferences.
   ///
   /// In en, this message translates to:
-  /// **'Next actions don\'t carry deadlines.'**
-  String get deadlineSheetBody;
+  /// **'Show all {count} references'**
+  String projectShowAllReferences(int count);
 
-  /// Sheet option: file the dated Items in Calendar instead, keeping their dates.
+  /// No description provided for @projectShowFewerReferences.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Keep deadline in Calendar} other{Keep deadlines in Calendar}}'**
-  String deadlineKeepInCalendar(int count);
+  /// **'Show fewer references'**
+  String get projectShowFewerReferences;
 
-  /// Subtitle under the keep-in-Calendar option.
+  /// No description provided for @projectRemoveReference.
   ///
   /// In en, this message translates to:
-  /// **'The reminder stays on.'**
-  String get deadlineKeepInCalendarHint;
+  /// **'Remove from project'**
+  String get projectRemoveReference;
 
-  /// Subtitle under the keep-in-Calendar option when the batch also has undated Items.
+  /// No description provided for @projectReferenceRemoved.
   ///
   /// In en, this message translates to:
-  /// **'Reminders stay on. Items without a deadline go to Next action.'**
-  String get deadlineKeepMixedHint;
+  /// **'Removed from project. Kept in Reference.'**
+  String get projectReferenceRemoved;
 
-  /// Sheet option: file as next actions and drop the deadlines.
+  /// No description provided for @projectDeleteReference.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Remove deadline} other{Remove deadlines}}'**
-  String deadlineRemove(int count);
+  /// **'Delete reference'**
+  String get projectDeleteReference;
 
-  /// Subtitle under the remove-deadline option.
+  /// No description provided for @projectDeleteReferenceTitle.
   ///
   /// In en, this message translates to:
-  /// **'Move to Next action and cancel the reminder.'**
-  String get deadlineRemoveHint;
+  /// **'Delete reference?'**
+  String get projectDeleteReferenceTitle;
+
+  /// No description provided for @projectDeleteReferenceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This permanently deletes the reference and all its attachments.'**
+  String get projectDeleteReferenceBody;
+
+  /// macOS Help menu item that opens the Trayzero website.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero Help'**
+  String get trayzeroHelp;
+
+  /// Switch on a Calendar item: it needs only attendance and completes itself once over (ADR 0016).
+  ///
+  /// In en, this message translates to:
+  /// **'Just show up'**
+  String get appointmentSwitch;
+
+  /// No description provided for @appointmentSwitchHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Done when it’s over'**
+  String get appointmentSwitchHelp;
+
+  /// Switch on a Calendar item: scheduled for a day with no time; stored as local midnight (ADR 0019).
+  ///
+  /// In en, this message translates to:
+  /// **'All day'**
+  String get allDaySwitch;
+
+  /// No description provided for @allDaySwitchHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'For a day, not a time'**
+  String get allDaySwitchHelp;
+
+  /// Hint under a timed Calendar item's time estimate: it also sets the event length (ADR 0019).
+  ///
+  /// In en, this message translates to:
+  /// **'Also sets how long it lasts. 1 hour when not set.'**
+  String get calendarLengthHint;
+
+  /// Weekly Review Calendar step: heading over Calendar items from the last seven days that are done.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 7 days: anything to follow up?'**
+  String get reviewCalendarLookBack;
+
+  /// Weekly Review Calendar step: heading over open Calendar items and dated next actions due in the next two weeks, including overdue ones.
+  ///
+  /// In en, this message translates to:
+  /// **'Open and coming up'**
+  String get reviewCalendarAhead;
+
+  /// Snack bar when a link to a list shared from Trayzero cannot be read (cut off, corrupted, or from a newer link format).
+  ///
+  /// In en, this message translates to:
+  /// **'This shared list link is incomplete or needs a newer version of Trayzero.'**
+  String get shareLinkBroken;
 }
 
 class _AppLocalizationsDelegate
@@ -6197,6 +6607,7 @@ class _AppLocalizationsDelegate
     'fr',
     'ja',
     'ko',
+    'pl',
     'pt',
     'ru',
     'zh',
@@ -6233,6 +6644,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
       return AppLocalizationsJa();
     case 'ko':
       return AppLocalizationsKo();
+    case 'pl':
+      return AppLocalizationsPl();
     case 'pt':
       return AppLocalizationsPt();
     case 'ru':

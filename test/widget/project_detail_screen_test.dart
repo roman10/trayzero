@@ -557,82 +557,154 @@ void main() {
   });
 
   testWidgets(
-      'secondary lists are collapsed by default: count shows, items hidden',
-      (tester) async {
-    await projects.upsert(_project());
-    await items.upsert(anItem(
-      id: 'na',
-      title: 'Buy domain',
-      status: ItemStatus.nextAction,
-      projectId: 'p1',
-    ));
-    await items.upsert(anItem(
-      id: 'ref',
-      title: 'Hosting comparison doc',
-      status: ItemStatus.reference,
-      projectId: 'p1',
-    ));
-    await items.upsert(anItem(
-      id: 'sm',
-      title: 'Maybe add a blog later',
-      status: ItemStatus.someday,
-      projectId: 'p1',
-    ));
-    await items.upsert(anItem(
-      id: 'done1',
-      title: 'Picked a name',
-      status: ItemStatus.done,
-      projectId: 'p1',
-      completedAt: DateTime(2026, 5, 13, 9),
-    ));
+    'references appear while deferred and completed lists stay collapsed',
+    (tester) async {
+      await projects.upsert(_project());
+      await items.upsert(
+        anItem(
+          id: 'na',
+          title: 'Buy domain',
+          status: ItemStatus.nextAction,
+          projectId: 'p1',
+        ),
+      );
+      await items.upsert(
+        anItem(
+          id: 'ref',
+          title: 'Hosting comparison doc',
+          status: ItemStatus.reference,
+          projectId: 'p1',
+        ),
+      );
+      await items.upsert(
+        anItem(
+          id: 'sm',
+          title: 'Maybe add a blog later',
+          status: ItemStatus.someday,
+          projectId: 'p1',
+        ),
+      );
+      await items.upsert(
+        anItem(
+          id: 'done1',
+          title: 'Picked a name',
+          status: ItemStatus.done,
+          projectId: 'p1',
+          completedAt: DateTime(2026, 5, 13, 9),
+        ),
+      );
 
     await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
         env: env);
     await _settle(tester);
 
-    // Headers carry the count and act as the progress signal while collapsed.
-    expect(find.text('REFERENCE (1)'), findsOneWidget);
-    expect(find.text('SOMEDAY (1)'), findsOneWidget);
-    expect(find.text('COMPLETED (1)'), findsOneWidget);
-    // The active next action is still visible without any interaction.
-    expect(find.text('Buy domain'), findsOneWidget);
-    // Collapsed bodies are not built.
-    expect(find.text('Hosting comparison doc'), findsNothing);
-    expect(find.text('Maybe add a blog later'), findsNothing);
-    expect(find.text('Picked a name'), findsNothing);
-  });
+      expect(find.text('REFERENCE (1)'), findsOneWidget);
+      expect(find.text('SOMEDAY (1)'), findsOneWidget);
+      expect(find.text('COMPLETED (1)'), findsOneWidget);
+      // The active next action is still visible without any interaction.
+      expect(find.text('Buy domain'), findsOneWidget);
+      // Collapsed bodies are not built.
+      expect(find.text('Hosting comparison doc'), findsOneWidget);
+      expect(find.text('Maybe add a blog later'), findsNothing);
+      expect(find.text('Picked a name'), findsNothing);
+    },
+  );
 
-  testWidgets('tapping a secondary header expands its items', (tester) async {
+  testWidgets('shows the two newest references with notes and can show all', (
+    tester,
+  ) async {
     await projects.upsert(_project());
-    await items.upsert(anItem(
-      id: 'na',
-      title: 'Buy domain',
-      status: ItemStatus.nextAction,
-      projectId: 'p1',
-    ));
-    await items.upsert(anItem(
-      id: 'ref',
-      title: 'Hosting comparison doc',
-      status: ItemStatus.reference,
-      projectId: 'p1',
-    ));
+    for (var day = 1; day <= 3; day++) {
+      await items.upsert(
+        anItem(
+          title: 'Reference $day',
+          notes: day == 3 ? '50 × 70 cm frame\nNail 156 cm above floor' : null,
+          status: ItemStatus.reference,
+          projectId: 'p1',
+          createdAt: DateTime(2026, 5, day),
+        ),
+      );
+    }
 
-    await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
-        env: env);
+    await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'), env: env);
     await _settle(tester);
 
-    expect(find.text('Hosting comparison doc'), findsNothing);
+    expect(find.text('Reference 1'), findsNothing);
+    expect(find.text('Reference 2'), findsOneWidget);
+    expect(find.text('Reference 3'), findsOneWidget);
+    expect(
+      find.text('50 × 70 cm frame Nail 156 cm above floor'),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(find.text('Reference 3')).dy,
+      lessThan(tester.getTopLeft(find.text('Reference 2')).dy),
+    );
 
-    await tester.tap(find.text('REFERENCE (1)'));
+    await tester.ensureVisible(find.text('Show all 3 references'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show all 3 references'));
     await _settle(tester);
+    expect(find.text('Reference 1'), findsOneWidget);
 
-    expect(find.text('Hosting comparison doc'), findsOneWidget);
-
-    // Tapping again collapses it back.
-    await tester.tap(find.text('REFERENCE (1)'));
+    await tester.ensureVisible(find.text('Show fewer references'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show fewer references'));
     await _settle(tester);
-    expect(find.text('Hosting comparison doc'), findsNothing);
+    expect(find.text('Reference 1'), findsNothing);
   });
+
+  testWidgets(
+    'adds a reference from an empty project and ignores blank or canceled drafts',
+    (tester) async {
+      await projects.upsert(_project());
+      await pumpApp(
+        tester,
+        const ProjectDetailScreen(projectId: 'p1'),
+        env: env,
+      );
+      await _settle(tester);
+
+      final add = find.widgetWithText(TextButton, 'Add reference');
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      final fields = find.descendant(
+        of: dialog,
+        matching: find.byType(TextField),
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.text('Launch website')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a title'), findsOneWidget);
+      expect(await items.getForProject('p1'), isEmpty);
+
+      await tester.enterText(fields.first, 'Draft reference');
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(await items.getForProject('p1'), isEmpty);
+
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.enterText(fields.first, '  Wall measurements  ');
+      await tester.enterText(fields.last, '  50 × 70 cm frame  ');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(dialog, findsNothing);
+      final reference = (await items.getForProject('p1')).single;
+      expect(reference.status, ItemStatus.reference);
+      expect(reference.title, 'Wall measurements');
+      expect(reference.notes, '50 × 70 cm frame');
+      expect(find.text('Wall measurements'), findsOneWidget);
+      expect(find.text('50 × 70 cm frame'), findsOneWidget);
+    },
+  );
 
   testWidgets(
       'completed items surface only via watchCompletedForProject section',
@@ -665,7 +737,7 @@ void main() {
     expect(find.text('Registered the domain'), findsOneWidget);
   });
 
-  testWidgets('a project with only next actions shows no secondary sections',
+  testWidgets('Add reference is available when no other secondary section is shown',
       (tester) async {
     await projects.upsert(_project());
     await items.upsert(anItem(
@@ -679,7 +751,8 @@ void main() {
         env: env);
     await _settle(tester);
 
-    expect(find.textContaining('REFERENCE'), findsNothing);
+    expect(find.text('REFERENCE'), findsOneWidget);
+    expect(find.text('Add reference'), findsOneWidget);
     expect(find.textContaining('SOMEDAY'), findsNothing);
     expect(find.textContaining('SCHEDULED'), findsNothing);
     expect(find.textContaining('NEEDS CLARIFYING'), findsNothing);

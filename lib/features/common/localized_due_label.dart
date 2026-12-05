@@ -9,8 +9,9 @@ import 'localized_dates.dart';
 String localizedDueChipLabel(
   DateTime dueAt,
   DateTime now,
-  AppLocalizations l10n,
-) {
+  AppLocalizations l10n, {
+  bool deadline = false,
+}) {
   final status = dueStatusOf(dueAt, now);
   final hasTime = dueAt.hour != 0 || dueAt.minute != 0;
   switch (status.phase) {
@@ -22,6 +23,7 @@ String localizedDueChipLabel(
           : l10n.dueToday;
     case DuePhase.upcoming:
       final format = DateFormat.MMMd(l10n.dateLocaleName);
-      return (hasTime ? format.add_jm() : format).format(dueAt);
+      final date = (hasTime ? format.add_jm() : format).format(dueAt);
+      return deadline ? l10n.dueByDate(date) : date;
   }
 }

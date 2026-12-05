@@ -149,32 +149,39 @@ void main() {
   });
 
   test('skips a completed-but-not-done row', () async {
-    await items.upsert(mk('d',
+    await items.upsert(
+      mk(
+        'd',
         status: ItemStatus.nextAction,
         deferUntil: DateTime(2026, 5, 20, 8),
-        completedAt: DateTime(2026, 5, 13)));
+        completedAt: DateTime(2026, 5, 13),
+      ),
+    );
     await rearm().call();
     expect(scheduler.scheduled, isEmpty);
     expect(scheduler.cancelled, isEmpty);
   });
 
-  test('a next action with a stray dueAt: invariant strips it, defer still arms',
-      () async {
-    await items.upsert(mk('e',
+  test('re-arms both dates on a Next Action', () async {
+    final deadline = DateTime(2026, 5, 25, 9);
+    final start = DateTime(2026, 5, 20, 8);
+    await items.upsert(
+      mk(
+        'e',
         status: ItemStatus.nextAction,
-        dueAt: DateTime(2026, 5, 25, 9),
-        deferUntil: DateTime(2026, 5, 20, 8)));
+        dueAt: deadline,
+        deferUntil: start,
+      ),
+    );
 
     await rearm().call();
 
-    expect(scheduler.scheduled.map((s) => s.id), [notificationIdFor('e', 2)]);
-    expect(scheduler.scheduled.single.title, startsWith('Ready'));
-    expect(scheduler.scheduled.single.at, DateTime(2026, 5, 20, 8));
-    // The stale "Due:" id is torn down, never scheduled.
-    expect(scheduler.cancelled, contains(notificationIdFor('e', 1)));
     expect(
-      scheduler.scheduled.any((s) => s.title.startsWith('Due')),
-      isFalse,
+      scheduler.scheduled.map((s) => (s.id, s.at)),
+      unorderedEquals([
+        (notificationIdFor('e', 1), deadline),
+        (notificationIdFor('e', 2), start),
+      ]),
     );
   });
 
@@ -227,8 +234,24 @@ void main() {
         updatedAt: DateTime(2026, 5, 1),
       )),
     );
+    // The Ready: alarm armed from the old date.
+    scheduler.pending[notificationIdFor('y', 2)] = null;
     await rearmWith(raceRepo).call();
     expect(scheduler.scheduled, isEmpty);
     expect(scheduler.cancelled, contains(notificationIdFor('y', 2)));
+    expect(scheduler.pending, isEmpty);
+  });
+
+  test('a pass cancels only reminders that are scheduled or showing', () async {
+    // Past defers need no reminder; one still has a stale alarm armed.
+    for (final id in ['p1', 'p2', 'p3']) {
+      await items.upsert(
+        mk(id, status: ItemStatus.nextAction, deferUntil: DateTime(2026, 5, 1, 8)),
+      );
+    }
+    scheduler.pending[notificationIdFor('p2', 2)] = null;
+    await rearmWith(items).call();
+    expect(scheduler.cancelled, [notificationIdFor('p2', 2)]);
+    expect(scheduler.pending, isEmpty);
   });
 }

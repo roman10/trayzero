@@ -9,9 +9,12 @@ import '../../application/maybe_request_app_review.dart';
 import '../../application/review_prompt_scheduler.dart';
 import '../../application/current_time.dart';
 import '../../core/due_status.dart';
+import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/time_estimate.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../capture/capture_sheet.dart';
+import '../common/adaptive_sheet.dart';
 import '../common/area_picker.dart';
 import '../common/complete_with_undo.dart';
 import '../common/delete_with_undo.dart';
@@ -23,6 +26,8 @@ import '../common/gtd_workflow_diagram.dart';
 import '../common/item_card.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/localized_dates.dart';
+import '../common/localized_due_label.dart';
+import '../common/localized_duration.dart';
 import '../common/keyboard_shortcut_actions.dart';
 import '../common/workspace_scroll_controller.dart';
 import '../common/redecide_actions.dart';
@@ -31,6 +36,7 @@ import '../projects/project_picker.dart';
 import 'engage_controller.dart';
 import '../settings/settings_controller.dart';
 import 'today_controller.dart';
+import '../common/list_entrance.dart';
 
 /// Time-available chips (in minutes). null = any.
 List<({String label, int? minutes})> _timeChips(AppLocalizations l) => [
@@ -83,6 +89,8 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
   }
 
   bool get _readOnly => widget.onOpenItem != null;
+  // Claimed when the list is first built: Do may open on Today.
+  bool? _animateNextEntrance;
 
   @override
   void dispose() {
@@ -133,6 +141,8 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
           : CaptureShortcutButton(
               heroTag: 'engage-fab',
               onPressed: () => showCaptureSheet(context),
+              // Match Inbox's labelled button where there is room to spare.
+              extended: isDesktop,
             ),
       body: Column(
         children: [
@@ -183,6 +193,8 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
                 onOpenItem: _openItem,
                 selectedItemId: widget.selectedItemId,
                 readOnly: _readOnly,
+                animateEntrance: _animateNextEntrance ??=
+                    !_readOnly && ListEntrance.claim('do'),
               ),
             },
           ),
@@ -200,11 +212,13 @@ class _NextActionsView extends ConsumerWidget {
     required this.onOpenItem,
     this.selectedItemId,
     this.readOnly = false,
+    this.animateEntrance = false,
   });
   final WorkspaceScrollController scrollController;
   final ValueChanged<String> onOpenItem;
   final String? selectedItemId;
   final bool readOnly;
+  final bool animateEntrance;
 
   Widget _actionCard(
     BuildContext context,
@@ -258,12 +272,12 @@ class _NextActionsView extends ConsumerWidget {
         return Padding(
           key: ValueKey(item.id),
           padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-          child: readOnly
+          child: !animateEntrance
               ? card
               : AnimationConfiguration.staggeredList(
                   // The first built row can have a large index after restoring
                   // the scroll position. Cap the initial animation delay.
-                  position: i.clamp(0, 10),
+                  position: i.clamp(0, ListEntrance.maxStaggerPosition),
                   duration: const Duration(milliseconds: 250),
                   child: SlideAnimation(
                     verticalOffset: 16,
@@ -479,9 +493,9 @@ class _NextActionsView extends ConsumerWidget {
               );
               return WorkspaceListViewport(
                 controller: scrollController,
-                child: readOnly
-                    ? scrollView
-                    : AnimationLimiter(child: scrollView),
+                child: animateEntrance
+                    ? AnimationLimiter(child: scrollView)
+                    : scrollView,
               );
             },
           ),
@@ -540,7 +554,7 @@ class _UpcomingActionsSheet extends ConsumerWidget {
     BuildContext context,
     ValueChanged<String> onOpenItem,
   ) async {
-    final id = await showModalBottomSheet<String>(
+    final id = await showAdaptiveSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -595,16 +609,26 @@ class _UpcomingActionsSheet extends ConsumerWidget {
                         itemCount: items.length,
                         itemBuilder: (context, i) {
                           final item = items[i];
+                          final due = item.dueAt;
                           return ListTile(
                             title: Text(item.title),
                             subtitle: Text(
-                              l.startsOnDate(
-                                localizedDeferLabel(
-                                  item.deferUntil!.toLocal(),
-                                  l,
-                                  now: now,
+                              [
+                                l.startsOnDate(
+                                  localizedDeferLabel(
+                                    item.deferUntil!.toLocal(),
+                                    l,
+                                    now: now,
+                                  ),
                                 ),
-                              ),
+                                if (due != null)
+                                  localizedDueChipLabel(
+                                    due.toLocal(),
+                                    now,
+                                    l,
+                                    deadline: true,
+                                  ),
+                              ].join('\n'),
                             ),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => Navigator.pop(context, item.id),
@@ -890,6 +914,19 @@ class _FilterStrip extends ConsumerWidget {
       ),
       onSelected: (_) => _showTimeEnergySheet(context),
     );
+    if (isDesktop) {
+      // A mouse wheel cannot scroll a sideways strip, and a pinned chip
+      // would hide the ones under it: wrap so every chip stays reachable.
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: Wrap(
+          key: const Key('engage-filter-wrap'),
+          spacing: 6,
+          runSpacing: 6,
+          children: [...contextChips, timeEnergyChip],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: LayoutBuilder(
@@ -949,7 +986,7 @@ String _timeEnergySummary(AppLocalizations l, EngageFilter filter) {
 
 /// Time and energy filters, applied live; Done just closes the sheet.
 Future<void> _showTimeEnergySheet(BuildContext context) =>
-    showModalBottomSheet<void>(
+    showAdaptiveSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -1040,7 +1077,7 @@ Future<void> _pickTag(
   List<Tag> tags,
   Tag? current,
 ) async {
-  final picked = await showModalBottomSheet<(String?,)>(
+  final picked = await showAdaptiveSheet<(String?,)>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -1206,6 +1243,22 @@ class _TodayView extends ConsumerWidget {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
+                if (estimateTotalLabel(totalEstimate(view.focused), l)
+                    case final estimate?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Semantics(
+                      label: estimate.spoken,
+                      excludeSemantics: true,
+                      child: Text(
+                        estimate.text,
+                        key: const ValueKey('today-estimate-total'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 8),
                 for (final item in focused) ...[
                   ItemCard(

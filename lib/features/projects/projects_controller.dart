@@ -124,7 +124,12 @@ final projectWorkspaceItemsProvider = Provider.autoDispose
       final active = ref.watch(projectItemsProvider(id));
       final completed = ref.watch(completedProjectItemsProvider(id));
       return active.when(
-        data: (items) => completed.whenData((done) => [...items, ...done]),
+        data: (items) => completed.whenData(
+          (done) => [
+            ...items.where((item) => item.status != ItemStatus.project),
+            ...done,
+          ],
+        ),
         loading: () => const AsyncLoading(),
         error: (error, stack) => AsyncError(error, stack),
       );

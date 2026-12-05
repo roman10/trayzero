@@ -1,0 +1,37 @@
+/* Widgets and controls (ADR 0009). Follows the system language. */
+
+"Today" = "Dzisiaj";
+"%lld done" = "Ukończono: %lld";
+"+%lld more" = "Jeszcze %lld";
+"Complete %@" = "Ukończ „%@”";
+"%lld pending" = "Oczekuje: %lld";
+"Completion pending for %@" = "Oczekiwanie na ukończenie „%@”";
+"Review notes" = "Przejrzeć notatki";
+"Send the agenda" = "Wysłać plan spotkania";
+"Water the plants" = "Podlać rośliny";
+"Plan tomorrow" = "Zaplanować jutro";
+"All done for today" = "Wszystko na dziś gotowe";
+"Nothing focused yet" = "Brak zadań na dziś";
+"Plan your day" = "Zaplanuj dzień";
+"Today is turned off" = "Widok „Dzisiaj” jest wyłączony";
+"Turn on in More" = "Włącz w zakładce Więcej";
+"Your focused items for today. Tap a circle to complete." = "Zadania wybrane na dziś. Stuknij kółko, aby oznaczyć zadanie jako ukończone.";
+"Complete Item" = "Ukończ wpis";
+"Item" = "Wpis";
+"Capture to Trayzero" = "Zapisz w Trayzero";
+"Open Quick Capture" = "Otwórz szybki zapis";
+"Opens Trayzero's quick capture sheet." = "Otwiera okno szybkiego zapisu w Trayzero.";
+"Show Today" = "Pokaż „Dzisiaj”";
+"Opens the items you focused for today." = "Otwiera listę zadań wybranych na dziś.";
+"Trayzero Inbox" = "Skrzynka Trayzero";
+"See your unprocessed inbox count and capture in one tap." = "Sprawdź liczbę wpisów do doprecyzowania i zapisuj myśli jednym stuknięciem.";
+"Inbox" = "Skrzynka";
+"Capture" = "Zapisz";
+"%lld captured" = "Zapisano: %lld";
+"Open Inbox" = "Otwórz Skrzynkę";
+"Process Inbox" = "Przetwórz Skrzynkę";
+"Inbox list" = "Lista wpisów w Skrzynce";
+"See your inbox items and capture new ones." = "Przeglądaj wpisy w Skrzynce i dodawaj nowe.";
+"Inbox clear" = "Skrzynka jest pusta";
+"Undo" = "Cofnij";
+"Undo completion of %@" = "Cofnij ukończenie „%@”";

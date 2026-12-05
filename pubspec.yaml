@@ -2,7 +2,7 @@
 name: cleartray
 description: "Trayzero — a GTD-method productivity app: capture, clarify, organize, reflect, engage."
 publish_to: 'none'
-version: 1.0.10+64
+version: 1.0.11+69
 
 environment:
   sdk: ^3.11.4
@@ -79,6 +79,8 @@ dependencies:
 
   # backup import: pick a previously-exported .json file
   file_picker: ^11.0.2
+  # Native Windows backup dialogs owned by the Trayzero window.
+  file_selector_windows: ^0.9.3+5
   # Import from other apps (ADR 0008): read Todoist backup ZIPs. Pure Dart.
   archive: ^4.0.9
   # Store rating prompt. Android pulls Google Play Core, so the FOSS transform
@@ -94,8 +96,7 @@ dependency_overrides:
   image_picker_android:
     path: third_party/image_picker_android
   # record 5.x pulls in record_linux 0.7.2 which is incompatible with the
-  # newer record_platform_interface; pin to a compatible Linux build. We
-  # don't ship Linux but Flutter compiles all platforms during build.
+  # newer record_platform_interface; pin to a compatible Linux build.
   record_linux: ^1.0.0
 
 dev_dependencies:

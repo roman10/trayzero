@@ -27,6 +27,14 @@ Use these terms exactly; they match the code.
   `project` is an umbrella row representing the Project itself; real Project
   metadata lives on the **Project** entity, and next-actions link to it via
   `Item.projectId`.
+- **Appointment** — a Calendar Item with `isAppointment` ("Just show up"):
+  attendance is the whole action, so it completes itself once its slot has
+  ended and keeps its published event (ADR 0016). Other Calendar Items are
+  day-specific actions that turn overdue until checked off.
+- **Calendar slot** — how long a Calendar Item lasts: its time estimate, or
+  one hour without one; an **All day** Item (`isAllDay`, due at local
+  midnight) lasts its whole day (ADR 0019). The slot sets a published event's
+  end and when an Appointment clears.
 - **Project** — a multi-step outcome. **ProjectStatus**: `active`, `onHold`,
   `someday`, `done`, `dropped`.
 - **Section** — a named group of one Project's Items (`Item.sectionId`),

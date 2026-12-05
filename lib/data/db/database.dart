@@ -7,7 +7,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
 
+import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
+import '../app_data_directory.dart';
 import 'backfill_search_text.dart';
 import 'merge_duplicate_contexts.dart';
 import 'migrate_next_action_due_dates.dart';
@@ -25,7 +27,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => 25;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -61,6 +63,18 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(projectSections);
             await _createIndexIfMissing(projectSectionsProjectId);
             await _addColumnIfMissing(m, items, items.sectionId);
+          }
+          // v23 → v24: appointments (ADR 0016). Additive with a `false`
+          // default, hoisted so the full-row Item helpers below see it;
+          // existing Calendar items keep waiting to be checked off.
+          if (from < 24) {
+            await _addColumnIfMissing(m, items, items.isAppointment);
+          }
+          // v24 → v25: all-day Calendar items (ADR 0019). Additive with a
+          // `false` default, hoisted like isAppointment; every existing
+          // Calendar item keeps its time.
+          if (from < 25) {
+            await _addColumnIfMissing(m, items, items.isAllDay);
           }
           if (from < 16) {
             await m.createTable(inboxWidgetReceipts);
@@ -228,10 +242,14 @@ LazyDatabase _openConnection() {
     if (Platform.isAndroid) {
       await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
     }
-    final dbFolder = await getApplicationDocumentsDirectory();
+    final dbFolder = await getAppDataDirectory();
     final file = File(p.join(dbFolder.path, 'cleartray.sqlite'));
-    final cachebase = (await getTemporaryDirectory()).path;
-    sqlite3.tempDirectory = cachebase;
+    final tempDir = await getTemporaryDirectory();
+    // On macOS the sandboxed Caches/<bundle id> folder is not created up
+    // front, so make sure it exists before pointing SQLite at it. Mobile
+    // temp dirs always exist; leave that path untouched.
+    if (isDesktop) await tempDir.create(recursive: true);
+    sqlite3.tempDirectory = tempDir.path;
     return NativeDatabase.createInBackground(file);
   });
 }

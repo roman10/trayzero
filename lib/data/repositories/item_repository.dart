@@ -9,6 +9,14 @@ import '../../domain/today_focus.dart';
 import '../db/database.dart';
 import '../mappers.dart';
 import 'reference_section_repository.dart';
+import '../db/distinct_rows.dart';
+
+typedef ReferenceDetach = ({
+  String itemId,
+  String projectId,
+  String? sectionId,
+  DateTime detachedAt,
+});
 
 class ItemRepository {
   ItemRepository(this._db, this._clock);
@@ -39,7 +47,7 @@ class ItemRepository {
         (_) => OrderingTerm.desc(const CustomExpression<int>(_widgetCaptureTie)),
         (t) => OrderingTerm.asc(t.rowId),
       ]);
-    return query.watch().map((rows) => rows.map((r) => r.toEntity()).toList());
+    return query.watch().distinctRows().map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 
   /// Highest occupied manual position in each project, including deferred
@@ -152,7 +160,7 @@ class ItemRepository {
         (t) => OrderingTerm.asc(t.sortOrder),
         (t) => OrderingTerm.desc(t.createdAt),
       ]);
-    return query.watch().map((rows) => rows.map((r) => r.toEntity()).toList());
+    return query.watch().distinctRows().map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 
   Stream<List<Item>> watchByStatus(ItemStatus status, {DateTime? now}) {
@@ -164,7 +172,7 @@ class ItemRepository {
         (t) => OrderingTerm.asc(t.dueAt),
         (t) => OrderingTerm.desc(t.createdAt),
       ]);
-    return query.watch().map((rows) {
+    return query.watch().distinctRows().map((rows) {
       final mapped = rows.map((r) => r.toEntity()).toList();
       if (now != null) {
         return mapped.where((i) {
@@ -176,7 +184,7 @@ class ItemRepository {
     });
   }
 
-  /// Re-evaluate against the current clock on every database emission.
+  /// Re-evaluate against the current clock whenever the rows change.
   /// Application read models also refresh when time passes without a write.
   Stream<List<Item>> watchNextActions() =>
       watchByStatus(ItemStatus.nextAction).map((items) {
@@ -189,6 +197,7 @@ class ItemRepository {
   Stream<List<Item>> watchForProject(String projectId) =>
       _openForProject(projectId)
           .watch()
+          .distinctRows()
           .map((rows) => rows.map((r) => r.toEntity()).toList());
 
   /// One-shot [watchForProject].
@@ -232,7 +241,7 @@ class ItemRepository {
         (t) => OrderingTerm.asc(t.createdAt),
         (t) => OrderingTerm.asc(t.id),
       ]);
-    return query.watch().map((rows) => rows.map((r) => r.toEntity()).toList());
+    return query.watch().distinctRows().map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 
   /// Items finished while assigned to [projectId], most recently completed
@@ -246,25 +255,24 @@ class ItemRepository {
       ..where((t) => t.completedAt.isNotNull())
       ..where((t) => t.status.equals(ItemStatus.trashed.name).not())
       ..orderBy([(t) => OrderingTerm.desc(t.completedAt)]);
-    return query.watch().map((rows) => rows.map((r) => r.toEntity()).toList());
+    return query.watch().distinctRows().map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 
-  /// The GTD hard landscape: items explicitly committed to a day
-  /// (`status == calendar`). `dueAt` is a pure attribute here — it orders the
-  /// list and is split into past-due vs upcoming downstream, but it is never
-  /// what makes an item a calendar item. A dated next-action or someday item
-  /// stays on its own list and does NOT surface here. The `dueAt IS NOT NULL`
-  /// clause is defensive: a calendar item should always have a date, and
-  /// keeping it guarantees the `dueAt!` reads in the calendar providers can
-  /// never throw.
-  Stream<List<Item>> watchCalendar() {
+  /// Scheduled work, optionally including deadlines for the Calendar view in
+  /// Review. Next Actions retain their status and stay available in Do.
+  Stream<List<Item>> watchCalendar({bool includeDeadlines = false}) {
     final query = _db.select(_db.items)
-      ..where((t) =>
-          t.status.equals(ItemStatus.calendar.name) &
-          t.completedAt.isNull() &
-          t.dueAt.isNotNull())
+      ..where(
+        (t) =>
+            t.status.isIn([
+              ItemStatus.calendar.name,
+              if (includeDeadlines) ItemStatus.nextAction.name,
+            ]) &
+            t.completedAt.isNull() &
+            t.dueAt.isNotNull(),
+      )
       ..orderBy([(t) => OrderingTerm.asc(t.dueAt)]);
-    return query.watch().map((rows) => rows.map((r) => r.toEntity()).toList());
+    return query.watch().distinctRows().map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 
   Stream<int> watchInboxCount() {
@@ -273,7 +281,8 @@ class ItemRepository {
       ..where(_db.items.status.equals(ItemStatus.inbox.name));
     return query
         .map((row) => row.read(_db.items.id.count()) ?? 0)
-        .watchSingle();
+        .watchSingle()
+        .distinct();
   }
 
   /// Everything the user has captured and kept, done items included: not
@@ -290,8 +299,62 @@ class ItemRepository {
       );
     return query
         .map((row) => row.read(_db.items.id.count()) ?? 0)
-        .watchSingle();
+        .watchSingle()
+        .distinct();
   }
+
+  /// Unlinks a Reference without touching its library filing or attachments.
+  Future<ReferenceDetach?> detachReference(String id, String projectId) =>
+      _db.transaction(() async {
+        final item = await getById(id);
+        if (item == null ||
+            item.status != ItemStatus.reference ||
+            item.projectId != projectId) {
+          return null;
+        }
+        final detachedAt = _clock.now();
+        await (_db.update(_db.items)..where((row) => row.id.equals(id))).write(
+          ItemsCompanion(
+            projectId: const Value(null),
+            sectionId: const Value(null),
+            updatedAt: Value(detachedAt),
+          ),
+        );
+        return (
+          itemId: id,
+          projectId: projectId,
+          sectionId: item.sectionId,
+          detachedAt: detachedAt,
+        );
+      });
+
+  /// Reattach only the still-detached Reference and only to a live Project.
+  Future<bool> undoReferenceDetach(ReferenceDetach removal) =>
+      _db.transaction(() async {
+        final (:itemId, :projectId, :sectionId, :detachedAt) = removal;
+        final project = await (_db.select(
+          _db.projects,
+        )..where((row) => row.id.equals(projectId))).getSingleOrNull();
+        if (project == null) return false;
+        final restoreSection =
+            sectionId != null && await isSectionOf(sectionId, projectId);
+        final count =
+            await (_db.update(_db.items)..where(
+                  (row) =>
+                      row.id.equals(itemId) &
+                      row.status.equals(ItemStatus.reference.name) &
+                      row.projectId.isNull() &
+                      row.updatedAt.equals(detachedAt),
+                ))
+                .write(
+                  ItemsCompanion(
+                    projectId: Value(projectId),
+                    sectionId: Value(restoreSection ? sectionId : null),
+                    updatedAt: Value(_clock.now()),
+                  ),
+                );
+        return count == 1;
+      });
 
   Future<Item?> getById(String id) async {
     final row = await (_db.select(_db.items)..where((t) => t.id.equals(id)))
@@ -350,6 +413,7 @@ class ItemRepository {
     if (query.trim().isEmpty) return Stream.value(const []);
     return _searchQuery(query, tagIds: tagIds)
         .watch()
+        .distinctRows()
         .map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 
@@ -371,7 +435,7 @@ class ItemRepository {
             t.status.equals(ItemStatus.trashed.name).not(),
       )
       ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]);
-    return query.watch().map((rows) => rows.map((r) => r.toEntity()).toList());
+    return query.watch().distinctRows().map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 
   /// Inserts or saves an ordinary edit of [item].
@@ -382,10 +446,6 @@ class ItemRepository {
   /// The one exception is the focus invariant — moving the row to a status
   /// that cannot hold focus still clears it. A new row is inserted whole.
   Future<void> upsert(Item item) async {
-    // Defensive backstop for the next-action / `dueAt` invariant. SaveItem
-    // already normalises, but the recurrence rollover in CompleteItem writes
-    // here directly without going through it, so the rule must also hold at
-    // this — the true — persistence chokepoint.
     final row = enforceItemInvariants(item);
     final companion = row.toCompanion();
     await _db.transaction(() async {
@@ -523,13 +583,15 @@ class ItemRepository {
   /// "done today" count. Older done rows keep their stamp for Undo but are
   /// excluded so the stream does not grow with history.
   Stream<List<Item>> watchFocused({required DateTime since}) =>
-      _focusedItems(since).watch();
+      _focusedItems(since).watch().distinctRows().map(
+        (rows) => rows.map((r) => r.toEntity()).toList(),
+      );
 
   /// Reads the committed rows even while the app's reactive UI is suspended.
-  Future<List<Item>> getFocused({required DateTime since}) =>
-      _focusedItems(since).get();
+  Future<List<Item>> getFocused({required DateTime since}) async =>
+      (await _focusedItems(since).get()).map((r) => r.toEntity()).toList();
 
-  Selectable<Item> _focusedItems(DateTime since) {
+  SimpleSelectStatement<$ItemsTable, ItemRow> _focusedItems(DateTime since) {
     final focusable = ItemStatus.values
         .where(canHoldFocus)
         .map((s) => s.name)
@@ -546,7 +608,7 @@ class ItemRepository {
         (t) => OrderingTerm.asc(t.createdAt),
         (t) => OrderingTerm.asc(t.rowId),
       ]);
-    return query.map((row) => row.toEntity());
+    return query;
   }
 
   /// Latest `updatedAt` per Project across its non-trashed Items, open or
@@ -567,7 +629,7 @@ class ItemRepository {
           if (row.read(latest) != null)
             row.read(_db.items.projectId)!: row.read(latest)!,
       },
-    );
+    ).distinctDeep();
   }
 
   /// Open-Item counts per status for every Project, with the same open filter
@@ -592,7 +654,7 @@ class ItemRepository {
         byStatus[status] = (byStatus[status] ?? 0) + (row.read(count) ?? 0);
       }
       return result;
-    });
+    }).distinctDeep();
   }
 
   /// Deletes the row. Its tag links cascade; deleting them explicitly too
@@ -667,7 +729,11 @@ class ItemRepository {
     Item? Function(Item current) successorOf,
   ) => _db.transaction(() async {
     final current = await getById(id);
-    if (current == null || current.status == ItemStatus.done) return null;
+    if (current == null ||
+        current.status == ItemStatus.done ||
+        current.status == ItemStatus.project) {
+      return null;
+    }
     final successor = successorOf(current);
     await markCompleted(id, now);
     if (successor != null) {
@@ -793,7 +859,41 @@ class ItemRepository {
       ..where((t) => t.status.equals(ItemStatus.done.name))
       ..where((t) => t.completedAt.isBiggerOrEqualValue(since))
       ..orderBy([(t) => OrderingTerm.desc(t.completedAt)]);
-    return query.watch().map((rows) => rows.map((r) => r.toEntity()).toList());
+    return query.watch().distinctRows().map((rows) => rows.map((r) => r.toEntity()).toList());
+  }
+
+  /// Open appointments (ADR 0016) that started before [startedBefore],
+  /// earliest first. Slots differ in length (ADR 0019), so the caller filters
+  /// the ones that have ended.
+  Future<List<Item>> openAppointmentsStartedBefore(DateTime startedBefore) {
+    final query = _db.select(_db.items)
+      ..where(
+        (t) =>
+            t.status.equals(ItemStatus.calendar.name) &
+            t.completedAt.isNull() &
+            t.isAppointment.equals(true) &
+            t.dueAt.isSmallerThanValue(startedBefore),
+      )
+      ..orderBy([(t) => OrderingTerm.asc(t.dueAt)]);
+    return query.get().then((rows) => rows.map((r) => r.toEntity()).toList());
+  }
+
+  /// Completed Calendar items scheduled in `[from, to)`, earliest first: the
+  /// "previous calendar" the Weekly Review looks back at.
+  Stream<List<Item>> watchCompletedCalendar({
+    required DateTime from,
+    required DateTime to,
+  }) {
+    final query = _db.select(_db.items)
+      ..where(
+        (t) =>
+            t.status.equals(ItemStatus.done.name) &
+            t.previousStatus.equalsValue(ItemStatus.calendar) &
+            t.dueAt.isBiggerOrEqualValue(from) &
+            t.dueAt.isSmallerThanValue(to),
+      )
+      ..orderBy([(t) => OrderingTerm.asc(t.dueAt)]);
+    return query.watch().distinctRows().map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 
   /// Candidates for calendar mirror-out. The service checks the current row

@@ -157,44 +157,67 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                       value: (index + 1) / WeeklyReviewStep.values.length,
                     ),
                     Expanded(
-                      child: ListView(
+                      // Slivers, so a long step (every Next Action or Someday
+                      // item) builds only the cards on screen.
+                      child: CustomScrollView(
                         key: PageStorageKey(step),
-                        padding: const EdgeInsets.all(20),
-                        children: [
-                          Text(
-                            _stepTitle(l, step),
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            _stepBody(l, step),
-                            style: Theme.of(context).textTheme.bodyLarge,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            l.weeklyReviewProgressSaved,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          const SizedBox(height: 20),
-                          if (step == WeeklyReviewStep.capture)
-                            _CapturePanel(
-                              onSavingChanged: (saving) {
-                                setState(() => _capturing = saving);
-                              },
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.all(20),
+                            sliver: SliverMainAxisGroup(
+                              slivers: [
+                                SliverList.list(
+                                  children: [
+                                    Text(
+                                      _stepTitle(l, step),
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.headlineSmall,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      _stepBody(l, step),
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodyLarge,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      l.weeklyReviewProgressSaved,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                    const SizedBox(height: 20),
+                                    if (step == WeeklyReviewStep.capture)
+                                      _CapturePanel(
+                                        onSavingChanged: (saving) {
+                                          setState(() => _capturing = saving);
+                                        },
+                                      ),
+                                    if (step == WeeklyReviewStep.inbox)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 16,
+                                        ),
+                                        child: FilledButton.icon(
+                                          onPressed: () =>
+                                              context.push('/process'),
+                                          icon: const Icon(
+                                            Icons.inbox_outlined,
+                                          ),
+                                          label: Text(l.processInbox),
+                                        ),
+                                      ),
+                                    if (step == WeeklyReviewStep.projects)
+                                      const _ProjectsPanel(),
+                                  ],
+                                ),
+                                if (step != WeeklyReviewStep.projects)
+                                  _ItemsPanel(step: step),
+                              ],
                             ),
-                          if (step == WeeklyReviewStep.inbox)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: FilledButton.icon(
-                                onPressed: () => context.push('/process'),
-                                icon: const Icon(Icons.inbox_outlined),
-                                label: Text(l.processInbox),
-                              ),
-                            ),
-                          if (step == WeeklyReviewStep.projects)
-                            const _ProjectsPanel()
-                          else
-                            _ItemsPanel(step: step),
+                          ),
                         ],
                       ),
                     ),
@@ -326,12 +349,17 @@ class _ItemsPanel extends ConsumerWidget {
     final queued = step == WeeklyReviewStep.actions
         ? ref.watch(queuedStepIdsProvider).valueOrNull ?? const <String>{}
         : const <String>{};
+    // A sliver: the card list builds lazily inside the step's scroll view.
     return items.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, st) => ErrorView(
-        error: e,
-        stackTrace: st,
-        onRetry: () => ref.invalidate(reviewItemsProvider),
+      loading: () => const SliverToBoxAdapter(
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (e, st) => SliverToBoxAdapter(
+        child: ErrorView(
+          error: e,
+          stackTrace: st,
+          onRetry: () => ref.invalidate(reviewItemsProvider),
+        ),
       ),
       data: (list) {
         final qualifiers = taskAreaQualifiers(
@@ -340,48 +368,98 @@ class _ItemsPanel extends ConsumerWidget {
           ref.watch(areasProvider).valueOrNull,
           l,
         );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l.bucketCount(list.length),
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 12),
-            if (list.isEmpty) Text(l.weeklyReviewListEmpty),
-            for (final item in list)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: ItemCard(
-                  key: ValueKey(item.id),
-                  item: item,
-                  areaQualifier: qualifiers[item.id],
-                  projectStep: queued.contains(item.id)
-                      ? ProjectStepState.queued
-                      : null,
-                  onTap: () => context.push('/item/${item.id}?review=weekly'),
-                  onComplete:
-                      step == WeeklyReviewStep.capture ||
-                          step == WeeklyReviewStep.inbox
-                      ? null
-                      : () async {
-                          try {
-                            await completeWithUndo(context, ref, item.id);
-                          } catch (_) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(l.weeklyReviewActionError),
-                                ),
-                              );
-                            }
-                          }
-                        },
+        return SliverMainAxisGroup(
+          slivers: [
+            SliverList.list(
+              children: [
+                if (step == WeeklyReviewStep.calendar) ...[
+                  const _PastCalendarSection(),
+                  Text(
+                    l.reviewCalendarAhead,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                ],
+                Text(
+                  l.bucketCount(list.length),
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
-              ),
+                const SizedBox(height: 12),
+                if (list.isEmpty) Text(l.weeklyReviewListEmpty),
+              ],
+            ),
+            SliverList.builder(
+              itemCount: list.length,
+              itemBuilder: (context, i) {
+                final item = list[i];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ItemCard(
+                    key: ValueKey(item.id),
+                    item: item,
+                    areaQualifier: qualifiers[item.id],
+                    projectStep: queued.contains(item.id)
+                        ? ProjectStepState.queued
+                        : null,
+                    onTap: () => context.push('/item/${item.id}?review=weekly'),
+                    onComplete:
+                        step == WeeklyReviewStep.capture ||
+                            step == WeeklyReviewStep.inbox
+                        ? null
+                        : () async {
+                            try {
+                              await completeWithUndo(context, ref, item.id);
+                            } catch (_) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(l.weeklyReviewActionError),
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                  ),
+                );
+              },
+            ),
           ],
         );
       },
+    );
+  }
+}
+
+/// Read-only look back at last week's calendar (ADR 0016). Tapping an item
+/// opens it, so a follow-up can be captured.
+class _PastCalendarSection extends ConsumerWidget {
+  const _PastCalendarSection();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final past =
+        ref.watch(weeklyReviewPastCalendarProvider).valueOrNull ?? const [];
+    if (past.isEmpty) return const SizedBox.shrink();
+    return Column(
+      key: const Key('review-past-calendar'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l.reviewCalendarLookBack,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        for (final item in past)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: ItemCard(
+              key: ValueKey('past-${item.id}'),
+              item: item,
+              onTap: () => context.push('/item/${item.id}?review=weekly'),
+            ),
+          ),
+        const SizedBox(height: 16),
+      ],
     );
   }
 }

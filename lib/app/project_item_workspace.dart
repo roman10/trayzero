@@ -17,7 +17,7 @@ class ProjectItemWorkspace extends StatelessWidget {
     itemId: itemId,
     queryParameters: {'project': projectId},
     navigationLocation: '/projects',
-    primaryBuilder: (select) => ProjectItemsPane(
+    primaryBuilder: (select, _) => ProjectItemsPane(
       projectId: projectId,
       selectedItemId: itemId,
       onSelected: select,

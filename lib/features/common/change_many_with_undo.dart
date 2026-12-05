@@ -9,8 +9,8 @@ import 'undo_snack_bar.dart';
 /// with [message] (given the batch size) that reverses the whole batch.
 ///
 /// Undo saves each item back as it was before the change, so fields that the
-/// change cleared through the persistence invariants (a next action's due
-/// date, a Today focus) come back too.
+/// change cleared through the persistence invariants (such as Today focus)
+/// come back too.
 Future<void> changeManyWithUndo(
   BuildContext context,
   WidgetRef ref,

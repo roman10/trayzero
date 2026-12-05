@@ -8,7 +8,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import 'app/app.dart';
 import 'app/app_links.dart';
@@ -19,6 +21,7 @@ import 'application/automatic_folder_backup.dart';
 import 'application/handle_notification_response.dart';
 import 'application/providers.dart';
 import 'application/today_opt_in_migration.dart';
+import 'application/widget_text_size_sync.dart';
 import 'app/router.dart';
 import 'core/app_review.dart';
 import 'core/appearance_preferences.dart';
@@ -29,6 +32,7 @@ import 'core/id_generator.dart';
 import 'core/notification_intent.dart';
 import 'core/notification_scheduler.dart';
 import 'core/notification_strings.dart';
+import 'core/platform_capabilities.dart';
 import 'data/seed.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'features/settings/settings_controller.dart';
@@ -40,6 +44,7 @@ import 'infrastructure/shared_preferences_appearance_store.dart';
 import 'infrastructure/shared_preferences_folder_backup.dart';
 import 'infrastructure/shared_preferences_review_prompt_store.dart';
 import 'infrastructure/time_zone.dart';
+import 'application/launch_item_rearm.dart';
 
 // Sentry DSN — pass via `--dart-define=SENTRY_DSN=...`. Empty means disabled.
 const _sentryDsn = String.fromEnvironment('SENTRY_DSN');
@@ -129,10 +134,42 @@ Future<void> main() async {
     waitingLabel: seedL10n.seedContextWaiting,
   );
 
-  // Point tz.local at the real device timezone before anything builds a
-  // TZDateTime (scheduled notifications, calendar mirror-out).
+  // Imports use the timezone database on all platforms. Mobile reminders
+  // and calendar events also use the configured local timezone.
   await configureLocalTimeZone();
 
+  if (isDesktop) {
+    standingRemindersReady.complete();
+    _purgeTrashInBackground(container);
+  } else {
+    await _startMobileIntegrations(container, standingRemindersReady);
+  }
+
+  final app = UncontrolledProviderScope(
+    container: container,
+    child: const TrayzeroApp(),
+  );
+
+  if (sentryActive) {
+    await SentryFlutter.init(
+      (options) {
+        options.dsn = _sentryDsn;
+        // Conservative defaults — no PII, no screenshots.
+        options.sendDefaultPii = false;
+        options.tracesSampleRate = 0.1;
+        options.attachScreenshot = false;
+      },
+      appRunner: () => runApp(SentryWidget(child: app)),
+    );
+  } else {
+    runApp(app);
+  }
+}
+
+Future<void> _startMobileIntegrations(
+  ProviderContainer container,
+  Completer<void> standingRemindersReady,
+) async {
   // Initialise notifications + widget bridge (no permission prompt yet —
   // that happens on first scheduled reminder).
   final notifications = container.read(notificationSchedulerProvider);
@@ -153,16 +190,7 @@ Future<void> main() async {
     debugPrint('[billing] configure FAILED: $e\n$st');
   }
 
-  // Finish deletes whose Undo window was cut short by the app being killed:
-  // soft-deleted (trashed) rows are invisible everywhere, so this only frees
-  // their rows and attachment files. Best-effort and off the critical path.
-  unawaited(() async {
-    try {
-      await container.read(purgeTrashProvider).call();
-    } catch (e, st) {
-      debugPrint('[trash] startup purge FAILED: $e\n$st');
-    }
-  }());
+  _purgeTrashInBackground(container);
 
   container.listen<AsyncValue<InboxWidgetSnapshot>>(
     inboxWidgetSnapshotProvider,
@@ -190,6 +218,8 @@ Future<void> main() async {
     },
     fireImmediately: true,
   );
+
+  syncWidgetTextSize(container, homeWidget);
 
   // Apply widget checkbox taps and Siri captures queued outside the app:
   // at startup, on resume (below), and when native code signals new work
@@ -321,12 +351,27 @@ Future<void> main() async {
   }
 
   // Best-effort, off the critical path: re-arm every active dated item's
-  // reminder so a restored backup / Google Tasks import and any OEM-wiped
-  // alarms aren't silent until each item is hand-edited. Unawaited — these
+  // reminder after anything that shapes all reminders changed, and at most
+  // daily otherwise, so OEM-wiped alarms are restored without paying the
+  // full pass on every launch (see [LaunchItemRearmGate]). Unawaited — these
   // alarms fire days out; first frame must not wait on N platform calls.
   unawaited(() async {
     try {
-      await container.read(rearmItemRemindersProvider).call();
+      final scheduler = container.read(notificationSchedulerProvider);
+      final info = await PackageInfo.fromPlatform();
+      final conditions = launchItemRearmConditions(
+        build: '${info.version}+${info.buildNumber}',
+        leadTimeMinutes: container.read(reminderLeadTimeProvider),
+        deferSurfaceMinutes: container.read(deferSurfaceMinutesProvider),
+        timeZone: tz.local.name,
+        locale: container.read(notificationLocaleProvider).toLanguageTag(),
+        notificationPermission: (await scheduler.permissionStatus()).name,
+        exactAlarms: await scheduler.canScheduleExactAlarms(),
+      );
+      await LaunchItemRearmGate(
+        container.read(sharedPreferencesProvider),
+        container.read(clockProvider),
+      ).runIfDue(conditions, container.read(rearmItemRemindersProvider).call);
     } catch (e, st) {
       debugPrint('[notif] startup item re-arm FAILED: $e\n$st');
     }
@@ -350,26 +395,19 @@ Future<void> main() async {
       () => container.invalidate(notificationLocaleProvider),
     ),
   );
+}
 
-  final app = UncontrolledProviderScope(
-    container: container,
-    child: const TrayzeroApp(),
-  );
-
-  if (sentryActive) {
-    await SentryFlutter.init(
-      (options) {
-        options.dsn = _sentryDsn;
-        // Conservative defaults — no PII, no screenshots.
-        options.sendDefaultPii = false;
-        options.tracesSampleRate = 0.1;
-        options.attachScreenshot = false;
-      },
-      appRunner: () => runApp(SentryWidget(child: app)),
-    );
-  } else {
-    runApp(app);
-  }
+/// Finish deletes whose Undo window was cut short by the app being killed.
+/// Trashed rows are already invisible, so freeing their files and database
+/// rows can happen off the critical path.
+void _purgeTrashInBackground(ProviderContainer container) {
+  unawaited(() async {
+    try {
+      await container.read(purgeTrashProvider).call();
+    } catch (e, st) {
+      debugPrint('[trash] startup purge FAILED: $e\n$st');
+    }
+  }());
 }
 
 /// Re-resolves the reminder language when the device languages change while

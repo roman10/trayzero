@@ -21,18 +21,22 @@ void main() {
     clock = FakeClock(DateTime(2026, 5, 14, 12));
     items = ItemRepository(db, clock);
     scheduler = FakeNotificationScheduler();
+    // Alarms from an earlier save of 'i1', so each cancel has one to clear.
+    for (final salt in [1, 2, 3]) {
+      scheduler.pending[notificationIdFor('i1', salt)] = null;
+    }
     saveItem = SaveItem(items: items, scheduler: scheduler, clock: clock);
   });
 
   tearDown(() async => db.close());
 
   Item baseItem() => Item(
-        id: 'i1',
-        title: 'Email Alice',
-        status: ItemStatus.nextAction,
-        createdAt: DateTime(2026, 5, 14, 10),
-        updatedAt: DateTime(2026, 5, 14, 10),
-      );
+    id: 'i1',
+    title: 'Email Alice',
+    status: ItemStatus.nextAction,
+    createdAt: DateTime(2026, 5, 14, 10),
+    updatedAt: DateTime(2026, 5, 14, 10),
+  );
 
   test('persists the item with updatedAt stamped from the clock', () async {
     final saved = await saveItem(baseItem());
@@ -45,7 +49,8 @@ void main() {
     final due = DateTime(2026, 5, 20, 9);
     // Only a calendar item carries a hard dueAt (Option A).
     await saveItem(
-        baseItem().copyWith(status: ItemStatus.calendar, dueAt: due));
+      baseItem().copyWith(status: ItemStatus.calendar, dueAt: due),
+    );
     expect(scheduler.scheduled, hasLength(1));
     expect(scheduler.scheduled.single.at, due);
     expect(scheduler.scheduled.single.title, contains('Email Alice'));
@@ -59,16 +64,14 @@ void main() {
     expect(scheduler.scheduled.single.title, startsWith('Ready'));
   });
 
-  test('a start-of-day defer nudges at the configured surface hour',
-      () async {
+  test('a start-of-day defer nudges at the configured surface hour', () async {
     final surfaceSaver = SaveItem(
       items: items,
       scheduler: scheduler,
       clock: clock,
       deferSurfaceMinutes: 540, // 09:00
     );
-    await surfaceSaver(
-        baseItem().copyWith(deferUntil: DateTime(2026, 5, 18)));
+    await surfaceSaver(baseItem().copyWith(deferUntil: DateTime(2026, 5, 18)));
     expect(scheduler.scheduled.single.at, DateTime(2026, 5, 18, 9));
     expect(scheduler.scheduled.single.title, startsWith('Ready'));
   });
@@ -90,80 +93,79 @@ void main() {
     expect(scheduler.cancelled, hasLength(3)); // due id + defer id + soon id
   });
 
-  test('schedules both due and defer when both are set', () async {
-    // baseItem() is a next action, which never carries a dueAt — give it a
-    // calendar status so both anchors are legitimately honoured here.
-    await saveItem(baseItem().copyWith(
-      status: ItemStatus.calendar,
-      dueAt: DateTime(2026, 5, 20),
-      deferUntil: DateTime(2026, 5, 18),
-    ));
-    expect(scheduler.scheduled, hasLength(2));
-  });
-
-  test('a next action never persists a dueAt nor schedules a "Due" reminder',
-      () async {
-    final saved = await saveItem(baseItem().copyWith(
-      dueAt: DateTime(2026, 5, 20, 9),
-      deferUntil: DateTime(2026, 5, 18, 8),
-    ));
-    expect(saved.dueAt, isNull,
-        reason: 'baseItem() is a next action — dueAt is stripped');
-    expect(await items.getById('i1'), isNotNull);
-    expect((await items.getById('i1'))!.dueAt, isNull);
-    expect(scheduler.scheduled.any((s) => s.title.startsWith('Due')), isFalse);
-    expect(scheduler.cancelled, contains(notificationIdFor('i1', 1)));
-    // The deferUntil tickler — a next action's only anchor — still fires.
-    final ready =
-        scheduler.scheduled.singleWhere((s) => s.title.startsWith('Ready'));
-    expect(ready.at, DateTime(2026, 5, 18, 8));
-  });
+  test(
+    'Next Action persists both dates and arms their own reminders',
+    () async {
+      final deadline = DateTime(2026, 5, 20, 9);
+      final start = DateTime(2026, 5, 18, 8);
+      final saved = await saveItem(
+        baseItem().copyWith(dueAt: deadline, deferUntil: start),
+      );
+      expect(saved.dueAt, deadline);
+      expect((await items.getById('i1'))!.dueAt, deadline);
+      expect(
+        scheduler.scheduled.map((s) => (s.id, s.at)),
+        unorderedEquals([
+          (notificationIdFor('i1', 1), deadline),
+          (notificationIdFor('i1', 2), start),
+        ]),
+      );
+    },
+  );
 
   group('pre-due lead-time reminder', () {
-    SaveItem withLead(int minutes) =>
-        SaveItem(items: items, scheduler: scheduler, clock: clock,
-            leadTimeMinutes: minutes);
+    SaveItem withLead(int minutes) => SaveItem(
+      items: items,
+      scheduler: scheduler,
+      clock: clock,
+      leadTimeMinutes: minutes,
+    );
 
-    // The "Soon" tickler hangs off dueAt, which only a calendar item carries.
     Item dated(DateTime due) =>
         baseItem().copyWith(status: ItemStatus.calendar, dueAt: due);
 
-    test('schedules a "Soon" reminder at dueAt minus the lead time',
-        () async {
+    test('schedules a "Soon" reminder at dueAt minus the lead time', () async {
       await withLead(60)(dated(DateTime(2026, 5, 20, 9)));
-      final soon = scheduler.scheduled
-          .firstWhere((s) => s.title.startsWith('Soon'));
+      final soon = scheduler.scheduled.firstWhere(
+        (s) => s.title.startsWith('Soon'),
+      );
       expect(soon.at, DateTime(2026, 5, 20, 8));
       expect(soon.id, notificationIdFor('i1', 3));
       // Due reminder still scheduled independently.
-      expect(scheduler.scheduled.any((s) => s.title.startsWith('Due')),
-          isTrue);
+      expect(scheduler.scheduled.any((s) => s.title.startsWith('Due')), isTrue);
     });
 
-    test('lead time 0 schedules no "Soon" reminder and cancels its id',
-        () async {
-      await withLead(0)(dated(DateTime(2026, 5, 20, 9)));
-      expect(scheduler.scheduled.any((s) => s.title.startsWith('Soon')),
-          isFalse);
-      expect(scheduler.cancelled, contains(notificationIdFor('i1', 3)));
-    });
+    test(
+      'lead time 0 schedules no "Soon" reminder and cancels its id',
+      () async {
+        await withLead(0)(dated(DateTime(2026, 5, 20, 9)));
+        expect(
+          scheduler.scheduled.any((s) => s.title.startsWith('Soon')),
+          isFalse,
+        );
+        expect(scheduler.cancelled, contains(notificationIdFor('i1', 3)));
+      },
+    );
 
     test('skips "Soon" when the lead window has already passed but still '
         'schedules the due reminder', () async {
       // Clock is 2026-05-14 12:00; due is 2h out, lead is 1 day.
       await withLead(1440)(dated(DateTime(2026, 5, 14, 14)));
-      expect(scheduler.scheduled.any((s) => s.title.startsWith('Soon')),
-          isFalse);
-      expect(scheduler.scheduled.any((s) => s.title.startsWith('Due')),
-          isTrue);
+      expect(
+        scheduler.scheduled.any((s) => s.title.startsWith('Soon')),
+        isFalse,
+      );
+      expect(scheduler.scheduled.any((s) => s.title.startsWith('Due')), isTrue);
       expect(scheduler.cancelled, contains(notificationIdFor('i1', 3)));
     });
 
-    test('cancels the "Soon" id when dueAt is cleared even with lead set',
-        () async {
-      await withLead(60)(baseItem());
-      expect(scheduler.cancelled, contains(notificationIdFor('i1', 3)));
-    });
+    test(
+      'cancels the "Soon" id when dueAt is cleared even with lead set',
+      () async {
+        await withLead(60)(baseItem());
+        expect(scheduler.cancelled, contains(notificationIdFor('i1', 3)));
+      },
+    );
   });
   group('stale in-memory copy (ADR 0007 follow-up)', () {
     test('saving an edit keeps a Today star made meanwhile', () async {
@@ -198,6 +200,69 @@ void main() {
       await saveItem(stale.copyWith(status: ItemStatus.someday));
 
       expect((await items.getById('i1'))!.focusedAt, isNull);
+    });
+  });
+
+  group('skips the reconcile when no reminder input changed', () {
+    test(
+      'editing only notes of an item without a due date does no scheduler work',
+      () async {
+        await saveItem(
+          baseItem().copyWith(deferUntil: DateTime(2026, 5, 20, 8)),
+        );
+        scheduler.scheduled.clear();
+        scheduler.cancelled.clear();
+        await saveItem(
+          baseItem().copyWith(
+            deferUntil: DateTime(2026, 5, 20, 8),
+            notes: 'new notes',
+          ),
+        );
+        expect(scheduler.scheduled, isEmpty);
+        expect(scheduler.cancelled, isEmpty);
+        expect((await items.getById('i1'))!.notes, 'new notes');
+      },
+    );
+
+    test('editing the due date reschedules', () async {
+      final due = DateTime(2026, 5, 20, 9);
+      final cal = baseItem().copyWith(status: ItemStatus.calendar, dueAt: due);
+      await saveItem(cal);
+      scheduler.scheduled.clear();
+      await saveItem(cal.copyWith(dueAt: due.add(const Duration(hours: 1))));
+      expect(scheduler.scheduled, isNotEmpty);
+      expect(scheduler.scheduled.first.at, due.add(const Duration(hours: 1)));
+    });
+
+    test(
+      'editing notes of a dated item refreshes the notification body',
+      () async {
+        final due = DateTime(2026, 5, 20, 9);
+        final cal = baseItem().copyWith(
+          status: ItemStatus.calendar,
+          dueAt: due,
+        );
+        await saveItem(cal);
+        scheduler.scheduled.clear();
+        await saveItem(cal.copyWith(notes: 'bring the contract'));
+        expect(scheduler.scheduled.single.body, 'bring the contract');
+      },
+    );
+
+    test('editing context only does no scheduler work', () async {
+      final due = DateTime(2026, 5, 20, 9);
+      final cal = baseItem().copyWith(status: ItemStatus.calendar, dueAt: due);
+      await saveItem(cal);
+      scheduler.scheduled.clear();
+      scheduler.cancelled.clear();
+      await saveItem(cal.copyWith(timeEstimateMinutes: 30, isTwoMin: true));
+      expect(scheduler.scheduled, isEmpty);
+      expect(scheduler.cancelled, isEmpty);
+    });
+
+    test('a new item still reconciles', () async {
+      await saveItem(baseItem().copyWith(deferUntil: DateTime(2026, 5, 20, 8)));
+      expect(scheduler.scheduled, hasLength(1));
     });
   });
 }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/providers.dart';
 import '../../core/notification_scheduler.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_sheet.dart';
 import '../common/notification_permission_recovery.dart';
 import '../common/reminder_delivery_recovery.dart';
 import 'settings_controller.dart';
@@ -88,7 +89,7 @@ class RemindersScreen extends ConsumerWidget {
                     : '${_leadTimeLabel(l10n, leadTime)} · '
                           '${l10n.remindBeforeDueSuffix}',
                 onTap: () async {
-                  final picked = await showModalBottomSheet<int>(
+                  final picked = await showAdaptiveSheet<int>(
                     context: context,
                     showDragHandle: true,
                     builder: (_) => SafeArea(

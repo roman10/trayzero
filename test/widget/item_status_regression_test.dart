@@ -5,6 +5,7 @@ import 'package:cleartray/features/item_edit/sections.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../support/harness.dart';
+import '../support/item_edit_helpers.dart';
 
 void main() {
   testWidgets('canceling Calendar date selection preserves the original list', (
@@ -16,8 +17,7 @@ void main() {
     await items.upsert(anItem(id: 'a', status: ItemStatus.nextAction));
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Calendar'));
-    await tester.pumpAndSettle();
+    await chooseStatus(tester, 'Calendar');
     expect(find.byType(DatePickerDialog), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -39,8 +39,8 @@ void main() {
     );
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pumpAndSettle();
-    final dueTile = find.byType(DateTile).first;
-    await tester.ensureVisible(dueTile);
+    final dueTile = find.widgetWithText(DateTile, 'Scheduled');
+    await reveal(tester, dueTile);
     expect(
       find.descendant(of: dueTile, matching: find.byType(IconButton)),
       findsNothing,
@@ -69,8 +69,7 @@ void main() {
     );
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Next action'));
-    await tester.pumpAndSettle();
+    await chooseStatus(tester, 'Next action');
     final stored = (await items.getById('a'))!;
     expect(stored.status, ItemStatus.nextAction);
     expect(stored.completedAt, isNull);

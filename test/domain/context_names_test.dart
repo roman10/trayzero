@@ -90,4 +90,25 @@ void main() {
       expect(isContextNameTaken('@Home', pair), isTrue);
     });
   });
+
+  group('findContextByName', () {
+    final home = _ctx('h', '@Home');
+    final lower = _ctx('l', '@home');
+    final waiting = _ctx('w', 'Waiting');
+
+    test('returns the context with exactly the typed name first', () {
+      expect(findContextByName(' @home ', [home, lower]), lower);
+      expect(findContextByName('@Home', [home, lower]), home);
+    });
+
+    test('matches ignoring case, spaces and a leading @', () {
+      expect(findContextByName('home', [home, waiting]), home);
+      expect(findContextByName('@waiting', [home, waiting]), waiting);
+    });
+
+    test('is null for a new name or nothing but an @', () {
+      expect(findContextByName('@Garage', [home, waiting]), isNull);
+      expect(findContextByName('@', [home, waiting]), isNull);
+    });
+  });
 }

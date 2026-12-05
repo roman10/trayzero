@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../domain/entities/entities.dart';
 import '../db/database.dart';
 import '../mappers.dart';
+import '../db/distinct_rows.dart';
 
 class AreaRepository {
   AreaRepository(this._db);
@@ -13,6 +14,7 @@ class AreaRepository {
       ..orderBy([(t) => OrderingTerm.asc(t.name)]);
     return query
         .watch()
+        .distinctRows()
         .map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 

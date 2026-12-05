@@ -13,13 +13,17 @@ import '../../core/appearance_preferences.dart';
 import '../../core/clock.dart';
 import '../../core/folder_backup.dart';
 import '../../core/notification_scheduler.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_sheet.dart';
+import '../common/desktop_readable_width.dart';
 import '../common/attention_banner.dart';
 import '../common/gtd_workflow_diagram.dart';
 import '../engage/today_controller.dart';
 import '../common/localized_dates.dart';
 import '../common/notification_permission_recovery.dart';
 import 'app_color_picker.dart';
+import 'backup_io.dart' show desktopBackupLastSavedLabel;
 import 'feedback_links.dart';
 import 'reminders_status.dart';
 import 'settings_controller.dart';
@@ -39,17 +43,24 @@ class SettingsScreen extends ConsumerWidget {
     final skipDelegation = ref.watch(skipDelegationProvider);
     final referencePinned = ref.watch(referenceTabEnabledProvider);
     final todayEnabled = ref.watch(todayEnabledProvider);
-    final remindersOn = [
-      ref.watch(weeklyReviewReminderProvider),
-      ref.watch(reminderLeadTimeProvider) > 0,
-      ref.watch(backupReminderEnabledProvider),
-    ].where((on) => on).length;
-    final remindersNotice = ref.watch(remindersPermissionNoticeProvider);
+    final remindersOn = isDesktop
+        ? null
+        : [
+            ref.watch(weeklyReviewReminderProvider),
+            ref.watch(reminderLeadTimeProvider) > 0,
+            ref.watch(backupReminderEnabledProvider),
+          ].where((on) => on).length;
+    final remindersNotice = isDesktop
+        ? null
+        : ref.watch(remindersPermissionNoticeProvider);
     final remindersBlocked =
         remindersNotice == NotificationPermission.permanentlyDenied;
-    final folderBackup = ref.watch(automaticFolderBackupProvider);
+    final folderBackup = isDesktop
+        ? null
+        : ref.watch(automaticFolderBackupProvider);
     final supporter =
-        ref.watch(supporterStatusProvider).valueOrNull?.isSupporter ?? false;
+        !isDesktop &&
+        (ref.watch(supporterStatusProvider).valueOrNull?.isSupporter ?? false);
     final version = ref.watch(packageInfoProvider).valueOrNull?.version;
     final themeLabel = switch (appearance.mode) {
       AppearanceMode.system => l10n.themeFollowSystem,
@@ -59,11 +70,17 @@ class SettingsScreen extends ConsumerWidget {
     final contexts = ref.watch(contextsProvider).valueOrNull?.length;
     final tags = ref.watch(tagsProvider).valueOrNull?.length;
     final areas = ref.watch(areasProvider).valueOrNull?.length;
-    final calendar = ref.watch(calendarConnectionProvider);
+    final calendar = isDesktop ? null : ref.watch(calendarConnectionProvider);
 
-    final backupHealth = ref.watch(backupHealthProvider);
+    final backupHealth = isDesktop ? null : ref.watch(backupHealthProvider);
     final String backupSubtitle;
-    if (backupHealth == BackupHealth.stale) {
+    if (folderBackup == null) {
+      backupSubtitle = desktopBackupLastSavedLabel(
+        l10n,
+        ref.watch(desktopBackupLastSavedProvider),
+        ref.watch(clockProvider).now(),
+      );
+    } else if (backupHealth == BackupHealth.stale) {
       backupSubtitle = l10n.moreBackupSubtitleStale(
         ref
             .watch(clockProvider)
@@ -86,8 +103,8 @@ class SettingsScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.more)),
-      body: ListView(
+      appBar: AppBar(title: Text(isDesktop ? l10n.settings : l10n.more)),
+      body: DesktopReadableWidth(child: ListView(
         padding: const EdgeInsets.only(top: 4, bottom: 32),
         children: [
           if (remindersBlocked)
@@ -98,7 +115,7 @@ class SettingsScreen extends ConsumerWidget {
               actionLabel: l10n.moreFix,
               onAction: () => context.push('/settings/reminders'),
             )
-          else if (folderBackup.failed)
+          else if (folderBackup?.failed == true)
             AttentionBanner(
               icon: Icons.error_outline,
               title: l10n.moreBackupFailedTitle,
@@ -126,7 +143,9 @@ class SettingsScreen extends ConsumerWidget {
                 SettingsRow(
                   icon: Icons.folder_outlined,
                   title: l10n.navProjects,
-                  onTap: () => context.push('/projects'),
+                  onTap: () => isDesktop
+                      ? context.pushNamed('settings-projects')
+                      : context.push('/projects'),
                 ),
               SettingsRow(
                 icon: Icons.label_outline,
@@ -160,22 +179,23 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 onTap: () => context.push('/settings/appearance'),
               ),
-              SettingsRow(
-                icon: Icons.notifications_active_outlined,
-                title: l10n.remindersSection,
-                subtitle: l10n.moreRemindersSummary(remindersOn),
-                trailing: remindersBlocked
-                    ? Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 4),
-                        child: Icon(
-                          Icons.circle,
-                          size: 10,
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      )
-                    : null,
-                onTap: () => context.push('/settings/reminders'),
-              ),
+              if (remindersOn != null)
+                SettingsRow(
+                  icon: Icons.notifications_active_outlined,
+                  title: l10n.remindersSection,
+                  subtitle: l10n.moreRemindersSummary(remindersOn),
+                  trailing: remindersBlocked
+                      ? Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 4),
+                          child: Icon(
+                            Icons.circle,
+                            size: 10,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        )
+                      : null,
+                  onTap: () => context.push('/settings/reminders'),
+                ),
               SettingsRow(
                 icon: Icons.translate_outlined,
                 title: l10n.languageLabel,
@@ -183,7 +203,7 @@ class SettingsScreen extends ConsumerWidget {
                     ? l10n.languageFollowSystem
                     : _localeEndonym(locale),
                 onTap: () async {
-                  final choice = await showModalBottomSheet<_LangChoice>(
+                  final choice = await showAdaptiveSheet<_LangChoice>(
                     context: context,
                     showDragHandle: true,
                     isScrollControlled: true,
@@ -206,7 +226,7 @@ class SettingsScreen extends ConsumerWidget {
                     ? l10n.reference
                     : l10n.navProjects,
                 onTap: () async {
-                  final choice = await showModalBottomSheet<bool>(
+                  final choice = await showAdaptiveSheet<bool>(
                     context: context,
                     showDragHandle: true,
                     builder: (sheet) => SafeArea(
@@ -311,33 +331,35 @@ class SettingsScreen extends ConsumerWidget {
                 subtitle: l10n.moreImportSources,
                 onTap: () => context.push('/settings/import'),
               ),
-              SettingsRow(
-                icon: Icons.event_note_outlined,
-                title: l10n.calendarConnectionTitle,
-                trailingText: calendar.issue != null
-                    ? l10n.calendarNeedsAttention
-                    : calendar.settings.removing
-                    ? l10n.calendarRemovalPending
-                    : !calendar.settings.connected
-                    ? l10n.moreOff
-                    : calendar.settings.automatic
-                    ? l10n.calendarConnected
-                    : l10n.calendarPaused,
-                onTap: () => context.push('/settings/calendar-sync'),
-              ),
+              if (calendar != null)
+                SettingsRow(
+                  icon: Icons.event_note_outlined,
+                  title: l10n.calendarConnectionTitle,
+                  trailingText: calendar.issue != null
+                      ? l10n.calendarNeedsAttention
+                      : calendar.settings.removing
+                      ? l10n.calendarRemovalPending
+                      : !calendar.settings.connected
+                      ? l10n.moreOff
+                      : calendar.settings.automatic
+                      ? l10n.calendarConnected
+                      : l10n.calendarPaused,
+                  onTap: () => context.push('/settings/calendar-sync'),
+                ),
             ],
           ),
           SettingsGroup(
             label: l10n.appName,
             children: [
-              SettingsRow(
-                icon: Icons.favorite,
-                title: l10n.supportTitle,
-                trailingText: supporter
-                    ? l10n.moreSupportTrailingSupporter
-                    : l10n.moreSupportTrailing,
-                onTap: () => context.push('/settings/support'),
-              ),
+              if (!isDesktop)
+                SettingsRow(
+                  icon: Icons.favorite,
+                  title: l10n.supportTitle,
+                  trailingText: supporter
+                      ? l10n.moreSupportTrailingSupporter
+                      : l10n.moreSupportTrailing,
+                  onTap: () => context.push('/settings/support'),
+                ),
               const FeedbackSettingsRows(),
               SettingsRow(
                 icon: Icons.menu_book_outlined,
@@ -365,7 +387,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -380,6 +402,7 @@ String _localeEndonym(Locale l) => switch (localeToTag(l)) {
   'fr' => 'Français',
   'ja' => '日本語',
   'ko' => '한국어',
+  'pl' => 'Polski',
   'pt' => 'Português',
   'ru' => 'Русский',
   'zh' => '简体中文',

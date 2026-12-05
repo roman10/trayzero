@@ -6,9 +6,8 @@ import '../../core/search_text.dart';
 import '../../domain/effective_area.dart';
 import '../../domain/entities/entities.dart';
 
-/// The status chips offered in the filter bar, in display order. Also the
-/// single source for the statuses search treats as "live" (see
-/// [_activeSearchStatuses]). `done` is deliberately absent: completed items
+/// The status chips offered in the filter bar, in display order.
+/// `done` is deliberately absent: completed items
 /// are governed solely by [SearchFilter.includeCompleted], and `trashed` is
 /// never searchable (excluded at the repository query layer).
 const searchStatusChips = <ItemStatus>[
@@ -22,8 +21,8 @@ const searchStatusChips = <ItemStatus>[
 
 /// The allow-set applied when no status chip is selected — i.e. an empty
 /// [SearchFilter.statuses] means *all of these* (the no-op default), never
-/// "match nothing". Derived from [searchStatusChips] so the two cannot drift.
-final _activeSearchStatuses = searchStatusChips.toSet();
+/// "match nothing". Original captures stay searchable alongside these lists.
+const _activeSearchStatuses = {...searchStatusChips, ItemStatus.project};
 
 /// Selects all contexts, items without a context, or one assigned context.
 class SearchContextFilter {
@@ -193,16 +192,23 @@ class SearchFilter {
 ///    [SearchFilter.statuses], or all active statuses when none selected.
 ///  - A selected project, context and Area each constrain the results. The
 ///    Area is the effective one; [projectAreas] maps Project id to Area id.
+///  - In an unfiltered search, a matching Project represents its capture.
 ///  - Dimensions combine with AND.
 List<Item> applySearchFilter(
   List<Item> items,
   SearchFilter f, {
   Map<String, String> projectAreas = const {},
+  Set<String> matchingProjectIds = const {},
 }) {
   final allowed = f.statuses.isEmpty ? _activeSearchStatuses : f.statuses;
 
   return items.where((i) {
     if (i.status == ItemStatus.trashed) return false;
+    if (f.isEmpty &&
+        i.status == ItemStatus.project &&
+        matchingProjectIds.contains(i.projectId)) {
+      return false;
+    }
 
     if (i.status == ItemStatus.done) {
       if (!f.includeCompleted) return false;
@@ -284,11 +290,24 @@ final searchResultsProvider = StreamProvider.autoDispose<List<Item>>((ref) {
       (tags) => tagIdsMatchingQuery(tags.valueOrNull ?? const [], q).join(' '),
     ),
   );
-  return items.watchSearch(
-    q,
-    tagIds: tagIds.isEmpty ? const [] : tagIds.split(' '),
+  // Each keystroke rebuilds this provider; wait out quick typing before
+  // starting a full-table text scan. Results stay on screen meanwhile
+  // (`skipLoadingOnReload`), and a newer keystroke cancels this one.
+  return _afterTypingPause(
+    () => items.watchSearch(
+      q,
+      tagIds: tagIds.isEmpty ? const [] : tagIds.split(' '),
+    ),
   );
 });
+
+/// How long a text query must stay unchanged before it is searched.
+const searchTypingPause = Duration(milliseconds: 150);
+
+Stream<T> _afterTypingPause<T>(Stream<T> Function() open) async* {
+  await Future<void>.delayed(searchTypingPause);
+  yield* open();
+}
 
 /// Ids of [tags] whose name contains [query], folded like item search text
 /// (case- and accent-insensitive).
@@ -378,7 +397,16 @@ final filteredSearchResultsProvider =
   final results = ref.watch(searchResultsProvider);
   final filter = ref.watch(effectiveSearchFilterProvider);
   if (filter.area.isAll) {
-    return results.whenData((list) => applySearchFilter(list, filter));
+    final matchingProjectIds = filter.isEmpty
+        ? {for (final p in ref.watch(searchProjectResultsProvider)) p.id}
+        : const <String>{};
+    return results.whenData(
+      (list) => applySearchFilter(
+        list,
+        filter,
+        matchingProjectIds: matchingProjectIds,
+      ),
+    );
   }
   final projects = ref.watch(projectsProvider);
   if (!projects.hasValue) return const AsyncValue.loading();

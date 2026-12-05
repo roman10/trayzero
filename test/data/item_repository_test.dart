@@ -415,57 +415,71 @@ void main() {
   test('completing a project item moves it out of watchForProject into '
       'watchCompletedForProject', () async {
     final ts = DateTime(2026, 5, 14, 9);
-    await repo.upsert(Item(
-      id: 'a',
-      title: 'Buy domain',
-      status: ItemStatus.nextAction,
-      projectId: 'p1',
-      createdAt: ts,
-      updatedAt: ts,
-    ));
+    await repo.upsert(
+      Item(
+        id: 'a',
+        title: 'Buy domain',
+        status: ItemStatus.nextAction,
+        projectId: 'p1',
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+    );
     expect((await repo.watchForProject('p1').first).map((i) => i.id), ['a']);
     expect(await repo.watchCompletedForProject('p1').first, isEmpty);
 
     await repo.markCompleted('a', DateTime(2026, 5, 14, 10));
 
     expect(await repo.watchForProject('p1').first, isEmpty);
-    expect((await repo.watchCompletedForProject('p1').first).map((i) => i.id),
-        ['a']);
+    expect((await repo.watchCompletedForProject('p1').first).map((i) => i.id), [
+      'a',
+    ]);
   });
 
-  group('next-action dueAt invariant', () {
+  group('next-action deadlines', () {
     final now = DateTime(2026, 5, 14, 9);
 
-    test('upsert strips dueAt from a next action (clears, not converts)',
-        () async {
-      await repo.upsert(Item(
-        id: 'na',
-        title: 'Email Alice',
-        status: ItemStatus.nextAction,
-        dueAt: DateTime(2026, 5, 20, 9),
-        createdAt: now,
-        updatedAt: now,
-      ));
-      final stored = await repo.getById('na');
-      expect(stored!.dueAt, isNull);
-      expect(stored.deferUntil, isNull,
-          reason: 'a live status switch clears the date — the v7→v8 '
-              'migration is what moves it to deferUntil, not upsert');
-    });
+    test(
+      'upsert preserves a Next Action deadline without adding a start',
+      () async {
+        await repo.upsert(
+          Item(
+            id: 'na',
+            title: 'Email Alice',
+            status: ItemStatus.nextAction,
+            dueAt: DateTime(2026, 5, 20, 9),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        final stored = await repo.getById('na');
+        expect(stored!.dueAt, DateTime(2026, 5, 20, 9));
+        expect(stored.deferUntil, isNull);
+        expect(await repo.watchCalendar().first, isEmpty);
+        expect(
+          (await repo.watchCalendar(includeDeadlines: true).first).map(
+            (i) => i.id,
+          ),
+          ['na'],
+        );
+      },
+    );
 
     test('upsert preserves dueAt for a calendar item', () async {
-      await repo.upsert(Item(
-        id: 'cal',
-        title: 'Dentist',
-        status: ItemStatus.calendar,
-        dueAt: DateTime(2026, 5, 20, 9),
-        createdAt: now,
-        updatedAt: now,
-      ));
+      await repo.upsert(
+        Item(
+          id: 'cal',
+          title: 'Dentist',
+          status: ItemStatus.calendar,
+          dueAt: DateTime(2026, 5, 20, 9),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
       expect((await repo.getById('cal'))!.dueAt, DateTime(2026, 5, 20, 9));
     });
 
-    test('upsertAll strips dueAt from next actions only', () async {
+    test('upsertAll keeps deadlines and scheduled dates', () async {
       await repo.upsertAll([
         Item(
           id: 'na',
@@ -484,7 +498,7 @@ void main() {
           updatedAt: now,
         ),
       ]);
-      expect((await repo.getById('na'))!.dueAt, isNull);
+      expect((await repo.getById('na'))!.dueAt, DateTime(2026, 5, 20, 9));
       expect((await repo.getById('cal'))!.dueAt, DateTime(2026, 5, 21, 9));
     });
   });

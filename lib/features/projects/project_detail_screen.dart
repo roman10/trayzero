@@ -12,6 +12,7 @@ import '../../domain/entities/entities.dart';
 import '../../domain/project_sequence.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
+import '../common/adaptive_sheet.dart';
 import '../common/complete_with_undo.dart';
 import '../common/delete_with_undo.dart';
 import '../common/fab_clearance.dart';
@@ -22,7 +23,10 @@ import '../common/localized_entity_labels.dart';
 import '../common/project_display_labels.dart';
 import '../common/undo_snack_bar.dart';
 import 'add_existing_actions_sheet.dart';
+import 'add_project_reference_dialog.dart';
 import 'project_movement.dart';
+import 'project_reference_row.dart';
+import 'share_project_sheet.dart';
 
 /// Selectable range for the project due-date picker. [firstDate] is the
 /// earlier of yesterday and the existing due date so an overdue project's
@@ -39,7 +43,15 @@ import 'project_movement.dart';
   return (first: first, last: last, initial: dueAt ?? now);
 }
 
-enum _ProjectMenuAction { addExisting, addSection, edit, status, delete }
+enum _ProjectMenuAction {
+  addExisting,
+  addSection,
+  originalCapture,
+  edit,
+  status,
+  share,
+  delete,
+}
 
 enum _SectionMenuAction { rename, moveUp, moveDown, delete }
 
@@ -141,8 +153,13 @@ List<StepListRow> stepListRows(List<Item> steps, List<Section> sections) {
 }
 
 class ProjectDetailScreen extends ConsumerStatefulWidget {
-  const ProjectDetailScreen({required this.projectId, super.key});
+  const ProjectDetailScreen({
+    required this.projectId,
+    this.inboxSetup = false,
+    super.key,
+  });
   final String projectId;
+  final bool inboxSetup;
 
   @override
   ConsumerState<ProjectDetailScreen> createState() =>
@@ -154,6 +171,8 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   late TextEditingController _outcome;
   String? _pendingOutcome;
   Future<void>? _outcomeWrite;
+  bool _returningToInbox = false;
+  bool _showAllReferences = false;
 
   /// Optimistic next-action order: the id sequence the user just dropped.
   /// Rendered immediately so the list never snaps back while the batched
@@ -337,14 +356,16 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         ],
       ),
     );
-    if (ok != true || ctrl.text.trim().isEmpty) return;
+    final title = ctrl.text.trim();
+    if (ok != true || title.isEmpty || !mounted) return;
     final now = ref.read(clockProvider).now();
+    final id = ref.read(idGeneratorProvider).newId();
     await ref
         .read(saveItemProvider)
         .call(
           Item(
-            id: ref.read(idGeneratorProvider).newId(),
-            title: ctrl.text.trim(),
+            id: id,
+            title: title,
             status: ItemStatus.nextAction,
             projectId: widget.projectId,
             sectionId: sectionId,
@@ -352,12 +373,42 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
             updatedAt: now,
           ),
         );
+    if (widget.inboxSetup &&
+        mounted &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      _openItem(id);
+    }
+  }
+
+  Future<void> _addReference(Project project) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => AddProjectReferenceDialog(project: project),
+  );
+
+  Future<void> _returnToInbox() async {
+    if (_returningToInbox) return;
+    _returningToInbox = true;
+    try {
+      await commitOutcome();
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        context.pop();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).saveError)),
+        );
+      }
+    } finally {
+      _returningToInbox = false;
+    }
   }
 
   /// Pulls already-captured next actions that belong to no project into
   /// this one — the missing inverse of "Add action" (which creates fresh).
   Future<void> _addExistingAction() async {
-    final picked = await showModalBottomSheet<List<Item>>(
+    final picked = await showAdaptiveSheet<List<Item>>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -371,16 +422,32 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
     }
   }
 
-  Future<void> _onMenu(_ProjectMenuAction action, List<Area> areas) async {
+  Future<void> _onMenu(
+    _ProjectMenuAction action,
+    List<Area> areas,
+    Item? originalCapture,
+  ) async {
     switch (action) {
       case _ProjectMenuAction.addExisting:
         await _addExistingAction();
       case _ProjectMenuAction.addSection:
         await _addSection();
+      case _ProjectMenuAction.originalCapture:
+        if (originalCapture != null) {
+          await context.pushNamed(
+            'item',
+            pathParameters: {'id': originalCapture.id},
+          );
+        }
       case _ProjectMenuAction.edit:
         await _editProject(areas);
       case _ProjectMenuAction.status:
         await _pickStatus();
+      case _ProjectMenuAction.share:
+        final project = _project;
+        if (project != null) {
+          await showShareProjectSheet(context, project: project);
+        }
       case _ProjectMenuAction.delete:
         await _delete();
     }
@@ -525,7 +592,7 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
     DateTime? dueAt = p.dueAt;
     String? titleError;
 
-    final ok = await showModalBottomSheet<bool>(
+    final ok = await showAdaptiveSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -766,10 +833,22 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                   : nextActions[i].copyWith(projectSortOrder: i),
           ], allSteps: true)
         : const <String, ProjectStepState>{};
-    final reference = items
-        .where((i) => i.status == ItemStatus.reference)
-        .toList();
+    const referencePreviewLimit = 2;
+    final references =
+        items.where((item) => item.status == ItemStatus.reference).toList()
+          ..sort((a, b) {
+            final date = b.createdAt.compareTo(a.createdAt);
+            return date == 0
+                ? b.projectSortOrder.compareTo(a.projectSortOrder)
+                : date;
+          });
+    final visibleReferences = _showAllReferences
+        ? references
+        : references.take(referencePreviewLimit);
     final someday = items.where((i) => i.status == ItemStatus.someday).toList();
+    final originalCapture = items
+        .where((item) => item.status == ItemStatus.project)
+        .firstOrNull;
     final needsClarifying = items
         .where((i) => i.status == ItemStatus.inbox)
         .toList();
@@ -790,7 +869,6 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         nextActions,
         waiting,
         scheduled,
-        reference,
         someday,
         needsClarifying,
         completed,
@@ -801,6 +879,9 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: wrappingToolbarHeight(context),
+        leading: widget.inboxSetup
+            ? BackButton(onPressed: _returnToInbox)
+            : null,
         // Titles are user-written outcomes; allow two lines before ellipsis
         // since the actions collapse into a single overflow menu.
         title: Text(
@@ -816,7 +897,7 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         actions: [
           PopupMenuButton<_ProjectMenuAction>(
             key: const Key('project-menu'),
-            onSelected: (a) => _onMenu(a, areas),
+            onSelected: (a) => _onMenu(a, areas, originalCapture),
             itemBuilder: (_) => [
               PopupMenuItem(
                 value: _ProjectMenuAction.addExisting,
@@ -826,6 +907,11 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 value: _ProjectMenuAction.addSection,
                 child: Text(l10n.projectAddSection),
               ),
+              if (originalCapture != null)
+                PopupMenuItem(
+                  value: _ProjectMenuAction.originalCapture,
+                  child: Text(l10n.projectOriginalCapture),
+                ),
               PopupMenuItem(
                 value: _ProjectMenuAction.edit,
                 child: Text(l10n.editProject),
@@ -835,6 +921,11 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 child: Text(l10n.projectChangeStatus),
               ),
               PopupMenuItem(
+                key: const Key('project-menu-share'),
+                value: _ProjectMenuAction.share,
+                child: Text(l10n.projectShare),
+              ),
+              PopupMenuItem(
                 value: _ProjectMenuAction.delete,
                 child: Text(l10n.delete, style: TextStyle(color: scheme.error)),
               ),
@@ -842,6 +933,22 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
           ),
         ],
       ),
+      bottomNavigationBar: widget.inboxSetup
+          ? SafeArea(
+              top: false,
+              child: Center(
+                heightFactor: 1,
+                child: TextButton.icon(
+                  onPressed: _returnToInbox,
+                  icon: const Icon(Icons.arrow_back),
+                  label: Text(
+                    l10n.processBackToInbox,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            )
+          : null,
       floatingActionButton: AdaptiveExtendedFab(
         onPressed: () => _addAction(),
         icon: const Icon(Icons.add_task),
@@ -978,10 +1085,47 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
               _SectionHeader(l10n.waitingFor),
               for (final w in waiting) _liveCard(w, qualifiers[w.id]),
             ],
-            // Secondary lists. Everything tied to the project that isn't an
-            // active commitment lives here, collapsed by default so the screen
-            // stays focused on what to do next while still being the single
-            // home for the project's reference, deferred and finished work.
+            const SizedBox(height: 12),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              children: [
+                Text(
+                  (references.isEmpty
+                          ? l10n.reference
+                          : l10n.projectReferenceCount(references.length))
+                      .toUpperCase(),
+                  style: _sectionLabelStyle(scheme),
+                ),
+                TextButton.icon(
+                  onPressed: () => _addReference(p),
+                  icon: const Icon(Icons.add),
+                  label: Text(l10n.projectAddReference),
+                ),
+              ],
+            ),
+            for (final item in visibleReferences)
+              ProjectReferenceRow(
+                key: ValueKey(item.id),
+                item: item,
+                onTap: () => _openItem(item.id, reference: true),
+              ),
+            if (references.length > referencePreviewLimit)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: () =>
+                      setState(() => _showAllReferences = !_showAllReferences),
+                  child: Text(
+                    _showAllReferences
+                        ? l10n.projectShowFewerReferences
+                        : l10n.projectShowAllReferences(references.length),
+                  ),
+                ),
+              ),
+            // Deferred and finished items stay collapsed so the screen
+            // keeps the work to do next in view.
             if (scheduled.isNotEmpty)
               _CollapsibleSection(
                 key: const ValueKey('section-scheduled'),
@@ -998,15 +1142,6 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 count: needsClarifying.length,
                 children: [
                   for (final i in needsClarifying) _liveCard(i, qualifiers[i.id]),
-                ],
-              ),
-            if (reference.isNotEmpty)
-              _CollapsibleSection(
-                key: const ValueKey('section-reference'),
-                label: l10n.reference,
-                count: reference.length,
-                children: [
-                  for (final i in reference) _liveCard(i, qualifiers[i.id]),
                 ],
               ),
             if (someday.isNotEmpty)
@@ -1042,12 +1177,16 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
     );
   }
 
-  void _openItem(String id) => context.push(Uri(
-    path: '/item/$id',
-    queryParameters: {'project': widget.projectId},
-  ).toString());
+  void _openItem(String id, {bool reference = false}) => context.push(
+    Uri(
+      path: '/item/$id',
+      queryParameters: widget.inboxSetup
+          ? (reference ? {'referenceProject': widget.projectId} : null)
+          : {'project': widget.projectId},
+    ).toString(),
+  );
 
-  /// A card for a non-active project item (scheduled / inbox / reference /
+  /// A card for a non-active project item (scheduled / inbox /
   /// someday). Mirrors the "Waiting for" idiom: tap opens the item, swipe
   /// deletes. No complete affordance — these aren't next actions.
   Widget _liveCard(Item item, String? areaQualifier, {bool complete = false}) => Padding(

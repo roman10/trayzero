@@ -3,7 +3,9 @@ import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/complete_circle.dart';
 import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -159,6 +161,53 @@ void main() {
 
     expect(find.byType(CompleteCircle), findsNothing);
   });
+
+  testWidgets(
+    'desktop item menu works with a mouse and the keyboard',
+    (tester) async {
+      await pumpCard(tester);
+      final menuButton = find.byType(PopupMenuButton<VoidCallback>);
+      final done = find.text('Mark complete');
+      expect(menuButton, findsOneWidget);
+
+      await tester.tap(menuButton);
+      await tester.pumpAndSettle();
+      expect(done, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(done, findsNothing);
+
+      final title = find.text('Pay rent');
+      await tester.tap(
+        title,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      expect(done, findsOneWidget);
+      expect(opened, 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(done, findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(done, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(completed, 1);
+      expect(opened, 0);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.windows}),
+  );
 
   group('project chip', () {
     late int toggled;

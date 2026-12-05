@@ -5,6 +5,7 @@ import '../data/repositories/item_repository.dart';
 import '../domain/entities/entities.dart';
 import '../domain/item_invariants.dart';
 import 'reconcile_item_reminders.dart';
+import 'reminder_inputs.dart';
 
 /// Persists an edited item and reconciles its due/defer reminders.
 ///
@@ -21,12 +22,12 @@ final class SaveItem {
     int leadTimeMinutes = 0,
     int deferSurfaceMinutes = 540,
     NotificationStrings strings = NotificationStrings.english,
-  })  : _items = items,
-        _scheduler = scheduler,
-        _clock = clock,
-        _leadTimeMinutes = leadTimeMinutes,
-        _deferSurfaceMinutes = deferSurfaceMinutes,
-        _strings = strings;
+  }) : _items = items,
+       _scheduler = scheduler,
+       _clock = clock,
+       _leadTimeMinutes = leadTimeMinutes,
+       _deferSurfaceMinutes = deferSurfaceMinutes,
+       _strings = strings;
 
   final ItemRepository _items;
   final NotificationScheduler _scheduler;
@@ -41,14 +42,36 @@ final class SaveItem {
   final int _deferSurfaceMinutes;
 
   Future<Item> call(Item updated) async {
+    // A save that changes nothing the reminders read skips the reconcile:
+    // each schedule/cancel rewrites the plugin's whole schedule. No previous
+    // version (new item) or a failed read keeps the full reconcile.
+    Item? previous;
+    try {
+      previous = await _items.getById(updated.id);
+    } catch (_) {
+      previous = null;
+    }
     final stamped = await write(updated);
+    if (previous != null && !reminderInputsChanged(previous, stamped)) {
+      return stamped;
+    }
     await reconcileReminders(stamped);
     return stamped;
   }
 
-  Future<void> saveReferenceFiling(Item item, String? sectionId, {String? newSection}) async {
-    final stamped = enforceItemInvariants(item).copyWith(updatedAt: _clock.now());
-    final saved = await _items.saveReferenceFiling(stamped, sectionId, newSection: newSection);
+  Future<void> saveReferenceFiling(
+    Item item,
+    String? sectionId, {
+    String? newSection,
+  }) async {
+    final stamped = enforceItemInvariants(
+      item,
+    ).copyWith(updatedAt: _clock.now());
+    final saved = await _items.saveReferenceFiling(
+      stamped,
+      sectionId,
+      newSection: newSection,
+    );
     await reconcileReminders(saved);
   }
 
@@ -56,12 +79,9 @@ final class SaveItem {
   /// For use cases that write it inside a larger transaction; they call
   /// [reconcileReminders] with the result once that transaction commits.
   Future<Item> write(Item updated) async {
-    // Normalise before stamping so the reminder reconciliation sees the
-    // canonical item: a next action's `dueAt` is dropped here, which makes the
-    // `else { cancel(dueId) }` branch correctly tear down any stale "Due:"
-    // reminder instead of scheduling one we'd never honour.
-    var stamped = enforceItemInvariants(updated)
-        .copyWith(updatedAt: _clock.now());
+    var stamped = enforceItemInvariants(
+      updated,
+    ).copyWith(updatedAt: _clock.now());
     // An Item entering a project (new, moved in, processed from the Inbox)
     // joins the end of its order. Keeping the old project's position would
     // let it jump ahead of the steps already queued. A capture can name its

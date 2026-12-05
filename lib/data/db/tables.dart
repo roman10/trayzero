@@ -138,6 +138,17 @@ class Items extends Table {
     onDelete: KeyAction.setNull,
   )();
 
+  /// Attendance-only Calendar item that completes itself once ended
+  /// (ADR 0016). Defaults to `false`, so the v23→v24 column add keeps every
+  /// existing Calendar item an action that waits to be checked off.
+  BoolColumn get isAppointment =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Calendar item for a day, not a time (ADR 0019); its dueAt is local
+  /// midnight. Defaults to `false`, so the v24→v25 column add keeps every
+  /// existing Calendar item timed.
+  BoolColumn get isAllDay => boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }

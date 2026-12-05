@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../domain/entities/entities.dart';
 import '../db/database.dart';
 import '../mappers.dart';
+import '../db/distinct_rows.dart';
 
 /// What deleting a section removed, so Undo can put it back.
 typedef SectionRemoval = ({Section section, List<String> itemIds});
@@ -24,7 +25,7 @@ class ProjectSectionRepository {
   /// [projectId]'s sections in display order.
   Stream<List<Section>> watchForProject(String projectId) => _ofProject(
     projectId,
-  ).watch().map((rows) => [for (final r in rows) r.toEntity()]);
+  ).watch().distinctRows().map((rows) => [for (final r in rows) r.toEntity()]);
 
   Future<List<Section>> getForProject(String projectId) async => [
     for (final r in await _ofProject(projectId).get()) r.toEntity(),
@@ -35,6 +36,7 @@ class ProjectSectionRepository {
   Stream<Map<String, String>> watchTitles() => _db
       .select(_db.projectSections)
       .watch()
+      .distinctRows()
       .map((rows) => {for (final r in rows) r.id: r.title});
 
   /// Every section, for backups and imports.

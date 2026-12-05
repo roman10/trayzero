@@ -58,6 +58,13 @@ void main() {
   test('cancels both reminder ids for each deleted item', () async {
     await seed('a');
     await seed('b');
+    for (final id in ['a', 'b']) {
+      for (final salt in [1, 2, 3]) {
+        scheduler.pending[notificationIdFor(id, salt)] = null;
+      }
+    }
+    // An id nothing scheduled is skipped (see NotificationCanceller).
+    scheduler.pending.remove(notificationIdFor('b', 2));
 
     await batchDelete(['a', 'b']);
 
@@ -66,9 +73,9 @@ void main() {
       notificationIdFor('a', 2),
       notificationIdFor('a', 3),
       notificationIdFor('b', 1),
-      notificationIdFor('b', 2),
       notificationIdFor('b', 3),
     ]);
+    expect(scheduler.pending, isEmpty);
   });
 
   test('empty selection is a no-op', () async {

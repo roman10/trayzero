@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:cleartray/core/calendar_gateway.dart';
 import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/core/system_settings.dart';
+import 'package:cleartray/core/text_share.dart';
+import 'package:flutter/painting.dart' show Rect;
 
 /// In-memory [NotificationScheduler] for tests. Records every scheduled +
 /// cancelled id so assertions can check that orchestration touched the
@@ -187,5 +189,23 @@ class FakeSystemSettings implements SystemSettings {
   Future<bool> openAppSettings() async {
     openCount++;
     return result;
+  }
+}
+
+/// Records what was handed to the system share sheet. Set [error] to make
+/// the next share fail.
+class FakeTextShare implements TextShare {
+  final shared = <({String text, String? subject})>[];
+  Object? error;
+
+  @override
+  Future<void> share(
+    String text, {
+    String? subject,
+    Rect? sharePositionOrigin,
+  }) async {
+    final failure = error;
+    if (failure != null) throw failure;
+    shared.add((text: text, subject: subject));
   }
 }

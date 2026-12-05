@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/complete_item.dart';
 import '../../application/providers.dart';
 import '../../application/save_item.dart';
+import '../../data/repositories/item_repository.dart';
 import '../../domain/entities/entities.dart';
 
 /// State container for the Item Edit screen.
@@ -78,6 +79,29 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
     _dirty = true;
     _revision++;
     return commit();
+  }
+
+  Future<ReferenceDetach?> detachReference(String projectId) async {
+    final keepAlive = ref.keepAlive();
+    try {
+      await commit();
+      final removal = await ref
+          .read(itemRepositoryProvider)
+          .detachReference(arg, projectId);
+      final current = state.valueOrNull;
+      if (removal != null && current != null) {
+        state = AsyncData(
+          current.copyWith(
+            clearProject: true,
+            clearSection: true,
+            updatedAt: removal.detachedAt,
+          ),
+        );
+      }
+      return removal;
+    } finally {
+      keepAlive.close();
+    }
   }
 
   Future<void> delete() async {

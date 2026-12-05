@@ -9,7 +9,6 @@ import '../../l10n/gen/app_localizations.dart';
 import '../common/localized_dates.dart';
 import '../common/readable_page_body.dart';
 import 'backup_io.dart';
-import 'backup_screen.dart' show backupImportErrorMessage;
 import 'settings_controller.dart';
 
 /// Lists the Trayzero backups found in a folder and restores the one the user

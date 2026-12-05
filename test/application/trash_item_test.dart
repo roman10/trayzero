@@ -203,6 +203,7 @@ void main() {
         convertToProject: ConvertToProject(
           database: db,
           projects: ProjectRepository(db),
+          items: items,
           saveItem: saveItem,
           clock: clock,
           ids: ids,
@@ -231,14 +232,16 @@ void main() {
       const SomedayDecision(),
       const WaitingDecision('Bob'),
       const ToCalendarDecision(),
-      const ToNextActionDecision(energy: Energy.low),
+      const ToNextActionDecision(
+        details: InboxActionDetails(energy: Energy.low),
+      ),
       const TrashDecision(),
     ]) {
       test('${d.runtimeType} is reversed back to the inbox', () async {
         final item = await seedInbox();
         final spawned = await decide(item, d);
 
-        await undo(item, d, spawnedRecurrenceId: spawned);
+        await undo(item, d, spawnedRecurrenceId: spawned.spawnedRecurrenceId);
 
         final back = (await items.getById('i'))!;
         expect(back.status, ItemStatus.inbox);
@@ -256,16 +259,16 @@ void main() {
       await items.upsert(item);
 
       final spawned = await decide(item, const DoItNowDecision());
-      expect(spawned, isNotNull);
+      expect(spawned.spawnedRecurrenceId, isNotNull);
       expect((await items.getById('i'))!.status, ItemStatus.done);
 
-      await undo(item, const DoItNowDecision(), spawnedRecurrenceId: spawned);
+      await undo(item, const DoItNowDecision(), spawnedRecurrenceId: spawned.spawnedRecurrenceId);
 
       final back = (await items.getById('i'))!;
       expect(back.status, ItemStatus.inbox);
       expect(back.completedAt, isNull);
       expect(back.isTwoMin, item.isTwoMin);
-      expect(await items.getById(spawned!), isNull);
+      expect(await items.getById(spawned.spawnedRecurrenceId!), isNull);
     });
 
     test('undoing a Reference into a new section removes that section',
@@ -311,7 +314,7 @@ void main() {
 
     test('only Convert-to-Project is not undoable', () {
       expect(
-        const ToProjectDecision(firstActionTitle: 'Next step').isUndoable,
+        const ToProjectDecision().isUndoable,
         isFalse,
       );
       expect(const TrashDecision().isUndoable, isTrue);

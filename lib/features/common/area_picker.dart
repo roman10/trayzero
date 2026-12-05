@@ -6,6 +6,7 @@ import '../../application/providers.dart';
 import '../../core/id_generator.dart';
 import '../../domain/entities/area.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'adaptive_sheet.dart';
 
 /// The record distinguishes clearing a selection from closing the sheet.
 /// With [allowCreate], a "New area" row asks for a name and returns it as
@@ -18,7 +19,7 @@ Future<({String? id, bool unassigned, String? newName})?> pickArea(
   String? unassignedLabel,
   bool unassignedSelected = false,
   bool allowCreate = false,
-}) => showModalBottomSheet<({String? id, bool unassigned, String? newName})>(
+}) => showAdaptiveSheet<({String? id, bool unassigned, String? newName})>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,

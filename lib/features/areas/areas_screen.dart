@@ -6,6 +6,7 @@ import '../../core/id_generator.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
+import '../common/adaptive_sheet.dart';
 import '../common/error_view.dart';
 import '../common/fab_clearance.dart';
 import '../settings/settings_tiles.dart';
@@ -78,7 +79,7 @@ class AreasScreen extends ConsumerWidget {
     WidgetRef ref, {
     Area? area,
   }) async {
-    final edit = await showModalBottomSheet<_AreaEdit>(
+    final edit = await showAdaptiveSheet<_AreaEdit>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,

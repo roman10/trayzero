@@ -5,5 +5,7 @@
     <dimen name="today_widget_header_height">26dp</dimen>
     <dimen name="today_widget_overflow_height">24dp</dimen>
     <dimen name="today_widget_row_height">48dp</dimen>
+    <!-- Widget text: Compact. The checkbox keeps a 48dp-wide touch target. -->
+    <dimen name="today_widget_row_height_compact">36dp</dimen>
     <dimen name="inbox_list_horizontal_padding">6dp</dimen>
 </resources>

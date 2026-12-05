@@ -35,8 +35,7 @@ enum ImportWarning {
   /// Completed, dropped, trashed, or cancelled tasks that were skipped.
   completedSkipped,
 
-  /// Open actions with a due date that land in Calendar (set by the
-  /// resolver: Next Actions cannot hold a due date).
+  /// Open actions with a due date routed to Calendar by the import policy.
   datedToCalendar,
 
   /// Dates that could not be read and were kept as text in notes.

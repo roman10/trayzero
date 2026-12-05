@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../domain/share/share_link.dart';
 import '../features/engage/today_controller.dart';
 import '../features/settings/settings_controller.dart';
+import 'open_shared_list.dart';
 import 'router.dart';
 
 /// Where a `cleartray://` link leads (ADR 0009).
@@ -75,8 +77,13 @@ AppLinkTarget resolveAppLink(Uri uri, {bool todayEnabled = true}) {
   return const AppLinkTarget('/inbox');
 }
 
-/// Opens [uri] through the shared deep-link funnel.
+/// Opens [uri] through the shared deep-link funnel. A share link
+/// (`cleartray://share#v1.…`) opens the shared list's import preview.
 void openAppLink(ProviderContainer container, Uri uri) {
+  if (isShareLink(uri)) {
+    unawaited(openShareLink(container, uri));
+    return;
+  }
   final target = resolveAppLink(
     uri,
     todayEnabled: container.read(todayEnabledProvider),

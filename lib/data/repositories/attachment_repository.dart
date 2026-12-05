@@ -2,13 +2,14 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../core/clock.dart';
 import '../../core/id_generator.dart';
 import '../../domain/entities/entities.dart';
+import '../app_data_directory.dart';
 import '../db/database.dart';
 import '../mappers.dart';
+import '../db/distinct_rows.dart';
 
 class AttachmentRepository {
   AttachmentRepository(this._db, this._clock, this._ids);
@@ -22,6 +23,7 @@ class AttachmentRepository {
       ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]);
     return query
         .watch()
+        .distinctRows()
         .map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 
@@ -89,7 +91,7 @@ class AttachmentRepository {
     return row?.toEntity();
   }
 
-  /// Copies the source file into the app's documents `attachments/` folder
+  /// Copies the source file into the app's data `attachments/` folder
   /// and inserts a row. Returns the persisted [Attachment].
   Future<Attachment> attach({
     required String itemId,
@@ -97,33 +99,38 @@ class AttachmentRepository {
     required File source,
     String? originalName,
   }) async {
-    final docs = await getApplicationDocumentsDirectory();
-    final targetDir = Directory(p.join(docs.path, 'attachments', itemId));
+    final dataDir = await getAppDataDirectory();
+    final targetDir = Directory(p.join(dataDir.path, 'attachments', itemId));
     await targetDir.create(recursive: true);
     final ext = p.extension(source.path);
     final id = _ids.newId();
     final relativePath = p.join('attachments', itemId, '$id$ext');
-    final absolutePath = p.join(docs.path, relativePath);
-    await source.copy(absolutePath);
-    final size = await File(absolutePath).length();
-    final attachment = Attachment(
-      id: id,
-      itemId: itemId,
-      kind: kind,
-      path: relativePath,
-      name: originalName,
-      sizeBytes: size,
-      createdAt: _clock.now(),
-    );
-    await _db
-        .into(_db.attachments)
-        .insertOnConflictUpdate(attachment.toCompanion());
-    return attachment;
+    final absolutePath = p.join(dataDir.path, relativePath);
+    final target = File(absolutePath);
+    try {
+      await source.copy(absolutePath);
+      final attachment = Attachment(
+        id: id,
+        itemId: itemId,
+        kind: kind,
+        path: relativePath,
+        name: originalName,
+        sizeBytes: await target.length(),
+        createdAt: _clock.now(),
+      );
+      await _db
+          .into(_db.attachments)
+          .insertOnConflictUpdate(attachment.toCompanion());
+      return attachment;
+    } catch (_) {
+      if (await target.exists()) await target.delete();
+      rethrow;
+    }
   }
 
   Future<void> delete(Attachment a) async {
-    final docs = await getApplicationDocumentsDirectory();
-    final f = File(p.join(docs.path, a.path));
+    final dataDir = await getAppDataDirectory();
+    final f = File(p.join(dataDir.path, a.path));
     if (await f.exists()) {
       await f.delete();
     }
@@ -133,7 +140,7 @@ class AttachmentRepository {
   /// Resolve the relative [Attachment.path] back to an absolute filesystem
   /// path. UI / playback widgets need the absolute form.
   Future<String> absolutePathOf(Attachment a) async {
-    final docs = await getApplicationDocumentsDirectory();
-    return p.join(docs.path, a.path);
+    final dataDir = await getAppDataDirectory();
+    return p.join(dataDir.path, a.path);
   }
 }

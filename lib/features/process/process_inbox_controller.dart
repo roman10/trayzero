@@ -9,6 +9,8 @@ import '../settings/settings_controller.dart';
 /// Steps in the GTD clarify flow, in navigation order.
 enum ProcessStep { actionable, twoMin, delegate, singleStep, defer, detail }
 
+typedef ProcessCalendarDate = ({DateTime date, bool fromCapture});
+
 final _stepsWithoutDelegation = [
   for (final step in ProcessStep.values)
     if (step != ProcessStep.delegate) step,
@@ -21,7 +23,12 @@ class ProcessInboxState {
     this.skipDelegation = false,
     this.waitingOn,
     this.defer,
+    this.dueAt,
+    this.calendarDate,
+    this.appointment = false,
+    this.calendarAllDay = false,
     this.recurrence,
+    this.replaceRecurrence = false,
     this.selectedContextId,
     this.priority,
     this.energy,
@@ -37,10 +44,19 @@ class ProcessInboxState {
   final bool skipDelegation;
   final String? waitingOn;
   final DateTime? defer;
+  final DateTime? dueAt;
+  final ProcessCalendarDate? calendarDate;
 
-  /// Quick-pick cadence chosen on the defer-until path; applied when the
-  /// item is filed as a next action. Null = one-off.
+  /// "Just show up" for a Calendar filing (ADR 0016). Off by default.
+  final bool appointment;
+
+  /// "All day" for a Calendar filing (ADR 0019): [calendarDate] is then
+  /// local midnight.
+  final bool calendarAllDay;
+
+  /// Quick-pick cadence for a manually chosen due or defer date.
   final Recurrence? recurrence;
+  final bool replaceRecurrence;
   final String? selectedContextId;
   final ActionPriority? priority;
   final Energy? energy;
@@ -57,6 +73,44 @@ class ProcessInboxState {
   int get stepIndex => _steps.indexOf(step);
   bool get canGoBack => stepIndex > 0;
 
+  bool get deadlineBeforeStart =>
+      calendarDate == null &&
+      dueAt != null &&
+      defer != null &&
+      dueAt!.isBefore(defer!);
+
+  ProcessingDecision detailDecision() {
+    final details = InboxActionDetails(
+      contextId: selectedContextId,
+      priority: priority,
+      energy: energy,
+      timeEstimateMinutes: timeEstimate,
+      projectId: selectedProjectId,
+      areaId: selectedAreaId,
+      clearArea: selectedAreaId == null,
+    );
+    final calendar = calendarDate;
+    return calendar == null
+        ? ToNextActionDecision(
+            details: details,
+            deferUntil: defer,
+            dueAt: dueAt,
+            clearDueAt: dueAt == null,
+            recurrence: recurrence,
+            replaceRecurrence: replaceRecurrence,
+          )
+        : ToCalendarDecision(
+            details: details,
+            // A captured date may have had its time of day changed by the
+            // All day switch; it is still the captured schedule.
+            dueAt: calendar.date,
+            keepsCapturedSchedule: calendar.fromCapture,
+            recurrence: recurrence,
+            isAppointment: appointment,
+            isAllDay: calendarAllDay,
+          );
+  }
+
   ProcessInboxState copyWith({
     ProcessStep? step,
     bool? skipDelegation,
@@ -64,8 +118,15 @@ class ProcessInboxState {
     bool clearWaitingOn = false,
     DateTime? defer,
     bool clearDefer = false,
+    DateTime? dueAt,
+    bool clearDueAt = false,
+    ProcessCalendarDate? calendarDate,
+    bool clearCalendarDate = false,
+    bool? appointment,
+    bool? calendarAllDay,
     Recurrence? recurrence,
     bool clearRecurrence = false,
+    bool? replaceRecurrence,
     String? selectedContextId,
     bool clearSelectedContext = false,
     Energy? energy,
@@ -88,8 +149,14 @@ class ProcessInboxState {
         waitingOn:
             clearWaitingOn ? null : (waitingOn ?? this.waitingOn),
         defer: clearDefer ? null : (defer ?? this.defer),
+        dueAt: clearDueAt ? null : (dueAt ?? this.dueAt),
+        calendarDate:
+            clearCalendarDate ? null : (calendarDate ?? this.calendarDate),
+        appointment: appointment ?? this.appointment,
+        calendarAllDay: calendarAllDay ?? this.calendarAllDay,
         recurrence:
             clearRecurrence ? null : (recurrence ?? this.recurrence),
+        replaceRecurrence: replaceRecurrence ?? this.replaceRecurrence,
         selectedContextId: clearSelectedContext
             ? null
             : (selectedContextId ?? this.selectedContextId),
@@ -143,13 +210,16 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
     return _fresh(head, ProcessInboxState(skipDelegation: ref.read(skipDelegationProvider)));
   }
 
-  /// A restarted flow for [head], keeping the session tally. A Context or
-  /// Project recognized at capture (ADR 0007) is preselected for the detail
-  /// step; the user can still change or clear it there.
-  ProcessInboxState _fresh(Item? head, ProcessInboxState session) => ProcessInboxState(
+  /// A restarted flow for [head], keeping the session tally. Any captured
+  /// metadata is preselected and can be changed or cleared in Add details.
+  ProcessInboxState _fresh(Item? head, ProcessInboxState session) =>
+      ProcessInboxState(
         skipDelegation: session.skipDelegation,
+        dueAt: head?.dueAt,
         selectedContextId: head?.contextId,
         priority: head?.priority,
+        energy: head?.energy,
+        timeEstimate: head?.timeEstimateMinutes,
         selectedProjectId: head?.projectId,
         selectedAreaId: head?.areaId,
         doneNow: session.doneNow,
@@ -169,10 +239,45 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
 
   void setWaitingOn(String? v) =>
       state = state.copyWith(waitingOn: v, clearWaitingOn: v == null);
-  void setDefer(DateTime? v) =>
-      state = state.copyWith(defer: v, clearDefer: v == null);
-  void setRecurrence(Recurrence? v) =>
-      state = state.copyWith(recurrence: v, clearRecurrence: v == null);
+  void advanceToDetails({
+    DateTime? deferUntil,
+    ProcessCalendarDate? calendarDate,
+    bool allDay = false,
+    Recurrence? recurrence,
+    bool replaceRecurrence = false,
+  }) {
+    state = state.copyWith(
+      step: ProcessStep.detail,
+      calendarAllDay: calendarDate != null && allDay,
+      defer: deferUntil,
+      clearDefer: deferUntil == null,
+      calendarDate: calendarDate,
+      clearCalendarDate: calendarDate == null,
+      recurrence: recurrence,
+      clearRecurrence: recurrence == null,
+      replaceRecurrence: replaceRecurrence,
+    );
+  }
+
+  void setAppointment(bool value) =>
+      state = state.copyWith(appointment: value);
+
+  /// Turns All day on or off for the Calendar filing, moving it to [date] on
+  /// the same day: local midnight for All day, a chosen time otherwise
+  /// (ADR 0019). A captured date stays the captured schedule, so its
+  /// recurrence is kept.
+  void setCalendarAllDay(bool allDay, DateTime date) {
+    final calendar = state.calendarDate;
+    if (calendar == null) return;
+    state = state.copyWith(
+      calendarDate: (date: date, fromCapture: calendar.fromCapture),
+      calendarAllDay: allDay,
+    );
+  }
+
+  void setDeadline(DateTime? date) =>
+      state = state.copyWith(dueAt: date, clearDueAt: date == null);
+
   void setSelectedContext(String? v) => state = state.copyWith(
         selectedContextId: v,
         clearSelectedContext: v == null,
@@ -195,17 +300,18 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
   /// listener sees a new head item — so a thrown decision leaves the item,
   /// step, and tally untouched for a clean retry.
   ///
-  /// Returns the id of the recurrence instance a [DoItNowDecision] spawned (or
-  /// null), which [undoDecision] needs to take the decision back.
-  Future<String?> decide(Item current, ProcessingDecision decision) async {
-    final spawnedId =
+  Future<ProcessingResult> decide(
+    Item current,
+    ProcessingDecision decision,
+  ) async {
+    final result =
         await ref.read(processInboxDecisionProvider).call(current, decision);
     state = switch (decision) {
       TrashDecision() => state.copyWith(trashed: state.trashed + 1),
       DoItNowDecision() => state.copyWith(doneNow: state.doneNow + 1),
       _ => state.copyWith(filed: state.filed + 1),
     };
-    return spawnedId;
+    return result;
   }
 
   /// Reverses [decide]: [original] returns to the inbox (the build listener

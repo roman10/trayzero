@@ -12,6 +12,11 @@ abstract class HomeWidgetBridge {
   /// skip the write when the snapshot is unchanged.
   Future<void> publishToday(TodayWidgetSnapshot snapshot);
 
+  /// Shares the Appearance › Widget text choice with every home-screen
+  /// widget and refreshes them. Implementations skip the write and refresh
+  /// when native storage already holds [size].
+  Future<void> publishWidgetTextSize(WidgetTextSize size);
+
   /// Emits `cleartray://` links from widget taps, the Quick Settings tile,
   /// launcher shortcuts, and App Intents (e.g. `cleartray://capture`,
   /// `cleartray://today`). Cold-launch and warm-launch links both come
@@ -40,6 +45,21 @@ abstract class HomeWidgetBridge {
     List<String> todayActionReceipts = const [],
     List<String> rejectedTokens = const [],
   });
+}
+
+/// Text size for all home-screen widgets. [standard] keeps the original
+/// layouts. [compact] uses smaller text and shorter rows so more tasks fit.
+/// Both still follow the system text size. [id] is the stored value native
+/// widgets read.
+enum WidgetTextSize {
+  standard('standard'),
+  compact('compact');
+
+  const WidgetTextSize(this.id);
+  final String id;
+
+  static WidgetTextSize fromId(String? id) =>
+      values.firstWhere((size) => size.id == id, orElse: () => standard);
 }
 
 /// A widget checkbox tap: complete Item [id], tapped at [at].

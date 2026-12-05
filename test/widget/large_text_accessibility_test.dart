@@ -119,6 +119,11 @@ void main() {
       expect(find.text(l.deferCalendar), findsOneWidget);
       await tapText(tester, l.deferAsap);
       expect(find.text(l.processDetailsTitle), findsOneWidget);
+      final more = find.byKey(const Key('more-details-toggle'));
+      await tester.ensureVisible(more);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
       expect(find.text(l.energyLow), findsOneWidget);
       final fileButton = find.text(l.processFileNextAction);
       expect(fileButton.hitTestable(), findsOneWidget);

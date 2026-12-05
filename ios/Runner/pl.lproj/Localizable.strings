@@ -1,0 +1,14 @@
+/* App Intents (ADR 0009). Follows the system language. */
+
+"Add to Inbox" = "Dodaj do Skrzynki";
+"Adds text to your Trayzero Inbox without opening the app." = "Dodaje tekst do Skrzynki Trayzero bez otwierania aplikacji.";
+"Text" = "Tekst";
+"What do you want to capture?" = "Co chcesz zapisać?";
+"Add ${text} to Inbox" = "Dodaj ${text} do Skrzynki";
+"Added to your Inbox." = "Dodano do Skrzynki.";
+"Open Quick Capture" = "Otwórz szybki zapis";
+"Opens Trayzero's quick capture sheet." = "Otwiera okno szybkiego zapisu w Trayzero.";
+"Show Today" = "Pokaż „Dzisiaj”";
+"Opens the items you focused for today." = "Otwiera listę zadań wybranych na dziś.";
+"Quick Capture" = "Szybki zapis";
+"Today" = "Dzisiaj";

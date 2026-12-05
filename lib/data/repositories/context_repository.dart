@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../domain/entities/entities.dart';
 import '../db/database.dart';
 import '../mappers.dart';
+import '../db/distinct_rows.dart';
 
 class ContextRepository {
   ContextRepository(this._db);
@@ -16,6 +17,7 @@ class ContextRepository {
       ]);
     return query
         .watch()
+        .distinctRows()
         .map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 

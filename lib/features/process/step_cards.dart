@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/localized_dates.dart';
+import '../common/more_details_section.dart';
 import '../projects/adaptive_project_field.dart';
 import '../common/notes_text.dart';
 import '../common/localized_entity_labels.dart';
@@ -160,11 +161,22 @@ class StepActionable extends StatelessWidget {
     required this.onFileIn,
     required this.onSomeday,
     required this.onTrash,
+    required this.hasSections,
     super.key,
   });
   final VoidCallback onYes;
+
+  /// Files the reference unsectioned, without asking.
   final VoidCallback onReference;
+
+  /// Asks where to file the reference: the section picker once sections
+  /// exist, otherwise straight to naming the first section.
   final VoidCallback onFileIn;
+
+  /// With sections, the only reference button asks for one, so a stray tap
+  /// can't file a reference unsectioned. Without, there is nothing to choose
+  /// and filing stays one tap.
+  final bool hasSections;
   final VoidCallback onSomeday;
   final VoidCallback onTrash;
   @override
@@ -183,39 +195,46 @@ class StepActionable extends StatelessWidget {
         const SizedBox(height: 12),
         const Divider(),
         const SizedBox(height: 4),
-        Material(
-          shape: StadiumBorder(
-            side: BorderSide(color: Theme.of(context).colorScheme.outline),
-          ),
-          clipBehavior: Clip.antiAlias,
-          color: Colors.transparent,
-          child: IntrinsicHeight(
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: TextButton(
-                    onPressed: onReference,
-                    child: Text(
-                      l10n.actionableReference,
-                      textAlign: TextAlign.center,
+        if (hasSections)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.folder_outlined),
+            label: Text(l10n.actionableReference),
+            onPressed: onFileIn,
+          )
+        else
+          Material(
+            shape: StadiumBorder(
+              side: BorderSide(color: Theme.of(context).colorScheme.outline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            color: Colors.transparent,
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: TextButton(
+                      onPressed: onReference,
+                      child: Text(
+                        l10n.actionableReference,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(
-                  child: TextButton(
-                    onPressed: onFileIn,
-                    child: Text(
-                      l10n.referenceFileIn,
-                      textAlign: TextAlign.center,
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: TextButton(
+                      onPressed: onFileIn,
+                      child: Text(
+                        l10n.referenceNewSectionAction,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           icon: const Icon(Icons.cloud_outlined),
@@ -422,9 +441,21 @@ class StepDetail extends StatelessWidget {
     required this.onEnergy,
     required this.onTime,
     this.actions,
+    this.calendarSummary,
+    this.allDayField,
+    this.appointmentField,
+    this.deadlineField,
+    this.capturedTimeEstimate,
     this.prioritySelector,
     this.areaField,
     this.tags,
+    this.hasTags = false,
+    this.selectedAreaId,
+    this.priority,
+    this.onCreateContext,
+    this.onChangeCalendarDate,
+    this.onChangeDefer,
+    this.onClearDefer,
     super.key,
   });
   final List<GtdContext> contexts;
@@ -433,29 +464,127 @@ class StepDetail extends StatelessWidget {
   final String? selectedProjectId;
   final Energy? energy;
   final int? timeEstimate;
+  final int? capturedTimeEstimate;
   final DateTime? deferUntil;
   final Recurrence? recurrence;
   final ValueChanged<String?> onContext;
+
+  /// Names a new context and selects it (issue #14); null hides the chip.
+  final VoidCallback? onCreateContext;
   final ValueChanged<String?> onProject;
   final VoidCallback onCreateProject;
   final VoidCallback onPickProject;
   final ValueChanged<Energy?> onEnergy;
   final ValueChanged<int?> onTime;
   final Widget? actions;
+  final ({String date, String repeat})? calendarSummary;
+
+  /// The "All day" switch under a Calendar filing's date (ADR 0019).
+  final Widget? allDayField;
+
+  /// The "Just show up" switch under a Calendar filing's date (ADR 0016).
+  final Widget? appointmentField;
+  final Widget? deadlineField;
 
   /// The optional Tags row (ADR 0010); null hides it, as when no tag exists.
   final Widget? tags;
   final Widget? prioritySelector;
   final Widget? areaField;
 
+  /// Whether the item already has tags, area or priority: a set field shows
+  /// above "More details" instead of folded inside it.
+  final bool hasTags;
+  final String? selectedAreaId;
+  final ActionPriority? priority;
+
+  /// Re-picks a Calendar filing's date and repeat from this step.
+  final VoidCallback? onChangeCalendarDate;
+
+  /// Picks a defer date for a next action ("Available now" until then).
+  final VoidCallback? onChangeDefer;
+  final VoidCallback? onClearDefer;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final estimates = {5, 15, 30, 60, 120, ?capturedTimeEstimate}.toList()
+      ..sort();
+    final summary = calendarSummary;
+    final availability = deferUntil == null
+        ? l10n.deferAsap
+        : recurrence == null
+        ? l10n.deferredUntilSummary(localizedDeferLabel(deferUntil!, l10n))
+        : l10n.deferredRepeatingSummary(
+            localizedDeferLabel(deferUntil!, l10n),
+            recurrence!.localizedLabel(l10n),
+          );
+    // When the item happens: the date that defines a Calendar filing, or a
+    // next action's availability and deadline, together in one card.
+    final whenCard = Card.filled(
+      margin: const EdgeInsets.only(bottom: 16),
+      color: scheme.surfaceContainerHigh,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (summary != null) ...[
+              ListTile(
+                key: const Key('process-calendar-date'),
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.event, color: scheme.primary),
+                title: Text(
+                  summary.date,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+                subtitle: Text(summary.repeat),
+                trailing: onChangeCalendarDate == null
+                    ? null
+                    : Icon(Icons.edit_outlined, color: scheme.onSurfaceVariant),
+                onTap: onChangeCalendarDate,
+              ),
+              if (allDayField case final field?) ...[
+                const Divider(height: 1),
+                field,
+              ],
+              if (appointmentField case final field?) ...[
+                const Divider(height: 1),
+                field,
+              ],
+            ] else ...[
+              ListTile(
+                key: const Key('process-availability'),
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  deferUntil == null ? Icons.bolt : Icons.snooze,
+                  color: scheme.primary,
+                ),
+                title: Text(availability),
+                trailing: deferUntil != null && onClearDefer != null
+                    ? IconButton(
+                        tooltip: l10n.clearDate,
+                        icon: const Icon(Icons.close),
+                        onPressed: onClearDefer,
+                      )
+                    : onChangeDefer == null
+                    ? null
+                    : const Icon(Icons.chevron_right),
+                onTap: onChangeDefer,
+              ),
+              if (deadlineField case final field?) ...[
+                const Divider(height: 1),
+                field,
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StepQuestion(l10n.processDetailsTitle),
-        const SizedBox(height: 20),
         StepSection(
           label: l10n.contextSection,
           child: Wrap(
@@ -467,6 +596,12 @@ class StepDetail extends StatelessWidget {
                   label: Text(c.name),
                   selected: selectedContextId == c.id,
                   onSelected: (sel) => onContext(sel ? c.id : null),
+                ),
+              if (onCreateContext != null)
+                ActionChip(
+                  avatar: const Icon(Icons.add, size: 18),
+                  label: Text(l10n.newContext),
+                  onPressed: onCreateContext,
                 ),
             ],
           ),
@@ -480,61 +615,74 @@ class StepDetail extends StatelessWidget {
           onCreate: onCreateProject,
           onPick: onPickProject,
         ),
-        ?areaField,
-        StepSection(
-          label: l10n.energySection,
-          child: Wrap(
-            spacing: 8,
-            children: [
-              for (final e in Energy.values)
-                ChoiceChip(
-                  label: Text(e.localizedLabel(l10n)),
-                  selected: energy == e,
-                  onSelected: (sel) => onEnergy(sel ? e : null),
+        const SizedBox(height: 8),
+        whenCard,
+        MoreDetailsSection(
+          fields: [
+            DetailField(
+              id: 'energy',
+              label: l10n.energySection,
+              hasValue: energy != null,
+              child: StepSection(
+                label: l10n.energySection,
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final e in Energy.values)
+                      ChoiceChip(
+                        label: Text(e.localizedLabel(l10n)),
+                        selected: energy == e,
+                        onSelected: (sel) => onEnergy(sel ? e : null),
+                      ),
+                  ],
                 ),
-            ],
-          ),
-        ),
-        StepSection(
-          label: l10n.timeEstimateSection,
-          child: Wrap(
-            spacing: 8,
-            children: [
-              for (final mins in const [5, 15, 30, 60, 120])
-                ChoiceChip(
-                  label: Text(l10n.minutesShort(mins)),
-                  selected: timeEstimate == mins,
-                  onSelected: (sel) => onTime(sel ? mins : null),
-                ),
-            ],
-          ),
-        ),
-        if (prioritySelector != null)
-          StepSection(label: l10n.prioritySection, child: prioritySelector!),
-        if (tags != null) StepSection(label: l10n.tagsSection, child: tags!),
-        if (deferUntil != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              children: [
-                const Icon(Icons.snooze, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    recurrence == null
-                        ? l10n.deferredUntilSummary(
-                            localizedDeferLabel(deferUntil!, l10n),
-                          )
-                        : l10n.deferredRepeatingSummary(
-                            localizedDeferLabel(deferUntil!, l10n),
-                            recurrence!.localizedLabel(l10n),
-                          ),
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+            DetailField(
+              id: 'time',
+              label: l10n.timeEstimateSection,
+              hasValue: timeEstimate != null,
+              child: StepSection(
+                label: l10n.timeEstimateSection,
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final mins in estimates)
+                      ChoiceChip(
+                        label: Text(l10n.minutesShort(mins)),
+                        selected: timeEstimate == mins,
+                        onSelected: (sel) => onTime(sel ? mins : null),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (areaField case final field?)
+              DetailField(
+                id: 'area',
+                label: l10n.areaOfFocus,
+                hasValue: selectedAreaId != null,
+                child: field,
+              ),
+            if (prioritySelector case final selector?)
+              DetailField(
+                id: 'priority',
+                label: l10n.prioritySection,
+                hasValue: priority != null,
+                child: StepSection(
+                  label: l10n.prioritySection,
+                  child: selector,
+                ),
+              ),
+            if (tags case final field?)
+              DetailField(
+                id: 'tags',
+                label: l10n.tagsSection,
+                hasValue: hasTags,
+                child: StepSection(label: l10n.tagsSection, child: field),
+              ),
+          ],
+        ),
         if (actions != null) ...[const SizedBox(height: 16), actions!],
       ],
     );

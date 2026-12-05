@@ -1,0 +1,6 @@
+/* Siri and Shortcuts phrases (ADR 0009). Follows the system language. */
+
+"Add to ${applicationName} inbox" = "Dodaj do Skrzynki ${applicationName}";
+"Capture in ${applicationName}" = "Zapisz w ${applicationName}";
+"Open ${applicationName} quick capture" = "Otwórz szybki zapis w ${applicationName}";
+"Show ${applicationName} Today" = "Pokaż zadania na dziś w ${applicationName}";

@@ -6,15 +6,18 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../review/reference_library.dart';
 import '../settings/settings_controller.dart';
+import 'adaptive_sheet.dart';
 
 /// The five GTD stages, used both to lay out the diagram and to drive the
 /// "you are here" highlight when the sheet is opened from a stage screen.
 enum GtdStage { capture, clarify, organize, reflect, engage }
 
-/// Opens the GTD workflow diagram as a draggable bottom sheet.
+/// Opens the GTD workflow diagram as a draggable bottom sheet (a scrolling
+/// dialog on desktop).
 ///
 /// [highlight] emphasises the stage the user is currently on (e.g. opening
 /// from the Inbox highlights [GtdStage.capture]).
@@ -22,48 +25,53 @@ Future<void> showGtdWorkflowSheet(
   BuildContext context, {
   GtdStage? highlight,
 }) {
-  return showModalBottomSheet<void>(
+  return showAdaptiveSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (sheetContext) {
       final l10n = AppLocalizations.of(sheetContext);
+      Widget content(ScrollController? controller) => ListView(
+        controller: controller,
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+        children: [
+          Text(
+            l10n.gtdDiagramTitle,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isDesktop
+                ? l10n.gtdDiagramSubtitleDesktop
+                : l10n.gtdDiagramSubtitle,
+            style: TextStyle(
+              height: 1.4,
+              color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 20),
+          GtdWorkflowDiagram(highlight: highlight),
+          const SizedBox(height: 8),
+          Center(
+            child: Text(
+              l10n.gtdAttribution,
+              style: TextStyle(
+                fontSize: 12,
+                fontStyle: FontStyle.italic,
+                color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      );
+      // A desktop dialog has no drag gesture to resize; it just scrolls.
+      if (isDesktop) return content(null);
       return DraggableScrollableSheet(
         expand: false,
         initialChildSize: 0.9,
         maxChildSize: 0.95,
         minChildSize: 0.5,
-        builder: (_, controller) => ListView(
-          controller: controller,
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-          children: [
-            Text(
-              l10n.gtdDiagramTitle,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              l10n.gtdDiagramSubtitle,
-              style: TextStyle(
-                height: 1.4,
-                color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 20),
-            GtdWorkflowDiagram(highlight: highlight),
-            const SizedBox(height: 8),
-            Center(
-              child: Text(
-                l10n.gtdAttribution,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontStyle: FontStyle.italic,
-                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
-        ),
+        builder: (_, controller) => content(controller),
       );
     },
   );

@@ -4,6 +4,7 @@ import '../../domain/entities/entities.dart';
 import '../../domain/tags.dart';
 import '../db/database.dart';
 import '../mappers.dart';
+import '../db/distinct_rows.dart';
 
 /// Tags and their Item links (ADR 0010). Link writes are targeted and never
 /// stamp `items.updatedAt`: labelling is organization, not an edit.
@@ -14,6 +15,7 @@ class TagRepository {
   Stream<List<Tag>> watchAll() => _db
       .select(_db.tags)
       .watch()
+      .distinctRows()
       .map((rows) => sortTags(rows.map((r) => r.toEntity())));
 
   Future<List<Tag>> all() async =>
@@ -62,7 +64,7 @@ class TagRepository {
   /// Every Item's tag ids, keyed by Item id. One app-wide stream that cards
   /// read, like attachment summaries.
   Stream<Map<String, List<String>>> watchItemTagIds() =>
-      _db.select(_db.itemTags).watch().map(_group);
+      _db.select(_db.itemTags).watch().distinctRows().map(_group);
 
   Future<Map<String, List<String>>> allItemTagIds() async =>
       _group(await _db.select(_db.itemTags).get());
@@ -134,7 +136,7 @@ class TagRepository {
       (rows) => {
         for (final r in rows) r.read(_db.itemTags.tagId)!: r.read(count) ?? 0,
       },
-    );
+    ).distinctDeep();
   }
 
   /// Whether any Item still carries [tagId]. Lets an import Undo keep a tag

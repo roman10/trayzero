@@ -76,9 +76,12 @@ class CalendarMirrorRepository {
             ..where((t) => t.calendarEventId.equals(replacingEventId)))
           .write(ItemsCompanion(calendarEventId: Value(eventId)));
     }
-    await (_db.update(_db.items)..where((t) => t.id.equals(itemId))).write(
-      ItemsCompanion(calendarEventId: Value(eventId)),
-    );
+    // Skip an unchanged pointer: an `items` write re-runs every item list
+    // stream, and republication records every event on each pass.
+    await (_db.update(_db.items)..where(
+          (t) => t.id.equals(itemId) & t.calendarEventId.isNotValue(eventId),
+        ))
+        .write(ItemsCompanion(calendarEventId: Value(eventId)));
   });
 
   Future<void> forget(CalendarMirrorRow row) => _db.transaction(() async {

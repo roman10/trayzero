@@ -9,6 +9,7 @@ import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/calendar_mirror_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -177,6 +178,21 @@ void main() {
       );
     },
   );
+
+  test('a new length or All day changes the publication fingerprint', () {
+    final original = scheduled('one');
+    final signature = calendarPublicationFingerprint([original]);
+    expect(
+      calendarPublicationFingerprint([
+        original.copyWith(timeEstimateMinutes: 120),
+      ]),
+      isNot(signature),
+    );
+    expect(
+      calendarPublicationFingerprint([original.copyWith(isAllDay: true)]),
+      isNot(signature),
+    );
+  });
 
   test('changing destination preserves pause and moves events once', () async {
     const other = CalendarInfo(id: 'cal-2', name: 'Work');
@@ -385,4 +401,50 @@ void main() {
     expect(gateway.events.values.single.title, '[Trayzero] While away');
     expect(controller.state.pending, isFalse);
   });
+
+  test(
+    'resume skips republication while recent and unchanged, then re-checks',
+    () async {
+      await controller.connect(calendar);
+      final writes = gateway.writes;
+      clock.advance(const Duration(minutes: 30));
+      await controller.resume();
+      expect(gateway.writes, writes);
+      // Access is still verified on a skipped resume.
+      gateway.permissionGranted = false;
+      await controller.resume();
+      expect(controller.state.issue, CalendarConnectionIssue.permission);
+      expect(gateway.prompts, 0);
+      gateway.permissionGranted = true;
+      await controller.updateNow();
+      expect(controller.state.issue, isNull);
+      final repaired = gateway.writes;
+      await controller.resume();
+      expect(gateway.writes, repaired);
+      // An event deleted in the calendar app is restored by the next re-check.
+      gateway.events.clear();
+      clock.advance(const Duration(minutes: 61));
+      await controller.resume();
+      expect(gateway.writes, repaired + 1);
+      expect(gateway.events, hasLength(1));
+      expect(controller.state.pending, isFalse);
+    },
+  );
+
+  test(
+    'republishing an unchanged event does not rewrite the item row',
+    () async {
+      await controller.connect(calendar);
+      var itemWrites = 0;
+      final sub = db
+          .tableUpdates(TableUpdateQuery.onTable(db.items))
+          .listen((_) => itemWrites++);
+      await controller.updateNow();
+      await drain();
+      await sub.cancel();
+      expect(gateway.writes, 2);
+      expect(itemWrites, 0);
+      expect((await items.getById('one'))!.calendarEventId, isNotNull);
+    },
+  );
 }

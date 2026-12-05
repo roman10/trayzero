@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Trayzero
+Comment=Local-first GTD task manager
+Exec=trayzero
+Icon=app.cleartray
+Terminal=false
+Categories=Office;ProjectManagement;
+StartupNotify=true

@@ -141,10 +141,13 @@ List<Item> reviewStepItems(
   final result = items
       .where(
         (i) =>
-            i.status == status &&
             i.completedAt == null &&
-            (step != WeeklyReviewStep.calendar ||
-                (i.dueAt != null && i.dueAt!.isBefore(end))),
+            (step == WeeklyReviewStep.calendar
+                ? (i.status == ItemStatus.calendar ||
+                      i.status == ItemStatus.nextAction) &&
+                    i.dueAt != null &&
+                    i.dueAt!.isBefore(end)
+                : i.status == status),
       )
       .toList();
   if (step == WeeklyReviewStep.calendar) {
@@ -159,6 +162,21 @@ final weeklyReviewItemsProvider = Provider.autoDispose
       return ref
           .watch(reviewItemsProvider)
           .whenData((items) => reviewStepItems(items, step, now));
+    });
+
+/// The Calendar step's look back (GTD's "review previous calendar data"):
+/// Calendar items from the last seven days that are already done, including
+/// appointments that completed themselves (ADR 0016). Open past items are
+/// already in the step's main list.
+final weeklyReviewPastCalendarProvider =
+    StreamProvider.autoDispose<List<Item>>((ref) {
+      final now = ref.watch(currentTimeProvider);
+      final from = now.isUtc
+          ? DateTime.utc(now.year, now.month, now.day - 7)
+          : DateTime(now.year, now.month, now.day - 7);
+      return ref
+          .watch(itemRepositoryProvider)
+          .watchCompletedCalendar(from: from, to: now);
     });
 
 final weeklyReviewProjectsProvider =

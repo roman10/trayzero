@@ -37,14 +37,34 @@ void main() {
     test('empty filter returns active statuses only, no done/trashed', () {
       final r = applySearchFilter(items, const SearchFilter());
       expect(r.map((i) => i.id),
-          ['inbox', 'next', 'waiting', 'someday', 'reference', 'calendar']);
+          ['inbox', 'next', 'waiting', 'someday', 'reference', 'project', 'calendar']);
     });
 
     test('empty status set means all-active, NOT match-nothing', () {
       final r = applySearchFilter(items, const SearchFilter(statuses: {}));
       expect(r, isNotEmpty);
       expect(r.map((i) => i.id),
-          ['inbox', 'next', 'waiting', 'someday', 'reference', 'calendar']);
+          ['inbox', 'next', 'waiting', 'someday', 'reference', 'project', 'calendar']);
+    });
+
+    test('a matching Project represents its original capture', () {
+      final captures = [
+        _item(id: 'linked', status: ItemStatus.project, projectId: 'p1'),
+        _item(id: 'unlinked', status: ItemStatus.project),
+      ];
+      expect(
+        applySearchFilter(
+          captures,
+          const SearchFilter(),
+          matchingProjectIds: {'p1'},
+        ).map((item) => item.id),
+        ['unlinked'],
+      );
+      expect(
+        applySearchFilter(captures, const SearchFilter(projectId: 'p1'))
+            .map((item) => item.id),
+        ['linked'],
+      );
     });
 
     test('explicit calendar status returns only calendar items', () {

@@ -246,6 +246,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get inboxEmptyMessage => '没有需要厘清的事项。点「收集」把脑子里的事情全倒出来——稍后再处理。';
 
   @override
+  String get inboxEmptyMessageDesktop => '没有需要厘清的事项。点击「收集」把脑子里的事情全倒出来——稍后再处理。';
+
+  @override
   String get inboxEmptyAction => '去收集一些';
 
   @override
@@ -358,6 +361,45 @@ class AppLocalizationsZh extends AppLocalizations {
   String get captureSubmit => '加入收件箱';
 
   @override
+  String captureSubmitCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '将 $count 项加入收件箱',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String captureSplitNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 项，每行一项',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get captureKeepAsOne => '保留为一项';
+
+  @override
+  String captureCommaSuggestion(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '按逗号拆分为 $count 项？',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get captureSplitAtCommas => '拆分';
+
+  @override
+  String get captureNotesEachItem => '备注会添加到每一项';
+
+  @override
   String get dictate => '语音输入';
 
   @override
@@ -442,7 +484,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get referenceFileIn => '归入…';
+  String get referenceNewSectionAction => '新建分组…';
 
   @override
   String get actionableReference => '不需要——留作参考';
@@ -747,10 +789,10 @@ class AppLocalizationsZh extends AppLocalizations {
       '回顾每个项目的预期成果。为停滞的项目添加下一步行动、暂停项目，或标记为完成。等待中的事项和已安排的工作也算作进展。';
 
   @override
-  String get reviewStep6Title => '看看接下来两周';
+  String get reviewStep6Title => '回顾与展望';
 
   @override
-  String get reviewStep6Body => '查一遍日历事项。有什么现在可以提前准备的吗？';
+  String get reviewStep6Body => '上周的日历事项有需要跟进的吗？接下来两周有什么现在可以提前准备的吗？';
 
   @override
   String get reviewStep7Title => '回顾「将来 / 也许」';
@@ -830,6 +872,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hapticFeedback => '触感反馈';
+
+  @override
+  String get homeScreenWidgetsSection => '主屏幕小组件';
+
+  @override
+  String get widgetTextLabel => '小组件文字';
+
+  @override
+  String get widgetTextStandard => '标准';
+
+  @override
+  String get widgetTextCompact => '紧凑';
+
+  @override
+  String get widgetTextDescription => '紧凑模式可显示更多任务。小组件仍会跟随手机的文字大小。';
 
   @override
   String get languageLabel => '语言';
@@ -1031,6 +1088,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dueLabel => '截止';
 
   @override
+  String get dueByLabel => '完成期限';
+
+  @override
+  String dueByDate(String date) {
+    return '须在 $date 前完成';
+  }
+
+  @override
+  String get deadlineBeforeStart => '截止日期不能早于开始日期。';
+
+  @override
   String get deferUntilLabel => '延迟到';
 
   @override
@@ -1059,6 +1127,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get markComplete => '标记完成';
+
+  @override
+  String get moreDetails => '更多详情';
 
   @override
   String get reopen => '重新打开';
@@ -1281,6 +1352,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gtdDiagramSubtitle => '用五步把所有未了之事从脑袋里搬到一个值得信赖的系统里。点击高亮的清单可以直接跳转。';
+
+  @override
+  String get gtdDiagramSubtitleDesktop =>
+      '用五步把所有未了之事从脑袋里搬到一个值得信赖的系统里。点击高亮的清单可以直接跳转。';
 
   @override
   String get gtdAttribution => '方法源自 David Allen · gettingthingsdone.com';
@@ -1570,21 +1645,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get singleStepProject => '否 — 这是一个项目';
 
   @override
-  String projectFirstActionTitle(String title) {
-    return '确定“$title”的下一步行动';
-  }
+  String get processCreateAndSetUpProject => '创建并设置项目';
+
+  @override
+  String get processCreateProjectAndContinue => '创建并继续';
+
+  @override
+  String get processBackToInbox => '返回收件箱处理';
+
+  @override
+  String get projectOriginalCapture => '原始记录';
 
   @override
   String get projectRule => '项目是需要多个行动步骤、并能在一年内完成的成果。';
 
   @override
-  String get deferQuestion => '有指定的日期或时间吗？';
+  String get deferQuestion => '什么时候可以做？';
 
   @override
-  String get deferAsap => '否 — 尽快完成';
+  String get deferAsap => '现在可做';
 
   @override
-  String get deferCalendar => '是 — 放入日历';
+  String get deferCalendar => '安排到日历';
 
   @override
   String get deferChooseDate => '延迟到指定日期';
@@ -1594,6 +1676,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get processFileNextAction => '保存为下一步行动';
+
+  @override
+  String get processFileCalendar => '保存到日历';
 
   @override
   String minutesShort(int minutes) {
@@ -1898,6 +1983,51 @@ class AppLocalizationsZh extends AppLocalizations {
       count,
       locale: localeName,
       other: '今天已完成 $count 项',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String todayEstimateTotal(String duration) {
+    return '预计约 $duration';
+  }
+
+  @override
+  String todayWithoutEstimate(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 项未估时',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHoursShort(int hours) {
+    return '$hours 小时';
+  }
+
+  @override
+  String durationHoursMinutesShort(int hours, int minutes) {
+    return '$hours 小时 $minutes 分钟';
+  }
+
+  @override
+  String durationHoursLong(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours 小时',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationMinutesLong(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes 分钟',
     );
     return '$_temp0';
   }
@@ -2802,6 +2932,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importStepPlainText2 => '点击下方的“粘贴文本”并粘贴。';
 
   @override
+  String get importStepPlainText2Desktop => '点击下方的“粘贴文本”并粘贴。';
+
+  @override
   String get importNotePlainText => '仅支持基本文本导入，不支持其他应用的数据库导出。';
 
   @override
@@ -3029,6 +3162,65 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get projectChangeStatus => '更改状态';
+
+  @override
+  String get projectShare => '分享副本…';
+
+  @override
+  String get projectShareTitle => '分享副本';
+
+  @override
+  String projectShareActionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个未完成行动',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String projectShareSectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个分区',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get projectShareIncludeNotes => '包含备注';
+
+  @override
+  String get projectShareIncludeCompleted => '包含已完成';
+
+  @override
+  String get projectShareCopyNote => '发送的是副本，之后的更改不会同步。';
+
+  @override
+  String get projectShareAction => '分享';
+
+  @override
+  String get projectShareCopy => '复制文本';
+
+  @override
+  String projectShareOpenLink(String link) {
+    return '在 Trayzero 中打开：$link';
+  }
+
+  @override
+  String get projectShareCopied => '已复制，可粘贴到任意消息中。';
+
+  @override
+  String get projectShareFailed => '无法打开分享，请改用“复制文本”。';
+
+  @override
+  String get importSharedProjectNotice =>
+      '这段分享的文本是一个 Trayzero 项目。可以将其作为副本导入，或将文本保留为收件箱中的 1 项。';
+
+  @override
+  String get importSharedAddToInbox => '作为 1 项添加到收件箱';
 
   @override
   String get projectInactiveBanner => '在项目恢复为进行中之前，其行动不会显示在“执行”中。';
@@ -3409,6 +3601,57 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupFolderTitle => '备份文件夹';
 
   @override
+  String get backupDesktopSave => '保存备份…';
+
+  @override
+  String get backupDesktopSaveSubtitle => '通过备份文件转移数据';
+
+  @override
+  String get backupDesktopOpen => '打开备份…';
+
+  @override
+  String get backupDesktopFootnote => '要转移数据，请在一台设备上保存备份，然后在另一台设备上打开。';
+
+  @override
+  String get backupDesktopReading => '正在打开备份…';
+
+  @override
+  String get backupDesktopSaving => '正在保存备份…';
+
+  @override
+  String get backupDesktopSaved => '备份已保存。';
+
+  @override
+  String get backupDesktopOpenError => '无法读取备份文件。请确认文件可访问后重试。';
+
+  @override
+  String get backupDesktopSaveError => '无法保存备份文件。请重试或选择其他位置。';
+
+  @override
+  String get backupDesktopNeverSaved => '从未保存';
+
+  @override
+  String get backupDesktopLastSavedToday => '上次保存：今天';
+
+  @override
+  String get backupDesktopLastSavedYesterday => '上次保存：昨天';
+
+  @override
+  String backupDesktopLastSavedDaysAgo(int days) {
+    return '上次保存：$days 天前';
+  }
+
+  @override
+  String get backupDesktopPromptTitle => '保存任务备份';
+
+  @override
+  String get backupDesktopPromptBody =>
+      '你的任务只保存在这台电脑上。请将备份文件保存到安全的位置，例如云端文件夹或外置硬盘。';
+
+  @override
+  String get backupDesktopPromptDismiss => '以后再说';
+
+  @override
   String get backupExportTitle => '导出副本';
 
   @override
@@ -3610,7 +3853,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarRules =>
-      'Trayzero 将已安排的“日历”事项发布到所选设备日历。普通任务截止日期不包括在内。\n\n请在 Trayzero 中编辑标题、备注、时间和重复规则。更新可能覆盖你在日历应用中的编辑。事件目前使用一小时的时长。\n\n完成、移至废纸篓或移出“日历”的事项，其关联事件将在下次更新时移除。重复系列会推进至下一次。\n\n暂停会保留事件及关联。断开连接时可选择保留或移除关联事件。断开连接不会删除 Trayzero 事项。';
+      'Trayzero 将已安排的“日历”事项发布到所选设备日历。普通任务截止日期不包括在内。\n\n请在 Trayzero 中编辑标题、备注、时间和重复规则。更新可能覆盖你在日历应用中的编辑。事件目前使用一小时的时长。\n\n完成、移至废纸篓或移出“日历”的事项，其关联事件将在下次更新时移除。重复系列会推进至下一次。\n\n暂停会保留事件及关联。断开连接时可选择保留或移除关联事件。断开连接不会删除 Trayzero 事项。\n\n标记为“到场即可”的事项在结束后会保留其日历事件。';
 
   @override
   String get calendarBringEvents => '将事件导入 Trayzero';
@@ -3734,57 +3977,62 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nextStepPromptNotNow => '暂不';
 
   @override
-  String deadlineSheetTitleAll(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '这 $count 项有截止日期',
-      one: '此项有截止日期',
-    );
-    return '$_temp0';
+  String get projectAddReference => '添加参考资料';
+
+  @override
+  String projectReferenceCount(int count) {
+    return '参考资料（$count）';
   }
 
   @override
-  String deadlineSheetTitleSome(int dated, int total) {
-    String _temp0 = intl.Intl.pluralLogic(
-      dated,
-      locale: localeName,
-      other: '$total 项中有 $dated 项有截止日期',
-    );
-    return '$_temp0';
+  String projectShowAllReferences(int count) {
+    return '显示全部 $count 条参考资料';
   }
 
   @override
-  String get deadlineSheetBody => '下一步行动不带截止日期。';
+  String get projectShowFewerReferences => '收起部分参考资料';
 
   @override
-  String deadlineKeepInCalendar(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '保留截止日期，放入日历',
-    );
-    return '$_temp0';
-  }
+  String get projectRemoveReference => '从项目中移除';
 
   @override
-  String get deadlineKeepInCalendarHint => '提醒将保留。';
+  String get projectReferenceRemoved => '已从项目中移除，仍保留在参考资料中。';
 
   @override
-  String get deadlineKeepMixedHint => '提醒将保留。没有截止日期的项目移至下一步行动。';
+  String get projectDeleteReference => '删除参考资料';
 
   @override
-  String deadlineRemove(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '移除截止日期',
-    );
-    return '$_temp0';
-  }
+  String get projectDeleteReferenceTitle => '删除参考资料？';
 
   @override
-  String get deadlineRemoveHint => '移至下一步行动并取消提醒。';
+  String get projectDeleteReferenceBody => '这将永久删除参考资料及其所有附件。';
+
+  @override
+  String get trayzeroHelp => 'Trayzero 帮助';
+
+  @override
+  String get appointmentSwitch => '到场即可';
+
+  @override
+  String get appointmentSwitchHelp => '结束后自动完成';
+
+  @override
+  String get allDaySwitch => '全天';
+
+  @override
+  String get allDaySwitchHelp => '安排在某天，而非具体时间';
+
+  @override
+  String get calendarLengthHint => '也决定持续多久。未设置时为 1 小时。';
+
+  @override
+  String get reviewCalendarLookBack => '过去 7 天：有需要跟进的吗？';
+
+  @override
+  String get reviewCalendarAhead => '未完成与即将到来';
+
+  @override
+  String get shareLinkBroken => '此共享清单链接不完整，或需要更新版本的 Trayzero。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -4029,6 +4277,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get inboxEmptyMessage => '沒有需要釐清的事項。點「收集」把腦子裡的事情全倒出來——稍後再處理。';
 
   @override
+  String get inboxEmptyMessageDesktop => '沒有需要釐清的事項。按一下「收集」把腦子裡的事情全倒出來——稍後再處理。';
+
+  @override
   String get inboxEmptyAction => '去收集一些';
 
   @override
@@ -4141,6 +4392,45 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get captureSubmit => '加入收件匣';
 
   @override
+  String captureSubmitCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '將 $count 項加入收件匣',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String captureSplitNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 項，每行一項',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get captureKeepAsOne => '保留為一項';
+
+  @override
+  String captureCommaSuggestion(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '依逗號拆成 $count 項？',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get captureSplitAtCommas => '拆分';
+
+  @override
+  String get captureNotesEachItem => '備註會新增到每一項';
+
+  @override
   String get dictate => '語音輸入';
 
   @override
@@ -4225,7 +4515,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get referenceFileIn => '歸入…';
+  String get referenceNewSectionAction => '新增分組…';
 
   @override
   String get actionableReference => '不需要——留作參考';
@@ -4530,10 +4820,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '回顧每個專案的預期成果。為停滯的專案新增下一步行動、暫停專案，或標記為完成。等待中的事項和已安排的工作也算作進展。';
 
   @override
-  String get reviewStep6Title => '看看接下來兩週';
+  String get reviewStep6Title => '回顧與展望';
 
   @override
-  String get reviewStep6Body => '查一遍行事曆事項。有什麼現在可以提前準備的嗎？';
+  String get reviewStep6Body => '上週的行事曆事項有需要跟進的嗎？接下來兩週有什麼現在可以提前準備的嗎？';
 
   @override
   String get reviewStep7Title => '回顧「將來 / 也許」';
@@ -4613,6 +4903,21 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get hapticFeedback => '觸覺回饋';
+
+  @override
+  String get homeScreenWidgetsSection => '主畫面小工具';
+
+  @override
+  String get widgetTextLabel => '小工具文字';
+
+  @override
+  String get widgetTextStandard => '標準';
+
+  @override
+  String get widgetTextCompact => '緊湊';
+
+  @override
+  String get widgetTextDescription => '緊湊模式可顯示更多工作。小工具仍會依照手機的文字大小。';
 
   @override
   String get languageLabel => '語言';
@@ -4814,6 +5119,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get dueLabel => '截止';
 
   @override
+  String get dueByLabel => '完成期限';
+
+  @override
+  String dueByDate(String date) {
+    return '須在 $date 前完成';
+  }
+
+  @override
+  String get deadlineBeforeStart => '截止日期不能早於開始日期。';
+
+  @override
   String get deferUntilLabel => '延遲到';
 
   @override
@@ -4842,6 +5158,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get markComplete => '標記完成';
+
+  @override
+  String get moreDetails => '更多詳細資料';
 
   @override
   String get reopen => '重新打開';
@@ -5064,6 +5383,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get gtdDiagramSubtitle => '用五步把所有未了之事從腦袋裡搬到一個值得信賴的系統裡。點擊高亮的清單可以直接跳轉。';
+
+  @override
+  String get gtdDiagramSubtitleDesktop =>
+      '用五步把所有未了之事從腦袋裡搬到一個值得信賴的系統裡。按一下高亮的清單可以直接跳轉。';
 
   @override
   String get gtdAttribution => '方法源自 David Allen · gettingthingsdone.com';
@@ -5354,21 +5677,28 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get singleStepProject => '否 — 這是一個專案';
 
   @override
-  String projectFirstActionTitle(String title) {
-    return '確定「$title」的下一步行動';
-  }
+  String get processCreateAndSetUpProject => '建立並設定專案';
+
+  @override
+  String get processCreateProjectAndContinue => '建立並繼續';
+
+  @override
+  String get processBackToInbox => '返回收件匣處理';
+
+  @override
+  String get projectOriginalCapture => '原始記錄';
 
   @override
   String get projectRule => '專案是需要多個行動步驟、並能在一年內完成的成果。';
 
   @override
-  String get deferQuestion => '有指定的日期或時間嗎？';
+  String get deferQuestion => '什麼時候可以做？';
 
   @override
-  String get deferAsap => '否 — 儘快完成';
+  String get deferAsap => '現在可做';
 
   @override
-  String get deferCalendar => '是 — 放入行事曆';
+  String get deferCalendar => '排入行事曆';
 
   @override
   String get deferChooseDate => '延後到指定日期';
@@ -5378,6 +5708,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get processFileNextAction => '儲存為下一步行動';
+
+  @override
+  String get processFileCalendar => '儲存到行事曆';
 
   @override
   String minutesShort(int minutes) {
@@ -5682,6 +6015,51 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       count,
       locale: localeName,
       other: '今天已完成 $count 項',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String todayEstimateTotal(String duration) {
+    return '預計約 $duration';
+  }
+
+  @override
+  String todayWithoutEstimate(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 項未估時',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHoursShort(int hours) {
+    return '$hours 小時';
+  }
+
+  @override
+  String durationHoursMinutesShort(int hours, int minutes) {
+    return '$hours 小時 $minutes 分鐘';
+  }
+
+  @override
+  String durationHoursLong(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours 小時',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationMinutesLong(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes 分鐘',
     );
     return '$_temp0';
   }
@@ -6586,6 +6964,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get importStepPlainText2 => '點選下方的「貼上文字」並貼上。';
 
   @override
+  String get importStepPlainText2Desktop => '按一下下方的「貼上文字」並貼上。';
+
+  @override
   String get importNotePlainText => '僅支援基本文字匯入，不支援其他 App 的資料庫匯出。';
 
   @override
@@ -6813,6 +7194,65 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get projectChangeStatus => '變更狀態';
+
+  @override
+  String get projectShare => '分享副本…';
+
+  @override
+  String get projectShareTitle => '分享副本';
+
+  @override
+  String projectShareActionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個未完成行動',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String projectShareSectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個分區',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get projectShareIncludeNotes => '包含備註';
+
+  @override
+  String get projectShareIncludeCompleted => '包含已完成';
+
+  @override
+  String get projectShareCopyNote => '傳送的是副本，之後的變更不會同步。';
+
+  @override
+  String get projectShareAction => '分享';
+
+  @override
+  String get projectShareCopy => '複製文字';
+
+  @override
+  String projectShareOpenLink(String link) {
+    return '在 Trayzero 中開啟：$link';
+  }
+
+  @override
+  String get projectShareCopied => '已複製，可貼到任何訊息中。';
+
+  @override
+  String get projectShareFailed => '無法開啟分享，請改用「複製文字」。';
+
+  @override
+  String get importSharedProjectNotice =>
+      '這段分享的文字是一個 Trayzero 專案。可以將其作為副本匯入，或將文字保留為收件匣中的 1 項。';
+
+  @override
+  String get importSharedAddToInbox => '作為 1 項加入收件匣';
 
   @override
   String get projectInactiveBanner => '在專案恢復為進行中之前，其行動不會顯示在「執行」中。';
@@ -7193,6 +7633,57 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get backupFolderTitle => '備份資料夾';
 
   @override
+  String get backupDesktopSave => '儲存備份…';
+
+  @override
+  String get backupDesktopSaveSubtitle => '透過備份檔案移轉資料';
+
+  @override
+  String get backupDesktopOpen => '開啟備份…';
+
+  @override
+  String get backupDesktopFootnote => '如要移轉資料，請在一部裝置上儲存備份，再到另一部裝置開啟。';
+
+  @override
+  String get backupDesktopReading => '正在開啟備份…';
+
+  @override
+  String get backupDesktopSaving => '正在儲存備份…';
+
+  @override
+  String get backupDesktopSaved => '備份已儲存。';
+
+  @override
+  String get backupDesktopOpenError => '無法讀取備份檔案。請確認能存取檔案後再試一次。';
+
+  @override
+  String get backupDesktopSaveError => '無法儲存備份檔案。請再試一次或選擇其他位置。';
+
+  @override
+  String get backupDesktopNeverSaved => '從未儲存';
+
+  @override
+  String get backupDesktopLastSavedToday => '上次儲存：今天';
+
+  @override
+  String get backupDesktopLastSavedYesterday => '上次儲存：昨天';
+
+  @override
+  String backupDesktopLastSavedDaysAgo(int days) {
+    return '上次儲存：$days 天前';
+  }
+
+  @override
+  String get backupDesktopPromptTitle => '儲存任務備份';
+
+  @override
+  String get backupDesktopPromptBody =>
+      '你的任務只儲存在這台電腦上。請將備份檔案儲存到安全的位置，例如雲端資料夾或外接硬碟。';
+
+  @override
+  String get backupDesktopPromptDismiss => '稍後再說';
+
+  @override
   String get backupExportTitle => '匯出副本';
 
   @override
@@ -7395,7 +7886,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get calendarRules =>
-      'Trayzero 將已安排的「行事曆」事項發佈到所選裝置行事曆。一般任務截止日期不包括在內。\n\n請在 Trayzero 中編輯標題、備註、時間和重複規則。更新可能覆寫你在行事曆應用程式中的編輯。事件目前使用一小時的長度。\n\n完成、移至垃圾桶或移出「行事曆」的事項，其連結事件將在下次更新時移除。重複系列會推進至下一次。\n\n暫停會保留事件及連結。中斷連線時可選擇保留或移除連結事件。中斷連線不會刪除 Trayzero 事項。';
+      'Trayzero 將已安排的「行事曆」事項發佈到所選裝置行事曆。一般任務截止日期不包括在內。\n\n請在 Trayzero 中編輯標題、備註、時間和重複規則。更新可能覆寫你在行事曆應用程式中的編輯。事件目前使用一小時的長度。\n\n完成、移至垃圾桶或移出「行事曆」的事項，其連結事件將在下次更新時移除。重複系列會推進至下一次。\n\n暫停會保留事件及連結。中斷連線時可選擇保留或移除連結事件。中斷連線不會刪除 Trayzero 事項。\n\n標記為「到場即可」的事項在結束後會保留其行事曆事件。';
 
   @override
   String get calendarBringEvents => '將事件匯入 Trayzero';
@@ -7519,55 +8010,60 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get nextStepPromptNotNow => '暫不';
 
   @override
-  String deadlineSheetTitleAll(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '這 $count 項有截止日期',
-      one: '此項有截止日期',
-    );
-    return '$_temp0';
+  String get projectAddReference => '新增參考資料';
+
+  @override
+  String projectReferenceCount(int count) {
+    return '參考資料（$count）';
   }
 
   @override
-  String deadlineSheetTitleSome(int dated, int total) {
-    String _temp0 = intl.Intl.pluralLogic(
-      dated,
-      locale: localeName,
-      other: '$total 項中有 $dated 項有截止日期',
-    );
-    return '$_temp0';
+  String projectShowAllReferences(int count) {
+    return '顯示全部 $count 則參考資料';
   }
 
   @override
-  String get deadlineSheetBody => '下一步行動不帶截止日期。';
+  String get projectShowFewerReferences => '收合部分參考資料';
 
   @override
-  String deadlineKeepInCalendar(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '保留截止日期，放入行事曆',
-    );
-    return '$_temp0';
-  }
+  String get projectRemoveReference => '從專案中移除';
 
   @override
-  String get deadlineKeepInCalendarHint => '提醒將保留。';
+  String get projectReferenceRemoved => '已從專案中移除，仍保留在參考資料中。';
 
   @override
-  String get deadlineKeepMixedHint => '提醒將保留。沒有截止日期的項目移至下一步行動。';
+  String get projectDeleteReference => '刪除參考資料';
 
   @override
-  String deadlineRemove(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '移除截止日期',
-    );
-    return '$_temp0';
-  }
+  String get projectDeleteReferenceTitle => '刪除參考資料？';
 
   @override
-  String get deadlineRemoveHint => '移至下一步行動並取消提醒。';
+  String get projectDeleteReferenceBody => '這將永久刪除參考資料及其所有附件。';
+
+  @override
+  String get trayzeroHelp => 'Trayzero 說明';
+
+  @override
+  String get appointmentSwitch => '到場即可';
+
+  @override
+  String get appointmentSwitchHelp => '結束後自動完成';
+
+  @override
+  String get allDaySwitch => '全天';
+
+  @override
+  String get allDaySwitchHelp => '安排在某天，而非具體時間';
+
+  @override
+  String get calendarLengthHint => '也決定持續多久。未設定時為 1 小時。';
+
+  @override
+  String get reviewCalendarLookBack => '過去 7 天：有需要跟進的嗎？';
+
+  @override
+  String get reviewCalendarAhead => '未完成與即將到來';
+
+  @override
+  String get shareLinkBroken => '此共享清單連結不完整，或需要更新版本的 Trayzero。';
 }

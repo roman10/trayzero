@@ -56,17 +56,9 @@ Item? nextRecurrenceOf(
     final status => status,
   };
 
-  // GTD Option A: a next action's only date anchor is `deferUntil`. If the
-  // series is anchored on `dueAt` but spawns a next action, fold the advanced
-  // date into `deferUntil` so the tickler-driven series survives — the same
-  // move the v7→v8 migration makes, applied here at rollover time. Without
-  // this the persistence invariant would strip the spawned `dueAt` and the
-  // series would silently die.
-  final spawnsNextAction = nextStatus == ItemStatus.nextAction;
-  final spawnedDueAt = spawnsNextAction ? null : nextDueAt;
-  final spawnedDeferUntil =
-      spawnsNextAction ? (nextDeferUntil ?? nextDueAt) : nextDeferUntil;
-
+  // Preserve the tickler used when directly completing captured recurring
+  // work. Once filed as a Next Action, both dates keep their own meaning.
+  final fromCapture = completed.status == ItemStatus.inbox;
   return Item(
     id: newId,
     title: completed.title,
@@ -76,13 +68,17 @@ Item? nextRecurrenceOf(
     sectionId: completed.sectionId,
     areaId: completed.areaId,
     contextId: completed.contextId,
-    dueAt: spawnedDueAt,
-    deferUntil: spawnedDeferUntil,
+    dueAt: fromCapture ? null : nextDueAt,
+    deferUntil: fromCapture ? (nextDeferUntil ?? nextDueAt) : nextDeferUntil,
     waitingOn: completed.waitingOn,
     priority: completed.priority,
     energy: completed.energy,
     timeEstimateMinutes: completed.timeEstimateMinutes,
-    isTwoMin: completed.isTwoMin,
+    // "Do it now" marked the occurrence just finished, not the series: the
+    // next one starts as an ordinary action.
+    isTwoMin: false,
+    isAppointment: completed.isAppointment,
+    isAllDay: completed.isAllDay,
     createdAt: completedAt,
     updatedAt: completedAt,
     sortOrder: completed.sortOrder,

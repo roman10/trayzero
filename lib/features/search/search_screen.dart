@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../application/providers.dart';
+import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/area_picker.dart';
@@ -21,25 +23,98 @@ class SearchScreen extends ConsumerStatefulWidget {
     this.onOpenItem,
     this.selectedItemId,
     this.initialScrollOffset = 0,
+    this.focusNode,
     super.key,
   });
   final ValueChanged<String>? onOpenItem;
   final String? selectedItemId;
   final double initialScrollOffset;
+  final FocusNode? focusNode;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
-  final _searchFocus = FocusNode();
+  FocusNode? _ownedSearchFocus;
   late final _scroll = WorkspaceScrollController(
     initialScrollOffset: widget.initialScrollOffset,
   );
 
+  FocusNode get _searchFocus =>
+      widget.focusNode ?? (_ownedSearchFocus ??= FocusNode());
+
+  /// Desktop keyboard flow: one focus node per visible result, in display
+  /// order (matching Projects first, then Items), keyed by `p:`/`i:` + id.
+  final _resultFocus = <String, FocusNode>{};
+  List<String> _resultOrder = const [];
+
+  FocusNode _resultNode(String key) =>
+      _resultFocus.putIfAbsent(key, () => FocusNode(debugLabel: key));
+
+  void _setResultOrder(List<String> order) {
+    _resultOrder = order;
+    final keep = order.toSet();
+    final stale = [
+      for (final key in _resultFocus.keys)
+        if (!keep.contains(key)) key,
+    ];
+    for (final key in stale) {
+      final node = _resultFocus.remove(key)!;
+      // A focused node may still be attached for this frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) => node.dispose());
+    }
+  }
+
+  /// Focuses the result [index] places from the start, scrolling it in.
+  bool _focusResult(int index) {
+    if (index < 0 || index >= _resultOrder.length) return false;
+    final node = _resultFocus[_resultOrder[index]];
+    final target = node?.context;
+    if (node == null || target == null || !node.canRequestFocus) return false;
+    node.requestFocus();
+    Scrollable.ensureVisible(
+      target,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+    Scrollable.ensureVisible(
+      target,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    );
+    return true;
+  }
+
+  /// ↑/↓ between results; ↑ on the first returns to the field.
+  KeyEventResult _onResultsKey(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final focused = FocusManager.instance.primaryFocus;
+    final index = _resultOrder.indexWhere((k) => _resultFocus[k] == focused);
+    if (index < 0) return KeyEventResult.ignored;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isShiftPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowDown:
+        _focusResult(index + 1);
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.arrowUp:
+        if (!_focusResult(index - 1)) _searchFocus.requestFocus();
+        return KeyEventResult.handled;
+      default:
+        return KeyEventResult.ignored;
+    }
+  }
+
   @override
   void dispose() {
-    _searchFocus.dispose();
+    _ownedSearchFocus?.dispose();
+    for (final node in _resultFocus.values) {
+      node.dispose();
+    }
     _scroll.dispose();
     super.dispose();
   }
@@ -62,19 +137,29 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final search = _buildSearch(context);
-    return CallbackShortcuts(
-      bindings: {
-        searchShortcut: () {
-          if (ModalRoute.isCurrentOf(context) == true) {
-            _searchFocus.requestFocus();
-          }
-        },
+    return Shortcuts(
+      shortcuts: {
+        searchShortcut(Theme.of(context).platform): const FocusSearchIntent(),
       },
-      // Keep key handling active when the standalone page has no focused
-      // field. In a workspace, use its existing cross-pane focus traversal.
-      child: widget.onOpenItem == null
-          ? FocusScope(autofocus: true, child: search)
-          : search,
+      child: Actions(
+        actions: {
+          FocusSearchIntent: CallbackAction<FocusSearchIntent>(
+            onInvoke: (_) {
+              if (ModalRoute.isCurrentOf(context) != true ||
+                  !_searchFocus.canRequestFocus) {
+                return false;
+              }
+              _searchFocus.requestFocus();
+              return true;
+            },
+          ),
+        },
+        // Keep key handling active when the standalone page has no focused
+        // field. In a workspace, use its existing cross-pane focus traversal.
+        child: widget.onOpenItem == null
+            ? FocusScope(autofocus: true, child: search)
+            : search,
+      ),
     );
   }
 
@@ -91,6 +176,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         title: _SearchField(
           autofocus: widget.onOpenItem == null,
           focusNode: _searchFocus,
+          onFocusFirstResult: isDesktop ? () => _focusResult(0) : null,
         ),
         actions: [
           if (filter.activeCount > 0)
@@ -131,8 +217,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       error: (e, st) => ErrorView(
                         error: e,
                         stackTrace: st,
-                        onRetry: () =>
-                            ref.invalidate(searchResultsProvider),
+                        onRetry: () => ref.invalidate(searchResultsProvider),
                       ),
                       data: (list) {
                         if (widget.selectedItemId != null) {
@@ -184,7 +269,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             : sections[filings?[item.id]] ?? l.referenceUnfiled;
                         // Matching Projects lead as one unkeyed group row.
                         final lead = hasProjects ? 1 : 0;
-                        return WorkspaceListViewport(
+                        final desktop = isDesktop;
+                        _setResultOrder(
+                          desktop
+                              ? [
+                                  for (final p in projectResults) 'p:${p.id}',
+                                  for (final item in list) 'i:${item.id}',
+                                ]
+                              : const [],
+                        );
+                        final listView = WorkspaceListViewport(
                           controller: _scroll,
                           child: ListView.separated(
                             controller: _scroll,
@@ -197,6 +291,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 return _ProjectResults(
                                   projects: projectResults,
                                   onOpen: (id) => context.push('/project/$id'),
+                                  focusNodeFor: desktop
+                                      ? (id) => _resultNode('p:$id')
+                                      : null,
                                 );
                               }
                               final item = list[index - lead];
@@ -208,6 +305,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 areaQualifier: qualifiers[item.id],
                                 referenceSection: sectionOf(item),
                                 highlighted: item.id == widget.selectedItemId,
+                                focusNode: desktop
+                                    ? _resultNode('i:${item.id}')
+                                    : null,
                                 onTap: item.id == widget.selectedItemId
                                     ? null
                                     : () => _openItem(item.id),
@@ -215,6 +315,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             },
                           ),
                         );
+                        return desktop
+                            ? Focus(
+                                canRequestFocus: false,
+                                skipTraversal: true,
+                                onKeyEvent: _onResultsKey,
+                                child: listView,
+                              )
+                            : listView;
                       },
                     ),
             ),
@@ -229,9 +337,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 /// [searchQueryProvider]. Kept as the screen's only stateful leaf so the
 /// rest of the tree can be a [ConsumerWidget].
 class _SearchField extends ConsumerStatefulWidget {
-  const _SearchField({required this.autofocus, required this.focusNode});
+  const _SearchField({
+    required this.autofocus,
+    required this.focusNode,
+    this.onFocusFirstResult,
+  });
   final bool autofocus;
   final FocusNode focusNode;
+
+  /// Desktop only: moves focus to the first result, returning false when
+  /// there is none. Enables the field's ↓/Enter/Esc handling.
+  final bool Function()? onFocusFirstResult;
 
   @override
   ConsumerState<_SearchField> createState() => _SearchFieldState();
@@ -265,7 +381,7 @@ class _SearchFieldState extends ConsumerState<_SearchField> {
       }
     });
 
-    return TextField(
+    final field = TextField(
       controller: _ctrl,
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
@@ -276,6 +392,43 @@ class _SearchFieldState extends ConsumerState<_SearchField> {
       ),
       onChanged: (q) => ref.read(searchQueryProvider.notifier).state = q,
     );
+    if (widget.onFocusFirstResult == null) return field;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _onKey,
+      child: field,
+    );
+  }
+
+  /// ↓ or Enter moves to the first result; Esc clears a non-empty query.
+  /// An empty-field Esc is left to the app's page-level handling.
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    // Leave keys to the input method while it is composing text.
+    if (_ctrl.value.composing.isValid) return KeyEventResult.ignored;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isShiftPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowDown:
+      case LogicalKeyboardKey.enter:
+      case LogicalKeyboardKey.numpadEnter:
+        return widget.onFocusFirstResult!()
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored;
+      case LogicalKeyboardKey.escape:
+        if (_ctrl.text.isEmpty) return KeyEventResult.ignored;
+        ref.read(searchQueryProvider.notifier).state = '';
+        _ctrl.clear();
+        return KeyEventResult.handled;
+      default:
+        return KeyEventResult.ignored;
+    }
   }
 }
 
@@ -315,9 +468,7 @@ class _SearchFilterBar extends ConsumerWidget {
       }
     });
     final projectLabels = projectChoiceLabels(projects, areas, l);
-    final selectedArea = areas
-        .where((a) => a.id == filter.area.id)
-        .firstOrNull;
+    final selectedArea = areas.where((a) => a.id == filter.area.id).firstOrNull;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -473,9 +624,14 @@ String _statusLabel(AppLocalizations l, ItemStatus s) => switch (s) {
 /// The Projects whose title matches the query, as a small headed group above
 /// the item results. A tap opens the Project.
 class _ProjectResults extends ConsumerWidget {
-  const _ProjectResults({required this.projects, required this.onOpen});
+  const _ProjectResults({
+    required this.projects,
+    required this.onOpen,
+    this.focusNodeFor,
+  });
   final List<Project> projects;
   final ValueChanged<String> onOpen;
+  final FocusNode Function(String projectId)? focusNodeFor;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -512,10 +668,8 @@ class _ProjectResults extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(16),
                 clipBehavior: Clip.antiAlias,
                 child: ListTile(
-                  leading: Icon(
-                    Icons.folder_outlined,
-                    color: scheme.primary,
-                  ),
+                  focusNode: focusNodeFor?.call(p.id),
+                  leading: Icon(Icons.folder_outlined, color: scheme.primary),
                   title: Text(labels[p.id]?.text ?? p.title),
                   // Inactive Projects say so: their actions are hidden in Do.
                   subtitle: p.status == ProjectStatus.active

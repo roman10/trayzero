@@ -1488,6 +1488,36 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, ItemRow> {
       'REFERENCES project_sections (id) ON DELETE SET NULL',
     ),
   );
+  static const VerificationMeta _isAppointmentMeta = const VerificationMeta(
+    'isAppointment',
+  );
+  @override
+  late final GeneratedColumn<bool> isAppointment = GeneratedColumn<bool>(
+    'is_appointment',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_appointment" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _isAllDayMeta = const VerificationMeta(
+    'isAllDay',
+  );
+  @override
+  late final GeneratedColumn<bool> isAllDay = GeneratedColumn<bool>(
+    'is_all_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_all_day" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1522,6 +1552,8 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, ItemRow> {
     areaId,
     priority,
     sectionId,
+    isAppointment,
+    isAllDay,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1735,6 +1767,21 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, ItemRow> {
         sectionId.isAcceptableOrUnknown(data['section_id']!, _sectionIdMeta),
       );
     }
+    if (data.containsKey('is_appointment')) {
+      context.handle(
+        _isAppointmentMeta,
+        isAppointment.isAcceptableOrUnknown(
+          data['is_appointment']!,
+          _isAppointmentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_all_day')) {
+      context.handle(
+        _isAllDayMeta,
+        isAllDay.isAcceptableOrUnknown(data['is_all_day']!, _isAllDayMeta),
+      );
+    }
     return context;
   }
 
@@ -1882,6 +1929,14 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, ItemRow> {
         DriftSqlType.string,
         data['${effectivePrefix}section_id'],
       ),
+      isAppointment: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_appointment'],
+      )!,
+      isAllDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_all_day'],
+      )!,
     );
   }
 
@@ -1976,6 +2031,16 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
   /// The project section this Item is grouped under (ADR 0015). Deleting the
   /// section ungroups its Items rather than deleting them.
   final String? sectionId;
+
+  /// Attendance-only Calendar item that completes itself once ended
+  /// (ADR 0016). Defaults to `false`, so the v23→v24 column add keeps every
+  /// existing Calendar item an action that waits to be checked off.
+  final bool isAppointment;
+
+  /// Calendar item for a day, not a time (ADR 0019); its dueAt is local
+  /// midnight. Defaults to `false`, so the v24→v25 column add keeps every
+  /// existing Calendar item timed.
+  final bool isAllDay;
   const ItemRow({
     required this.id,
     required this.title,
@@ -2009,6 +2074,8 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
     this.areaId,
     this.priority,
     this.sectionId,
+    required this.isAppointment,
+    required this.isAllDay,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2101,6 +2168,8 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
     if (!nullToAbsent || sectionId != null) {
       map['section_id'] = Variable<String>(sectionId);
     }
+    map['is_appointment'] = Variable<bool>(isAppointment);
+    map['is_all_day'] = Variable<bool>(isAllDay);
     return map;
   }
 
@@ -2180,6 +2249,8 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
       sectionId: sectionId == null && nullToAbsent
           ? const Value.absent()
           : Value(sectionId),
+      isAppointment: Value(isAppointment),
+      isAllDay: Value(isAllDay),
     );
   }
 
@@ -2233,6 +2304,8 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
         serializer.fromJson<String?>(json['priority']),
       ),
       sectionId: serializer.fromJson<String?>(json['sectionId']),
+      isAppointment: serializer.fromJson<bool>(json['isAppointment']),
+      isAllDay: serializer.fromJson<bool>(json['isAllDay']),
     );
   }
   @override
@@ -2275,6 +2348,8 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
         $ItemsTable.$converterpriorityn.toJson(priority),
       ),
       'sectionId': serializer.toJson<String?>(sectionId),
+      'isAppointment': serializer.toJson<bool>(isAppointment),
+      'isAllDay': serializer.toJson<bool>(isAllDay),
     };
   }
 
@@ -2311,6 +2386,8 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
     Value<String?> areaId = const Value.absent(),
     Value<ActionPriority?> priority = const Value.absent(),
     Value<String?> sectionId = const Value.absent(),
+    bool? isAppointment,
+    bool? isAllDay,
   }) => ItemRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -2360,6 +2437,8 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
     areaId: areaId.present ? areaId.value : this.areaId,
     priority: priority.present ? priority.value : this.priority,
     sectionId: sectionId.present ? sectionId.value : this.sectionId,
+    isAppointment: isAppointment ?? this.isAppointment,
+    isAllDay: isAllDay ?? this.isAllDay,
   );
   ItemRow copyWithCompanion(ItemsCompanion data) {
     return ItemRow(
@@ -2425,6 +2504,10 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
       areaId: data.areaId.present ? data.areaId.value : this.areaId,
       priority: data.priority.present ? data.priority.value : this.priority,
       sectionId: data.sectionId.present ? data.sectionId.value : this.sectionId,
+      isAppointment: data.isAppointment.present
+          ? data.isAppointment.value
+          : this.isAppointment,
+      isAllDay: data.isAllDay.present ? data.isAllDay.value : this.isAllDay,
     );
   }
 
@@ -2462,7 +2545,9 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
           ..write('focusedAt: $focusedAt, ')
           ..write('areaId: $areaId, ')
           ..write('priority: $priority, ')
-          ..write('sectionId: $sectionId')
+          ..write('sectionId: $sectionId, ')
+          ..write('isAppointment: $isAppointment, ')
+          ..write('isAllDay: $isAllDay')
           ..write(')'))
         .toString();
   }
@@ -2501,6 +2586,8 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
     areaId,
     priority,
     sectionId,
+    isAppointment,
+    isAllDay,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -2537,7 +2624,9 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
           other.focusedAt == this.focusedAt &&
           other.areaId == this.areaId &&
           other.priority == this.priority &&
-          other.sectionId == this.sectionId);
+          other.sectionId == this.sectionId &&
+          other.isAppointment == this.isAppointment &&
+          other.isAllDay == this.isAllDay);
 }
 
 class ItemsCompanion extends UpdateCompanion<ItemRow> {
@@ -2573,6 +2662,8 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
   final Value<String?> areaId;
   final Value<ActionPriority?> priority;
   final Value<String?> sectionId;
+  final Value<bool> isAppointment;
+  final Value<bool> isAllDay;
   final Value<int> rowid;
   const ItemsCompanion({
     this.id = const Value.absent(),
@@ -2607,6 +2698,8 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
     this.areaId = const Value.absent(),
     this.priority = const Value.absent(),
     this.sectionId = const Value.absent(),
+    this.isAppointment = const Value.absent(),
+    this.isAllDay = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ItemsCompanion.insert({
@@ -2642,6 +2735,8 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
     this.areaId = const Value.absent(),
     this.priority = const Value.absent(),
     this.sectionId = const Value.absent(),
+    this.isAppointment = const Value.absent(),
+    this.isAllDay = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -2680,6 +2775,8 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
     Expression<String>? areaId,
     Expression<String>? priority,
     Expression<String>? sectionId,
+    Expression<bool>? isAppointment,
+    Expression<bool>? isAllDay,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2720,6 +2817,8 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
       if (areaId != null) 'area_id': areaId,
       if (priority != null) 'priority': priority,
       if (sectionId != null) 'section_id': sectionId,
+      if (isAppointment != null) 'is_appointment': isAppointment,
+      if (isAllDay != null) 'is_all_day': isAllDay,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2757,6 +2856,8 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
     Value<String?>? areaId,
     Value<ActionPriority?>? priority,
     Value<String?>? sectionId,
+    Value<bool>? isAppointment,
+    Value<bool>? isAllDay,
     Value<int>? rowid,
   }) {
     return ItemsCompanion(
@@ -2794,6 +2895,8 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
       areaId: areaId ?? this.areaId,
       priority: priority ?? this.priority,
       sectionId: sectionId ?? this.sectionId,
+      isAppointment: isAppointment ?? this.isAppointment,
+      isAllDay: isAllDay ?? this.isAllDay,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2913,6 +3016,12 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
     if (sectionId.present) {
       map['section_id'] = Variable<String>(sectionId.value);
     }
+    if (isAppointment.present) {
+      map['is_appointment'] = Variable<bool>(isAppointment.value);
+    }
+    if (isAllDay.present) {
+      map['is_all_day'] = Variable<bool>(isAllDay.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2954,6 +3063,8 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
           ..write('areaId: $areaId, ')
           ..write('priority: $priority, ')
           ..write('sectionId: $sectionId, ')
+          ..write('isAppointment: $isAppointment, ')
+          ..write('isAllDay: $isAllDay, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7249,6 +7360,8 @@ typedef $$ItemsTableCreateCompanionBuilder =
       Value<String?> areaId,
       Value<ActionPriority?> priority,
       Value<String?> sectionId,
+      Value<bool> isAppointment,
+      Value<bool> isAllDay,
       Value<int> rowid,
     });
 typedef $$ItemsTableUpdateCompanionBuilder =
@@ -7285,6 +7398,8 @@ typedef $$ItemsTableUpdateCompanionBuilder =
       Value<String?> areaId,
       Value<ActionPriority?> priority,
       Value<String?> sectionId,
+      Value<bool> isAppointment,
+      Value<bool> isAllDay,
       Value<int> rowid,
     });
 
@@ -7555,6 +7670,16 @@ class $$ItemsTableFilterComposer extends Composer<_$AppDatabase, $ItemsTable> {
   get priority => $composableBuilder(
     column: $table.priority,
     builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<bool> get isAppointment => $composableBuilder(
+    column: $table.isAppointment,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isAllDay => $composableBuilder(
+    column: $table.isAllDay,
+    builder: (column) => ColumnFilters(column),
   );
 
   $$AreasTableFilterComposer get areaId {
@@ -7838,6 +7963,16 @@ class $$ItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isAppointment => $composableBuilder(
+    column: $table.isAppointment,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isAllDay => $composableBuilder(
+    column: $table.isAllDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$AreasTableOrderingComposer get areaId {
     final $$AreasTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -8015,6 +8150,14 @@ class $$ItemsTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<ActionPriority?, String> get priority =>
       $composableBuilder(column: $table.priority, builder: (column) => column);
+
+  GeneratedColumn<bool> get isAppointment => $composableBuilder(
+    column: $table.isAppointment,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isAllDay =>
+      $composableBuilder(column: $table.isAllDay, builder: (column) => column);
 
   $$AreasTableAnnotationComposer get areaId {
     final $$AreasTableAnnotationComposer composer = $composerBuilder(
@@ -8205,6 +8348,8 @@ class $$ItemsTableTableManager
                 Value<String?> areaId = const Value.absent(),
                 Value<ActionPriority?> priority = const Value.absent(),
                 Value<String?> sectionId = const Value.absent(),
+                Value<bool> isAppointment = const Value.absent(),
+                Value<bool> isAllDay = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ItemsCompanion(
                 id: id,
@@ -8239,6 +8384,8 @@ class $$ItemsTableTableManager
                 areaId: areaId,
                 priority: priority,
                 sectionId: sectionId,
+                isAppointment: isAppointment,
+                isAllDay: isAllDay,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8275,6 +8422,8 @@ class $$ItemsTableTableManager
                 Value<String?> areaId = const Value.absent(),
                 Value<ActionPriority?> priority = const Value.absent(),
                 Value<String?> sectionId = const Value.absent(),
+                Value<bool> isAppointment = const Value.absent(),
+                Value<bool> isAllDay = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ItemsCompanion.insert(
                 id: id,
@@ -8309,6 +8458,8 @@ class $$ItemsTableTableManager
                 areaId: areaId,
                 priority: priority,
                 sectionId: sectionId,
+                isAppointment: isAppointment,
+                isAllDay: isAllDay,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

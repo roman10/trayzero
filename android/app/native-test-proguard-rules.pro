@@ -35,3 +35,15 @@
 -keep class app.cleartray.CleartrayInboxWidgetProvider { *; }
 -keep class app.cleartray.InboxFontScaleJob { *; }
 -keep class app.cleartray.InboxFontScaleJob$* { *; }
+
+# The test APK links to Kotlin runtime methods and app members that the
+# standalone app may not call. Keep their linkage across the two R8 runs.
+-keep class kotlin.** { *; }
+-keep class es.antonborri.home_widget.HomeWidgetPlugin { *; }
+-keep class es.antonborri.home_widget.HomeWidgetPlugin$Companion { *; }
+-keep class app.cleartray.AppShortcuts { *; }
+-keep class app.cleartray.ExternalQueue { *; }
+-keep class app.cleartray.WidgetCaptureActivity { *; }
+-keep class app.cleartray.InboxListWidgetProvider$* { *; }
+-keep class app.cleartray.AppShortcutsTest { *; }
+-keep class app.cleartray.ExternalCaptureQueueTest { *; }

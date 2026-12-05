@@ -8,6 +8,7 @@ import '../../domain/context_names.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
+import '../common/adaptive_sheet.dart';
 import '../common/error_view.dart';
 import '../common/fab_clearance.dart';
 import '../settings/settings_tiles.dart';
@@ -27,7 +28,8 @@ const _iconChoices = <String, IconData>{
   'coffee': Icons.local_cafe_outlined,
 };
 
-const _colorChoices = <int>[
+/// The colours a context can take; a context made inline gets the next one.
+const contextColorChoices = <int>[
   0xFF1E88E5,
   0xFF6D4C41,
   0xFFE53935,
@@ -108,12 +110,12 @@ class ContextsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final ctrl = TextEditingController(text: existing?.name ?? '@');
     var icon = existing?.icon ?? 'label';
-    var color = existing?.color ?? _colorChoices.first;
+    var color = existing?.color ?? contextColorChoices.first;
     final brightness = Theme.of(context).brightness;
     final contexts = await ref.read(contextsProvider.future);
     bool taken() => isContextNameTaken(ctrl.text, contexts, editing: existing);
     if (!context.mounted) return;
-    final result = await showModalBottomSheet<_ContextEdit>(
+    final result = await showAdaptiveSheet<_ContextEdit>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -199,7 +201,7 @@ class ContextsScreen extends ConsumerWidget {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      for (final c in _colorChoices)
+                      for (final c in contextColorChoices)
                         InkWell(
                           onTap: () => setState(() => color = c),
                           borderRadius: BorderRadius.circular(20),

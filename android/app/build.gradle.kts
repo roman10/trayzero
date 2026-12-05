@@ -1,3 +1,4 @@
+import com.android.build.gradle.internal.tasks.L8DexDesugarLibTask
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -139,6 +140,20 @@ dependencies {
     }
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:rules:1.6.1")
+}
+
+// AGP generates independently optimized desugared libraries in both APKs.
+// Instrumentation can load the test APK's j$ classes first, so both copies
+// must expose the same methods. Keep only this library intact for native CI;
+// R8 still shrinks the app and its plugins under the production rules.
+if (providers.gradleProperty("nativeTestBuildType").orNull == "release") {
+    tasks.withType<L8DexDesugarLibTask>().configureEach {
+        keepRulesConfigurations.addAll(
+            "-keep class j$.** { *; }",
+            "-dontobfuscate",
+            "-dontoptimize",
+        )
+    }
 }
 
 flutter {

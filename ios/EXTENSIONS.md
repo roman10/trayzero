@@ -55,7 +55,7 @@ project migration churn (`objectVersion` 60 → 54, `LastUpgradeCheck`,
      `WidgetBundle`), `TrayzeroTodayWidget.swift` (iOS 17+), and
      `TrayzeroCaptureControl.swift` (iOS 18+).
    - `Localizable.strings` (Runner and widget) and `AppShortcuts.strings`
-     (Runner) are added as variant groups for en, de, es, fr, ja, ko, pt, ru,
+     (Runner) are added as variant groups for en, de, es, fr, ja, ko, pl, pt, ru,
      zh-Hans, and zh-Hant, and those regions are added to `knownRegions`.
 5. Adds both as target dependencies of Runner and embeds them via a new
    `Embed App Extensions` copy-files phase. The phase is inserted **before**
@@ -142,6 +142,7 @@ procedure is preserved below in case something blocks the script.
    - `Info.plist`
    - `MainInterface.storyboard`
    - `ShareExtension.entitlements`
+   - Add `ios/TrayzeroShared/TrayzeroShared.swift` to the target’s Compile Sources.
 4. Target → **Signing & Capabilities** → `+ Capability` → **App Groups** →
    tick `group.app.cleartray`.
 
@@ -157,8 +158,9 @@ Expected: build succeeds. Run on a device / simulator:
 
 - Add the **Trayzero Inbox** widget to the home screen → it should show the live
   inbox count from the running app.
-- Open Safari → Share → **Add to Trayzero** → host app should open with the URL
-  pre-filled in the capture sheet.
+- In Safari, choose Share → **Trayzero** → **Post**. Open Trayzero and check
+  that the URL is in Inbox. Share two URLs before opening Trayzero to confirm
+  both arrive once.
 
 ## 5. Troubleshooting
 
@@ -166,7 +168,7 @@ Expected: build succeeds. Run on a device / simulator:
   file is wrong or the App Group was created in a different Apple Dev team.
 - Widget shows `0` even though the inbox isn't empty → the host app and the
   widget extension must share the same App Group ID **`group.app.cleartray`**.
-- Share extension opens but host app doesn't pick up the text → the
-  `ShareKey` / URL scheme used by `receive_sharing_intent` must match. The
-  Swift code uses `ShareMedia-app.cleartray` which is the plugin's expected
-  default for bundle id `app.cleartray`.
+- If shared text never appears in Trayzero, check that both targets have the
+  same App Group entitlement. The extension writes to
+  `external-queue/shared_text_captures.json` in the group container. Trayzero
+  imports that queue on launch and resume.

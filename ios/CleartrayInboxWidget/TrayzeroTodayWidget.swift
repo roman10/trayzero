@@ -21,6 +21,8 @@ struct TodayEntry: TimelineEntry {
     /// Today is turned off in the app's settings.
     var off = false
     var isPreview = false
+    /// Appearance › Widget text is Compact: smaller text and shorter rows.
+    var compact = TrayzeroShared.compactWidgetText
 
     var pendingCount: Int {
         rows.filter(\.pending).count
@@ -147,6 +149,10 @@ struct TrayzeroTodayWidgetView: View {
     private static let planURL = URL(string: "cleartray://plan")!
     private static let settingsURL = URL(string: "cleartray://settings")!
     private static let completionTarget: CGFloat = 44
+    /// Compact rows are 25% shorter. The checkbox keeps its 44pt width.
+    private static let compactRowHeight: CGFloat = 33
+
+    private var rowHeight: CGFloat { entry.compact ? Self.compactRowHeight : Self.completionTarget }
 
     /// Brand accent, lighter in dark mode (matches the Android widget).
     private static let brand = Color(UIColor { traits in
@@ -184,7 +190,7 @@ struct TrayzeroTodayWidgetView: View {
         widgetLink(to: Self.todayURL) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text("Today")
-                    .font(.headline)
+                    .font(entry.compact ? .subheadline.weight(.semibold) : .headline)
                     .foregroundStyle(Self.brand)
                 Spacer(minLength: 0)
                 if entry.done > 0 {
@@ -202,7 +208,7 @@ struct TrayzeroTodayWidgetView: View {
     }
 
     private func taskList(showing count: Int) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: entry.compact ? 2 : 3) {
             header
             if count > 0 {
                 VStack(alignment: .leading, spacing: 0) {
@@ -240,11 +246,11 @@ struct TrayzeroTodayWidgetView: View {
             }
             widgetLink(to: itemURL(row.id)) {
                 Text(row.title)
-                    .font(.subheadline)
+                    .font(entry.compact ? .footnote : .subheadline)
                     .lineLimit(1)
                     .strikethrough(row.pending)
                     .foregroundStyle(row.pending ? .secondary : .primary)
-                    .frame(maxWidth: .infinity, minHeight: Self.completionTarget, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
                     .contentShape(Rectangle())
             }
         }
@@ -252,9 +258,9 @@ struct TrayzeroTodayWidgetView: View {
 
     private func checkmark(_ row: TodayRow) -> some View {
         Image(systemName: row.pending ? "checkmark.circle.fill" : "circle")
-            .font(.title3)
+            .font(entry.compact ? .body : .title3)
             .foregroundStyle(row.pending ? Self.brand.opacity(0.6) : Self.brand)
-            .frame(width: Self.completionTarget, height: Self.completionTarget)
+            .frame(width: Self.completionTarget, height: rowHeight)
             .contentShape(Rectangle())
     }
 

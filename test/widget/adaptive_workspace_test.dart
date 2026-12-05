@@ -3,6 +3,7 @@ import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:cleartray/app/router.dart';
 import 'package:cleartray/application/providers.dart';
+import 'package:cleartray/core/platform_capabilities.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
 import 'package:cleartray/features/projects/projects_screen.dart';
 import 'package:cleartray/features/shell/app_shell.dart';
@@ -245,6 +246,49 @@ void main() {
       expect(find.byType(ProjectDetailScreen), findsNothing);
       expect(find.byType(ProjectsScreen), findsOneWidget);
     },
+  );
+
+  testWidgets(
+    'desktop side-pane editor closes with × and keeps back when alone',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final container = await routerApp(tester);
+      final router = container.read(routerProvider);
+      router.go('/projects');
+      await settle(tester);
+      unawaited(router.push('/item/a?project=p'));
+      await settle(tester);
+      final appBar = find.ancestor(
+        of: find.text('Edit'),
+        matching: find.byType(AppBar),
+      );
+      Finder inEditorBar(Type type) =>
+          find.descendant(of: appBar, matching: find.byType(type));
+
+      final desktop = isDesktop;
+      expect(inEditorBar(CloseButton), desktop ? findsOneWidget : findsNothing);
+      expect(inEditorBar(BackButton), desktop ? findsNothing : findsOneWidget);
+
+      // A lone editor (no list beside it) keeps the back arrow everywhere.
+      await tester.binding.setSurfaceSize(const Size(400, 1000));
+      await settle(tester);
+      expect(inEditorBar(CloseButton), findsNothing);
+      expect(inEditorBar(BackButton), findsOneWidget);
+
+      await tester.binding.setSurfaceSize(const Size(900, 1000));
+      await settle(tester);
+      if (desktop) {
+        await tester.tap(inEditorBar(CloseButton));
+        await settle(tester);
+        expect(find.byType(ItemEditScreen), findsNothing);
+      }
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
   );
 
   testWidgets('selected completed task remains visible in project context', (

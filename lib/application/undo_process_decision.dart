@@ -26,8 +26,8 @@ final class UndoProcessDecision {
   final UndoComplete _undoComplete;
   final ReferenceSectionRepository _referenceSections;
 
-  /// [spawnedRecurrenceId] is the value `ProcessInboxDecisionUseCase`
-  /// returned for [DoItNowDecision].
+  /// [spawnedRecurrenceId] comes from the [ProcessingResult] returned for
+  /// [DoItNowDecision].
   Future<void> call(
     Item original,
     ProcessingDecision decision, {

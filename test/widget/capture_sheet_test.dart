@@ -10,6 +10,7 @@ import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/capture/capture_sheet.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -20,11 +21,14 @@ class ControlledItemRepository extends ItemRepository {
   Completer<void>? gate;
   bool fail = false;
 
+  /// Fails the write with this 1-based attempt number.
+  int? failAt;
+
   @override
   Future<void> upsert(Item item) async {
     attempts.add(item);
     await gate?.future;
-    if (fail) throw StateError('write failed');
+    if (fail || attempts.length == failAt) throw StateError('write failed');
     await super.upsert(item);
   }
 }
@@ -213,10 +217,12 @@ void main() {
     final save = tester
         .widget<FilledButton>(find.byType(FilledButton))
         .onPressed!;
-    final submit = tester.widget<TextField>(getTitle()).onSubmitted!;
     save();
     save();
-    submit('Buy groceries');
+    // ⌘↩ saves from either field; Enter alone adds a line.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pump();
     expect(items.attempts, hasLength(1));
     expect(
@@ -291,11 +297,12 @@ void main() {
       await tester.pump();
       expect(find.text('Enter something to capture'), findsNothing);
 
-      // Keyboard Done explains why, inside the sheet rather than in a
-      // snackbar hidden beneath it, and keeps the keyboard up.
-      await tester.showKeyboard(getTitle());
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      // Enter on a blank title explains why, inside the sheet rather than
+      // in a snackbar hidden beneath it, keeps the keyboard up, and adds no
+      // empty line.
+      await tester.enterText(getTitle(), '   \n');
       await tester.pump();
+      expect(tester.widget<TextField>(getTitle()).controller!.text, '   ');
       expect(
         find.descendant(
           of: find.byType(CaptureSheet),
@@ -514,11 +521,12 @@ void main() {
       final finish = tester
           .widget<FilledButton>(find.byType(FilledButton))
           .onPressed!;
-      final submit = tester.widget<TextField>(getTitle()).onSubmitted!;
       addMore();
       addMore();
       finish();
-      submit('Save once');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await tester.pump();
       expect(items.attempts, hasLength(1));
       expect(
@@ -627,8 +635,7 @@ void main() {
     );
     await tester.tap(find.text('Add & continue'));
     await tester.pump();
-    await tester.showKeyboard(getTitle());
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.enterText(getTitle(), '   \n');
     await tester.pump();
     expect(items.attempts, isEmpty);
     expect(
@@ -793,18 +800,27 @@ void main() {
   group('quick-capture parsing (ADR 0007)', () {
     setUp(() async {
       final c = env.container();
-      await c.read(contextRepositoryProvider).upsert(
-        const GtdContext(id: 'c-phone', name: '@phone', icon: 'phone', color: 0),
-      );
-      await c.read(projectRepositoryProvider).upsert(
-        Project(
-          id: 'p-garage',
-          title: 'Clean the garage',
-          status: ProjectStatus.active,
-          createdAt: env.clock.now(),
-          updatedAt: env.clock.now(),
-        ),
-      );
+      await c
+          .read(contextRepositoryProvider)
+          .upsert(
+            const GtdContext(
+              id: 'c-phone',
+              name: '@phone',
+              icon: 'phone',
+              color: 0,
+            ),
+          );
+      await c
+          .read(projectRepositoryProvider)
+          .upsert(
+            Project(
+              id: 'p-garage',
+              title: 'Clean the garage',
+              status: ProjectStatus.active,
+              createdAt: env.clock.now(),
+              updatedAt: env.clock.now(),
+            ),
+          );
     });
 
     testWidgets('shows what was recognized and saves it on the Inbox Item', (
@@ -870,10 +886,9 @@ void main() {
       expect(captured!.title, 'Ask about budget');
       final all = await tags.all();
       expect(all.map((t) => t.name), ['Alice', 'garden']);
-      expect(
-        (await tags.tagIdsFor(captured!.id)).toSet(),
-        {for (final t in all) t.id},
-      );
+      expect((await tags.tagIdsFor(captured!.id)).toSet(), {
+        for (final t in all) t.id,
+      });
     });
 
     testWidgets('dates are not parsed in other languages', (tester) async {
@@ -910,44 +925,49 @@ void main() {
   group('discard guard', () {
     Finder sheetTitle() => find.text('Brain dump');
 
-    testWidgets('an empty sheet closes at once from the close button and barrier',
-        (tester) async {
-      await openCapture(tester);
-      await tester.tap(find.byTooltip('Cancel'));
-      await tester.pumpAndSettle();
-      expect(sheetTitle(), findsNothing);
-      expect(find.text('Discard this capture?'), findsNothing);
+    testWidgets(
+      'an empty sheet closes at once from the close button and barrier',
+      (tester) async {
+        await openCapture(tester);
+        await tester.tap(find.byTooltip('Cancel'));
+        await tester.pumpAndSettle();
+        expect(sheetTitle(), findsNothing);
+        expect(find.text('Discard this capture?'), findsNothing);
 
-      await tester.tap(find.text('Open capture'));
-      await tester.pumpAndSettle();
-      await tester.tapAt(const Offset(10, 10)); // scrim above the sheet
-      await tester.pumpAndSettle();
-      expect(sheetTitle(), findsNothing);
-      expect(find.text('Discard this capture?'), findsNothing);
-    });
+        await tester.tap(find.text('Open capture'));
+        await tester.pumpAndSettle();
+        await tester.tapAt(const Offset(10, 10)); // scrim above the sheet
+        await tester.pumpAndSettle();
+        expect(sheetTitle(), findsNothing);
+        expect(find.text('Discard this capture?'), findsNothing);
+      },
+    );
 
-    testWidgets('typed text asks first; Keep editing keeps the sheet and text',
-        (tester) async {
-      await openCapture(tester);
-      await tester.enterText(getTitle(), 'Precious idea');
-      await tester.pumpAndSettle();
+    testWidgets(
+      'typed text asks first; Keep editing keeps the sheet and text',
+      (tester) async {
+        await openCapture(tester);
+        await tester.enterText(getTitle(), 'Precious idea');
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Cancel'));
-      await tester.pumpAndSettle();
-      expect(find.text('Discard this capture?'), findsOneWidget);
+        await tester.tap(find.byTooltip('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard this capture?'), findsOneWidget);
 
-      await tester.tap(find.text('Keep editing'));
-      await tester.pumpAndSettle();
-      expect(find.text('Discard this capture?'), findsNothing);
-      expect(sheetTitle(), findsOneWidget);
-      expect(
-        tester.widget<TextField>(getTitle()).controller!.text,
-        'Precious idea',
-      );
-    });
+        await tester.tap(find.text('Keep editing'));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard this capture?'), findsNothing);
+        expect(sheetTitle(), findsOneWidget);
+        expect(
+          tester.widget<TextField>(getTitle()).controller!.text,
+          'Precious idea',
+        );
+      },
+    );
 
-    testWidgets('barrier tap and system back go through the same prompt',
-        (tester) async {
+    testWidgets('barrier tap and system back go through the same prompt', (
+      tester,
+    ) async {
       await openCapture(tester);
       await tester.enterText(getNotes(), 'Only notes typed');
       await tester.pumpAndSettle();
@@ -977,6 +997,258 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Discard this capture?'), findsNothing);
       expect(captured!.title, 'Saved idea');
+    });
+  });
+
+  group('brain dump', () {
+    testWidgets('one line keeps the single-item sheet unchanged', (
+      tester,
+    ) async {
+      await openCapture(tester, initialText: 'Call mom');
+      expect(find.text('Add to inbox'), findsOneWidget);
+      expect(find.textContaining('one per line'), findsNothing);
+      expect(find.text('Notes are added to each item'), findsNothing);
+      final field = tester.widget<TextField>(getTitle());
+      expect(field.textInputAction, TextInputAction.newline);
+      expect(field.maxLines, greaterThan(1));
+      await tester.tap(find.text('Add to inbox'));
+      await tester.pumpAndSettle();
+      expect(items.attempts.single.title, 'Call mom');
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets(
+      'each line becomes an Item with its own details; Undo removes them',
+      (tester) async {
+        await openCapture(tester);
+        await tester.enterText(
+          getTitle(),
+          'Call mom\n\n  Pay rent due tomorrow \nWater plants +home\n',
+        );
+        await tester.enterText(getNotes(), 'From the morning dump');
+        await tester.pump();
+        expect(find.text('3 items, one per line'), findsOneWidget);
+        expect(find.text('Add 3 to inbox'), findsOneWidget);
+        expect(find.text('Notes are added to each item'), findsOneWidget);
+
+        await tester.tap(find.text('Add 3 to inbox'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CaptureSheet), findsNothing);
+        expect(items.attempts.map((i) => i.title), [
+          'Call mom',
+          'Pay rent',
+          'Water plants',
+        ]);
+        expect(items.attempts.map((i) => i.dueAt != null), [
+          false,
+          true,
+          false,
+        ]);
+        expect(items.attempts.map((i) => i.notes).toSet(), {
+          'From the morning dump',
+        });
+        final tags = TagRepository(env.db);
+        expect(await tags.tagIdsFor(items.attempts.first.id), isEmpty);
+        expect(await tags.tagIdsFor(items.attempts.last.id), hasLength(1));
+        expect(await items.allActive(), hasLength(3));
+        expect(captured!.id, items.attempts.last.id);
+
+        expect(find.text('3 items added to inbox'), findsOneWidget);
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(await items.allActive(), isEmpty);
+        expect(tester.takeException(), null);
+      },
+    );
+
+    testWidgets('Keep as one joins the lines into a single Item', (
+      tester,
+    ) async {
+      await openCapture(tester);
+      await tester.enterText(getTitle(), 'Buy milk\neggs\nbread');
+      await tester.pump();
+      await tester.tap(find.text('Keep as one'));
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(getTitle()).controller!.text,
+        'Buy milk, eggs, bread',
+      );
+      expect(find.textContaining('one per line'), findsNothing);
+      // Just chosen: no offer to split it straight back.
+      expect(find.textContaining('Split at commas'), findsNothing);
+      expect(find.text('Add to inbox'), findsOneWidget);
+      await tester.tap(find.text('Add to inbox'));
+      await tester.pumpAndSettle();
+      expect(items.attempts.single.title, 'Buy milk, eggs, bread');
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('commas only suggest a split; Split puts parts on lines', (
+      tester,
+    ) async {
+      await openCapture(tester);
+      await tester.enterText(getTitle(), 'Call mom, dentist, renew passport');
+      await tester.pump();
+      expect(find.text('Split at commas into 3?'), findsOneWidget);
+      expect(find.text('Add to inbox'), findsOneWidget);
+
+      await tester.tap(find.text('Split'));
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(getTitle()).controller!.text,
+        'Call mom\ndentist\nrenew passport',
+      );
+      expect(find.text('3 items, one per line'), findsOneWidget);
+      expect(find.text('Add 3 to inbox'), findsOneWidget);
+      expect(tester.widget<TextField>(getTitle()).focusNode!.hasFocus, true);
+    });
+
+    testWidgets('a task with commas is saved as one Item unless split', (
+      tester,
+    ) async {
+      await openCapture(tester, initialText: 'Buy milk, eggs, bread');
+      await tester.tap(find.text('Add to inbox'));
+      await tester.pumpAndSettle();
+      expect(items.attempts.single.title, 'Buy milk, eggs, bread');
+    });
+
+    testWidgets(
+      'Add & continue saves every line and offers Undo in the sheet',
+      (tester) async {
+        await openCapture(tester);
+        await tester.enterText(getTitle(), 'First\nSecond');
+        await tester.pump();
+        await tester.tap(find.text('Add & continue'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CaptureSheet), findsOneWidget);
+        expect(tester.widget<TextField>(getTitle()).controller!.text, isEmpty);
+        expect(find.text('2 items added to inbox'), findsOneWidget);
+        expect(await items.allActive(), hasLength(2));
+
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(await items.allActive(), isEmpty);
+        expect(find.text('2 items added to inbox'), findsNothing);
+        expect(find.byTooltip('Cancel'), findsOneWidget);
+
+        await tester.enterText(getTitle(), 'Third');
+        await tester.pump();
+        await tester.tap(find.text('Add & continue'));
+        await tester.pumpAndSettle();
+        // A single Item is not offered an inline Undo.
+        expect(find.text('1 item added to inbox'), findsOneWidget);
+        expect(find.text('Undo'), findsNothing);
+        await tester.tap(find.byTooltip('Done'));
+        await tester.pumpAndSettle();
+        expect((await items.allActive()).single.title, 'Third');
+        expect(captured!.title, 'Third');
+      },
+    );
+
+    testWidgets('a failed save keeps only the lines not yet saved', (
+      tester,
+    ) async {
+      items.failAt = 2;
+      await openCapture(tester, initialText: 'One\nTwo\nThree');
+      await tester.tap(find.text('Add 3 to inbox'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text("Couldn't save your changes. Please try again."),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<TextField>(getTitle()).controller!.text,
+        'Two\nThree',
+      );
+      expect(find.text('1 item added to inbox'), findsOneWidget);
+
+      items.failAt = null;
+      await tester.tap(find.text('Add 2 to inbox'));
+      await tester.pumpAndSettle();
+      final saved = await items.allActive();
+      expect(saved, hasLength(3));
+      expect(saved.map((i) => i.title).toSet(), {'One', 'Two', 'Three'});
+    });
+
+    testWidgets('⌘↩ saves; a repeated recognition shows one chip', (
+      tester,
+    ) async {
+      await openCapture(tester);
+      await tester.enterText(getTitle(), 'Water plants +home\nSweep +home');
+      await tester.pump();
+      expect(find.byType(InputChip), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      expect(items.attempts.map((i) => i.title), ['Water plants', 'Sweep']);
+    });
+
+    for (final locale in const [Locale('de'), Locale('ru'), Locale('ja')]) {
+      testWidgets('notice and actions stay usable in $locale at 3x', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await openCapture(
+          tester,
+          initialText: 'Eins\nZwei\nDrei\nVier\nFünf\nSechs\nSieben\nAcht',
+          locale: locale,
+          textScaler: const TextScaler.linear(3),
+        );
+        expect(tester.takeException(), null);
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(CaptureSheet)),
+        );
+        expect(find.text(l10n.captureSplitNotice(8)), findsOneWidget);
+        expect(find.text(l10n.captureSubmitCount(8)), findsOneWidget);
+        final keep = find.text(l10n.captureKeepAsOne);
+        await tester.ensureVisible(keep);
+        await tester.pumpAndSettle();
+        await tester.tap(keep);
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.captureSplitNotice(8)), findsNothing);
+        expect(tester.takeException(), null);
+      });
+    }
+  });
+
+  group('external capture page', () {
+    Future<void> openPage(WidgetTester tester, String text) async {
+      await pumpApp(
+        tester,
+        _CapturePageHost(initialText: text),
+        env: env,
+        extraOverrides: [itemRepositoryProvider.overrideWithValue(items)],
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a brain dump shows only its Undo snackbar on close', (
+      tester,
+    ) async {
+      await openPage(tester, 'One\nTwo');
+      await tester.tap(find.text('Add 2 to inbox'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CaptureSheet), findsNothing);
+      expect(find.text('2 items added to inbox'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      // No session summary queued behind the Undo snackbar.
+      expect(find.byType(SnackBar), findsNothing);
+      expect(await items.allActive(), isEmpty);
+    });
+
+    testWidgets('a single capture still gets the session summary', (
+      tester,
+    ) async {
+      await openPage(tester, 'One');
+      await tester.tap(find.text('Add to inbox'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 item added to inbox'), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
     });
   });
 
@@ -1010,4 +1282,28 @@ void main() {
     expect(appendDictation('Call ', 'hello'), 'Call hello');
     expect(appendDictation('Call\n', 'hello'), 'Call\nhello');
   });
+}
+
+/// Hosts [CapturePage] the way the router does: a page over the Inbox.
+class _CapturePageHost extends StatefulWidget {
+  const _CapturePageHost({required this.initialText});
+
+  final String initialText;
+
+  @override
+  State<_CapturePageHost> createState() => _CapturePageHostState();
+}
+
+class _CapturePageHostState extends State<_CapturePageHost> {
+  late List<Page<Object?>> _pages = [
+    const MaterialPage(child: Scaffold(body: Text('Inbox'))),
+    CapturePage(initialText: widget.initialText),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Navigator(
+    pages: _pages,
+    onDidRemovePage: (page) =>
+        setState(() => _pages = [..._pages]..remove(page)),
+  );
 }

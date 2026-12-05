@@ -106,6 +106,7 @@ void main() {
         } else {
           final ordinal = find.byType(DropdownButton<int>).first;
           await tester.ensureVisible(ordinal);
+          await tester.pumpAndSettle();
           await tester.tap(ordinal);
           await tester.pumpAndSettle();
           final last = find.text(l10n.repeatLast);

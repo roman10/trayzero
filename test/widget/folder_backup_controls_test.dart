@@ -29,6 +29,7 @@ void main() {
             files: files,
             clock: env.clock,
             changes: const Stream.empty(),
+            encode: encodeSnapshotNow,
             export: () async => {'version': 6, 'items': <Object>[]},
           ),
         ),

@@ -1,6 +1,6 @@
 # ADR 0008 — Importing from other task apps
 
-- Status: Accepted (tag mapping amended by ADR 0010)
+- Status: Accepted (tag mapping amended by ADR 0010; TaskPaper escapes, `@parallel(false)` and project `@due` added by ADR 0017)
 - Date: 2026-10-26
 
 ## Context

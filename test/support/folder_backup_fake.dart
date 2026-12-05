@@ -1,6 +1,14 @@
 import 'dart:async';
 
+import 'package:cleartray/application/automatic_folder_backup.dart';
 import 'package:cleartray/core/folder_backup.dart';
+
+/// [encodeSnapshot] without a background isolate, which never completes
+/// under fake-async widget tests and finishes too late for zero-delay settles.
+Future<EncodedSnapshot> encodeSnapshotNow(
+  Map<String, Object?> snapshot,
+  String? known,
+) async => encodeSnapshot(snapshot, known);
 
 class MemoryFolderBackupPreferences implements FolderBackupPreferences {
   FolderBackupSettings settings = const FolderBackupSettings();

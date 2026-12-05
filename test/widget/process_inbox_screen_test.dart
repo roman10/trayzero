@@ -1,15 +1,20 @@
 import 'dart:async';
 
+import 'package:cleartray/app/router.dart';
 import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/data/db/database.dart';
+import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/features/process/edit_captured_sheet.dart';
 import 'package:cleartray/features/process/process_inbox_screen.dart';
+import 'package:cleartray/features/projects/project_detail_screen.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -32,6 +37,23 @@ class _GatedItems extends ItemRepository {
   Future<void> upsert(Item item) async {
     await gate.future;
     await super.upsert(item);
+  }
+}
+
+Future<void> _tapStep(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _reachTimingStep(WidgetTester tester) async {
+  for (final label in [
+    'Yes — there is something to do',
+    'No — keep clarifying',
+    "No — it's on me",
+    'Yes — single next action',
+  ]) {
+    await _tapStep(tester, find.text(label));
   }
 }
 
@@ -87,7 +109,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('Call the dentist'), findsOneWidget);
-    expect(find.text('File in…'), findsOneWidget);
+    expect(find.text('New section…'), findsOneWidget);
     expect(find.text('CAPTURED'), findsOneWidget);
     expect(find.text('Is this actionable?'), findsOneWidget);
     expect(find.text('Step 1 of 6'), findsOneWidget);
@@ -146,41 +168,62 @@ void main() {
     expect(find.textContaining('trashed 1'), findsOneWidget);
   });
 
-  testWidgets('File in can cancel, file to a section and undo', (tester) async {
+  testWidgets(
+    'with sections, reference asks: cancel, file to a section, undo',
+    (tester) async {
+      await items.upsert(anItem(id: 'a', title: 'Teardrop'));
+      await env.db
+          .into(env.db.referenceSections)
+          .insert(const ReferenceSectionRow(id: 'songs', name: 'Songs'));
+      await pumpApp(tester, const ProcessInboxScreen(), env: env);
+      await tester.pumpAndSettle();
+      // One button, no adjacent unsectioned shortcut to tap by mistake.
+      expect(find.text('New section…'), findsNothing);
+      await tester.tap(find.text('No — keep as reference'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect((await items.getById('a'))!.status, ItemStatus.inbox);
+      await tester.tap(find.text('No — keep as reference'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Songs'));
+      await tester.pumpAndSettle();
+      expect(
+        (await env.db.select(env.db.referenceFilings).getSingle()).sectionId,
+        'songs',
+      );
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(await env.db.select(env.db.referenceFilings).get(), isEmpty);
+      expect((await items.getById('a'))!.status, ItemStatus.inbox);
+    },
+  );
+
+  testWidgets('with sections, Unfiled files the reference unsectioned', (
+    tester,
+  ) async {
     await items.upsert(anItem(id: 'a', title: 'Teardrop'));
     await env.db
         .into(env.db.referenceSections)
         .insert(const ReferenceSectionRow(id: 'songs', name: 'Songs'));
     await pumpApp(tester, const ProcessInboxScreen(), env: env);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('File in…'));
+    await tester.tap(find.text('No — keep as reference'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.text('Unfiled'));
     await tester.pumpAndSettle();
-    expect((await items.getById('a'))!.status, ItemStatus.inbox);
-    await tester.tap(find.text('File in…'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Songs'));
-    await tester.pumpAndSettle();
-    expect(
-      (await env.db.select(env.db.referenceFilings).getSingle()).sectionId,
-      'songs',
-    );
-    await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
+    expect((await items.getById('a'))!.status, ItemStatus.reference);
     expect(await env.db.select(env.db.referenceFilings).get(), isEmpty);
-    expect((await items.getById('a'))!.status, ItemStatus.inbox);
+    expect(await env.db.select(env.db.referenceSections).get(), hasLength(1));
   });
 
-  testWidgets('File in creates the first section when none exist', (
+  testWidgets('New section… names the first section and files into it', (
     tester,
   ) async {
     await items.upsert(anItem(id: 'a', title: 'Teardrop'));
     await pumpApp(tester, const ProcessInboxScreen(), env: env);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('File in…'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('New section'));
+    await tester.tap(find.text('New section…'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Songs');
     await tester.pump();
@@ -202,7 +245,7 @@ void main() {
         .insert(const ReferenceSectionRow(id: 'songs', name: 'Songs'));
     await pumpApp(tester, const ProcessInboxScreen(), env: env);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('File in…'));
+    await tester.tap(find.text('No — keep as reference'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New section'));
     await tester.pumpAndSettle();
@@ -266,6 +309,299 @@ void main() {
     expect(find.text('Is this a single physical action?'), findsOneWidget);
   });
 
+  testWidgets('Calendar filing saves the chosen date, repeat and details', (
+    tester,
+  ) async {
+    await ContextRepository(env.db).upsert(
+      const GtdContext(id: 'phone', name: '@phone', icon: 'phone', color: 0),
+    );
+    await ProjectRepository(env.db).upsert(
+      Project(
+        id: 'offsite',
+        title: 'Offsite',
+        status: ProjectStatus.active,
+        createdAt: env.clock.now(),
+        updatedAt: env.clock.now(),
+      ),
+    );
+    final due = DateTime(2026, 5, 14, 10);
+    await items.upsert(anItem(id: 'a', title: 'Call the venue'));
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+
+    await _tapStep(tester, find.text('Schedule on the calendar'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text('Weekly'));
+    expect(find.text('Add details'), findsOneWidget);
+    expect(find.textContaining('10:00'), findsOneWidget);
+    expect(find.text('Weekly'), findsOneWidget);
+    expect((await items.getById('a'))!.status, ItemStatus.inbox);
+
+    await _tapStep(tester, find.widgetWithText(ChoiceChip, '@phone'));
+    await _tapStep(tester, find.widgetWithText(ChoiceChip, 'Offsite'));
+    await _tapStep(tester, find.byKey(const Key('more-details-toggle')));
+    await _tapStep(tester, find.widgetWithText(ChoiceChip, 'High'));
+    await _tapStep(tester, find.widgetWithText(ChoiceChip, '15 min'));
+    await _tapStep(tester, find.text('File to calendar'));
+
+    final filed = (await items.getById('a'))!;
+    expect(filed.status, ItemStatus.calendar);
+    expect(filed.dueAt, due);
+    expect(filed.deferUntil, isNull);
+    expect(filed.recurrence, Recurrence.weekly);
+    expect(filed.contextId, 'phone');
+    expect(filed.projectId, 'offsite');
+    expect(filed.energy, Energy.high);
+    expect(filed.timeEstimateMinutes, 15);
+    // Just show up is off unless chosen (ADR 0016).
+    expect(filed.isAppointment, isFalse);
+    expect(env.scheduler.scheduled.map((reminder) => reminder.at), [due]);
+  });
+
+  testWidgets('Just show up files the Calendar item as an appointment', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Dentist checkup',
+      ).copyWith(dueAt: DateTime(2026, 5, 19, 10)),
+    );
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.textContaining('On calendar'));
+
+    final toggle = find.byKey(const Key('process-appointment-switch'));
+    expect(toggle, findsOneWidget);
+    expect(find.text('Done when it’s over'), findsOneWidget);
+    // Time estimate stays available under More details.
+    await _tapStep(tester, find.byKey(const Key('more-details-toggle')));
+    expect(find.widgetWithText(ChoiceChip, '15 min'), findsOneWidget);
+    await _tapStep(tester, toggle);
+    await _tapStep(tester, find.text('File to calendar'));
+
+    final filed = (await items.getById('a'))!;
+    expect(filed.status, ItemStatus.calendar);
+    expect(filed.isAppointment, isTrue);
+  });
+
+  testWidgets('All day files the captured Calendar date as all day', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Bank holiday',
+      ).copyWith(dueAt: DateTime(2026, 5, 19, 10)),
+    );
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.textContaining('On calendar'));
+
+    final toggle = find.byKey(const Key('process-all-day-switch'));
+    expect(toggle, findsOneWidget);
+    expect(find.text('For a day, not a time'), findsOneWidget);
+    await _tapStep(tester, toggle);
+    await _tapStep(tester, find.text('File to calendar'));
+
+    final filed = (await items.getById('a'))!;
+    expect(filed.status, ItemStatus.calendar);
+    expect(filed.isAllDay, isTrue);
+    expect(filed.dueAt, DateTime(2026, 5, 19));
+    // Reminded at the morning hour instead of midnight.
+    expect(
+      env.scheduler.scheduled.map((reminder) => reminder.at),
+      contains(DateTime(2026, 5, 19, 9)),
+    );
+  });
+
+  testWidgets(
+    'Captured Calendar date keeps its rule and Undo restores details',
+    (tester) async {
+      final due = DateTime(2026, 5, 22);
+      await items.upsert(
+        anItem(id: 'a', title: 'Call the venue').copyWith(
+          dueAt: due,
+          recurrence: Recurrence.weekly,
+          recurrenceInterval: 2,
+          timeEstimateMinutes: 45,
+        ),
+      );
+      await pumpApp(tester, const ProcessInboxScreen(), env: env);
+      await tester.pumpAndSettle();
+      await _reachTimingStep(tester);
+
+      await _tapStep(tester, find.textContaining('On calendar'));
+      expect(find.text('Add details'), findsOneWidget);
+      expect(find.text('Every 2 weeks'), findsOneWidget);
+      final estimate = find.widgetWithText(ChoiceChip, '45 min');
+      expect(tester.widget<ChoiceChip>(estimate).selected, isTrue);
+      await _tapStep(tester, estimate);
+      await _tapStep(tester, find.text('File to calendar'));
+
+      final filed = (await items.getById('a'))!;
+      expect(filed.status, ItemStatus.calendar);
+      expect(filed.dueAt, due);
+      expect(filed.recurrence, Recurrence.weekly);
+      expect(filed.recurrenceInterval, 2);
+      expect(filed.timeEstimateMinutes, isNull);
+
+      await _tapStep(tester, find.text('Undo'));
+      final restored = (await items.getById('a'))!;
+      expect(restored.status, ItemStatus.inbox);
+      expect(restored.dueAt, due);
+      expect(restored.recurrenceInterval, 2);
+      expect(restored.timeEstimateMinutes, 45);
+    },
+  );
+
+  testWidgets('Clarify adds a deadline and time estimate to a Next Action', (
+    tester,
+  ) async {
+    await items.upsert(anItem(id: 'a', title: 'Draft slides'));
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.text('Available now'));
+
+    await _tapStep(tester, find.text('Due by'));
+    await _tapStep(tester, find.text('15'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.byKey(const Key('more-details-toggle')));
+    await _tapStep(tester, find.widgetWithText(ChoiceChip, '30 min'));
+    await _tapStep(tester, find.text('File as next action'));
+
+    final filed = (await items.getById('a'))!;
+    expect(filed.status, ItemStatus.nextAction);
+    // The time picker offers the next whole hour after the 9:00 clock.
+    expect(filed.dueAt, DateTime(2026, 5, 15, 10));
+    expect(filed.deferUntil, isNull);
+    expect(filed.timeEstimateMinutes, 30);
+    expect(
+      env.scheduler.scheduled.map((reminder) => reminder.at),
+      contains(filed.dueAt),
+    );
+  });
+
+  testWidgets('Clarify names a new context inline and files with it', (
+    tester,
+  ) async {
+    await ContextRepository(env.db).upsert(
+      const GtdContext(id: 'home', name: '@Home', icon: 'home', color: 0),
+    );
+    await items.upsert(anItem(id: 'a', title: 'Oil the mower'));
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.text('Available now'));
+
+    await _tapStep(tester, find.widgetWithText(ActionChip, 'New context'));
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), '@Garage');
+    await tester.pump();
+    await _tapStep(tester, find.widgetWithText(FilledButton, 'Add'));
+
+    final chip = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, '@Garage'),
+    );
+    expect(chip.selected, isTrue);
+    await _tapStep(tester, find.text('File as next action'));
+
+    final contexts = await ContextRepository(env.db).all();
+    expect(contexts.map((c) => c.name), ['@Home', '@Garage']);
+    expect((await items.getById('a'))!.contextId, contexts.last.id);
+  });
+
+  testWidgets('Clarify selects the existing context a typed name matches', (
+    tester,
+  ) async {
+    await ContextRepository(env.db).upsert(
+      const GtdContext(id: 'home', name: '@Home', icon: 'home', color: 0),
+    );
+    await items.upsert(anItem(id: 'a', title: 'Fix the tap'));
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.text('Available now'));
+
+    await _tapStep(tester, find.widgetWithText(ActionChip, 'New context'));
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'home');
+    await tester.pump();
+    await _tapStep(tester, find.widgetWithText(FilledButton, 'Add'));
+    await _tapStep(tester, find.text('File as next action'));
+
+    expect((await items.getById('a'))!.contextId, 'home');
+    expect(await ContextRepository(env.db).all(), hasLength(1));
+  });
+
+  testWidgets('Going back from Calendar details can file as a next action', (
+    tester,
+  ) async {
+    final start = DateTime(2026, 5, 19);
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Call the venue',
+      ).copyWith(dueAt: DateTime(2026, 5, 22), deferUntil: start),
+    );
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.textContaining('On calendar'));
+    expect(find.text("Doesn't repeat"), findsOneWidget);
+    await _tapStep(tester, find.byTooltip('Previous step'));
+    await _tapStep(tester, find.textContaining('Start on'));
+
+    expect(find.text('File to calendar'), findsNothing);
+    expect(find.byKey(const Key('process-appointment-switch')), findsNothing);
+    await _tapStep(tester, find.text('File as next action'));
+    final filed = (await items.getById('a'))!;
+    expect(filed.status, ItemStatus.nextAction);
+    expect(filed.dueAt, DateTime(2026, 5, 22));
+    expect(filed.deferUntil, start);
+  });
+
+  testWidgets('a new capture does not inherit an in-progress project', (
+    tester,
+  ) async {
+    final now = env.clock.now();
+    await items.upsert(
+      anItem(id: 'old', title: 'Call the venue', createdAt: now),
+    );
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.text('Available now'));
+    await _tapStep(tester, find.widgetWithText(ActionChip, 'New project'));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Project name'),
+      'Offsite',
+    );
+
+    await items.upsert(
+      anItem(
+        id: 'new',
+        title: 'Renew parking permit',
+        createdAt: now.add(const Duration(minutes: 1)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tapStep(tester, find.widgetWithText(FilledButton, 'Create'));
+    expect(find.text('Renew parking permit'), findsOneWidget);
+
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.text('Available now'));
+    final project = find.widgetWithText(ChoiceChip, 'Offsite');
+    expect(tester.widget<ChoiceChip>(project).selected, isFalse);
+    await _tapStep(tester, find.text('File as next action'));
+    expect((await items.getById('new'))!.projectId, isNull);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('Clarify previews inheritance and files a direct Area', (
     tester,
   ) async {
@@ -299,7 +635,7 @@ void main() {
       'No — keep clarifying',
       "No — it's on me",
       'Yes — single next action',
-      'No — do it as soon as I can',
+      'Available now',
     ]) {
       await tap(label);
     }
@@ -318,6 +654,8 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Semester · School'), findsOneWidget);
     await tap('Semester · School');
     await tap('Semester · Home');
+    // The inherited Area is previewed under More details.
+    await _tapStep(tester, find.byKey(const Key('more-details-toggle')));
     expect(find.text('Home (from project)'), findsOneWidget);
     await tap('Semester · Home');
     await tap('Semester · School');
@@ -375,34 +713,149 @@ void main() {
   });
 
   testWidgets(
-    '"This is a project" titles the first action in the app language',
+    'Create and continue files a Project without drafting an action',
     (tester) async {
       await items.upsert(anItem(id: 'a', title: 'Umzug planen'));
+      const locale = Locale('de');
       await pumpApp(
         tester,
         const ProcessInboxScreen(),
         env: env,
-        locale: const Locale('de'),
+        locale: locale,
       );
       await tester.pumpAndSettle();
-      final l10n = lookupAppLocalizations(const Locale('de'));
+      final l10n = lookupAppLocalizations(locale);
       for (final label in [
         l10n.actionableYes,
         l10n.processTwoMinNo,
         l10n.delegateNo,
         l10n.singleStepProject,
+        l10n.processCreateProjectAndContinue,
       ]) {
-        await tester.tap(find.text(label));
-        await tester.pumpAndSettle();
+        await _tapStep(tester, find.text(label));
       }
-      final action = (await items.getById('a'))!;
-      expect(action.status, ItemStatus.nextAction);
-      expect(action.title, 'Nächsten Schritt festlegen für „Umzug planen“');
+
+      final capture = (await items.getById('a'))!;
+      expect(capture.status, ItemStatus.project);
+      expect(capture.title, 'Umzug planen');
+      expect(find.text(l10n.processCompleteTitle), findsOneWidget);
       expect(
-        (await ProjectRepository(env.db).getById(action.projectId!))!.title,
-        'Umzug planen',
+        (await items.getForProject(capture.projectId!)).map((i) => i.status),
+        [ItemStatus.project],
       );
       await tester.pumpAndSettle(const Duration(seconds: 6));
+    },
+  );
+
+  testWidgets(
+    'Set up project adds a section and action with metadata, then resumes inbox',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 750));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final clock = env.clock.now();
+      await items.upsert(
+        anItem(id: 'a', title: 'Plan offsite', createdAt: clock),
+      );
+      await items.upsert(
+        anItem(
+          id: 'b',
+          title: 'Renew parking permit',
+          createdAt: clock.subtract(const Duration(minutes: 5)),
+        ),
+      );
+      final container = env.container();
+      final router = container.read(routerProvider);
+      addTearDown(router.dispose);
+      router.go('/process');
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            routerConfig: router,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Yes — there is something to do',
+        'No — keep clarifying',
+        "No — it's on me",
+        'No — this is a project',
+        'Create and set up project',
+      ]) {
+        await _tapStep(tester, find.text(label));
+      }
+
+      expect(find.byType(ProjectDetailScreen), findsOneWidget);
+      expect(find.text('Plan offsite'), findsOneWidget);
+      final projectId = (await items.getById('a'))!.projectId!;
+      expect((await items.getForProject(projectId)).map((i) => i.status), [
+        ItemStatus.project,
+      ]);
+
+      await _tapStep(tester, find.byKey(const Key('project-menu')));
+      await _tapStep(tester, find.text('Original capture'));
+      expect(
+        tester.widget<ItemEditScreen>(find.byType(ItemEditScreen)).itemId,
+        'a',
+      );
+      router.pop();
+      await tester.pumpAndSettle();
+      await _tapStep(tester, find.byKey(const Key('project-menu')));
+      await _tapStep(tester, find.text('Add section'));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Section name'),
+        'Venue',
+      );
+      await _tapStep(tester, find.widgetWithText(FilledButton, 'Add'));
+      expect(find.text('Venue'), findsOneWidget);
+
+      await _tapStep(tester, find.byTooltip('Add action to “Venue”'));
+      await tester.enterText(find.byType(TextField).last, 'Call the venue');
+      await _tapStep(tester, find.widgetWithText(FilledButton, 'Add'));
+
+      expect(find.byType(ItemEditScreen), findsOneWidget);
+      final more = find.byKey(const Key('more-details-toggle'));
+      await tester.scrollUntilVisible(
+        more,
+        240,
+        scrollable: find
+            .descendant(
+              of: find.byType(ItemEditScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await _tapStep(tester, more);
+      final estimate = find.widgetWithText(ChoiceChip, '30 min');
+      await tester.scrollUntilVisible(
+        estimate,
+        240,
+        scrollable: find
+            .descendant(
+              of: find.byType(ItemEditScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await Scrollable.ensureVisible(tester.element(estimate), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await _tapStep(tester, estimate);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(ProjectDetailScreen), findsOneWidget);
+      final action = (await items.getForProject(
+        projectId,
+      )).singleWhere((i) => i.status == ItemStatus.nextAction);
+      expect(action.title, 'Call the venue');
+      expect(action.sectionId, isNotNull);
+      expect(action.timeEstimateMinutes, 30);
+
+      await _tapStep(tester, find.text('Back to inbox processing'));
+      expect(find.text('Renew parking permit'), findsOneWidget);
+      expect(find.text('Is this actionable?'), findsOneWidget);
     },
   );
 

@@ -7,22 +7,44 @@ import receive_sharing_intent
 
 class RunnerTests: XCTestCase {
 
-  func testSharePayloadMatchesInstalledPluginDecoder() throws {
-    let suite = "trayzero-share-test-" + UUID().uuidString
-    let defaults = UserDefaults(suiteName: suite)!
-    defer { defaults.removePersistentDomain(forName: suite) }
-    defaults.set("stale message", forKey: "ShareMessageKey")
-    let text = "Read this 👩🏽‍💻\n\nhttps://example.com/?share=123"
-    XCTAssertTrue(try SharePayload.persist(text, to: defaults))
-    let data = try XCTUnwrap(defaults.data(forKey: "ShareKey"))
-    let media = try JSONDecoder().decode([SharedMediaFile].self, from: data)
-    let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(media)) as! [[String: Any]]
-    XCTAssertEqual(json.count, 1)
-    XCTAssertEqual(json[0]["path"] as? String, text)
-    XCTAssertEqual(json[0]["type"] as? String, "text")
-    XCTAssertNil(defaults.object(forKey: "ShareMessageKey"))
-    XCTAssertFalse(try SharePayload.persist(" \n ", to: defaults))
-    XCTAssertEqual(defaults.data(forKey: "ShareKey"), data)
+  func testUniversalShareActivityPreservesTheFragment() {
+    let activity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+    for host in ["trayzero.app", "www.trayzero.app"] {
+      let url = "https://\(host)/s#v1.a_b-c"
+      activity.webpageURL = URL(string: url)
+      XCTAssertEqual(LaunchLinkRelay.shareURL(from: activity)?.absoluteString, url)
+    }
+    for url in ["http://trayzero.app/s", "https://example.com/s", "https://trayzero.app/settings"] {
+      activity.webpageURL = URL(string: url)
+      XCTAssertNil(LaunchLinkRelay.shareURL(from: activity))
+    }
+    let handoff = NSUserActivity(activityType: "app.cleartray.handoff")
+    handoff.webpageURL = URL(string: "https://trayzero.app/s#v1.a_b-c")
+    XCTAssertNil(LaunchLinkRelay.shareURL(from: handoff))
+  }
+
+  func testShareQueueKeepsEachPostUntilItsOwnAcknowledgment() throws {
+    let key = TrayzeroShared.sharedTextKey
+    let marker = UUID().uuidString
+    let first = "Read this 👩🏽‍💻\n\nhttps://example.com/?share=" + marker
+    let second = "https://example.com/next?share=" + marker
+    func testEntries() throws -> [[String: Any]] {
+      try TrayzeroShared.readQueue(key).filter { ($0["text"] as? String)?.hasSuffix(marker) == true }
+    }
+    defer {
+      if let entries = try? testEntries() {
+        try? TrayzeroShared.acknowledge(Set(entries.compactMap { $0["receipt"] as? String }), in: key)
+      }
+    }
+
+    XCTAssertTrue(TrayzeroShared.enqueueSharedText("  " + first + "\n"))
+    XCTAssertTrue(TrayzeroShared.enqueueSharedText(second))
+    let entries = try testEntries()
+    XCTAssertEqual(entries.compactMap { $0["text"] as? String }, [first, second])
+    let receipts = entries.compactMap { $0["receipt"] as? String }
+    XCTAssertEqual(Set(receipts).count, 2)
+    try TrayzeroShared.acknowledge([try XCTUnwrap(receipts.first)], in: key)
+    XCTAssertEqual(try testEntries().compactMap { $0["text"] as? String }, [second])
   }
 
   func testSharingURLIsRegisteredAndDeliveredOnColdAndWarmLaunch() throws {
@@ -38,7 +60,8 @@ class RunnerTests: XCTestCase {
       plugin.handle(FlutterMethodCall(methodName: "reset", arguments: nil)) { _ in }
     }
     let url = URL(string: "ShareMedia-app.cleartray://dataUrl=ShareKey")!
-    try SharePayload.persist("cold-share", to: defaults)
+    defaults.set(try JSONSerialization.data(withJSONObject: [["path": "cold-share", "type": "text"]]),
+                 forKey: "ShareKey")
     XCTAssertTrue(SceneDelegate.handleShareURL(url, initial: true))
     var initial: String?
     plugin.handle(FlutterMethodCall(methodName: "getInitialMedia", arguments: nil)) {
@@ -47,7 +70,8 @@ class RunnerTests: XCTestCase {
     XCTAssertTrue(try XCTUnwrap(initial).contains("cold-share"))
     var received: String?
     _ = plugin.onListen(withArguments: nil) { received = $0 as? String }
-    try SharePayload.persist("warm-share", to: defaults)
+    defaults.set(try JSONSerialization.data(withJSONObject: [["path": "warm-share", "type": "text"]]),
+                 forKey: "ShareKey")
     XCTAssertTrue(SceneDelegate.handleShareURL(url, initial: false))
     XCTAssertTrue(try XCTUnwrap(received).contains("warm-share"))
     XCTAssertFalse(SceneDelegate.handleShareURL(URL(string: "cleartray://inbox")!, initial: false))

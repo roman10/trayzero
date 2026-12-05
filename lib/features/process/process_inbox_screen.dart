@@ -3,25 +3,34 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../application/maybe_request_app_review.dart';
 import '../../application/providers.dart';
 import '../../application/review_prompt_scheduler.dart';
 import '../../application/process_inbox_decision.dart';
 import '../../core/clock.dart';
+import '../../domain/calendar_slot.dart' show startOfDay;
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_sheet.dart';
 import '../common/adaptive_workspace.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
+import '../common/localized_dates.dart';
+import '../common/localized_recurrence.dart';
 import '../common/priority_selector.dart';
 import '../common/project_display_labels.dart';
+import '../common/all_day_switch.dart';
+import '../common/appointment_switch.dart';
 import '../common/area_picker.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/reminder_delivery_recovery.dart';
 import '../common/tag_picker.dart';
 import '../common/reference_section_picker.dart';
 import '../common/undo_snack_bar.dart';
+import '../item_edit/sections.dart' show DateTile, nextFullHour, pickTimeOn;
+import '../contexts/new_context_sheet.dart';
 import '../projects/project_picker.dart';
 import '../settings/settings_controller.dart';
 import 'edit_captured_sheet.dart';
@@ -63,26 +72,52 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     }
   }
 
-  Future<void> _createProjectInline(ProcessInboxController controller) async {
+  Future<void> _createProjectInline(
+    Item current,
+    ProcessInboxController controller,
+  ) async {
     final project = await showNewProjectSheet(context, ref);
-    if (project == null) return;
+    if (project == null ||
+        !mounted ||
+        ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id !=
+            current.id) {
+      return;
+    }
     controller.setSelectedProject(project.id);
+  }
+
+  Future<void> _createContextInline(
+    Item current,
+    ProcessInboxController controller,
+  ) async {
+    final created = await showNewContextSheet(context, ref);
+    if (created == null ||
+        !mounted ||
+        ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id !=
+            current.id) {
+      return;
+    }
+    controller.setSelectedContext(created.id);
   }
 
   /// True while a decision is being saved: the step buttons ignore taps so a
   /// double tap can't file (or trash) the same item twice.
   bool _busy = false;
 
-  Future<void> _chooseReferenceSection(
-    Item current,
-    Map<String, String> sections,
-  ) async {
+  /// With no sections yet the picker could only offer "New section", so this
+  /// goes straight to naming one. Otherwise the picker leads with Unfiled.
+  Future<void> _chooseReferenceSection(Item current) async {
     final l = AppLocalizations.of(context);
-    final choice = await showReferenceSectionPicker(
-      context,
-      sections: sections,
-      subtitle: current.title,
-    );
+    // Read at tap time: the step may have been built before sections loaded.
+    final sections = ref.read(referenceSectionsProvider).valueOrNull ?? {};
+    final ReferenceDestination? choice = sections.isEmpty
+        ? (id: null, newName: null)
+        : await showReferenceSectionPicker(
+            context,
+            sections: sections,
+            subtitle: current.title,
+            includeUnfiled: true,
+          );
     if (choice == null || !mounted) return;
     var newSection = choice.newName;
     if (choice.id == null && newSection == null) {
@@ -94,7 +129,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     }
     // A typed name that matches an existing section files into it, so the
     // decision only claims sections it really creates; Undo removes those.
-    var sectionId = choice.id;
+    var sectionId = choice.id == '' ? null : choice.id;
     final typedId = newSection?.trim().toLowerCase();
     if (typedId != null && sections.containsKey(typedId)) {
       sectionId = typedId;
@@ -122,7 +157,44 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     }
   }
 
-  Future<void> _decide(Item current, ProcessingDecision d) async {
+  Future<void> _chooseProjectSetup(Item current) async {
+    final l10n = AppLocalizations.of(context);
+    final setUp = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: Text(l10n.newProject),
+        content: Text(current.title),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.processCreateProjectAndContinue),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(l10n.processCreateAndSetUpProject),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        setUp == null ||
+        ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id !=
+            current.id) {
+      return;
+    }
+    await _decide(current, const ToProjectDecision(), setUpProject: setUp);
+  }
+
+  Future<void> _decide(
+    Item current,
+    ProcessingDecision d, {
+    bool setUpProject = false,
+  }) async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -130,9 +202,9 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     final purge = ref.read(purgeTrashProvider);
     setState(() => _busy = true);
     _reviewSuppressedForDecision = false;
-    final String? spawnedId;
+    final ProcessingResult result;
     try {
-      spawnedId = await controller.decide(current, d);
+      result = await controller.decide(current, d);
     } catch (_) {
       if (mounted) {
         messenger
@@ -163,7 +235,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
             ? () => controller.undoDecision(
                 current,
                 d,
-                spawnedRecurrenceId: spawnedId,
+                spawnedRecurrenceId: result.spawnedRecurrenceId,
               )
             : null,
       ),
@@ -183,10 +255,10 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     }
     final now = ref.read(clockProvider).now();
     final needsReminderCheck = switch (d) {
-      ToCalendarDecision(:final deferUntil) =>
-        (deferUntil ?? current.dueAt)?.isAfter(now) ?? false,
-      ToNextActionDecision(:final deferUntil) =>
-        deferUntil?.isAfter(now) ?? false,
+      ToCalendarDecision(:final dueAt) =>
+        (dueAt ?? current.dueAt)?.isAfter(now) ?? false,
+      ToNextActionDecision(:final dueAt, :final deferUntil) =>
+        (dueAt?.isAfter(now) ?? false) || (deferUntil?.isAfter(now) ?? false),
       _ => false,
     };
     try {
@@ -205,18 +277,32 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
       if (mounted) setState(() => _busy = false);
     }
     if (!mounted) return;
-    _maybeAskForReview();
     _haptic(switch (d) {
       TrashDecision() => HapticFeedbackKind.light,
       DoItNowDecision() => HapticFeedbackKind.medium,
       _ => HapticFeedbackKind.medium,
     });
+    final projectId = result.projectId;
+    if (setUpProject &&
+        projectId != null &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      messenger.hideCurrentSnackBar();
+      await context.pushNamed(
+        'process-project-setup',
+        pathParameters: {'id': projectId},
+      );
+    }
+    if (mounted) _maybeAskForReview();
   }
 
   /// Inbox Zero after a real processing session is a success moment; the
   /// policy decides whether to actually ask for a store rating (ADR 0007).
   void _maybeAskForReview() {
-    if (_askedForReview || _busy || _reviewSuppressedForDecision || !mounted) {
+    if (_askedForReview ||
+        _busy ||
+        _reviewSuppressedForDecision ||
+        !mounted ||
+        ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
     final s = ref.read(processInboxControllerProvider);
@@ -294,25 +380,14 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
         ? FilledButton.icon(
             icon: const Icon(Icons.check),
             label: Text(
-              l10n.processFileNextAction,
+              state.calendarDate == null
+                  ? l10n.processFileNextAction
+                  : l10n.processFileCalendar,
               textAlign: TextAlign.center,
             ),
-            onPressed: _busy
+            onPressed: _busy || state.deadlineBeforeStart
                 ? null
-                : () => _decide(
-                    current,
-                    ToNextActionDecision(
-                      contextId: state.selectedContextId,
-                      priority: state.priority,
-                      energy: state.energy,
-                      timeEstimateMinutes: state.timeEstimate,
-                      projectId: state.selectedProjectId,
-                      areaId: state.selectedAreaId,
-                      clearArea: state.selectedAreaId == null,
-                      deferUntil: state.defer,
-                      recurrence: state.recurrence,
-                    ),
-                  ),
+                : () => _decide(current, state.detailDecision()),
           )
         : null;
     return Scaffold(
@@ -438,8 +513,8 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
       case ProcessStep.actionable:
         final sections = ref.watch(referenceSectionsProvider).valueOrNull;
         return StepActionable(
-          // The picker can create the first section, so never hide this.
-          onFileIn: () => _chooseReferenceSection(current, sections ?? {}),
+          hasSections: sections?.isNotEmpty ?? false,
+          onFileIn: () => _chooseReferenceSection(current),
           onYes: controller.advance,
           onReference: () => _decide(current, const ReferenceDecision()),
           onSomeday: () => _decide(current, const SomedayDecision()),
@@ -465,14 +540,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
         );
       case ProcessStep.singleStep:
         return StepSingleStep(
-          onProject: () => _decide(
-            current,
-            ToProjectDecision(
-              firstActionTitle: AppLocalizations.of(
-                context,
-              ).projectFirstActionTitle(current.title),
-            ),
-          ),
+          onProject: () => _chooseProjectSetup(current),
           onSingle: controller.advance,
         );
       case ProcessStep.defer:
@@ -484,49 +552,43 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
           capturedDue: capturedDue,
           onUseCapturedStart: captured == null
               ? null
-              : () {
-                  controller.setDefer(captured);
-                  controller.setRecurrence(null);
-                  controller.advance();
-                },
+              : () => controller.advanceToDetails(deferUntil: captured),
           onUseCapturedDue: capturedDue == null
               ? null
-              : () => _decide(current, const ToCalendarDecision()),
+              : () => controller.advanceToDetails(
+                  calendarDate: (date: capturedDue, fromCapture: true),
+                  allDay: current.isAllDay,
+                ),
           onCalendar: () async {
-            final when = await _pickDateTime();
-            if (when == null) return;
-            if (!mounted) return;
+            final when = await _pickDateTime(current);
+            if (when == null || !_stillChoosingDate(current)) return;
             final repeat = await _pickRecurrence();
-            if (!mounted) return;
-            await _decide(
-              current,
-              ToCalendarDecision(deferUntil: when, recurrence: repeat),
+            if (!_stillChoosingDate(current)) return;
+            controller.advanceToDetails(
+              calendarDate: (date: when, fromCapture: false),
+              recurrence: repeat,
             );
           },
           onSetDefer: () async {
             final when = await _pickDate();
-            if (when == null) return;
-            if (!mounted) return;
+            if (when == null || !_stillChoosingDate(current)) return;
             final repeat = await _pickRecurrence();
-            if (!mounted) return;
-            controller.setDefer(when);
-            controller.setRecurrence(repeat);
-            controller.advance();
+            if (!_stillChoosingDate(current)) return;
+            controller.advanceToDetails(
+              deferUntil: when,
+              recurrence: repeat,
+              replaceRecurrence: true,
+            );
           },
-          // "Do it ASAP" files a next action with no date anchor, so any
-          // cadence picked on the defer branch before backing out here can
-          // never apply — drop it so it doesn't ride along into the file.
-          // It also drops a defer date, picked earlier or captured, because
-          // ASAP means available now.
-          onSkip: () {
-            controller.setDefer(null);
-            controller.setRecurrence(null);
-            controller.advance();
-          },
+          onSkip: () => controller.advanceToDetails(),
         );
       case ProcessStep.detail:
+        final l10n = AppLocalizations.of(context);
+        final calendar = state.calendarDate;
         final projects =
-            ref.watch(projectChoicesProvider(state.selectedProjectId)).valueOrNull ??
+            ref
+                .watch(projectChoicesProvider(state.selectedProjectId))
+                .valueOrNull ??
             const <Project>[];
         return StepDetail(
           contexts: ref.watch(contextsProvider).valueOrNull ?? const [],
@@ -535,11 +597,127 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
           selectedProjectId: state.selectedProjectId,
           energy: state.energy,
           timeEstimate: state.timeEstimate,
+          capturedTimeEstimate: current.timeEstimateMinutes,
           deferUntil: state.defer,
           recurrence: state.recurrence,
+          deadlineField: calendar == null
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    DateTile(
+                      label: l10n.dueByLabel,
+                      icon: Icons.event_outlined,
+                      value: state.dueAt,
+                      onChange: (date) {
+                        if (_stillChoosingDate(current, ProcessStep.detail) &&
+                            !_busy) {
+                          controller.setDeadline(date);
+                        }
+                      },
+                    ),
+                    if (state.deadlineBeforeStart)
+                      Text(
+                        l10n.deadlineBeforeStart,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                  ],
+                )
+              : null,
+          allDayField: calendar == null
+              ? null
+              : AllDaySwitch(
+                  key: const Key('process-all-day-switch'),
+                  value: state.calendarAllDay,
+                  onChanged: (on) async {
+                    const step = ProcessStep.detail;
+                    final day = calendar.date;
+                    if (on) {
+                      controller.setCalendarAllDay(true, startOfDay(day));
+                      return;
+                    }
+                    final timed = await pickTimeOn(context, ref, day);
+                    if (timed == null || !_stillChoosingDate(current, step)) {
+                      return;
+                    }
+                    controller.setCalendarAllDay(false, timed);
+                  },
+                ),
+          appointmentField: AppointmentSwitch(
+            key: const Key('process-appointment-switch'),
+            value: state.appointment,
+            onChanged: controller.setAppointment,
+          ),
+          calendarSummary: calendar == null
+              ? null
+              : (
+                  date: l10n.planScheduledOnDate(
+                    localizedDeferLabel(
+                      calendar.date,
+                      l10n,
+                      now: ref.read(clockProvider).now(),
+                      alwaysShowTime: !state.calendarAllDay,
+                    ),
+                  ),
+                  repeat: calendar.fromCapture && current.recurrence != null
+                      ? current.localizedRecurrenceSummary(l10n)
+                      : state.recurrence?.localizedLabel(l10n) ??
+                            l10n.recurrenceOff,
+                ),
+          onChangeCalendarDate: calendar == null
+              ? null
+              : () async {
+                  const step = ProcessStep.detail;
+                  final when = await _pickDateTime(
+                    current,
+                    step: step,
+                    initial: calendar.date,
+                    // An all-day filing changes day and stays all day.
+                    dateOnly: state.calendarAllDay,
+                  );
+                  if (when == null || !_stillChoosingDate(current, step)) {
+                    return;
+                  }
+                  final repeat = await _pickRecurrence();
+                  if (!_stillChoosingDate(current, step)) return;
+                  controller.advanceToDetails(
+                    calendarDate: (date: when, fromCapture: false),
+                    allDay: state.calendarAllDay,
+                    recurrence: repeat,
+                  );
+                },
+          onChangeDefer: calendar != null
+              ? null
+              : () async {
+                  const step = ProcessStep.detail;
+                  final when = await _pickDate();
+                  if (when == null || !_stillChoosingDate(current, step)) {
+                    return;
+                  }
+                  final repeat = await _pickRecurrence();
+                  if (!_stillChoosingDate(current, step)) return;
+                  controller.advanceToDetails(
+                    deferUntil: when,
+                    recurrence: repeat,
+                    replaceRecurrence: true,
+                  );
+                },
+          onClearDefer: state.defer == null
+              ? null
+              : () => controller.advanceToDetails(),
+          selectedAreaId: state.selectedAreaId,
+          priority: state.priority,
+          hasTags:
+              ref
+                  .watch(itemTagIdsProvider)
+                  .valueOrNull?[current.id]
+                  ?.isNotEmpty ??
+              false,
           onContext: controller.setSelectedContext,
+          onCreateContext: () => _createContextInline(current, controller),
           onProject: controller.setSelectedProject,
-          onCreateProject: () => _createProjectInline(controller),
+          onCreateProject: () => _createProjectInline(current, controller),
           onPickProject: () async {
             final pick = await showProjectPicker(
               context,
@@ -580,6 +758,12 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     }
   }
 
+  // A new capture can jump to the head while a picker is open.
+  bool _stillChoosingDate(Item item, [ProcessStep step = ProcessStep.defer]) =>
+      mounted &&
+      ref.read(processInboxControllerProvider).step == step &&
+      ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id == item.id;
+
   Future<String?> _askForText({required String title, required String hint}) =>
       showDialog<String>(
         context: context,
@@ -608,7 +792,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
   /// result of dismissing the sheet, the safe default); advanced tuning
   /// (interval, weekdays, end condition) stays in the item editor.
   Future<Recurrence?> _pickRecurrence() {
-    return showModalBottomSheet<Recurrence?>(
+    return showAdaptiveSheet<Recurrence?>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) {
@@ -651,19 +835,28 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     );
   }
 
-  Future<DateTime?> _pickDateTime() async {
+  /// [initial] seeds both pickers when changing a date already chosen.
+  Future<DateTime?> _pickDateTime(
+    Item item, {
+    ProcessStep step = ProcessStep.defer,
+    DateTime? initial,
+    bool dateOnly = false,
+  }) async {
     final now = ref.read(clockProvider).now();
+    final seed = initial != null && initial.isAfter(now) ? initial : null;
     final date = await showDatePicker(
       context: context,
       firstDate: now,
       lastDate: now.add(const Duration(days: 365 * 5)),
-      initialDate: now,
+      initialDate: seed ?? now,
     );
-    if (date == null) return null;
-    if (!mounted) return null;
+    if (date == null || !mounted || !_stillChoosingDate(item, step)) {
+      return null;
+    }
+    if (dateOnly) return DateTime(date.year, date.month, date.day);
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+      initialTime: TimeOfDay.fromDateTime(seed ?? nextFullHour(now)),
     );
     if (time == null) return null;
     return DateTime(date.year, date.month, date.day, time.hour, time.minute);

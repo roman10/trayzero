@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
 import '../../core/notification_scheduler.dart';
+import '../../core/platform_capabilities.dart';
 import 'exact_alarm_permission_recovery.dart';
 import 'notification_permission_recovery.dart';
 
@@ -19,6 +20,7 @@ Future<bool> ensureReminderDeliveryReachable(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  if (isDesktop) return false;
   final status =
       (await ref.read(checkNotificationPermissionProvider).call())
           .valueOrNull ??

@@ -8,6 +8,8 @@ import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
+import 'package:cleartray/features/projects/project_items_pane.dart';
+import 'package:cleartray/features/projects/project_reference_row.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,11 +22,18 @@ class _FailingItems extends ItemRepository {
   _FailingItems(super.db, super.clock);
 
   bool fail = true;
+  bool failDelete = false;
 
   @override
   Future<void> upsert(Item item) {
     if (fail) throw StateError('item save failed');
     return super.upsert(item);
+  }
+
+  @override
+  Future<void> delete(String id) {
+    if (failDelete) throw StateError('item delete failed');
+    return super.delete(id);
   }
 }
 
@@ -38,6 +47,23 @@ class _DelayedProjects extends ProjectRepository {
     if (outcome == 'First edit') await firstWrite.future;
     await super.updateOutcome(id, outcome, now);
   }
+}
+
+class _RecordingZoomTransition extends ZoomPageTransitionsBuilder {
+  final backgroundSnapshotting = <bool>[];
+
+  @override
+  DelegatedTransitionBuilder get delegatedTransition =>
+      (context, animation, secondary, allowSnapshotting, child) {
+        backgroundSnapshotting.add(allowSnapshotting);
+        return super.delegatedTransition!(
+          context,
+          animation,
+          secondary,
+          allowSnapshotting,
+          child,
+        );
+      };
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -84,6 +110,7 @@ void main() {
     WidgetTester tester,
     String tab, {
     List<Override> overrides = const [],
+    ThemeData? theme,
   }) async {
     final container = env.container(overrides);
     final router = container.read(routerProvider);
@@ -92,6 +119,7 @@ void main() {
         container: container,
         child: MaterialApp.router(
           routerConfig: router,
+          theme: theme,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
         ),
@@ -101,6 +129,45 @@ void main() {
     await _settle(tester);
     return router;
   }
+
+  testWidgets('Android Edit Task zoom only snapshots the incoming page', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final zoom = _RecordingZoomTransition();
+    await open(
+      tester,
+      '/projects',
+      theme: ThemeData(
+        platform: TargetPlatform.android,
+        pageTransitionsTheme: PageTransitionsTheme(
+          builders: {TargetPlatform.android: zoom},
+        ),
+      ),
+    );
+    await tester.tap(find.text('Launch plan'));
+    await _settle(tester);
+    final projectRoute = ModalRoute.of(
+      tester.element(find.byType(ProjectDetailScreen)),
+    )!;
+    expect(projectRoute.allowSnapshotting, isTrue);
+
+    zoom.backgroundSnapshotting.clear();
+    await tester.tap(find.widgetWithText(ItemCard, 'Task a'));
+    await _settle(tester);
+    final route = ModalRoute.of(tester.element(find.byType(ItemEditScreen)))!;
+    expect(route.allowSnapshotting, isTrue);
+    expect(zoom.backgroundSnapshotting, isNotEmpty);
+    expect(zoom.backgroundSnapshotting, everyElement(isFalse));
+
+    zoom.backgroundSnapshotting.clear();
+    await tester.pageBack();
+    await _settle(tester);
+    expect(zoom.backgroundSnapshotting, isNotEmpty);
+    expect(zoom.backgroundSnapshotting, everyElement(isFalse));
+    expect(find.byType(ProjectDetailScreen), findsOneWidget);
+  });
 
   testWidgets('Do editor preserves its list before adding the rail', (
     tester,
@@ -183,6 +250,100 @@ void main() {
     );
     expect((await items.getById('a'))!.title, 'Unsaved title');
   });
+
+  for (final wide in [false, true]) {
+    testWidgets(
+      'project reference can detach and delete at ${wide ? 'wide' : 'compact'} width',
+      (tester) async {
+        await tester.binding.setSurfaceSize(
+          wide ? const Size(1200, 850) : const Size(390, 844),
+        );
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await items.upsert(
+          anItem(
+            id: 'ref',
+            title: 'Wall measurements',
+            status: ItemStatus.reference,
+            projectId: 'p',
+          ),
+        );
+        final failing = _FailingItems(env.db, env.clock)..fail = false;
+        await open(
+          tester,
+          '/projects',
+          overrides: [itemRepositoryProvider.overrideWithValue(failing)],
+        );
+        await tester.tap(find.text('Launch plan'));
+        await _settle(tester);
+        final row = find.widgetWithText(
+          ProjectReferenceRow,
+          'Wall measurements',
+        );
+
+        Future<void> openEditorMenu() async {
+          await tester.ensureVisible(row);
+          await _settle(tester);
+          await tester.tap(row);
+          await _settle(tester);
+          expect(find.byType(ItemEditScreen), findsOneWidget);
+          expect(
+            find.byType(ProjectItemsPane),
+            wide ? findsOneWidget : findsNothing,
+          );
+          await tester.tap(find.byType(PopupMenuButton<String>));
+          await _settle(tester);
+        }
+
+        await openEditorMenu();
+        await tester.tap(find.text('Remove from project'));
+        await _settle(tester);
+        final detached = await items.getById('ref');
+        expect(detached?.status, ItemStatus.reference);
+        expect(detached?.projectId, isNull);
+        expect(find.byType(ItemEditScreen), findsNothing);
+        expect(row, findsNothing);
+
+        await tester.tap(find.text('Undo'));
+        await _settle(tester);
+        expect((await items.getById('ref'))?.projectId, 'p');
+        expect(row, findsOneWidget);
+
+        await openEditorMenu();
+        await tester.tap(find.text('Delete reference'));
+        await _settle(tester);
+        expect(find.text('Delete reference?'), findsOneWidget);
+        expect(find.textContaining('all its attachments'), findsOneWidget);
+        await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+        await _settle(tester);
+        expect(await items.getById('ref'), isNotNull);
+
+        Future<void> confirmDelete() async {
+          await tester.tap(find.byType(PopupMenuButton<String>));
+          await _settle(tester);
+          await tester.tap(find.text('Delete reference'));
+          await _settle(tester);
+          await tester.tap(
+            find.widgetWithText(FilledButton, 'Delete reference'),
+          );
+          await _settle(tester);
+        }
+
+        failing.failDelete = true;
+        await confirmDelete();
+        expect(await items.getById('ref'), isNotNull);
+        expect(find.byType(ItemEditScreen), findsOneWidget);
+        expect(
+          find.text("Couldn't save your changes. Please try again."),
+          findsOneWidget,
+        );
+
+        failing.failDelete = false;
+        await confirmDelete();
+        expect(await items.getById('ref'), isNull);
+        expect(row, findsNothing);
+      },
+    );
+  }
 
   testWidgets('project rail awaits the latest queued outcome edit', (
     tester,

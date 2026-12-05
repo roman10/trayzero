@@ -3,10 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/app_icon_controller.dart';
 import '../../core/appearance_preferences.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_sheet.dart';
 import 'app_color_picker.dart';
 
 Future<void> showAppIconPicker(BuildContext context) =>
-    showModalBottomSheet<void>(
+    showAdaptiveSheet<void>(
       context: context,
       useRootNavigator: true,
       showDragHandle: true,

@@ -48,11 +48,17 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * Flutter's own deep linking is disabled (ADR 0009), so an external
-     * `VIEW cleartray://…` link is routed like a widget launch instead.
+     * Route external widget and share links through home_widget (ADRs 0009
+     * and 0018). Keep the original URI so Dart receives the share fragment.
      */
     private fun normalizeLink(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "cleartray") {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        val isShareLink = uri.scheme.equals("https", ignoreCase = true) &&
+            (uri.host.equals("trayzero.app", ignoreCase = true) ||
+                uri.host.equals("www.trayzero.app", ignoreCase = true)) &&
+            uri.path == "/s"
+        if (uri.scheme == "cleartray" || isShareLink) {
             intent.action = HomeWidgetLaunchIntent.HOME_WIDGET_LAUNCH_ACTION
         }
     }

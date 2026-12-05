@@ -8,6 +8,7 @@ import '../../application/providers.dart';
 import '../../core/due_status.dart';
 import '../../domain/daily_plan.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/time_estimate.dart';
 import '../../domain/today_focus.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/error_view.dart';
@@ -16,6 +17,7 @@ import '../common/item_card_appearance.dart';
 import '../common/item_metadata_label.dart';
 import '../common/localized_dates.dart';
 import '../common/localized_due_label.dart';
+import '../common/localized_duration.dart';
 import '../common/localized_entity_labels.dart';
 import '../settings/settings_controller.dart';
 import 'today_controller.dart';
@@ -145,12 +147,12 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
       now: now,
       exclude: {for (final i in carryOver) i.id},
     );
-    final focusedCount = focusedItems
-        .where(
-          (i) =>
-              canFocus(i) && isFocusedToday(i, now) && !bandIds.contains(i.id),
-        )
-        .length;
+    final focusedToday = [
+      for (final i in focusedItems)
+        if (canFocus(i) && isFocusedToday(i, now) && !bandIds.contains(i.id)) i,
+    ];
+    final focusedCount = focusedToday.length;
+    final estimate = estimateTotalLabel(totalEstimate(focusedToday), l);
     bool isOn(Item i) {
       final current = live[i.id];
       return current != null && isFocusedToday(current, now);
@@ -189,6 +191,23 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(l.planTodayIntro),
           ),
+          // Total time of what is starred so far, to judge whether the day
+          // is realistic. Hidden until some starred task has an estimate.
+          if (estimate != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Semantics(
+                label: estimate.spoken,
+                excludeSemantics: true,
+                child: Text(
+                  estimate.text,
+                  key: const ValueKey('plan-estimate-total'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
           if (carryOver.isNotEmpty) ...[
             _SectionHeader(
               title: l.planSectionCarryOver,
@@ -260,7 +279,10 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
           child: MergeSemantics(
             child: Semantics(
               liveRegion: true,
-              value: l.planFocusedCount(focusedCount),
+              value: [
+                l.planFocusedCount(focusedCount),
+                ?estimate?.spoken,
+              ].join(', '),
               child: FilledButton(
                 onPressed: _saving ? null : () => _startDay(live, now),
                 child: Row(
@@ -407,7 +429,9 @@ class _PlanRow extends ConsumerWidget {
             (start != null && start != due))) {
       meta(
         dueStatusOf(due, now).phase == DuePhase.upcoming
-            ? l.dueOnDate(date(due))
+            ? item.status == ItemStatus.nextAction
+                  ? l.dueByDate(date(due))
+                  : l.dueOnDate(date(due))
             : localizedDueChipLabel(due, now, l),
         Icons.event_outlined,
         scheme.error,
@@ -436,7 +460,7 @@ class _PlanRow extends ConsumerWidget {
         Color(gtdContext.color).onSurfaceOf(scheme.brightness),
       );
     }
-    final minutes = item.timeEstimateMinutes ?? (item.isTwoMin ? 2 : null);
+    final minutes = estimatedMinutes(item);
     if (minutes != null) {
       meta(l.minutesShort(minutes), Icons.schedule_outlined, scheme.secondary);
     }

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Szybkie zapisywanie w Skrzynce Trayzero</string>
+    <string name="inbox_widget_name">Skrzynka Trayzero</string>
+    <string name="inbox_widget_inbox">Skrzynka</string>
+    <string name="inbox_widget_capture">+ Zapisz</string>
+    <string name="inbox_widget_captured">Zapisano: %1$d</string>
+    <string name="inbox_widget_open">Otwórz Skrzynkę. Liczba wpisów: %1$d</string>
+    <string name="inbox_list_widget_name">Lista wpisów w Skrzynce</string>
+    <string name="inbox_list_widget_description">Przeglądaj, dodawaj i oznaczaj wpisy w Skrzynce jako ukończone.</string>
+    <string name="inbox_list_widget_clear">Skrzynka jest pusta</string>
+    <string name="inbox_list_widget_undo">Cofnij</string>
+    <string name="inbox_list_widget_undo_item">Cofnij ukończenie „%1$s”</string>
+    <string name="today_widget_name">Dzisiaj</string>
+    <string name="today_widget_description">Zadania wybrane na dziś. Stuknij kółko, aby oznaczyć zadanie jako ukończone.</string>
+    <string name="today_widget_title">Dzisiaj</string>
+    <string name="today_widget_done">Ukończono: %1$d</string>
+    <string name="today_widget_more">Jeszcze %1$d</string>
+    <string name="today_widget_empty">Brak zadań na dziś</string>
+    <string name="today_widget_all_done">Wszystko na dziś gotowe</string>
+    <string name="today_widget_plan">Zaplanuj dzień</string>
+    <string name="today_widget_off">Widok „Dzisiaj” jest wyłączony</string>
+    <string name="today_widget_turn_on">Włącz w zakładce Więcej</string>
+    <string name="today_widget_complete">Ukończ „%1$s”</string>
+    <string name="today_widget_completion_pending">Oczekiwanie na ukończenie „%1$s”</string>
+    <string name="today_widget_pending">Oczekuje: %1$d</string>
+    <string name="today_widget_preview_task_one">Przejrzeć notatki</string>
+    <string name="today_widget_preview_task_two">Wysłać odpowiedź</string>
+    <string name="today_widget_preview_task_three">Zaplanować tydzień</string>
+    <string name="tile_capture_label">Zapisz w Trayzero</string>
+    <string name="shortcut_capture_short">Zapisz</string>
+    <string name="shortcut_capture_long">Dodaj do Skrzynki</string>
+    <string name="shortcut_today_short">Dzisiaj</string>
+    <string name="shortcut_today_long">Pokaż „Dzisiaj”</string>
+    <string name="shortcut_process_short">Przetwórz</string>
+    <string name="shortcut_process_long">Przetwórz Skrzynkę</string>
+    <string name="widget_capture_hint">Co masz na myśli?</string>
+    <string name="widget_capture_submit">Dodaj do Skrzynki</string>
+    <string name="widget_capture_error">Nie udało się zapisać zmian. Spróbuj ponownie.</string>
+    <string name="widget_capture_saved">Dodano do Skrzynki</string>
+</resources>

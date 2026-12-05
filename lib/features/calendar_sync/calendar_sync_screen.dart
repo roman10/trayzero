@@ -7,6 +7,7 @@ import '../../application/calendar_sync_service.dart';
 import '../../core/calendar_gateway.dart';
 import '../../core/system_settings.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_sheet.dart';
 
 class CalendarSyncScreen extends ConsumerStatefulWidget {
   const CalendarSyncScreen({super.key});
@@ -155,7 +156,7 @@ class _CalendarSyncScreenState extends ConsumerState<CalendarSyncScreen>
 
   Future<void> _manage() async {
     final l10n = AppLocalizations.of(context);
-    final action = await showModalBottomSheet<String>(
+    final action = await showAdaptiveSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (context) => SafeArea(
@@ -792,9 +793,12 @@ class _ImportPickerState extends State<_ImportPicker> {
                 subtitle: e.start == null
                     ? null
                     : Text(
-                        DateFormat.yMMMd(
-                          l10n.localeName,
-                        ).add_jm().format(e.start!.toLocal()),
+                        // An all-day event has a day, not a time.
+                        e.allDay
+                            ? DateFormat.yMMMd(l10n.localeName).format(e.start!)
+                            : DateFormat.yMMMd(
+                                l10n.localeName,
+                              ).add_jm().format(e.start!.toLocal()),
                       ),
                 value: _selected.contains(e),
                 onChanged: (v) => setState(() {

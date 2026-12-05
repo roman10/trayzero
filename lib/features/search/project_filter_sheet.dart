@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_sheet.dart';
 
 /// Outcome of [showProjectFilterPicker]. `null` from the future means the
 /// user dismissed the sheet (keep the current selection); [ProjectFilterAll]
@@ -33,7 +34,7 @@ Future<ProjectFilterPick?> showProjectFilterPicker(
   required Map<String, String> labels,
   String? selectedId,
 }) {
-  return showModalBottomSheet<ProjectFilterPick>(
+  return showAdaptiveSheet<ProjectFilterPick>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,

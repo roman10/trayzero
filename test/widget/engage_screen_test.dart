@@ -325,6 +325,56 @@ void main() {
     expect(find.text('Highest priority first'), findsNothing);
   });
 
+  testWidgets('shows a deadline in Next Actions through completion', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'dated',
+        title: 'Draft slides',
+        status: ItemStatus.nextAction,
+        dueAt: DateTime(2026, 5, 15, 17),
+      ),
+    );
+    await pumpApp(tester, const EngageScreen(), env: env);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Draft slides'), findsOneWidget);
+    expect(find.textContaining('Due by May 15'), findsOneWidget);
+    expect(find.byKey(const Key('do-calendar-band')), findsNothing);
+
+    env.clock.setTo(DateTime(2026, 5, 16, 9));
+    await tester.pumpAndSettle();
+    expect(find.text('Draft slides'), findsOneWidget);
+    expect(find.textContaining('Overdue'), findsOneWidget);
+
+    await items.markCompleted('dated', env.clock.now());
+    await tester.pumpAndSettle();
+    expect(find.text('Draft slides'), findsNothing);
+  });
+
+  testWidgets('upcoming Next Actions show both their start and deadline', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'dated',
+        title: 'Draft slides',
+        status: ItemStatus.nextAction,
+        deferUntil: DateTime(2026, 5, 15),
+        dueAt: DateTime(2026, 5, 18, 17),
+      ),
+    );
+    await pumpApp(tester, const EngageScreen(), env: env);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('View upcoming actions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Draft slides'), findsOneWidget);
+    expect(find.textContaining('Starts Fri, May 15'), findsOneWidget);
+    expect(find.textContaining('Due by May 18'), findsOneWidget);
+  });
+
   testWidgets('switches between direct and inherited Areas', (tester) async {
     final areas = AreaRepository(env.db);
     await areas.upsert(const Area(id: 'home', name: 'Household'));

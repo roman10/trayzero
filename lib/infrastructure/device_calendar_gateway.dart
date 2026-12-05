@@ -1,4 +1,5 @@
 import 'package:device_calendar/device_calendar.dart';
+import 'package:flutter/foundation.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../core/calendar_gateway.dart';
@@ -10,6 +11,21 @@ import '../core/calendar_gateway.dart';
 /// `configureLocalTimeZone()` (see `lib/infrastructure/time_zone.dart`);
 /// without that, `tz.local` is UTC and mirrored events land at the wrong
 /// wall-clock time.
+/// The start and end `device_calendar` wants for a one-day all-day event on
+/// [day]'s date: both are [day]'s local midnight.
+///
+/// The plugin (4.3.3, `createOrUpdateEvent`) treats an all-day end as the
+/// event's last day, inclusive, and does the platform conversion itself: on
+/// Android it moves both ends to UTC midnight and adds a day to the end, as
+/// CalendarContract requires; on iOS it keeps local midnights and EventKit
+/// reads the end's date as the last day. Passing the next midnight as the end
+/// therefore published a two-day event.
+@visibleForTesting
+(tz.TZDateTime, tz.TZDateTime) allDayEventBounds(DateTime day) {
+  final midnight = tz.TZDateTime(tz.local, day.year, day.month, day.day);
+  return (midnight, midnight);
+}
+
 class DeviceCalendarGateway implements CalendarGateway {
   final DeviceCalendarPlugin _plugin = DeviceCalendarPlugin();
 
@@ -67,13 +83,24 @@ class DeviceCalendarGateway implements CalendarGateway {
 
   @override
   Future<String?> upsertEvent(CalendarEventDraft draft) async {
+    final (start, end) = draft.allDay
+        ? allDayEventBounds(draft.start)
+        : (
+            tz.TZDateTime.from(draft.start, tz.local),
+            tz.TZDateTime.from(draft.end, tz.local),
+          );
     final event = Event(
       draft.calendarId,
       eventId: draft.id,
       title: draft.title,
       description: draft.description,
-      start: tz.TZDateTime.from(draft.start, tz.local),
-      end: tz.TZDateTime.from(draft.end, tz.local),
+      start: start,
+      end: end,
+      allDay: draft.allDay,
+      // device_calendar 4.3.3 always writes STATUS on Android, null when
+      // unset, and CalendarProvider2 rejects every update whose STATUS is
+      // null (upstream issue #467). Inserts don't hit that check.
+      status: EventStatus.Confirmed,
       recurrenceRule: draft.recurrence == null
           ? null
           : _toDeviceRecurrence(draft.recurrence!, draft.start),
@@ -165,7 +192,13 @@ class DeviceCalendarGateway implements CalendarGateway {
           (e) => CalendarEventView(
             id: e.eventId!,
             title: e.title ?? '',
-            start: e.start?.toLocal(),
+            // The plugin hands back an all-day start as midnight in the
+            // event's own zone; its date, not the instant, is the day.
+            start: e.allDay == true && e.start != null
+                ? DateTime(e.start!.year, e.start!.month, e.start!.day)
+                : e.start?.toLocal(),
+            end: e.end?.toLocal(),
+            allDay: e.allDay ?? false,
           ),
         )
         .toList();

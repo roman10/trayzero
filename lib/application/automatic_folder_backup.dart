@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show TableUpdateQuery;
@@ -34,9 +35,11 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
     required Future<Map<String, Object?>> Function() export,
     required Stream<void> changes,
     required Clock clock,
+    SnapshotEncoder encode = encodeSnapshotInBackground,
   }) : _preferences = preferences,
        _files = files,
        _export = export,
+       _encode = encode,
        _clock = clock,
        super(FolderBackupState(settings: preferences.load())) {
     _subscription = changes.listen((_) => _changed());
@@ -45,6 +48,7 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
   final FolderBackupPreferences _preferences;
   final FolderBackupFiles _files;
   final Future<Map<String, Object?>> Function() _export;
+  final SnapshotEncoder _encode;
   final Clock _clock;
   late final StreamSubscription<void> _subscription;
   Future<void> _tail = Future.value();
@@ -54,6 +58,10 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
   bool _saveRequested = false;
   bool _active = true;
   int _revision = 0;
+  // The change revision the backup folder was last confirmed to match, in
+  // this process. Null until the first successful check after launch, so
+  // edits committed before process death are still compared once.
+  int? _checkedRevision;
 
   Future<void> _serial(Future<void> Function() action) {
     final next = _tail.then((_) async {
@@ -181,19 +189,26 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
     final folder = settings.folder;
     if (!settings.enabled || folder == null) return;
     final revision = _revision;
-    final snapshot = await _export();
-    // Export order is immaterial; timestamp changes alone aren't user edits.
-    final content = Map<String, Object?>.of(snapshot)..remove('exportedAt');
-    for (final value in content.values.whereType<List>()) {
-      value.sort(
-        (a, b) =>
-            (a as Map)['id'].toString().compareTo((b as Map)['id'].toString()),
-      );
+    // Every write to the backed-up tables bumps the revision, so an unchanged
+    // revision means the folder still matches. Skip the full export (which
+    // reads every attachment) on routine resume/pause, but still re-check at
+    // least every verification interval to keep the health record fresh.
+    final healthy = settings.lastHealthy;
+    if (!force &&
+        _checkedRevision == revision &&
+        healthy != null &&
+        _clock.now().difference(healthy) < _verifyInterval) {
+      return;
     }
-    final fingerprint = sha256
-        .convert(utf8.encode(jsonEncode(content)))
-        .toString();
-    if (!force && fingerprint == settings.fingerprint) {
+    _checkedRevision = null;
+    final snapshot = await _export();
+    // Encoding and hashing a snapshot with base64 media is heavy; keep it off
+    // the UI isolate.
+    final known = force ? null : settings.fingerprint;
+    final encoded = await _encode(snapshot, known);
+    final fingerprint = encoded.fingerprint;
+    final json = encoded.json;
+    if (json == null) {
       // Nothing to write: the newest snapshot already matches. Record that
       // check (at most every 12 hours) so an idle but healthy backup is not
       // reported as stale by the health indicator.
@@ -209,13 +224,14 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
         }
       }
       if (!mounted) return;
+      _checkedRevision = revision;
       state = FolderBackupState(
         settings: current,
         historyWarning: state.historyWarning,
       );
       return;
     }
-    final pruned = await _files.writeSnapshot(folder, jsonEncode(snapshot));
+    final pruned = await _files.writeSnapshot(folder, json);
     final saved = FolderBackupSettings(
       folder: folder,
       enabled: true,
@@ -224,6 +240,7 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
     );
     await _preferences.save(saved);
     if (!mounted) return;
+    _checkedRevision = revision;
     state = FolderBackupState(settings: saved, historyWarning: !pruned);
     // A concurrent edit must produce another snapshot, even after a slow write.
     if (_revision != revision) _changed();
@@ -242,6 +259,42 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
     unawaited(_subscription.cancel());
     super.dispose();
   }
+}
+
+typedef EncodedSnapshot = ({String fingerprint, String? json});
+typedef SnapshotEncoder =
+    Future<EncodedSnapshot> Function(
+      Map<String, Object?> snapshot,
+      String? known,
+    );
+
+/// [encodeSnapshot] on a background isolate. Top-level so the isolate
+/// closure captures only its arguments, never the controller.
+Future<EncodedSnapshot> encodeSnapshotInBackground(
+  Map<String, Object?> snapshot,
+  String? known,
+) => Isolate.run(() => encodeSnapshot(snapshot, known));
+
+/// Sorts [snapshot]'s lists by id in place, fingerprints its content (without
+/// the export timestamp, so timestamp churn alone is not an edit) and encodes
+/// it, unless the fingerprint equals [known].
+EncodedSnapshot encodeSnapshot(
+  Map<String, Object?> snapshot,
+  String? known,
+) {
+  // Export order is immaterial; timestamp changes alone aren't user edits.
+  final content = Map<String, Object?>.of(snapshot)..remove('exportedAt');
+  for (final value in content.values.whereType<List>()) {
+    value.sort(
+      (a, b) =>
+          (a as Map)['id'].toString().compareTo((b as Map)['id'].toString()),
+    );
+  }
+  final fingerprint = sha256
+      .convert(utf8.encode(jsonEncode(content)))
+      .toString();
+  if (fingerprint == known) return (fingerprint: fingerprint, json: null);
+  return (fingerprint: fingerprint, json: jsonEncode(snapshot));
 }
 
 final automaticFolderBackupProvider =

@@ -26,6 +26,7 @@ import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/core/id_generator.dart';
 import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/core/system_settings.dart';
+import 'package:cleartray/core/text_share.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/settings/settings_controller.dart'
@@ -47,7 +48,11 @@ export 'package:cleartray/core/id_generator.dart'
     show IdGenerator, FixedIdGenerator;
 
 export 'fakes.dart'
-    show FakeNotificationScheduler, FakeCalendarGateway, FakeSystemSettings;
+    show
+        FakeNotificationScheduler,
+        FakeCalendarGateway,
+        FakeSystemSettings,
+        FakeTextShare;
 
 /// A fully wired, in-memory test environment. Create one per test in
 /// `setUp`, [dispose] it in `tearDown`.
@@ -66,6 +71,7 @@ class TestEnv {
     required this.scheduler,
     required this.calendar,
     required this.systemSettings,
+    required this.textShare,
   });
 
   /// [now] fixes the [FakeClock]; [idQueue] seeds the [FixedIdGenerator];
@@ -92,6 +98,7 @@ class TestEnv {
       scheduler: FakeNotificationScheduler(),
       calendar: FakeCalendarGateway(),
       systemSettings: FakeSystemSettings(),
+      textShare: FakeTextShare(),
     );
   }
 
@@ -102,6 +109,7 @@ class TestEnv {
   final FakeNotificationScheduler scheduler;
   final FakeCalendarGateway calendar;
   final FakeSystemSettings systemSettings;
+  final FakeTextShare textShare;
 
   /// The default provider overrides. Pass [extra] to add or replace any.
   List<Override> overrides([List<Override> extra = const []]) => [
@@ -126,6 +134,7 @@ class TestEnv {
     notificationSchedulerProvider.overrideWithValue(scheduler),
     calendarGatewayProvider.overrideWithValue(calendar),
     systemSettingsProvider.overrideWithValue(systemSettings),
+    textShareProvider.overrideWithValue(textShare),
     ...extra,
   ];
 

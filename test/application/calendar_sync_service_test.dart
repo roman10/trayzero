@@ -71,6 +71,34 @@ void main() {
       expect(gateway.events[stored]!.title, '[Trayzero] Task a');
     });
 
+    test('the time estimate sets the event length; none means one hour',
+        () async {
+      final start = now.add(const Duration(days: 1));
+      await seed(dated('workshop', due: start)
+          .copyWith(timeEstimateMinutes: 180));
+      await seed(dated('call', due: start));
+
+      await svc.mirrorOut(calendarId: 'cal-1');
+
+      CalendarEventDraft eventOf(String id) =>
+          gateway.events.values.singleWhere((e) => e.title.endsWith(id));
+      expect(eventOf('workshop').end, start.add(const Duration(hours: 3)));
+      expect(eventOf('workshop').allDay, isFalse);
+      expect(eventOf('call').end, start.add(const Duration(hours: 1)));
+    });
+
+    test('an all-day item is published as an all-day event', () async {
+      await seed(dated('holiday', due: DateTime(2026, 5, 20))
+          .copyWith(isAllDay: true, timeEstimateMinutes: 30));
+
+      await svc.mirrorOut(calendarId: 'cal-1');
+
+      final event = gateway.events.values.single;
+      expect(event.allDay, isTrue);
+      expect(event.start, DateTime(2026, 5, 20));
+      expect(event.end, DateTime(2026, 5, 21));
+    });
+
     test('is idempotent: a second run updates the same event, no duplicate',
         () async {
       await seed(dated('a'));
@@ -127,6 +155,72 @@ void main() {
       expect((await repo.getById('a'))!.calendarEventId, isNull);
     });
 
+    test('keeps the event of an appointment that took place (ADR 0016)',
+        () async {
+      final clock = FakeClock(now);
+      final svc = CalendarSyncService(repo, clock, gateway,
+          mirrors: CalendarMirrorRepository(db));
+      final start = now.add(const Duration(hours: 1));
+      await seed(dated('dentist', due: start).copyWith(isAppointment: true));
+      await svc.mirrorOut(calendarId: 'cal-1');
+      final eventId = (await repo.getById('dentist'))!.calendarEventId!;
+
+      clock.advance(const Duration(hours: 3));
+      await repo.markCompleted('dentist', start.add(const Duration(hours: 1)));
+      final r = await svc.mirrorOut(calendarId: 'cal-1');
+
+      expect(r.removed, 0);
+      expect(r.pendingRemovals, 0);
+      expect(gateway.deleted, isEmpty);
+      expect(gateway.events.keys, [eventId]);
+      expect((await repo.getById('dentist'))!.calendarEventId, isNull);
+      // Released: removing owned events on disconnect leaves it alone.
+      await svc.removeOwned(calendarId: 'cal-1');
+      expect(gateway.events.keys, [eventId]);
+    });
+
+    test('an ended appointment awaiting completion keeps its event untouched',
+        () async {
+      final clock = FakeClock(now);
+      final svc = CalendarSyncService(repo, clock, gateway,
+          mirrors: CalendarMirrorRepository(db));
+      final start = now.add(const Duration(hours: 1));
+      await seed(dated('dentist', due: start).copyWith(isAppointment: true));
+      await svc.mirrorOut(calendarId: 'cal-1');
+      final eventId = (await repo.getById('dentist'))!.calendarEventId!;
+
+      clock.advance(const Duration(hours: 3));
+      final r = await svc.mirrorOut(calendarId: 'cal-1');
+
+      expect(r.written, 0);
+      expect(r.removed, 0);
+      expect(gateway.events.keys, [eventId]);
+      expect((await repo.getById('dentist'))!.calendarEventId, eventId);
+    });
+
+    test('a reopened past appointment is not published again', () async {
+      await seed(
+        dated('old', due: now.subtract(const Duration(days: 2)))
+            .copyWith(isAppointment: true),
+      );
+      final r = await svc.mirrorOut(calendarId: 'cal-1');
+      expect(r.written, 0);
+      expect(gateway.events, isEmpty);
+    });
+
+    test('removes the event of an appointment completed before it started',
+        () async {
+      await seed(dated('cancelled').copyWith(isAppointment: true));
+      await svc.mirrorOut(calendarId: 'cal-1');
+      final eventId = (await repo.getById('cancelled'))!.calendarEventId!;
+
+      await repo.markCompleted('cancelled', now);
+      final r = await svc.mirrorOut(calendarId: 'cal-1');
+
+      expect(r.removed, 1);
+      expect(gateway.deleted, contains(eventId));
+    });
+
     test('does not mirror items that were imported from the calendar',
         () async {
       gateway.importable = [
@@ -175,6 +269,41 @@ void main() {
       expect(imported, isNotNull);
       expect(imported!.title, 'Dentist');
       expect(imported.status, ItemStatus.calendar);
+    });
+
+    test('an imported event keeps its length and all-day day', () async {
+      final start = now.add(const Duration(days: 2));
+      gateway.importable = [
+        CalendarEventView(
+          id: 'w',
+          title: 'Workshop #gtd',
+          start: start,
+          end: start.add(const Duration(hours: 3)),
+        ),
+        CalendarEventView(
+          id: 'c',
+          title: 'Call #gtd',
+          start: start,
+          end: start.add(const Duration(hours: 1)),
+        ),
+        CalendarEventView(
+          id: 'h',
+          title: 'Holiday #gtd',
+          start: DateTime(2026, 5, 25),
+          end: DateTime(2026, 5, 25),
+          allDay: true,
+        ),
+      ];
+
+      await svc.importIn(calendarId: 'cal-1');
+
+      expect((await repo.getById('cal-w'))!.timeEstimateMinutes, 180);
+      // One hour is the default slot: no estimate chip to add.
+      expect((await repo.getById('cal-c'))!.timeEstimateMinutes, isNull);
+      final holiday = (await repo.getById('cal-h'))!;
+      expect(holiday.isAllDay, isTrue);
+      expect(holiday.dueAt, DateTime(2026, 5, 25));
+      expect(holiday.timeEstimateMinutes, isNull);
     });
 
     test('is idempotent on the event id', () async {

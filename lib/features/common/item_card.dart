@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../app/theme.dart';
 import '../../application/providers.dart';
 import '../../application/current_time.dart';
 import '../../core/due_status.dart';
+import '../../core/platform_capabilities.dart';
 import '../../domain/project_sequence.dart';
 import '../../domain/today_focus.dart';
 import '../../domain/entities/entities.dart';
@@ -17,6 +19,7 @@ import 'complete_circle.dart';
 import 'focus_star.dart';
 import 'item_card_appearance.dart';
 import 'item_metadata_label.dart';
+import 'keyboard_shortcut_actions.dart';
 import 'localized_dates.dart';
 import 'localized_due_label.dart';
 import 'localized_entity_labels.dart';
@@ -58,10 +61,12 @@ class ItemCard extends ConsumerWidget {
     this.highlighted = false,
     this.selected = false,
     this.onToggleSelected,
+    this.onStartSelection,
     this.onToggleFocus,
     this.hiddenTagId,
     this.projectStep,
     this.referenceSection,
+    this.focusNode,
     super.key,
   });
 
@@ -87,6 +92,7 @@ class ItemCard extends ConsumerWidget {
   final bool highlighted;
   final bool selected;
   final VoidCallback? onToggleSelected;
+  final VoidCallback? onStartSelection;
 
   /// When set, the card shows a Today star (ADR 0007), filled while the Item
   /// is focused today. Hidden for Items that cannot be focused and while
@@ -104,6 +110,10 @@ class ItemCard extends ConsumerWidget {
   /// Name of the Reference section the Item is filed in, for screens that
   /// mix Reference with other statuses (Search).
   final String? referenceSection;
+
+  /// Focus for the card's tap target, so a list can move keyboard focus
+  /// between cards (desktop Search).
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -157,118 +167,166 @@ class ItemCard extends ConsumerWidget {
         onToggleFocus != null &&
         ref.watch(todayEnabledProvider) &&
         canFocus(item);
-
-    final body = InkWell(
-      onTap: selectionMode ? onToggleSelected : onTap,
-      borderRadius: ItemCardAppearance.radius,
-      child: Container(
-        padding: const EdgeInsets.all(_cardPadding),
-        decoration: ItemCardAppearance.decoration(
-          scheme,
-          highlighted: (selectionMode && selected) || highlighted,
+    final desktop = isDesktop;
+    final hasMenu =
+        desktop &&
+        !selectionMode &&
+        (onComplete != null ||
+            onDelete != null ||
+            onMoveToProject != null ||
+            onStartSelection != null);
+    const menuWidth = 42.0;
+    final platform = Theme.of(context).platform;
+    List<PopupMenuEntry<VoidCallback>> menuItems() => [
+      if (onTap != null)
+        PopupMenuItem(value: onTap, child: Text(l10n.editTitle)),
+      if (onComplete != null)
+        PopupMenuItem(
+          value: onComplete,
+          child: _MenuLabel(
+            l10n.markComplete,
+            shortcut: completeItemShortcut(platform),
+          ),
         ),
-        child: Column(
+      if (onMoveToProject != null)
+        PopupMenuItem(
+          value: onMoveToProject,
+          child: Text(l10n.projectPickerTitle),
+        ),
+      if (onStartSelection != null)
+        PopupMenuItem(value: onStartSelection, child: Text(l10n.select)),
+      if (onDelete != null)
+        PopupMenuItem(
+          value: onDelete,
+          child: _MenuLabel(
+            l10n.trash,
+            shortcut: trashItemShortcuts(platform).first,
+          ),
+        ),
+    ];
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (selectionMode)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Icon(
-                      selected
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      size: 22,
-                      color: selected ? scheme.primary : scheme.outline,
-                    ),
-                  ),
-                // Reserves the circle's footprint; the circle itself is drawn
-                // by the overlay below so its touch target can exceed it.
-                if (canComplete)
-                  const SizedBox(
-                    width: CompleteCircle.diameter + _circleGap,
-                    height: CompleteCircle.diameter,
-                  ),
-                Expanded(
-                  child: item.status == ItemStatus.reference
-                      ? ReferenceTitle(
-                          item.title,
-                          style: ItemCardAppearance.titleStyle,
-                          enableLinks: !selectionMode,
-                        )
-                      : Text(item.title, style: ItemCardAppearance.titleStyle),
-                ),
-                if (item.isTwoMin)
-                  Container(
-                    margin: const EdgeInsets.only(left: 8),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.tertiaryContainer,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      l10n.minutesShort(2),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: scheme.onTertiaryContainer,
-                      ),
-                    ),
-                  ),
-                // Reserves the star's footprint; drawn by the overlay below.
-                if (canStar)
-                  const SizedBox(
-                    width: _circleGap + FocusStar.iconSize,
-                    height: FocusStar.iconSize,
-                  ),
-              ],
-            ),
-            if (item.notes != null && item.notes!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              NotesText(
-                text: item.notes!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                baseStyle: TextStyle(
-                  fontSize: 13,
-                  color: scheme.onSurfaceVariant,
+            if (selectionMode)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Icon(
+                  selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                  size: 22,
+                  color: selected ? scheme.primary : scheme.outline,
                 ),
               ),
-            ],
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final meta = _metaItems(
-                  context,
-                  ctx,
-                  projectLabel?.text,
-                  sectionTitle,
-                  scheme,
-                  constraints.maxWidth,
-                  now,
-                  summary,
-                  tags,
-                );
-                if (meta.isEmpty) return const SizedBox.shrink();
-                return Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Wrap(spacing: 6, runSpacing: 6, children: meta),
-                );
-              },
+            // Reserves the circle's footprint; the circle itself is drawn
+            // by the overlay below so its touch target can exceed it.
+            if (canComplete)
+              const SizedBox(
+                width: CompleteCircle.diameter + _circleGap,
+                height: CompleteCircle.diameter,
+              ),
+            Expanded(
+              child: item.status == ItemStatus.reference
+                  ? ReferenceTitle(
+                      item.title,
+                      style: ItemCardAppearance.titleStyle,
+                      enableLinks: !selectionMode,
+                    )
+                  : Text(item.title, style: ItemCardAppearance.titleStyle),
             ),
+            if (item.isTwoMin)
+              Container(
+                margin: const EdgeInsets.only(left: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: scheme.tertiaryContainer,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  l10n.minutesShort(2),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: scheme.onTertiaryContainer,
+                  ),
+                ),
+              ),
+            // Reserves the star's footprint; drawn by the overlay below.
+            if (canStar)
+              const SizedBox(
+                width: _circleGap + FocusStar.iconSize,
+                height: FocusStar.iconSize,
+              ),
+            if (hasMenu) const SizedBox(width: menuWidth),
           ],
         ),
-      ),
+        if (item.notes != null && item.notes!.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          NotesText(
+            text: item.notes!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            baseStyle: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+          ),
+        ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final meta = _metaItems(
+              context,
+              ctx,
+              projectLabel?.text,
+              sectionTitle,
+              scheme,
+              constraints.maxWidth,
+              now,
+              summary,
+              tags,
+            );
+            if (meta.isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Wrap(spacing: 6, runSpacing: 6, children: meta),
+            );
+          },
+        ),
+      ],
+    );
+    final decoration = ItemCardAppearance.decoration(
+      scheme,
+      highlighted: (selectionMode && selected) || highlighted,
+    );
+    // Desktop: ⌘-click (Ctrl-click) starts selecting with this card, the
+    // pointer counterpart of the phone's long-press.
+    final startSelection = onStartSelection;
+    final VoidCallback? open =
+        desktop && !selectionMode && startSelection != null
+        ? () => isCommandModifierPressed(platform)
+              ? startSelection()
+              : onTap?.call()
+        : onTap;
+    final body = InkWell(
+      focusNode: focusNode,
+      onTap: selectionMode ? onToggleSelected : open,
+      borderRadius: ItemCardAppearance.radius,
+      child: desktop
+          ? Ink(
+              padding: const EdgeInsets.all(_cardPadding),
+              decoration: decoration,
+              child: content,
+            )
+          : Container(
+              padding: const EdgeInsets.all(_cardPadding),
+              decoration: decoration,
+              child: content,
+            ),
     );
 
     // The circle is an overlay rather than part of the title row: a widget
     // can't receive taps outside its parent's bounds, and the touch target
     // (48dp) is bigger than the row's slot for the ring.
-    final layered = !canComplete && !canStar
+    final layered = !canComplete && !canStar && !hasMenu
         ? body
         : Stack(
             children: [
@@ -285,7 +343,7 @@ class ItemCard extends ConsumerWidget {
                 ),
               if (canStar)
                 Positioned(
-                  right: _cardInset - _starOverhang,
+                  right: _cardInset - _starOverhang + (hasMenu ? menuWidth : 0),
                   top: _cardInset - _starOverhang,
                   child: FocusStar(
                     title: actionTitle,
@@ -293,11 +351,37 @@ class ItemCard extends ConsumerWidget {
                     onToggle: onToggleFocus!,
                   ),
                 ),
+              if (hasMenu)
+                PositionedDirectional(
+                  end: _cardInset - 6,
+                  top: _cardInset - 6,
+                  child: PopupMenuButton<VoidCallback>(
+                    icon: const Icon(Icons.more_horiz, size: 20),
+                    tooltip:
+                        '${MaterialLocalizations.of(context).showMenuTooltip} · $actionTitle',
+                    requestFocus: true,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    padding: EdgeInsets.zero,
+                    itemBuilder: (_) => menuItems(),
+                    onSelected: (action) => action(),
+                  ),
+                ),
             ],
           );
-    final card = projectStep == ProjectStepState.queued
-        ? Opacity(opacity: 0.65, child: layered)
+    final surface = desktop
+        ? Material(
+            type: MaterialType.transparency,
+            borderRadius: ItemCardAppearance.radius,
+            clipBehavior: Clip.antiAlias,
+            child: layered,
+          )
         : layered;
+    final card = projectStep == ProjectStepState.queued
+        ? Opacity(opacity: 0.65, child: surface)
+        : surface;
 
     if (selectionMode) {
       return Semantics(
@@ -306,6 +390,18 @@ class ItemCard extends ConsumerWidget {
         button: true,
         child: card,
       );
+    }
+
+    if (desktop) {
+      final actions = hasMenu
+          ? _DesktopItemActions(
+              menuItems: menuItems,
+              onComplete: onComplete,
+              onDelete: onDelete,
+              child: card,
+            )
+          : card;
+      return highlighted ? Semantics(selected: true, child: actions) : actions;
     }
 
     if (onComplete == null && onDelete == null && onMoveToProject == null) {
@@ -475,12 +571,29 @@ class ItemCard extends ConsumerWidget {
         ),
       );
     }
-    if (item.dueAt != null) {
+    if (item.dueAt != null && item.status == ItemStatus.done) {
+      // Finished work is never late: a plain date, with the same quiet tint
+      // as the other metadata chips, so red keeps meaning "needs attention".
+      out.add(
+        _chip(
+          context,
+          _shortDate(item.dueAt!, now, l10n),
+          scheme.onSurfaceVariant,
+          icon: Icons.event_available,
+          maxWidth: maxWidth,
+        ),
+      );
+    } else if (item.dueAt != null) {
       final overdue = dueStatusOf(item.dueAt!, now).phase == DuePhase.overdue;
       out.add(
         _chip(
           context,
-          localizedDueChipLabel(item.dueAt!, now, l10n),
+          localizedDueChipLabel(
+            item.dueAt!,
+            now,
+            l10n,
+            deadline: item.status == ItemStatus.nextAction,
+          ),
           scheme.error,
           icon: overdue ? Icons.event_busy : Icons.event,
           maxWidth: maxWidth,
@@ -674,6 +787,88 @@ class ItemCard extends ConsumerWidget {
       child: Tooltip(
         message: ItemMetadataLabel.joined(text, suffix),
         child: GestureDetector(onTap: onTap, child: chip),
+      ),
+    );
+  }
+}
+
+/// A desktop menu entry with its keyboard shortcut trailing the label.
+class _MenuLabel extends StatelessWidget {
+  const _MenuLabel(this.label, {required this.shortcut});
+
+  final String label;
+  final SingleActivator shortcut;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(child: Text(label)),
+        const SizedBox(width: 24),
+        Text(
+          shortcutLabel(shortcut),
+          textDirection: TextDirection.ltr,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DesktopItemActions extends StatelessWidget {
+  const _DesktopItemActions({
+    required this.menuItems,
+    required this.onComplete,
+    required this.onDelete,
+    required this.child,
+  });
+
+  final List<PopupMenuEntry<VoidCallback>> Function() menuItems;
+
+  /// The same handlers the menu offers, bound to ⌘↩ and ⌘⌫ while the card
+  /// (or a control inside it) has focus.
+  final VoidCallback? onComplete;
+  final VoidCallback? onDelete;
+  final Widget child;
+
+  Future<void> _open(BuildContext context, Offset? pointer) async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final card = context.findRenderObject()! as RenderBox;
+    final target = pointer == null
+        ? card.localToGlobal(card.size.topRight(Offset.zero), ancestor: overlay)
+        : overlay.globalToLocal(pointer);
+    final action = await showMenu<VoidCallback>(
+      context: context,
+      requestFocus: true,
+      position: RelativeRect.fromSize(target & Size.zero, overlay.size),
+      items: menuItems(),
+    );
+    if (context.mounted) action?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final platform = Theme.of(context).platform;
+    final complete = onComplete;
+    final delete = onDelete;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.contextMenu): () =>
+            _open(context, null),
+        const SingleActivator(LogicalKeyboardKey.f10, shift: true): () =>
+            _open(context, null),
+        completeItemShortcut(platform): ?complete,
+        if (delete != null)
+          for (final shortcut in trashItemShortcuts(platform)) shortcut: delete,
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onSecondaryTapUp: (event) => _open(context, event.globalPosition),
+        child: child,
       ),
     );
   }

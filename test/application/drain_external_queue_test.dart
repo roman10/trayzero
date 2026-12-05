@@ -76,6 +76,8 @@ class _QueueBridge implements HomeWidgetBridge {
     todaySnapshots.add(snapshot);
   }
   @override
+  Future<void> publishWidgetTextSize(WidgetTextSize size) async {}
+  @override
   Stream<Uri> get widgetTaps => const Stream.empty();
   @override
   Stream<void> get queueChanged => const Stream.empty();

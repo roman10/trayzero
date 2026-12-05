@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/search_text.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'adaptive_sheet.dart';
 
 /// A null id requests creation. An empty id files the reference under Unfiled.
 typedef ReferenceDestination = ({String? id, String? newName});
@@ -17,7 +18,7 @@ Future<ReferenceDestination?> showReferenceSectionPicker(
   final l = AppLocalizations.of(context);
   final options = {if (includeUnfiled) '': l.referenceUnfiled, ...sections};
   var query = '';
-  return showModalBottomSheet<ReferenceDestination>(
+  return showAdaptiveSheet<ReferenceDestination>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,

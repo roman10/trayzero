@@ -104,6 +104,28 @@ void main() {
     },
   );
 
+  test('Polish counts and repeat intervals use Polish plural rules', () {
+    final l10n = labels('pl');
+    expect(l10n.inboxItemsToClarify(0), 'Brak wpisów do doprecyzowania');
+    expect(l10n.bucketCount(1), '1 wpis');
+    expect(l10n.bucketCount(2), '2 wpisy');
+    expect(l10n.bucketCount(12), '12 wpisów');
+    expect(l10n.bucketCount(21), '21 wpisów');
+    expect(l10n.bucketCount(22), '22 wpisy');
+    expect(l10n.repeatEveryWeeks(1), 'Co tydzień');
+    expect(l10n.repeatEveryWeeks(2), 'Co 2 tygodnie');
+    expect(l10n.repeatEveryWeeks(5), 'Co 5 tygodni');
+    final now = DateTime(2026, 5, 16, 12);
+    expect(
+      localizedDueChipLabel(DateTime(2026, 5, 15), now, l10n),
+      'Po terminie · 1 dzień',
+    );
+    expect(
+      localizedDueChipLabel(DateTime(2026, 5, 14), now, l10n),
+      'Po terminie · 2 dni',
+    );
+  });
+
   test(
     'end conditions and due dates use app language despite global English',
     () {

@@ -17,7 +17,13 @@ void main() {
   late FakeNotificationScheduler scheduler;
   final now = DateTime(2026, 5, 14, 12);
 
-  setUp(() => scheduler = FakeNotificationScheduler());
+  setUp(() {
+    scheduler = FakeNotificationScheduler();
+    // Alarms from an earlier save of 'i1', so each cancel has one to clear.
+    for (final salt in [1, 2, 3]) {
+      scheduler.pending[notificationIdFor('i1', salt)] = null;
+    }
+  });
 
   Item item({
     String id = 'i1',
@@ -58,6 +64,32 @@ void main() {
     // The two anchors that aren't set are torn down.
     expect(scheduler.cancelled, contains(notificationIdFor('i1', 2)));
     expect(scheduler.cancelled, contains(notificationIdFor('i1', 3)));
+  });
+
+  test('an all-day item reminds at the morning hour, with no "Soon"',
+      () async {
+    await reconcile(
+      item(dueAt: DateTime(2026, 5, 20)).copyWith(isAllDay: true),
+      leadTimeMinutes: 60,
+    );
+    expect(scheduler.scheduled.single.id, notificationIdFor('i1', 1));
+    expect(scheduler.scheduled.single.at, DateTime(2026, 5, 20, 9));
+    expect(scheduler.cancelled, contains(notificationIdFor('i1', 3)));
+  });
+
+  test('a timed midnight item still reminds at midnight', () async {
+    await reconcile(item(dueAt: DateTime(2026, 5, 20)));
+    expect(scheduler.scheduled.single.at, DateTime(2026, 5, 20));
+  });
+
+  test('an all-day item due today still reminds when the morning is ahead',
+      () async {
+    // now is 12:00, so a 9:00 reminder today has passed: nothing to arm.
+    await reconcile(
+      item(dueAt: DateTime(2026, 5, 14)).copyWith(isAllDay: true),
+    );
+    expect(scheduler.scheduled, isEmpty);
+    expect(scheduler.cancelled, contains(notificationIdFor('i1', 1)));
   });
 
   test('titles, bodies and payloads are written in the given language',
@@ -212,4 +244,31 @@ void main() {
         scheduler.scheduled.firstWhere((s) => s.title.startsWith('Ready'));
     expect(ready.timeoutAfter, isNull);
   });
+
+  test('skips cancels for reminders neither scheduled nor showing', () async {
+    scheduler.pending.clear();
+    // A delivered Due notification still showing is cleared from the tray.
+    scheduler.active = [(id: notificationIdFor('i1', 1), payload: null)];
+    await reconcile(item());
+    expect(scheduler.cancelled, [notificationIdFor('i1', 1)]);
+  });
+
+  test('cancels everything when the schedule cannot be read', () async {
+    final failing = _UnreadableScheduler();
+    await reconcileItemReminders(
+      item(),
+      scheduler: failing,
+      strings: NotificationStrings.english,
+      now: now,
+      leadTimeMinutes: 0,
+      deferSurfaceMinutes: 540,
+    );
+    expect(failing.cancelled, hasLength(3));
+  });
+}
+
+class _UnreadableScheduler extends FakeNotificationScheduler {
+  @override
+  Future<List<PendingNotification>> getPendingNotifications() =>
+      Future.error(StateError('unreadable'));
 }

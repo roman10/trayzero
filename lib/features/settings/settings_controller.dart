@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/locale_resolution.dart';
+import '../../core/home_widget_bridge.dart' show WidgetTextSize;
+import '../../core/platform_capabilities.dart';
 import '../../application/today_opt_in_migration.dart' show todayEnabledPrefKey;
 
 const _kAppLocale = 'app_locale';
@@ -18,6 +20,9 @@ const _kBackupReminderEnabled = 'backup_reminder_enabled';
 const _kNotificationPrimed = 'notification_primed_v1';
 const _kBackupPromptDone = 'backup_prompt_done_v1';
 const _kTodayEnabled = todayEnabledPrefKey;
+const _kWidgetTextSize = 'widget_text_size';
+const _kDesktopBackupLastSaved = 'desktop_backup_last_saved_ms';
+const _kDesktopBackupPromptSnoozed = 'desktop_backup_prompt_snoozed_ms';
 
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
   throw UnimplementedError('Must be overridden in ProviderScope');
@@ -110,8 +115,17 @@ final deferSurfaceMinutesProvider =
   );
 });
 
+/// Always false on desktop: the toggle is hidden there and the engine has no
+/// `HapticFeedback` handler (calls throw `MissingPluginException` on macOS).
 final hapticsEnabledProvider =
     StateNotifierProvider<_BoolPref, bool>((ref) {
+  if (isDesktop) {
+    return _FixedBoolPref(
+      prefs: ref.watch(sharedPreferencesProvider),
+      key: _kHapticsEnabled,
+      value: false,
+    );
+  }
   return _BoolPref(
     prefs: ref.watch(sharedPreferencesProvider),
     key: _kHapticsEnabled,
@@ -176,6 +190,28 @@ final backupPromptDoneProvider = StateNotifierProvider<_BoolPref, bool>((ref) {
   );
 });
 
+/// When a manual "Save backup…" last succeeded on desktop, where there are no
+/// automatic folder backups and the only copy of the data is the app sandbox.
+/// `null` until the first successful save.
+final desktopBackupLastSavedProvider =
+    StateNotifierProvider<_DateTimePref, DateTime?>((ref) {
+      return _DateTimePref(
+        prefs: ref.watch(sharedPreferencesProvider),
+        key: _kDesktopBackupLastSaved,
+      );
+    });
+
+/// When the desktop "save a backup" nudge was last dismissed. Unlike the
+/// mobile prompt it only snoozes: an unsaved desktop library keeps needing a
+/// backup, so the nudge returns after a week.
+final desktopBackupPromptSnoozedProvider =
+    StateNotifierProvider<_DateTimePref, DateTime?>((ref) {
+      return _DateTimePref(
+        prefs: ref.watch(sharedPreferencesProvider),
+        key: _kDesktopBackupPromptSnoozed,
+      );
+    });
+
 /// Whether the Do tab offers the Today view: Today stars, the daily plan, and
 /// carry-over (ADR 0007). Off by default, because GTD's Engage step is the
 /// Calendar band plus Next Actions; daily planning is an opt-in layer on top.
@@ -188,6 +224,43 @@ final todayEnabledProvider = StateNotifierProvider<_BoolPref, bool>((ref) {
     defaultValue: false,
   );
 });
+
+/// Appearance › Widget text, applied to every home-screen widget. Mobile
+/// startup mirrors the value to native widget storage on launch and on every
+/// change. A failed save restores the previous value and returns false.
+class WidgetTextSizeController extends StateNotifier<WidgetTextSize> {
+  WidgetTextSizeController(this._prefs)
+    : super(
+        WidgetTextSize.fromId(switch (_prefs.get(_kWidgetTextSize)) {
+          final String id => id,
+          _ => null,
+        }),
+      );
+
+  final SharedPreferences _prefs;
+  int _revision = 0;
+
+  Future<bool> set(WidgetTextSize size) async {
+    if (size == state) return true;
+    final previous = state;
+    final revision = ++_revision;
+    state = size;
+    var saved = false;
+    try {
+      saved = await _prefs.setString(_kWidgetTextSize, size.id);
+    } on Object {
+      saved = false;
+    }
+    // An older failed write must not undo a newer choice.
+    if (!saved && mounted && revision == _revision) state = previous;
+    return saved;
+  }
+}
+
+final widgetTextSizeProvider =
+    StateNotifierProvider<WidgetTextSizeController, WidgetTextSize>((ref) {
+      return WidgetTextSizeController(ref.watch(sharedPreferencesProvider));
+    });
 
 enum ActionPriorityMode { disabled, highestFirst, usualOrder }
 
@@ -256,6 +329,21 @@ class _BoolPref extends StateNotifier<bool> {
   }
 }
 
+/// A [_BoolPref] pinned to [value] regardless of the stored pref; [set] is a
+/// no-op. Used where a setting does not apply to the current platform.
+class _FixedBoolPref extends _BoolPref {
+  _FixedBoolPref({
+    required super.prefs,
+    required super.key,
+    required bool value,
+  }) : super(defaultValue: value) {
+    state = value;
+  }
+
+  @override
+  Future<void> set(bool v) async {}
+}
+
 class _IntPref extends StateNotifier<int> {
   _IntPref({
     required this.prefs,
@@ -269,5 +357,21 @@ class _IntPref extends StateNotifier<int> {
   Future<void> set(int v) async {
     state = v;
     await prefs.setInt(key, v);
+  }
+}
+
+class _DateTimePref extends StateNotifier<DateTime?> {
+  _DateTimePref({required this.prefs, required this.key})
+    : super(switch (prefs.getInt(key)) {
+        final ms? => DateTime.fromMillisecondsSinceEpoch(ms),
+        null => null,
+      });
+
+  final SharedPreferences prefs;
+  final String key;
+
+  Future<void> set(DateTime v) async {
+    state = v;
+    await prefs.setInt(key, v.millisecondsSinceEpoch);
   }
 }

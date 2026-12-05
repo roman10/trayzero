@@ -67,6 +67,65 @@ void main() {
     );
   });
 
+  test('a linked subdirectory cannot redirect restore or cleanup', () async {
+    final outside = await Directory(p.join(root.path, 'outside')).create();
+    final original = await File(p.join(outside.path, 'existing.png')).create();
+    await original.writeAsBytes([3]);
+    await Directory(p.join(root.path, 'attachments')).create();
+    final restored = p.join('attachments', 'restored');
+    await Link(p.join(root.path, restored)).create(outside.path);
+
+    await expectLater(
+      files.writeAttachment([5], extension: '.png'),
+      throwsFormatException,
+    );
+    await expectLater(
+      files.deleteAttachment(p.join(restored, 'existing.png')),
+      throwsFormatException,
+    );
+    expect(await File(p.join(outside.path, 'unique.png')).exists(), isFalse);
+    expect(await original.readAsBytes(), [3]);
+  });
+
+  test('attachment root cannot escape the application data folder', () async {
+    final dataDirectory = await Directory(p.join(root.path, 'data')).create();
+    final outside = await Directory(p.join(root.path, 'outside')).create();
+    final original = await File(p.join(outside.path, 'existing.png')).create();
+    await original.writeAsBytes([3]);
+    await Link(p.join(dataDirectory.path, 'attachments')).create(outside.path);
+    files = DeviceBackupFiles(
+      ids: FixedIdGenerator(['unique']),
+      documentsDirectory: () async => dataDirectory,
+    );
+    final path = p.join('attachments', 'existing.png');
+
+    await expectLater(files.readAttachment(path), throwsFormatException);
+    await expectLater(files.deleteAttachment(path), throwsFormatException);
+    await expectLater(
+      files.writeAttachment([5], extension: '.png'),
+      throwsFormatException,
+    );
+    expect(await Directory(p.join(outside.path, 'restored')).exists(), isFalse);
+    expect(await original.readAsBytes(), [3]);
+  });
+
+  test('a linked app data path can hold attachments', () async {
+    final actual = await Directory(p.join(root.path, 'actual')).create();
+    final dataDirectory = Directory(p.join(root.path, 'app-data'));
+    await Link(dataDirectory.path).create(actual.path);
+    files = DeviceBackupFiles(
+      ids: FixedIdGenerator(['unique']),
+      documentsDirectory: () async => dataDirectory,
+    );
+
+    final path = await files.writeAttachment([3], extension: '.png');
+    final stored = File(p.join(actual.path, path));
+    expect(await stored.readAsBytes(), [3]);
+    expect(await files.readAttachment(path), [3]);
+    await files.deleteAttachment(path);
+    expect(await stored.exists(), isFalse);
+  });
+
   test('JSON is flushed to the requested backup file', () async {
     final backup = await files.writeBackup('snapshot.json', '{"version":5}');
     expect(await backup.readAsString(), '{"version":5}');

@@ -58,9 +58,8 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <!-- cleartray:// links reach Dart through the home_widget launch
-                 funnel (ADR 0009). Flutter's own deep linking would also push
-                 the raw URI to go_router, whose empty path matches no route. -->
+            <!-- Widget and share links reach Dart through home_widget.
+                 Disable Flutter's separate raw URL routing to go_router. -->
             <meta-data
               android:name="flutter_deeplinking_enabled"
               android:value="false"
@@ -89,6 +88,12 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="cleartray"/>
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="trayzero.app" android:path="/s"/>
             </intent-filter>
         </activity>
 

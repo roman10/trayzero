@@ -16,7 +16,7 @@ import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 
-/// Routes `getApplicationDocumentsDirectory()` to a per-test temp directory.
+/// Routes app data to a per-test temp directory.
 class _FakePathProvider extends PathProviderPlatform
     with MockPlatformInterfaceMixin {
   _FakePathProvider(this.docsPath);
@@ -24,6 +24,9 @@ class _FakePathProvider extends PathProviderPlatform
 
   @override
   Future<String?> getApplicationDocumentsPath() async => docsPath;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => docsPath;
 }
 
 void main() {

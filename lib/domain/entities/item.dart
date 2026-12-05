@@ -22,6 +22,8 @@ class Item {
     this.energy,
     this.timeEstimateMinutes,
     this.isTwoMin = false,
+    this.isAppointment = false,
+    this.isAllDay = false,
     this.completedAt,
     this.previousStatus,
     this.sortOrder = 0,
@@ -58,6 +60,17 @@ class Item {
   final Energy? energy;
   final int? timeEstimateMinutes;
   final bool isTwoMin;
+
+  /// A Calendar item that needs nothing but attendance (ADR 0016). It
+  /// completes itself once it has ended instead of becoming overdue, and its
+  /// published event stays in the device calendar. Only acts while the Item
+  /// is on Calendar; other lists ignore it.
+  final bool isAppointment;
+
+  /// A Calendar item for a day rather than a time (ADR 0019). Its [dueAt] is
+  /// local midnight; it reminds in the morning, lasts the whole day and is
+  /// published as an all-day event. Only acts while the Item is on Calendar.
+  final bool isAllDay;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? completedAt;
@@ -148,6 +161,8 @@ class Item {
     int? timeEstimateMinutes,
     bool clearTimeEstimate = false,
     bool? isTwoMin,
+    bool? isAppointment,
+    bool? isAllDay,
     DateTime? updatedAt,
     DateTime? completedAt,
     bool clearCompletedAt = false,
@@ -190,6 +205,8 @@ class Item {
           ? null
           : (timeEstimateMinutes ?? this.timeEstimateMinutes),
       isTwoMin: isTwoMin ?? this.isTwoMin,
+      isAppointment: isAppointment ?? this.isAppointment,
+      isAllDay: isAllDay ?? this.isAllDay,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       completedAt:

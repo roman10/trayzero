@@ -58,3 +58,20 @@ Map<String, String> planDuplicateContextMerge(
   }
   return merges;
 }
+
+/// The context a typed [name] already stands for, or null when it would be a
+/// new one. An exact (trimmed) name wins, so an older pair such as `@Home`
+/// beside `@home` resolves to the one typed; otherwise names compare as
+/// [isContextNameTaken] compares them.
+GtdContext? findContextByName(String name, Iterable<GtdContext> contexts) {
+  final trimmed = name.trim();
+  for (final c in contexts) {
+    if (c.name.trim() == trimmed) return c;
+  }
+  final key = normalizeContextName(name);
+  if (key.isEmpty) return null;
+  for (final c in contexts) {
+    if (normalizeContextName(c.name) == key) return c;
+  }
+  return null;
+}

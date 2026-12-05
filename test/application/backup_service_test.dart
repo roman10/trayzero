@@ -258,6 +258,58 @@ void main() {
     expect((await projects.getById('p1'))!.lastReviewedAt, reviewedAt);
   });
 
+  test('round-trips appointments; an older backup reads as actions', () async {
+    final items = ItemRepository(db, clock);
+    final now = DateTime(2026, 5, 14);
+    await items.upsert(Item(
+      id: 'dentist',
+      title: 'Dentist',
+      status: ItemStatus.calendar,
+      dueAt: DateTime(2026, 5, 20, 10),
+      isAppointment: true,
+      createdAt: now,
+      updatedAt: now,
+    ));
+
+    final snapshot = await backup.export();
+    await items.delete('dentist');
+    await backup.import(snapshot);
+    expect((await items.getById('dentist'))!.isAppointment, isTrue);
+
+    for (final m in (snapshot['items'] as List).cast<Map>()) {
+      m.remove('isAppointment');
+    }
+    await items.delete('dentist');
+    await backup.import(snapshot);
+    expect((await items.getById('dentist'))!.isAppointment, isFalse);
+  });
+
+  test('round-trips all-day items; an older backup reads as timed', () async {
+    final items = ItemRepository(db, clock);
+    final now = DateTime(2026, 5, 14);
+    await items.upsert(Item(
+      id: 'holiday',
+      title: 'Holiday',
+      status: ItemStatus.calendar,
+      dueAt: DateTime(2026, 5, 20),
+      isAllDay: true,
+      createdAt: now,
+      updatedAt: now,
+    ));
+
+    final snapshot = await backup.export();
+    await items.delete('holiday');
+    await backup.import(snapshot);
+    expect((await items.getById('holiday'))!.isAllDay, isTrue);
+
+    for (final m in (snapshot['items'] as List).cast<Map>()) {
+      m.remove('isAllDay');
+    }
+    await items.delete('holiday');
+    await backup.import(snapshot);
+    expect((await items.getById('holiday'))!.isAllDay, isFalse);
+  });
+
   test('round-trips project sequential mode (format v10)', () async {
     final projects = ProjectRepository(db);
     final now = DateTime(2026, 5, 14);

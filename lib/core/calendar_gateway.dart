@@ -68,6 +68,7 @@ class CalendarEventDraft {
     this.id,
     this.description,
     this.recurrence,
+    this.allDay = false,
   });
   final String calendarId;
   final String? id;
@@ -76,14 +77,28 @@ class CalendarEventDraft {
   final DateTime start;
   final DateTime end;
   final CalendarRecurrence? recurrence;
+
+  /// An all-day event on [start]'s local date; [end] is then ignored and the
+  /// gateway writes the single day in each platform's own convention.
+  final bool allDay;
 }
 
 /// An event read back from a device calendar.
 class CalendarEventView {
-  const CalendarEventView({required this.id, required this.title, this.start});
+  const CalendarEventView({
+    required this.id,
+    required this.title,
+    this.start,
+    this.end,
+    this.allDay = false,
+  });
   final String id;
   final String title;
+
+  /// Local start. For an [allDay] event, local midnight of its first day.
   final DateTime? start;
+  final DateTime? end;
+  final bool allDay;
 }
 
 /// Platform-agnostic system-calendar port.

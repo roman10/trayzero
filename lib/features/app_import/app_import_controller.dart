@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/microsoft_todo_gateway.dart';
+import '../../core/platform_capabilities.dart';
 import '../../application/read_microsoft_todo_import.dart';
 import '../../application/import_from_app.dart';
 import '../../application/providers.dart';
@@ -529,7 +530,9 @@ final appImportSourcesProvider = Provider<List<ImportSourceApp>>(
     if (ref.watch(appleRemindersGatewayProvider).supported)
       ImportSourceApp.appleReminders,
     for (final source in ImportSourceApp.values)
-      if (source != ImportSourceApp.appleReminders) source,
+      if (source != ImportSourceApp.appleReminders &&
+          (!isDesktop || source != ImportSourceApp.microsoftToDo))
+        source,
   ],
 );
 

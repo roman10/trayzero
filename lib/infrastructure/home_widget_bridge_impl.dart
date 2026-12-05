@@ -20,12 +20,19 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
     MethodChannel launchChannel = const MethodChannel(
       'app.cleartray/launch_link',
     ),
-  }) : _launchChannel = launchChannel;
+    @visibleForTesting bool? hasWidgets,
+  }) : _launchChannel = launchChannel,
+       _hasWidgets = hasWidgets ?? (Platform.isAndroid || Platform.isIOS);
 
   static const _appGroupId = 'group.app.cleartray';
   static const _iOSInboxWidget = 'CleartrayInboxWidget';
   static const _androidTodayProvider = 'app.cleartray.TodayWidgetProvider';
   static const _iOSTodayWidget = 'TrayzeroTodayWidget';
+  static const _androidInboxListProvider =
+      'app.cleartray.InboxListWidgetProvider';
+  static const _androidInboxProvider =
+      'app.cleartray.CleartrayInboxWidgetProvider';
+  static const _iOSInboxListWidget = 'TrayzeroInboxListWidget';
 
   static const inboxSnapshotKey = 'inbox_snapshot';
   static const inboxActionsKey = 'inbox_actions';
@@ -34,7 +41,11 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   static const todayCompletionsKey = 'today_completions';
   static const inboxCapturesKey = 'inbox_captures';
 
+  /// Read by every Android widget provider and by `TrayzeroShared` on iOS.
+  static const widgetTextKey = 'widget_text';
+
   final MethodChannel _launchChannel;
+  final bool _hasWidgets;
   Future<void>? _init;
   String? _lastTodayJson;
   bool? _lastTodayOff;
@@ -156,7 +167,7 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
     }
     await Future.wait([
       HomeWidget.updateWidget(iOSName: _iOSInboxWidget),
-      HomeWidget.updateWidget(iOSName: 'TrayzeroInboxListWidget'),
+      HomeWidget.updateWidget(iOSName: _iOSInboxListWidget),
     ]);
     _lastInboxJson = json;
   }
@@ -197,6 +208,40 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
     qualifiedAndroidName: _androidTodayProvider,
     iOSName: _iOSTodayWidget,
   );
+
+  @override
+  Future<void> publishWidgetTextSize(WidgetTextSize size) async {
+    await init();
+    if (!_hasWidgets) return;
+    // Republished at every launch: skip redrawing widgets when nothing changed.
+    // Native code treats a missing value as standard.
+    final stored = await HomeWidget.getWidgetData<String>(widgetTextKey);
+    if (stored == size.id ||
+        (stored == null && size == WidgetTextSize.standard)) {
+      return;
+    }
+    final saved = await HomeWidget.saveWidgetData<String>(
+      widgetTextKey,
+      size.id,
+    );
+    if (saved != true) {
+      throw StateError('Could not save the widget text size');
+    }
+    await Future.wait([
+      HomeWidget.updateWidget(
+        qualifiedAndroidName: _androidTodayProvider,
+        iOSName: _iOSTodayWidget,
+      ),
+      HomeWidget.updateWidget(
+        qualifiedAndroidName: _androidInboxListProvider,
+        iOSName: _iOSInboxListWidget,
+      ),
+      HomeWidget.updateWidget(
+        qualifiedAndroidName: _androidInboxProvider,
+        iOSName: _iOSInboxWidget,
+      ),
+    ]);
+  }
 
   @override
   Future<ExternalQueue> readQueue() async {

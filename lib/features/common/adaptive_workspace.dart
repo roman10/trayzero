@@ -59,6 +59,27 @@ bool hasWorkspaceRoom(
       usableHeight >= minHeight * scale;
 }
 
+/// Tells an [AdaptiveWorkspace] detail whether it sits beside its list (a
+/// side pane) or fills the window on its own.
+class WorkspaceDetailScope extends InheritedWidget {
+  const WorkspaceDetailScope({
+    required this.sidePane,
+    required super.child,
+    super.key,
+  });
+  final bool sidePane;
+
+  static bool sidePaneOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<WorkspaceDetailScope>()
+          ?.sidePane ??
+      false;
+
+  @override
+  bool updateShouldNotify(WorkspaceDetailScope oldWidget) =>
+      sidePane != oldWidget.sidePane;
+}
+
 /// The detail always occupies the same element slot. Hiding the primary pane
 /// therefore does not recreate editors, focus nodes, controllers or routes.
 class AdaptiveWorkspace extends StatelessWidget {
@@ -120,7 +141,11 @@ class AdaptiveWorkspace extends StatelessWidget {
                   color: Theme.of(context).colorScheme.outlineVariant,
                 ),
               ),
-              Expanded(child: detail),
+              // Always wrapped, so the detail keeps its element slot when the
+              // window crosses the threshold.
+              Expanded(
+                child: WorkspaceDetailScope(sidePane: wide, child: detail),
+              ),
             ],
           );
         },

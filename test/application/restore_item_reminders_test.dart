@@ -23,11 +23,21 @@ void main() {
   });
   tearDown(() => env.dispose());
 
+  // Alarms the overwritten local version had armed.
+  void armed(List<String> ids) {
+    for (final id in ids) {
+      for (final salt in [1, 2, 3]) {
+        env.scheduler.pending[notificationIdFor(id, salt)] = null;
+      }
+    }
+  }
+
   test('restored calendar task immediately schedules Due and Soon', () async {
     final due = DateTime(2026, 10, 13, 11);
     await items.upsert(
       anItem(id: 'dated', status: ItemStatus.calendar, dueAt: due),
     );
+    armed(['dated']);
     await restore(['dated', 'dated']);
     expect(env.scheduler.scheduled.map((r) => r.at), [
       due,
@@ -59,6 +69,7 @@ void main() {
         deferUntil: anchor,
       ),
     );
+    armed(['expired']);
     await restore(['expired']);
     expect(env.scheduler.scheduled, isEmpty);
     expect(
@@ -82,6 +93,7 @@ void main() {
           ),
         );
       }
+      armed(['done', 'undated', 'cal-native', 'missing']);
       await restore(['done', 'undated', 'cal-native', 'missing']);
       expect(env.scheduler.scheduled, isEmpty);
       expect(
@@ -91,6 +103,7 @@ void main() {
             for (final salt in [1, 2, 3]) notificationIdFor(id, salt),
         ]),
       );
+      expect(env.scheduler.pending, isEmpty);
     },
   );
 }

@@ -8,6 +8,7 @@ import 'package:cleartray/features/capture/capture_sheet.dart';
 import 'package:cleartray/features/common/area_picker.dart';
 import 'package:cleartray/features/common/reference_section_picker.dart';
 import 'package:cleartray/features/common/tag_picker.dart';
+import 'package:cleartray/features/contexts/new_context_sheet.dart';
 import 'package:cleartray/features/projects/add_existing_actions_sheet.dart';
 import 'package:cleartray/features/projects/next_step_prompt_sheet.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
@@ -97,6 +98,7 @@ void main() {
       <String, Future<void> Function(BuildContext context, WidgetRef ref)>{
         'capture': (c, _) => showCaptureSheet(c),
         'new project': (c, ref) => showNewProjectSheet(c, ref),
+        'new context': (c, ref) => showNewContextSheet(c, ref),
         'project picker': (c, _) => showProjectPicker(c, currentId: 'p1'),
         'area picker': (c, _) => pickArea(
           c,

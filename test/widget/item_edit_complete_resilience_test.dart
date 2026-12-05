@@ -77,8 +77,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Edit'), findsOneWidget);
 
+      final complete = find.text('Mark complete').hitTestable();
       await tester.scrollUntilVisible(
-        find.text('Mark complete'),
+        complete,
         300,
         scrollable: find
             .descendant(
@@ -146,6 +147,8 @@ void main() {
           )
           .first,
     );
+    await tester.ensureVisible(find.text('Mark complete'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Mark complete'));
     await tester.tap(find.text('Mark complete'));
     await tester.pumpAndSettle();
@@ -195,8 +198,9 @@ void main() {
       await tester.pumpAndSettle();
       unawaited(router.push('/item/a'));
       await tester.pumpAndSettle();
+      final complete = find.text('Mark complete').hitTestable();
       await tester.scrollUntilVisible(
-        find.text('Mark complete'),
+        complete,
         300,
         scrollable: find
             .descendant(
@@ -205,7 +209,7 @@ void main() {
             )
             .first,
       );
-      await tester.tap(find.text('Mark complete'));
+      await tester.tap(complete);
       await tester.pumpAndSettle();
     }
 

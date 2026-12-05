@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/calendar_connection.dart';
@@ -11,6 +12,9 @@ import '../data/mappers.dart';
 import '../data/providers.dart';
 import '../domain/entities/entities.dart';
 import 'calendar_sync_service.dart';
+
+/// How long a successful publication is trusted on resume (see `_upToDate`).
+const _resumeRecheckInterval = Duration(hours: 1);
 
 enum CalendarConnectionIssue {
   permission,
@@ -165,6 +169,11 @@ class CalendarConnectionController
     _active = true;
     return _serial(() async {
       if (!state.settings.connected) return;
+      // Still notice revoked access or a deleted calendar on every resume.
+      if (_upToDate()) {
+        await _checkAccess();
+        return;
+      }
       final count = await _sync.ownedCount();
       if (!mounted) return;
       _emit(count: count, issue: state.issue);
@@ -174,6 +183,23 @@ class CalendarConnectionController
         await _update();
       }
     });
+  }
+
+  /// The calendar already holds the current content: it was published
+  /// successfully, recently, and nothing changed since. Resume then only
+  /// re-checks access and skips the full republication (one native write per
+  /// event); a periodic re-check still repairs events edited or deleted in the
+  /// calendar app.
+  bool _upToDate() {
+    final settings = state.settings;
+    final last = settings.lastSuccess;
+    return !state.pending &&
+        state.issue == null &&
+        !settings.removing &&
+        _fingerprint != null &&
+        _fingerprint == settings.fingerprint &&
+        last != null &&
+        _clock.now().difference(last) < _resumeRecheckInterval;
   }
 
   void background() {
@@ -357,6 +383,9 @@ String calendarPublicationFingerprint(List<Item> items) {
                 i.title,
                 i.notes,
                 i.dueAt!.toIso8601String(),
+                // The event's end (ADR 0019).
+                i.timeEstimateMinutes,
+                i.isAllDay,
                 i.recurrence?.name,
                 i.recurrenceInterval,
                 i.recurrenceUntil?.toIso8601String(),
@@ -383,9 +412,16 @@ final calendarConnectionProvider =
         sync: ref.watch(calendarSyncServiceProvider),
         gateway: ref.watch(calendarGatewayProvider),
         clock: ref.watch(clockProvider),
-        changes: db
-            .select(db.items)
-            .watch()
+        // Only the rows [calendarPublicationFingerprint] keeps, so ordinary
+        // task edits don't re-read and hash the whole table on the UI isolate.
+        changes:
+            (db.select(db.items)..where(
+                  (t) =>
+                      t.status.equals(ItemStatus.calendar.name) &
+                      t.completedAt.isNull() &
+                      t.dueAt.isNotNull(),
+                ))
+                .watch()
             .map(
               (rows) => calendarPublicationFingerprint(
                 rows.map((r) => r.toEntity()).toList(),

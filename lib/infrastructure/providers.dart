@@ -14,6 +14,8 @@ import '../core/backup_files.dart';
 import '../core/folder_backup.dart';
 import 'device_folder_backup.dart';
 import 'device_backup_files.dart';
+import '../core/text_share.dart';
+import 'share_plus_text_share.dart';
 import '../core/clock.dart';
 import '../core/things_snapshot_reader.dart';
 import 'sqlite_things_snapshot_reader.dart';
@@ -22,9 +24,11 @@ import '../core/haptic_feedback.dart';
 import '../core/home_widget_bridge.dart';
 import '../core/id_generator.dart';
 import '../core/notification_scheduler.dart';
+import '../core/platform_capabilities.dart';
 import '../core/system_settings.dart';
 import 'device_calendar_gateway.dart';
 import 'device_haptics.dart';
+import 'disabled_notification_scheduler.dart';
 import 'home_widget_bridge_impl.dart';
 import 'local_notification_scheduler.dart';
 import 'permission_handler_system_settings.dart';
@@ -37,30 +41,38 @@ import 'speech_to_text_dictation.dart';
 List<Override> defaultInfrastructureOverrides() => [
   microsoftTodoGatewayProvider.overrideWithValue(
     MicrosoftTodoGraphGateway(
-      available: MicrosoftTodoAuth.configuredClientId.trim().isNotEmpty,
+      available:
+          !isDesktop && MicrosoftTodoAuth.configuredClientId.trim().isNotEmpty,
       authorize: MicrosoftTodoAuth(
         clientId: MicrosoftTodoAuth.configuredClientId,
       ).authorize,
     ),
   ),
   thingsSnapshotReaderProvider.overrideWithValue(SqliteThingsSnapshotReader()),
-  folderBackupFilesProvider.overrideWithValue(const DeviceFolderBackup()),
   appleRemindersGatewayProvider.overrideWithValue(
     const MethodChannelAppleRemindersGateway(),
   ),
   appIconGatewayProvider.overrideWithValue(const MethodChannelAppIconGateway()),
-  appReviewPrompterProvider.overrideWithValue(const InAppReviewPrompter()),
-  dictationFactoryProvider.overrideWithValue(SpeechToTextDictation.new),
   playHapticCueProvider.overrideWithValue(playDeviceHaptic),
   backupFilesProvider.overrideWithValue(
     DeviceBackupFiles(ids: const UuidIdGenerator()),
   ),
+  textShareProvider.overrideWithValue(const SharePlusTextShare()),
   clockProvider.overrideWithValue(const SystemClock()),
   idGeneratorProvider.overrideWithValue(const UuidIdGenerator()),
-  notificationSchedulerProvider.overrideWithValue(LocalNotificationScheduler()),
-  homeWidgetBridgeProvider.overrideWithValue(HomeWidgetBridgeImpl()),
-  calendarGatewayProvider.overrideWithValue(DeviceCalendarGateway()),
-  systemSettingsProvider.overrideWithValue(
-    const PermissionHandlerSystemSettings(),
+  notificationSchedulerProvider.overrideWithValue(
+    isDesktop
+        ? const DisabledNotificationScheduler()
+        : LocalNotificationScheduler(),
   ),
+  if (!isDesktop) ...[
+    folderBackupFilesProvider.overrideWithValue(const DeviceFolderBackup()),
+    appReviewPrompterProvider.overrideWithValue(const InAppReviewPrompter()),
+    dictationFactoryProvider.overrideWithValue(SpeechToTextDictation.new),
+    homeWidgetBridgeProvider.overrideWithValue(HomeWidgetBridgeImpl()),
+    calendarGatewayProvider.overrideWithValue(DeviceCalendarGateway()),
+    systemSettingsProvider.overrideWithValue(
+      const PermissionHandlerSystemSettings(),
+    ),
+  ],
 ];

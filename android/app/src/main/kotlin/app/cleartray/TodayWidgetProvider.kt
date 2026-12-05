@@ -21,6 +21,7 @@ import android.widget.RemoteViews
 import androidx.core.os.BundleCompat
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
+import app.cleartray.WidgetTextSize.setSp
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
@@ -46,9 +47,11 @@ class TodayWidgetProvider : HomeWidgetProvider() {
         appWidgetId: Int,
         newOptions: Bundle
     ) {
-        val snapshot = readSnapshot(context, HomeWidgetPlugin.getData(context))
+        val data = HomeWidgetPlugin.getData(context)
+        val snapshot = readSnapshot(context, data)
         scheduleExpiry(context, snapshot.expiry)
-        appWidgetManager.updateAppWidget(appWidgetId, resize(context, snapshot, newOptions))
+        appWidgetManager.updateAppWidget(
+            appWidgetId, resize(context, snapshot, newOptions, WidgetTextSize.compact(data)))
     }
 
     companion object {
@@ -65,10 +68,11 @@ class TodayWidgetProvider : HomeWidgetProvider() {
             data: SharedPreferences
         ) {
             val snapshot = readSnapshot(context, data)
+            val compact = WidgetTextSize.compact(data)
             scheduleExpiry(context, snapshot.expiry)
             widgetIds.forEach { widgetId ->
                 val options = manager.getAppWidgetOptions(widgetId)
-                manager.updateAppWidget(widgetId, resize(context, snapshot, options))
+                manager.updateAppWidget(widgetId, resize(context, snapshot, options, compact))
             }
         }
 
@@ -188,28 +192,30 @@ class TodayWidgetProvider : HomeWidgetProvider() {
             return base.copy(rows = rows, done = done.coerceAtLeast(0), expiry = expiry, latestUndoToken = latestUndo?.token)
         }
 
-        private fun resize(context: Context, snapshot: Snapshot, options: Bundle): RemoteViews {
+        private fun resize(context: Context, snapshot: Snapshot, options: Bundle, compact: Boolean): RemoteViews {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val sizes = BundleCompat.getParcelableArrayList(
                     options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java
                 )
                 if (!sizes.isNullOrEmpty()) {
-                    return RemoteViews(sizes.associateWith { viewsAtHeight(context, snapshot, it.height) })
+                    return RemoteViews(sizes.associateWith { viewsAtHeight(context, snapshot, it.height, compact) })
                 }
             }
             // Older hosts report a range. The shorter height is for landscape,
             // and the taller height is for portrait.
             val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
             val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-            val landscape = viewsAtHeight(context, snapshot, minHeight.toFloat())
+            val landscape = viewsAtHeight(context, snapshot, minHeight.toFloat(), compact)
             return if (maxHeight > minHeight) {
-                RemoteViews(landscape, viewsAtHeight(context, snapshot, maxHeight.toFloat()))
+                RemoteViews(landscape, viewsAtHeight(context, snapshot, maxHeight.toFloat(), compact))
             } else {
                 landscape
             }
         }
 
-        internal fun viewsAtHeight(context: Context, snapshot: Snapshot, height: Float): RemoteViews {
+        internal fun viewsAtHeight(
+            context: Context, snapshot: Snapshot, height: Float, compact: Boolean = false,
+        ): RemoteViews {
             val res = context.resources
             val heightPx = if (height > 0) {
                 (height * res.displayMetrics.density).toInt()
@@ -220,14 +226,18 @@ class TodayWidgetProvider : HomeWidgetProvider() {
             // The header grows with the font scale (wrap_content, 26dp minimum).
             val header = (res.getDimensionPixelSize(R.dimen.today_widget_header_height) *
                 maxOf(1f, res.configuration.fontScale)).toInt()
-            val row = res.getDimensionPixelSize(R.dimen.today_widget_row_height)
+            // Undo and the plan button keep a 48dp target in both text sizes.
+            val target = res.getDimensionPixelSize(R.dimen.today_widget_row_height)
+            val row = if (compact) {
+                res.getDimensionPixelSize(R.dimen.today_widget_row_height_compact)
+            } else target
             val overflow = res.getDimensionPixelSize(R.dimen.today_widget_overflow_height)
             val tasks = snapshot.rows.filter { it.undoToken == null }
             val total = tasks.size + snapshot.more
             val latest = snapshot.latestUndoToken?.let { token -> snapshot.rows.find { it.undoToken == token } }
             // Keep the header tall enough for Undo even after it expires. Its timer
             // must never move a checkbox onto the location of a different task.
-            val headerHeight = if (total > 0 || snapshot.done > 0) row else header
+            val headerHeight = if (total > 0 || snapshot.done > 0) target else header
             val available = heightPx - 2 * padding
             val capacity = ((available - headerHeight) / row).coerceAtLeast(0)
             val slots = if (total > capacity) {
@@ -245,11 +255,12 @@ class TodayWidgetProvider : HomeWidgetProvider() {
 
             return RemoteViews(context.packageName, R.layout.trayzero_today_widget).apply {
                 setOnClickPendingIntent(R.id.today_header, openToday)
+                if (compact) setSp(R.id.today_title, WidgetTextSize.TODAY_HEADER_SP)
                 setTextViewText(R.id.today_status, status)
 
                 removeAllViews(R.id.today_rows)
                 for (item in displayRows) {
-                    addView(R.id.today_rows, rowViews(context, item))
+                    addView(R.id.today_rows, rowViews(context, item, compact))
                 }
 
                 val moreLabel = context.getString(R.string.today_widget_more, more)
@@ -263,7 +274,7 @@ class TodayWidgetProvider : HomeWidgetProvider() {
                 setViewVisibility(R.id.today_empty, if (total == 0) View.VISIBLE else View.GONE)
                 // A compact, finished widget already shows the done count in its
                 // header. Give its remaining height to the next action.
-                val compactDone = snapshot.done > 0 && available - headerHeight < row + header
+                val compactDone = snapshot.done > 0 && available - headerHeight < target + header
                 setViewVisibility(R.id.today_empty_title, if (compactDone) View.GONE else View.VISIBLE)
                 val action = snapshot.emptyAction
                 setTextViewText(
@@ -286,8 +297,9 @@ class TodayWidgetProvider : HomeWidgetProvider() {
             }
         }
 
-        private fun rowViews(context: Context, row: Row): RemoteViews =
-            RemoteViews(context.packageName, R.layout.trayzero_today_widget_row).apply {
+        private fun rowViews(context: Context, row: Row, compact: Boolean): RemoteViews =
+            (if (compact) RemoteViews(context.packageName, R.layout.trayzero_today_widget_row_compact)
+            else RemoteViews(context.packageName, R.layout.trayzero_today_widget_row)).apply {
                 setTextViewText(R.id.today_row_title, row.title)
                 setOnClickPendingIntent(
                     R.id.today_row_title,

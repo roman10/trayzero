@@ -62,19 +62,23 @@ void main() {
     expect(pastDue.intersection(calendar), isEmpty);
   });
 
-  test('a dated next-action or someday item never reaches Calendar', () async {
+  test('Review surfaces Next Action deadlines alongside Calendar', () async {
     final container = env.container();
     final repo = container.read(itemRepositoryProvider);
 
-    // Both carry a dueAt but are NOT committed to the hard landscape.
     await repo.upsert(anItem(
-        id: 'soft-na',
+        id: 'past-deadline',
         status: ItemStatus.nextAction,
         dueAt: DateTime(2026, 5, 10, 9))); // would be "overdue" by date
     await repo.upsert(anItem(
-        id: 'soft-someday',
+        id: 'someday',
         status: ItemStatus.someday,
         dueAt: DateTime(2026, 5, 20, 9))); // would be "upcoming" by date
+
+    await repo.upsert(anItem(
+        id: 'future-deadline',
+        status: ItemStatus.nextAction,
+        dueAt: DateTime(2026, 5, 20, 9)));
 
     container.listen(pastDueItemsProvider, (_, _) {});
     container.listen(calendarItemsProvider, (_, _) {});
@@ -85,8 +89,8 @@ void main() {
     final calendar =
         container.read(calendarItemsProvider).map((i) => i.id).toSet();
 
-    expect(pastDue, isEmpty);
-    expect(calendar, isEmpty);
+    expect(pastDue, {'past-deadline'});
+    expect(calendar, {'future-deadline'});
   });
 
   test('engageCalendarBandProvider = overdue + today, most-overdue first, '

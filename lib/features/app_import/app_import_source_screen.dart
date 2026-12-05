@@ -1,14 +1,19 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/router.dart';
+import '../../application/providers.dart';
 import '../../core/microsoft_todo_gateway.dart';
+import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/import/import_plan.dart';
 import '../../domain/import/import_resolution.dart';
+import '../../domain/import/shared_project_text.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_sheet.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/readable_page_body.dart';
 import '../settings/settings_controller.dart';
@@ -24,11 +29,17 @@ class AppImportSourceScreen extends ConsumerWidget {
     super.key,
     required this.source,
     this.fromOnboarding = false,
+    this.sharedText,
   });
 
   final bool fromOnboarding;
 
   final ImportSourceApp source;
+
+  /// Text shared into the app as a Project (ADR 0017). The page then
+  /// previews it straight away, offers to keep it as one Inbox item instead,
+  /// and closes back to wherever the user was.
+  final SharedProjectImport? sharedText;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -45,11 +56,36 @@ class AppImportSourceScreen extends ConsumerWidget {
     final inPreview =
         state.step == AppImportStep.preview ||
         state.step == AppImportStep.importing;
+    final fromShare = sharedText != null;
     final finishOnBack =
-        state.viewingHistory ||
-        (fromOnboarding && state.step == AppImportStep.done);
+        !fromShare &&
+        (state.viewingHistory ||
+            (fromOnboarding && state.step == AppImportStep.done));
+    void leave() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/inbox');
+      }
+    }
+
+    Future<void> addToInbox() async {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final added = l10n.sharedAddedToInbox(1);
+      await ref.read(captureSharedTextProvider)(sharedText!.original);
+      if (!context.mounted) return;
+      leave();
+      messenger?.showSnackBar(SnackBar(content: Text(added)));
+    }
+
+    final sharedActions = fromShare
+        ? (cancel: leave, addToInbox: addToInbox)
+        : null;
+
     Future<void> finish() async {
-      if (state.viewingHistory) {
+      if (fromShare) {
+        leave();
+      } else if (state.viewingHistory) {
         controller.reset();
       } else if (!fromOnboarding) {
         context.go('/settings');
@@ -77,9 +113,10 @@ class AppImportSourceScreen extends ConsumerWidget {
       // nothing is written. Back never interrupts a write in progress.
       canPop:
           !state.busy &&
-          !finishOnBack &&
-          state.step != AppImportStep.preview &&
-          state.step != AppImportStep.appleLists,
+          (fromShare ||
+              (!finishOnBack &&
+                  state.step != AppImportStep.preview &&
+                  state.step != AppImportStep.appleLists)),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || state.busy) return;
         if (finishOnBack) {
@@ -94,26 +131,81 @@ class AppImportSourceScreen extends ConsumerWidget {
                 leading: IconButton(
                   icon: const Icon(Icons.close),
                   tooltip: l10n.cancel,
-                  onPressed: state.busy ? null : controller.reset,
+                  onPressed: state.busy
+                      ? null
+                      : fromShare
+                      ? leave
+                      : controller.reset,
                 ),
                 title: Text(l10n.importReviewTitle),
               )
-            : AppBar(title: Text(importSpec(source).name(l10n))),
+            : AppBar(
+                title: Text(
+                  fromShare
+                      ? l10n.importReviewTitle
+                      : importSpec(source).name(l10n),
+                ),
+              ),
         body: ReadablePageBody(
           child: switch (state.step) {
             AppImportStep.appleLists => _AppleLists(state: state),
             AppImportStep.reading when state.appleLists.isNotEmpty =>
               _AppleLists(state: state),
+            AppImportStep.sources || AppImportStep.reading when fromShare =>
+              _SharedReading(state: state, actions: sharedActions!),
             AppImportStep.sources ||
             AppImportStep.reading => _SourceSteps(source: source, state: state),
-            AppImportStep.preview ||
-            AppImportStep.importing => _Preview(state: state),
+            AppImportStep.preview || AppImportStep.importing => _Preview(
+              state: state,
+              shared: sharedActions,
+            ),
             AppImportStep.done ||
             AppImportStep.undoing => _Result(state: state, onFinish: finish),
             AppImportStep.undone => _Undone(state: state, onFinish: finish),
           },
         ),
       ),
+    );
+  }
+}
+
+/// What the preview of shared Project text offers besides importing.
+typedef _SharedActions = ({
+  VoidCallback cancel,
+  Future<void> Function() addToInbox,
+});
+
+/// Shared text being read; if it cannot be previewed after all, the text can
+/// still go to the Inbox.
+class _SharedReading extends StatelessWidget {
+  const _SharedReading({required this.state, required this.actions});
+  final AppImportState state;
+  final _SharedActions actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    if (state.error == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _ErrorBanner(_errorText(state, l10n)),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          style: _tallButton,
+          onPressed: actions.addToInbox,
+          icon: const Icon(Icons.inbox_outlined),
+          label: Text(l10n.importSharedAddToInbox, textAlign: TextAlign.center),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          style: _tallButton,
+          onPressed: actions.cancel,
+          child: Text(l10n.cancel),
+        ),
+      ],
     );
   }
 }
@@ -219,7 +311,11 @@ class _SourceSteps extends ConsumerStatefulWidget {
 }
 
 class _SourceStepsState extends ConsumerState<_SourceSteps> {
-  ThingsDevice _device = ThingsDevice.ios;
+  // A Mac user most likely exports from Things for Mac.
+  ThingsDevice _device =
+      isDesktop && defaultTargetPlatform == TargetPlatform.macOS
+      ? ThingsDevice.mac
+      : ThingsDevice.ios;
 
   Future<void> _paste() async {
     final text = await showDialog<String>(
@@ -681,8 +777,9 @@ class _CountRow extends StatelessWidget {
 }
 
 class _Preview extends ConsumerWidget {
-  const _Preview({required this.state});
+  const _Preview({required this.state, this.shared});
   final AppImportState state;
+  final _SharedActions? shared;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -717,6 +814,43 @@ class _Preview extends ConsumerWidget {
         p.existingContexts.isNotEmpty ||
         p.newTags.isNotEmpty ||
         p.existingTags.isNotEmpty;
+    // At very large text a pinned bar would leave no room for the list.
+    final inlineActions = MediaQuery.textScalerOf(context).scale(16) >= 40;
+    final cancel = TextButton(
+      style: _tallButton,
+      onPressed: importing ? null : shared?.cancel ?? controller.reset,
+      child: Text(l10n.cancel),
+    );
+    final primary = details != null && p.writesNothing
+        ? FilledButton.icon(
+            style: _tallButton,
+            onPressed: () => controller.chooseFile(ImportSourceApp.mindwtr),
+            icon: const Icon(Icons.folder_open),
+            label: Text(l10n.importChooseFile),
+          )
+        : FilledButton.icon(
+            style: _tallButton,
+            onPressed: importing ? null : controller.confirm,
+            icon: const Icon(Icons.download_done),
+            label: Text(
+              l10n.importActionCount(p.total),
+              textAlign: TextAlign.center,
+            ),
+          );
+    final actionBar = _ActionBar(
+      child: inlineActions
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [primary, const SizedBox(height: 8), cancel],
+            )
+          : Row(
+              children: [
+                cancel,
+                const SizedBox(width: 8),
+                Expanded(child: primary),
+              ],
+            ),
+    );
     return Column(
       children: [
         if (importing) const LinearProgressIndicator(),
@@ -740,6 +874,24 @@ class _Preview extends ConsumerWidget {
                 ),
               ),
               Text(l10n.importPreviewNothingYet),
+              if (shared case final actions?) ...[
+                const SizedBox(height: 12),
+                _InfoCard(text: l10n.importSharedProjectNotice),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton.icon(
+                    key: const Key('shared-import-inbox'),
+                    style: _tallButton,
+                    onPressed: importing ? null : actions.addToInbox,
+                    icon: const Icon(Icons.inbox_outlined),
+                    label: Text(
+                      l10n.importSharedAddToInbox,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ],
               if (state.previouslyImported &&
                   ((details?.alreadyImported ?? 0) == 0 ||
                       state.plan!.items.any(
@@ -889,40 +1041,11 @@ class _Preview extends ConsumerWidget {
                   ),
                 ),
               ],
+              if (inlineActions) ...[const SizedBox(height: 16), actionBar],
             ],
           ),
         ),
-        _ActionBar(
-          child: Row(
-            children: [
-              TextButton(
-                style: _tallButton,
-                onPressed: importing ? null : controller.reset,
-                child: Text(l10n.cancel),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: details != null && p.writesNothing
-                    ? FilledButton.icon(
-                        style: _tallButton,
-                        onPressed: () =>
-                            controller.chooseFile(ImportSourceApp.mindwtr),
-                        icon: const Icon(Icons.folder_open),
-                        label: Text(l10n.importChooseFile),
-                      )
-                    : FilledButton.icon(
-                        style: _tallButton,
-                        onPressed: importing ? null : controller.confirm,
-                        icon: const Icon(Icons.download_done),
-                        label: Text(
-                          l10n.importActionCount(p.total),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        ),
+        if (!inlineActions) actionBar,
       ],
     );
   }
@@ -961,7 +1084,7 @@ void _showTaskTitles(
   String message,
   List<String> titles,
 ) {
-  showModalBottomSheet<void>(
+  showAdaptiveSheet<void>(
     context: context,
     useSafeArea: true,
     showDragHandle: true,

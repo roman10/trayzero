@@ -5,13 +5,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../application/backup_prompt.dart';
 import '../../application/providers.dart';
+import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/item_invariants.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../capture/capture_sheet.dart';
 import '../common/change_many_with_undo.dart';
 import '../common/complete_with_undo.dart';
-import '../common/deadline_choice_sheet.dart';
 import '../common/delete_with_undo.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
@@ -23,6 +23,7 @@ import '../common/keyboard_shortcut_actions.dart';
 import '../common/workspace_scroll_controller.dart';
 import '../projects/project_picker.dart';
 import '../settings/backup_prompt_card.dart';
+import '../common/list_entrance.dart';
 
 class InboxScreen extends ConsumerStatefulWidget {
   const InboxScreen({
@@ -48,6 +49,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   );
 
   bool get _readOnly => widget.onOpenItem != null;
+  late final bool _animateEntrance =
+      !_readOnly && ListEntrance.claim('inbox');
+
+  Widget _entrance(Widget scrollView) =>
+      _animateEntrance ? AnimationLimiter(child: scrollView) : scrollView;
 
   @override
   void dispose() {
@@ -138,30 +144,14 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final picked = list.where((i) => _selected.contains(i.id)).toList();
     if (picked.isEmpty) return;
     final l10n = AppLocalizations.of(context);
-    // A next action cannot hold a hard date, so ask before dropping any
-    // captured deadline (and its reminder). Dismissing keeps the selection.
-    var keepDeadlines = false;
-    if (status == ItemStatus.nextAction) {
-      final choice = await askAboutDeadlines(context, picked);
-      if (choice == null || !mounted) return;
-      keepDeadlines = choice == DeadlineChoice.keepInCalendar;
-    }
-    ItemStatus statusFor(Item i) =>
-        keepDeadlines && i.dueAt != null ? ItemStatus.calendar : status;
-    final toCalendar =
-        picked.where((i) => statusFor(i) == ItemStatus.calendar).length;
     // Leave selection first so a second tap can't re-run the batch.
     _exitSelection();
     await changeManyWithUndo(
       context,
       ref,
       picked,
-      change: (i) => changeItemStatus(i, statusFor(i)),
-      message: (count) => [
-        if (count > toCalendar)
-          l10n.movedItemsSnackbar(count - toCalendar, destination),
-        if (toCalendar > 0) l10n.movedItemsSnackbar(toCalendar, l10n.calendar),
-      ].join(' '),
+      change: (i) => changeItemStatus(i, status),
+      message: (count) => l10n.movedItemsSnackbar(count, destination),
     );
   }
 
@@ -260,8 +250,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         top: false,
         child: WorkspaceListViewport(
           controller: _scroll,
-          child: AnimationLimiter(
-            child: CustomScrollView(
+          child: _entrance(
+            CustomScrollView(
               controller: _scroll,
               slivers: [
                 if (!_selectionMode && showBackupPrompt)
@@ -303,7 +293,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               child: EmptyState(
                 icon: Icons.inbox_outlined,
                 title: l10n.inboxEmptyTitle,
-                message: l10n.inboxEmptyMessage,
+                message: isDesktop
+                    ? l10n.inboxEmptyMessageDesktop
+                    : l10n.inboxEmptyMessage,
                 action: _readOnly
                     ? null
                     : FilledButton.icon(
@@ -344,36 +336,39 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               itemBuilder: (context, i) {
                 final item = list[i];
                 final highlighted = widget.selectedItemId == item.id;
+                final row = GestureDetector(
+                  onLongPress: _selectionMode || _readOnly
+                      ? null
+                      : () => _enterSelection(item.id),
+                  child: ItemCard(
+                    key: _readOnly ? _scroll.itemKey(item.id) : null,
+                    item: item,
+                    areaQualifier: qualifiers[item.id],
+                    highlighted: highlighted,
+                    selectionMode: _selectionMode,
+                    selected: _selected.contains(item.id),
+                    onToggleSelected: () => _toggle(item.id),
+                    onStartSelection: _readOnly
+                        ? null
+                        : () => _enterSelection(item.id),
+                    onTap: highlighted ? null : () => _openItem(item.id),
+                    // For things already done before triage:
+                    // completes in place, no clarify pass.
+                    onComplete: _readOnly
+                        ? null
+                        : () => completeWithUndo(context, ref, item.id),
+                    onDelete: _readOnly
+                        ? null
+                        : () => deleteWithUndo(context, ref, item.id),
+                  ),
+                );
+                if (!_animateEntrance) return row;
                 return AnimationConfiguration.staggeredList(
-                  position: i,
+                  position: i.clamp(0, ListEntrance.maxStaggerPosition),
                   duration: const Duration(milliseconds: 250),
                   child: SlideAnimation(
                     verticalOffset: 20,
-                    child: FadeInAnimation(
-                      child: GestureDetector(
-                        onLongPress: _selectionMode || _readOnly
-                            ? null
-                            : () => _enterSelection(item.id),
-                        child: ItemCard(
-                          key: _readOnly ? _scroll.itemKey(item.id) : null,
-                          item: item,
-                          areaQualifier: qualifiers[item.id],
-                          highlighted: highlighted,
-                          selectionMode: _selectionMode,
-                          selected: _selected.contains(item.id),
-                          onToggleSelected: () => _toggle(item.id),
-                          onTap: highlighted ? null : () => _openItem(item.id),
-                          // For things already done before triage:
-                          // completes in place, no clarify pass.
-                          onComplete: _readOnly
-                              ? null
-                              : () => completeWithUndo(context, ref, item.id),
-                          onDelete: _readOnly
-                              ? null
-                              : () => deleteWithUndo(context, ref, item.id),
-                        ),
-                      ),
-                    ),
+                    child: FadeInAnimation(child: row),
                   ),
                 );
               },

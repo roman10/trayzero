@@ -5,9 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../application/providers.dart';
 import '../../core/clock.dart';
 import '../../core/id_generator.dart';
+import '../../core/platform_capabilities.dart';
 import '../../data/seed.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/readable_page_body.dart';
+import '../settings/backup_io.dart';
 import '../settings/settings_controller.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -26,6 +28,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   int _existingProjects = 0;
   // Seeding takes a moment; a second tap must not seed a second sample.
   bool _finishing = false;
+  bool _restoringBackup = false;
 
   static const _pageIcons = <IconData>[
     Icons.psychology_alt_outlined,
@@ -65,8 +68,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Future<void> _loadExistingProjects() async {
     try {
-      final projects =
-          await ref.read(projectRepositoryProvider).watchAll().first;
+      final projects = await ref
+          .read(projectRepositoryProvider)
+          .watchAll()
+          .first;
       if (!mounted || projects.isEmpty) return;
       setState(() {
         _existingProjects = projects.length;
@@ -94,6 +99,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
+  Future<void> _restoreDesktopBackup() async {
+    if (_restoringBackup) return;
+    setState(() => _restoringBackup = true);
+    try {
+      final count = await restoreFromDesktopFile(context, ref);
+      if (count == null || !mounted) return;
+      showBackupMessage(
+        context,
+        AppLocalizations.of(context).moreRestoredEntries(count),
+      );
+      await _complete(seed: false);
+    } finally {
+      if (mounted) setState(() => _restoringBackup = false);
+    }
+  }
+
   Future<void> _complete({required bool seed}) async {
     if (seed) {
       final l10n = AppLocalizations.of(context);
@@ -108,7 +129,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         projectOutcome: l10n.sampleProjectOutcome,
         readPrimerTitle: l10n.sampleItemReadPrimer(
           l10n.moreHowGtdWorks,
-          l10n.navMore,
+          isDesktop ? l10n.settings : l10n.navMore,
         ),
         emptyEmailTitle: l10n.sampleItemEmptyEmail,
         scheduleReviewTitle: l10n.sampleItemScheduleReview,
@@ -149,7 +170,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   if (!isLast)
                     Flexible(
                       child: TextButton(
-                        onPressed: _finishing
+                        onPressed: _finishing || _restoringBackup
                             ? null
                             : () => _finish(seed: false),
                         child: Text(l.skip),
@@ -180,17 +201,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                                       Icons.file_download_outlined,
                                     ),
                                     label: Text(l.importFromApp),
-                                    onPressed: () => context.push(
-                                      '/settings/import?onboarding=1',
-                                    ),
+                                    onPressed: _restoringBackup
+                                        ? null
+                                        : () => context.push(
+                                            '/settings/import?onboarding=1',
+                                          ),
                                   ),
                                   TextButton.icon(
                                     key: const ValueKey('onboarding_restore'),
                                     icon: const Icon(Icons.restore),
                                     label: Text(l.onboardingRestoreAction),
-                                    onPressed: () => context.push(
-                                      '/settings/backup/restore?onboarding=1',
-                                    ),
+                                    onPressed: isDesktop
+                                        ? _restoringBackup
+                                              ? null
+                                              : _restoreDesktopBackup
+                                        : () => context.push(
+                                            '/settings/backup/restore?onboarding=1',
+                                          ),
                                   ),
                                 ],
                               ),
@@ -239,10 +266,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         : FilledButton.icon(
                             icon: const Icon(Icons.arrow_forward),
                             label: Text(l.next),
-                            onPressed: () => _controller.nextPage(
-                              duration: const Duration(milliseconds: 300),
-                              curve: Curves.easeOut,
-                            ),
+                            onPressed: _restoringBackup
+                                ? null
+                                : () => _controller.nextPage(
+                                    duration: const Duration(milliseconds: 300),
+                                    curve: Curves.easeOut,
+                                  ),
                           ),
                   ),
                 ],
@@ -358,7 +387,10 @@ class _SeedView extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            l.onboardingSeedBody(l.navMore, l.contextsLabel),
+            l.onboardingSeedBody(
+              isDesktop ? l.settings : l.navMore,
+              l.contextsLabel,
+            ),
             style: TextStyle(
               fontSize: 15.5,
               height: 1.5,

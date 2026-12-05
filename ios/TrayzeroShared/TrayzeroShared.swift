@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// App Group storage shared by Runner, App Intents, and the widget extension
+/// App Group storage shared by Runner, App Intents, and the extensions
 /// (ADR 0009). Widget snapshots and launch links use App Group preferences.
 /// Pending actions use files in the same App Group.
 enum TrayzeroShared {
@@ -15,12 +15,24 @@ enum TrayzeroShared {
     static let inboxActionsKey = "inbox_actions"
     static let inboxUndoWindow: TimeInterval = 30
     static let inboxCapturesKey = "inbox_captures"
+    static let sharedTextKey = "shared_text_captures"
     static let pendingLaunchKey = "pending_launch_url"
 
     static var defaults: UserDefaults? { UserDefaults(suiteName: appGroupId) }
 
+    /// Appearance › Widget text, written by the app through home_widget
+    /// (`HomeWidgetBridgeImpl.widgetTextKey`). Missing or unknown is Standard.
+    static let widgetTextKey = "widget_text"
+    static var compactWidgetText: Bool { defaults?.string(forKey: widgetTextKey) == "compact" }
+
     static func readQueue(_ key: String) throws -> [[String: Any]] {
         try withQueueLock(key) { url in try loadQueue(key, at: url) }
+    }
+
+    static func enqueueSharedText(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        return append(["text": trimmed], to: sharedTextKey)
     }
 
     @discardableResult
@@ -145,7 +157,7 @@ enum TrayzeroShared {
     /// Preferences are cached per process. Coordinate the extension and app
     /// with a separate lock file and atomically replace the queue under it.
     private static func withQueueLock<T>(_ key: String, _ body: (URL) throws -> T) throws -> T {
-        guard [todayCompletionsKey, inboxCapturesKey, inboxActionsKey].contains(key) else {
+        guard [todayCompletionsKey, inboxCapturesKey, inboxActionsKey, sharedTextKey].contains(key) else {
             throw CocoaError(.fileReadInvalidFileName)
         }
         let files = FileManager.default

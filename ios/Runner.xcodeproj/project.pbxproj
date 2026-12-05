@@ -10,7 +10,7 @@
 		B10000000000000000000005 /* TrayzeroStoreKitPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* TrayzeroStoreKitPlugin.swift */; };
 		B10000000000000000000003 /* StoreKitBillingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* StoreKitBillingTests.swift */; };
 		B10000000000000000000002 /* Trayzero.storekit in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* Trayzero.storekit */; };
-		BD12BA951917ED66D468EC54 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66684590B238C7518D9E1E9 /* ShareViewController.swift */; };
+		BD12BA951917ED66D468EC54 /* TrayzeroShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB167667DBB01DDFB1007691 /* TrayzeroShared.swift */; };
 		AC0000000000000000000001 /* AppleRemindersPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000002 /* AppleRemindersPlugin.swift */; };
 		0091EDEDEE6D831D11902732 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66684590B238C7518D9E1E9 /* ShareViewController.swift */; };
 		069F8A1A51E0F897BB0C5847 /* CleartrayInboxWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 246FC9AF2ACE730360F94E8E /* CleartrayInboxWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -128,6 +128,7 @@
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		34377C586ED60C386797CD2F /* ru */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
 		369AE87B500F6D0EC7546183 /* Social.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Social.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Social.framework; sourceTree = DEVELOPER_DIR; };
+		38AD9F002FBE41968C4F1506 /* pl */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = pl; path = pl.lproj/Localizable.strings; sourceTree = "<group>"; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		3E1294B117CA5CDD9252A8D4 /* ko */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/Localizable.strings; sourceTree = "<group>"; };
 		4086DBD49EA19A331BCD96C5 /* ru */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
@@ -151,6 +152,7 @@
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
 		7C74045E6B33D1AEE64BC0A3 /* TrayzeroWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrayzeroWidgets.swift; sourceTree = "<group>"; };
+		7FB746A8A5E746028FC6895C /* pl */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = pl; path = pl.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		8037B0F935FBDD549E445808 /* fr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/Localizable.strings; sourceTree = "<group>"; };
 		89DEFDF1C75207102C9F0DC6 /* pt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = pt; path = pt.lproj/Localizable.strings; sourceTree = "<group>"; };
 		9333875069637B5ED5D26727 /* zh-Hant */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
@@ -181,6 +183,7 @@
 		E9EBF889C327F4A6221151D4 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		EAB7CD4C2C8D3CAC19E04B73 /* TrayzeroTodayWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrayzeroTodayWidget.swift; sourceTree = "<group>"; };
 		D9EC250B56A7438490000002 /* TrayzeroInboxListWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrayzeroInboxListWidget.swift; sourceTree = "<group>"; };
+		EDD4A0303A1C44EC81C15F44 /* pl */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = pl; path = pl.lproj/Localizable.strings; sourceTree = "<group>"; };
 		EF176BFF882FA740F94B1F7A /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F18F48C9A6FFF087390AB6AA /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F4FDF8CA27B8DDFCB227330C /* pt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = pt; path = pt.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
@@ -499,6 +502,7 @@
 				fr,
 				ja,
 				ko,
+				pl,
 				pt,
 				ru,
 				"zh-Hans",
@@ -687,6 +691,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0091EDEDEE6D831D11902732 /* ShareViewController.swift in Sources */,
+				BD12BA951917ED66D468EC54 /* TrayzeroShared.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -696,7 +701,6 @@
 			files = (
 				331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */,
 				B10000000000000000000003 /* StoreKitBillingTests.swift in Sources */,
-				BD12BA951917ED66D468EC54 /* ShareViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -763,6 +767,7 @@
 				4BC7F346103D1C3BAF53E63B /* fr */,
 				D78EE73FDEF2DBAF1F2F64B4 /* ja */,
 				4BF20420A1F2FB57FE3C7A94 /* ko */,
+				7FB746A8A5E746028FC6895C /* pl */,
 				F4FDF8CA27B8DDFCB227330C /* pt */,
 				4086DBD49EA19A331BCD96C5 /* ru */,
 				ADB0AC9D0AC293017C55C45C /* zh-Hans */,
@@ -780,6 +785,7 @@
 				8037B0F935FBDD549E445808 /* fr */,
 				6E67F4129EA3A2DBF66B2536 /* ja */,
 				3E1294B117CA5CDD9252A8D4 /* ko */,
+				38AD9F002FBE41968C4F1506 /* pl */,
 				503E086BB1ADE9A121CD0E61 /* pt */,
 				34377C586ED60C386797CD2F /* ru */,
 				BA88C81CB0009B184F8A38C3 /* zh-Hans */,
@@ -813,6 +819,7 @@
 				308FF5C3BF885E6E10B71FAA /* fr */,
 				C6B20BEE2494D624832DAF58 /* ja */,
 				B0F7E392B5BCF0C5320F3145 /* ko */,
+				EDD4A0303A1C44EC81C15F44 /* pl */,
 				89DEFDF1C75207102C9F0DC6 /* pt */,
 				49D0E808CC1E670A478E55BE /* ru */,
 				B960D8B7BD1B89EAB5677709 /* zh-Hans */,

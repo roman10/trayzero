@@ -161,6 +161,8 @@ void main() {
         deferUntil: DateTime(2026, 5, 19, 8),
       ),
     );
+    // The tapped Ready: notification is showing in the tray.
+    env.scheduler.active = [(id: notificationIdFor('r1', 2), payload: null)];
     final handler = HandleNotificationResponse(
       scheduler: env.scheduler,
       completeItem: c.read(completeItemProvider),
@@ -186,9 +188,6 @@ void main() {
     expect(env.scheduler.cancelled, contains(notificationIdFor('r1', 2)));
   });
 
-  // A next action cannot carry a hard date and the button runs headless, so
-  // a Ready item that also has a deadline is filed in Calendar instead of
-  // silently losing the date and its Due: reminder.
   group('Move to Next Actions on an item with a deadline', () {
     Future<void> tapMove(String id) {
       final c = env.container();
@@ -209,7 +208,7 @@ void main() {
       ));
     }
 
-    test('files it in Calendar and keeps the date and Due: reminder',
+    test('files it as a Next Action and keeps the date and Due: reminder',
         () async {
       final items = env.container().read(itemRepositoryProvider);
       final due = DateTime(2026, 5, 22, 17);
@@ -221,11 +220,13 @@ void main() {
           deferUntil: DateTime(2026, 5, 19, 8),
         ),
       );
+      // The tapped Ready: notification is showing in the tray.
+      env.scheduler.active = [(id: notificationIdFor('d1', 2), payload: null)];
 
       await tapMove('d1');
 
       final moved = await items.getById('d1');
-      expect(moved!.status, ItemStatus.calendar);
+      expect(moved!.status, ItemStatus.nextAction);
       expect(moved.dueAt, due);
       expect(moved.deferUntil, isNull);
       expect(
@@ -254,7 +255,7 @@ void main() {
       await tapMove('d2');
 
       final moved = await items.getById('d2');
-      expect(moved!.status, ItemStatus.calendar);
+      expect(moved!.status, ItemStatus.nextAction);
       expect(moved.dueAt, due);
     });
 

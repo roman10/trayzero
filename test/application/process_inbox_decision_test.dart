@@ -41,6 +41,7 @@ void main() {
     final convertToProject = ConvertToProject(
       database: db,
       projects: projects,
+      items: items,
       saveItem: saveItem,
       clock: clock,
       ids: ids,
@@ -115,7 +116,7 @@ void main() {
     );
     await items.upsert(item);
     final spawnedId = await decide(item, const DoItNowDecision());
-    final spawned = await items.getById(spawnedId!);
+    final spawned = await items.getById(spawnedId.spawnedRecurrenceId!);
     expect(spawned?.status, ItemStatus.nextAction);
     expect(spawned?.deferUntil, DateTime(2026, 5, 15, 9));
   });
@@ -128,24 +129,22 @@ void main() {
     expect(fetched?.waitingOn, 'Bob');
   });
 
-  test('ToProject creates a project and reshapes the item', () async {
+  test('ToProject returns the new project id without creating an action', () async {
     final item = await seed();
-    await decide(
-      item,
-      const ToProjectDecision(firstActionTitle: 'Nächsten Schritt festlegen'),
-    );
-    final fetched = await items.getById('inbox-1');
-    expect(fetched?.status, ItemStatus.nextAction);
-    expect(fetched?.projectId, 'proj-1');
-    // The caller's localized title is saved verbatim.
-    expect(fetched?.title, 'Nächsten Schritt festlegen');
+    final result = await decide(item, const ToProjectDecision());
+    expect(result.projectId, 'proj-1');
+    expect(result.spawnedRecurrenceId, isNull);
+    final capture = await items.getById('inbox-1');
+    expect(capture?.status, ItemStatus.project);
+    expect(capture?.projectId, result.projectId);
+    expect(capture?.title, item.title);
     expect(await projects.getById('proj-1'), isNotNull);
   });
 
   test('ToCalendar sets dueAt only and leaves deferUntil clear', () async {
     final item = await seed();
     final when = DateTime(2026, 6, 1, 10);
-    await decide(item, ToCalendarDecision(deferUntil: when));
+    await decide(item, ToCalendarDecision(dueAt: when));
     final fetched = await items.getById('inbox-1');
     expect(fetched?.status, ItemStatus.calendar);
     expect(fetched?.dueAt, when);
@@ -154,25 +153,74 @@ void main() {
     expect(fetched?.deferUntil, isNull);
   });
 
-  test('ToNextAction stamps context / energy / time / project / defer',
+  test('ToCalendar files an appointment when asked (ADR 0016)', () async {
+    final item = await seed();
+    await decide(
+      item,
+      ToCalendarDecision(
+        dueAt: DateTime(2026, 6, 1, 10),
+        isAppointment: true,
+      ),
+    );
+    expect((await items.getById('inbox-1'))!.isAppointment, isTrue);
+  });
+
+  test('ToCalendar files an all-day item at local midnight (ADR 0019)',
       () async {
     final item = await seed();
     await decide(
       item,
-      const ToNextActionDecision(
-        contextId: 'c1',
-        energy: Energy.medium,
-        priority: ActionPriority.high,
-        timeEstimateMinutes: 30,
+      ToCalendarDecision(dueAt: DateTime(2026, 6, 1), isAllDay: true),
+    );
+    final fetched = (await items.getById('inbox-1'))!;
+    expect(fetched.isAllDay, isTrue);
+    expect(fetched.dueAt, DateTime(2026, 6, 1));
+  });
+
+  test('All day on a captured date keeps its captured recurrence', () async {
+    final item = (await seed()).copyWith(
+      dueAt: DateTime(2026, 6, 1, 10),
+      recurrence: Recurrence.weekly,
+      recurrenceByWeekdays: const [DateTime.monday, DateTime.thursday],
+    );
+    await items.upsert(item);
+    await decide(
+      item,
+      ToCalendarDecision(
+        dueAt: DateTime(2026, 6, 1),
+        keepsCapturedSchedule: true,
+        isAllDay: true,
       ),
     );
-    final fetched = await items.getById('inbox-1');
-    expect(fetched?.status, ItemStatus.nextAction);
-    expect(fetched?.contextId, 'c1');
-    expect(fetched?.energy, Energy.medium);
-    expect(fetched?.priority, ActionPriority.high);
-    expect(fetched?.timeEstimateMinutes, 30);
+    final fetched = (await items.getById('inbox-1'))!;
+    expect(fetched.recurrence, Recurrence.weekly);
+    expect(fetched.recurrenceByWeekdays, [DateTime.monday, DateTime.thursday]);
+    expect(fetched.dueAt, DateTime(2026, 6, 1));
   });
+
+  test(
+    'ToNextAction stamps context / energy / time / project / defer',
+    () async {
+      final item = await seed();
+      await decide(
+        item,
+        const ToNextActionDecision(
+          details: InboxActionDetails(
+            contextId: 'c1',
+            energy: Energy.medium,
+            priority: ActionPriority.high,
+            timeEstimateMinutes: 30,
+          ),
+        ),
+      );
+      final fetched = await items.getById('inbox-1');
+      expect(fetched?.status, ItemStatus.nextAction);
+      expect(fetched?.contextId, 'c1');
+      expect(fetched?.energy, Energy.medium);
+      expect(fetched?.priority, ActionPriority.high);
+      expect(fetched?.timeEstimateMinutes, 30);
+    },
+  );
 
   test('ToCalendar with a quick-pick cadence sets recurrence on the dueAt '
       'anchor', () async {
@@ -180,21 +228,36 @@ void main() {
     final when = DateTime(2026, 6, 1, 10);
     await decide(
       item,
-      ToCalendarDecision(deferUntil: when, recurrence: Recurrence.weekly),
+      ToCalendarDecision(dueAt: when, recurrence: Recurrence.weekly),
     );
     final fetched = await items.getById('inbox-1');
     expect(fetched?.dueAt, when);
     expect(fetched?.recurrence, Recurrence.weekly);
   });
 
+  test('A manually scheduled one-off clears the captured recurrence', () async {
+    final captured = (await seed()).copyWith(
+      dueAt: DateTime(2026, 6, 1, 10),
+      recurrence: Recurrence.weekly,
+      recurrenceInterval: 2,
+      recurrenceByWeekdays: [DateTime.monday],
+    );
+    await items.upsert(captured);
+
+    final due = DateTime(2026, 6, 3, 15);
+    await decide(captured, ToCalendarDecision(dueAt: due));
+    final filed = (await items.getById(captured.id))!;
+    expect(filed.dueAt, due);
+    expect(filed.recurrence, isNull);
+    expect(filed.recurrenceInterval, 1);
+    expect(filed.recurrenceByWeekdays, isEmpty);
+  });
+
   test('ToCalendar drops the cadence when no date anchor survives', () async {
-    // seed() has no dueAt; with deferUntil null there is nothing to repeat
+    // seed() has no dueAt; there is nothing to repeat
     // on, so the recurrence must not be persisted (anchor invariant).
     final item = await seed();
-    await decide(
-      item,
-      const ToCalendarDecision(recurrence: Recurrence.daily),
-    );
+    await decide(item, const ToCalendarDecision(recurrence: Recurrence.daily));
     final fetched = await items.getById('inbox-1');
     expect(fetched?.dueAt, isNull);
     expect(fetched?.recurrence, isNull);
@@ -212,19 +275,64 @@ void main() {
     expect(fetched?.recurrence, Recurrence.monthly);
   });
 
-  test('ToNextAction drops the cadence when there is no defer anchor',
-      () async {
-    final item = await seed();
+  test('a manual defer choice can turn a captured repeat rule off', () async {
+    final deadline = DateTime(2026, 6, 1, 10);
+    final start = DateTime(2026, 5, 30);
+    final item = (await seed()).copyWith(
+      dueAt: deadline,
+      recurrence: Recurrence.weekly,
+      recurrenceInterval: 2,
+      recurrenceByWeekdays: [DateTime.monday],
+    );
+    await items.upsert(item);
     await decide(
       item,
-      const ToNextActionDecision(recurrence: Recurrence.weekly),
+      ToNextActionDecision(deferUntil: start, replaceRecurrence: true),
     );
-    final fetched = await items.getById('inbox-1');
-    expect(fetched?.deferUntil, isNull);
-    expect(fetched?.recurrence, isNull);
+
+    final filed = (await items.getById(item.id))!;
+    expect(filed.dueAt, deadline);
+    expect(filed.deferUntil, start);
+    expect(filed.recurrence, isNull);
+    expect(filed.recurrenceInterval, 1);
+    expect(filed.recurrenceByWeekdays, isEmpty);
   });
 
-  test('ToNextAction clears a dueAt captured on the inbox item', () async {
+  test(
+    'clearing a captured deadline without a start clears its repeat rule',
+    () async {
+      final item = (await seed()).copyWith(
+        dueAt: DateTime(2026, 6, 1, 10),
+        recurrence: Recurrence.weekly,
+        recurrenceInterval: 2,
+        recurrenceByWeekdays: [DateTime.monday],
+      );
+      await items.upsert(item);
+      await decide(item, const ToNextActionDecision(clearDueAt: true));
+
+      final filed = (await items.getById(item.id))!;
+      expect(filed.dueAt, isNull);
+      expect(filed.deferUntil, isNull);
+      expect(filed.recurrence, isNull);
+      expect(filed.recurrenceByWeekdays, isEmpty);
+    },
+  );
+
+  test(
+    'ToNextAction drops the cadence when there are no date anchors',
+    () async {
+      final item = await seed();
+      await decide(
+        item,
+        const ToNextActionDecision(recurrence: Recurrence.weekly),
+      );
+      final fetched = await items.getById('inbox-1');
+      expect(fetched?.deferUntil, isNull);
+      expect(fetched?.recurrence, isNull);
+    },
+  );
+
+  test('ToNextAction keeps a dueAt captured on the inbox item', () async {
     final item = Item(
       id: 'inbox-1',
       title: 'Email Bob',
@@ -237,7 +345,6 @@ void main() {
     await decide(item, const ToNextActionDecision());
     final fetched = await items.getById('inbox-1');
     expect(fetched?.status, ItemStatus.nextAction);
-    expect(fetched?.dueAt, isNull,
-        reason: "a next action's only date anchor is deferUntil");
+    expect(fetched?.dueAt, item.dueAt);
   });
 }

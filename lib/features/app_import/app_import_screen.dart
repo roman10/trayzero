@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/platform_capabilities.dart';
 import '../../domain/import/import_plan.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/readable_page_body.dart';
@@ -57,32 +58,34 @@ class AppImportScreen extends ConsumerWidget {
                   ],
                 ),
               ],
-            const SizedBox(height: 20),
-            Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  l10n.importBackupFooter,
-                  style: theme.textTheme.bodyMedium,
-                ),
-                TextButton(
-                  style: const ButtonStyle(
-                    minimumSize: WidgetStatePropertyAll(Size(64, 48)),
+            if (!isDesktop || !fromOnboarding) ...[
+              const SizedBox(height: 20),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    l10n.importBackupFooter,
+                    style: theme.textTheme.bodyMedium,
                   ),
-                  onPressed: () => context.push(
-                    fromOnboarding
-                        ? '/settings/backup/restore?onboarding=1'
-                        : '/settings/backup',
+                  TextButton(
+                    style: const ButtonStyle(
+                      minimumSize: WidgetStatePropertyAll(Size(64, 48)),
+                    ),
+                    onPressed: () => context.push(
+                      fromOnboarding
+                          ? '/settings/backup/restore?onboarding=1'
+                          : '/settings/backup',
+                    ),
+                    child: Text(
+                      fromOnboarding
+                          ? l10n.onboardingRestoreAction
+                          : l10n.importBackupFooterLink,
+                    ),
                   ),
-                  child: Text(
-                    fromOnboarding
-                        ? l10n.onboardingRestoreAction
-                        : l10n.importBackupFooterLink,
-                  ),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

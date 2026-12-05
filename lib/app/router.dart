@@ -1,10 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/platform_capabilities.dart';
 import '../domain/import/import_plan.dart';
+import '../domain/import/shared_project_text.dart';
 import '../features/app_import/app_import_screen.dart';
 import '../features/app_import/app_import_source_screen.dart';
+import '../features/app_import/shared_import_screen.dart';
 import '../features/areas/areas_screen.dart';
 import '../features/calendar_sync/calendar_sync_screen.dart';
 import '../features/capture/capture_sheet.dart';
@@ -16,6 +20,7 @@ import '../features/item_edit/item_edit_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/process/process_inbox_screen.dart';
 import '../features/projects/organize_actions_screen.dart';
+import '../features/projects/project_detail_screen.dart';
 import '../features/projects/projects_screen.dart';
 import '../features/review/review_screen.dart';
 import '../features/review/reference_library.dart';
@@ -39,8 +44,10 @@ import 'weekly_review_item_workspace.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final onboardingComplete = ref.watch(onboardingCompleteProvider);
+  final hasMacMenu = isDesktop && defaultTargetPlatform == TargetPlatform.macOS;
   return GoRouter(
     navigatorKey: _rootKey,
+    observers: [if (hasMacMenu) _macRootRoutes],
     initialLocation: onboardingComplete ? '/inbox' : '/onboarding',
     routes: [
       GoRoute(
@@ -76,67 +83,32 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/item/:id',
         name: 'item',
         parentNavigatorKey: _rootKey,
-        builder: (context, state) {
-          final id = state.pathParameters['id']!;
-          if (state.uri.queryParameters['review'] == 'weekly') {
-            return WeeklyReviewItemWorkspace(itemId: id);
-          }
-          final projectId = state.uri.queryParameters['project'];
-          if (projectId != null && projectId.isNotEmpty) {
-            return ProjectItemWorkspace(itemId: id, projectId: projectId);
-          }
-          final source = state.uri.queryParameters['workspace'];
-          if (source == 'inbox' ||
-              source == 'do' ||
-              source == 'search' ||
-              source == 'reference') {
-            final section = state.uri.queryParameters['section'];
-            final offset = state.extra is double ? state.extra as double : 0.0;
-            return ItemWorkspace(
-              itemId: id,
-              queryParameters: {
-                'workspace': source!,
-                if (source == 'reference' && section != null)
-                  'section': section,
-              },
-              routeExtra: state.extra,
-              minPrimaryWidth: source == 'inbox' ? 240 : 320,
-              navigationLocation: source == 'search' ? null : '/$source',
-              primaryBuilder: (select) => switch (source) {
-                'inbox' => InboxScreen(
-                  onOpenItem: select,
-                  selectedItemId: id,
-                  initialScrollOffset: offset,
-                ),
-                'do' => EngageScreen(
-                  onOpenItem: select,
-                  selectedItemId: id,
-                  initialScrollOffset: offset,
-                ),
-                'reference' => ReferenceLibrary(
-                  basePath: referenceTabPath,
-                  browseItems: section != null,
-                  sectionId: section,
-                  onOpenItem: select,
-                  selectedItemId: id,
-                  initialScrollOffset: offset,
-                ),
-                _ => SearchScreen(
-                  onOpenItem: select,
-                  selectedItemId: id,
-                  initialScrollOffset: offset,
-                ),
-              },
-            );
-          }
-          return ItemEditScreen(key: ValueKey(id), itemId: id);
-        },
+        pageBuilder: (_, state) => _LiveBackgroundPage(
+          key: state.pageKey,
+          name: state.name ?? state.path,
+          arguments: <String, String>{
+            ...state.pathParameters,
+            ...state.uri.queryParameters,
+          },
+          restorationId: state.pageKey.value,
+          child: _buildItemEditor(state),
+        ),
       ),
       GoRoute(
         path: '/process',
         name: 'process',
         parentNavigatorKey: _rootKey,
         builder: (_, _) => const ProcessInboxScreen(),
+        routes: [
+          GoRoute(
+            path: 'project/:id',
+            name: 'process-project-setup',
+            builder: (_, state) => ProjectDetailScreen(
+              projectId: state.pathParameters['id']!,
+              inboxSetup: true,
+            ),
+          ),
+        ],
       ),
       GoRoute(
         path: '/today/plan',
@@ -169,6 +141,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/settings/projects',
+        name: 'settings-projects',
+        parentNavigatorKey: _rootKey,
+        redirect: (_, _) => isDesktop ? null : '/projects',
+        builder: (_, _) => const ProjectsScreen(),
+      ),
+      GoRoute(
         path: '/settings/contexts',
         name: 'contexts',
         parentNavigatorKey: _rootKey,
@@ -197,6 +176,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/settings/calendar-sync',
         name: 'calendar-sync',
         parentNavigatorKey: _rootKey,
+        redirect: (_, _) => isDesktop ? '/settings' : null,
         builder: (_, _) => const CalendarSyncScreen(),
       ),
       GoRoute(
@@ -223,11 +203,23 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ),
       ),
+      // A Project shared into the app as text (ADR 0017). The text travels
+      // as `extra`; without it (e.g. a restored route) there is nothing to
+      // preview.
+      GoRoute(
+        path: '/import/shared',
+        name: 'shared-import',
+        parentNavigatorKey: _rootKey,
+        redirect: (_, state) =>
+            state.extra is SharedProjectImport ? null : '/inbox',
+        builder: (_, state) =>
+            SharedImportScreen(shared: state.extra! as SharedProjectImport),
+      ),
       GoRoute(
         path: '/settings/appearance',
         name: 'appearance',
         parentNavigatorKey: _rootKey,
-        pageBuilder: (_, state) => _AppearancePage(
+        pageBuilder: (_, state) => _LiveBackgroundPage(
           key: state.pageKey,
           name: state.name ?? state.path,
           arguments: <String, String>{
@@ -235,6 +227,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             ...state.uri.queryParameters,
           },
           restorationId: state.pageKey.value,
+          snapshotForeground: false,
           child: const AppearanceScreen(),
         ),
       ),
@@ -242,6 +235,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/settings/reminders',
         name: 'reminders',
         parentNavigatorKey: _rootKey,
+        redirect: (_, _) => isDesktop ? '/settings' : null,
         builder: (_, _) => const RemindersScreen(),
       ),
       GoRoute(
@@ -254,6 +248,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/settings/backup/restore',
         name: 'backup-restore',
         parentNavigatorKey: _rootKey,
+        redirect: (_, state) {
+          if (!isDesktop) return null;
+          return state.uri.queryParameters['onboarding'] == '1'
+              ? '/onboarding'
+              : '/settings/backup';
+        },
         builder: (_, state) => RestoreFromFolderScreen(
           fromOnboarding: state.uri.queryParameters['onboarding'] == '1',
         ),
@@ -262,6 +262,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/settings/support',
         name: 'support',
         parentNavigatorKey: _rootKey,
+        redirect: (_, _) => isDesktop ? '/settings' : null,
         builder: (_, _) => const SupportScreen(),
       ),
       GoRoute(
@@ -272,6 +273,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       ShellRoute(
         navigatorKey: _shellKey,
+        observers: [if (hasMacMenu) _macShellRoutes],
         builder: (context, state, child) =>
             AppShell(location: state.matchedLocation, child: child),
         routes: [
@@ -338,29 +340,92 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-class _AppearancePage extends MaterialPage<void> {
-  const _AppearancePage({
+Widget _buildItemEditor(GoRouterState state) {
+  final id = state.pathParameters['id']!;
+  if (state.uri.queryParameters['review'] == 'weekly') {
+    return WeeklyReviewItemWorkspace(itemId: id);
+  }
+  final projectId = state.uri.queryParameters['project'];
+  if (projectId != null && projectId.isNotEmpty) {
+    return ProjectItemWorkspace(itemId: id, projectId: projectId);
+  }
+  final source = state.uri.queryParameters['workspace'];
+  if (source == 'inbox' ||
+      source == 'do' ||
+      source == 'search' ||
+      source == 'reference') {
+    final section = state.uri.queryParameters['section'];
+    final offset = state.extra is double ? state.extra as double : 0.0;
+    return ItemWorkspace(
+      itemId: id,
+      queryParameters: {
+        'workspace': source!,
+        if (source == 'reference' && section != null) 'section': section,
+      },
+      routeExtra: state.extra,
+      minPrimaryWidth: source == 'inbox' ? 240 : 320,
+      navigationLocation: source == 'search' ? null : '/$source',
+      primaryBuilder: (select, searchFocus) => switch (source) {
+        'inbox' => InboxScreen(
+          onOpenItem: select,
+          selectedItemId: id,
+          initialScrollOffset: offset,
+        ),
+        'do' => EngageScreen(
+          onOpenItem: select,
+          selectedItemId: id,
+          initialScrollOffset: offset,
+        ),
+        'reference' => ReferenceLibrary(
+          basePath: referenceTabPath,
+          browseItems: section != null,
+          sectionId: section,
+          onOpenItem: select,
+          selectedItemId: id,
+          initialScrollOffset: offset,
+        ),
+        _ => SearchScreen(
+          onOpenItem: select,
+          selectedItemId: id,
+          initialScrollOffset: offset,
+          focusNode: searchFocus,
+        ),
+      },
+    );
+  }
+  return ItemEditScreen(
+    key: ValueKey(id),
+    itemId: id,
+    projectId: state.uri.queryParameters['referenceProject'],
+  );
+}
+
+class _LiveBackgroundPage extends MaterialPage<void> {
+  const _LiveBackgroundPage({
     required super.key,
     required super.name,
     required super.arguments,
     required super.restorationId,
     required super.child,
+    this.snapshotForeground = true,
   });
+
+  final bool snapshotForeground;
 
   @override
   Route<void> createRoute(BuildContext context) {
     return Theme.of(context).platform == TargetPlatform.android
-        ? _AppearanceZoomRoute(this)
+        ? _LiveBackgroundRoute(this)
         : super.createRoute(context);
   }
 }
 
-class _AppearanceZoomRoute extends PageRoute<void>
+class _LiveBackgroundRoute extends PageRoute<void>
     with MaterialRouteTransitionMixin<void> {
-  _AppearanceZoomRoute(_AppearancePage page)
-    : super(settings: page, allowSnapshotting: false);
+  _LiveBackgroundRoute(_LiveBackgroundPage page)
+    : super(settings: page, allowSnapshotting: page.snapshotForeground);
 
-  _AppearancePage get _page => settings as _AppearancePage;
+  _LiveBackgroundPage get _page => settings as _LiveBackgroundPage;
 
   @override
   bool get maintainState => _page.maintainState;
@@ -368,8 +433,8 @@ class _AppearanceZoomRoute extends PageRoute<void>
   @override
   Widget buildContent(BuildContext context) => _page.child;
 
-  // Paint both pages live during the zoom. The page underneath owns its own
-  // route and uses this delegate, which must also opt out of snapshotting.
+  // The page underneath uses this delegate and has its own snapshot setting.
+  // Keep it live without changing how the incoming page paints.
   @override
   DelegatedTransitionBuilder? get delegatedTransition => _buildLiveTransition;
 
@@ -381,18 +446,47 @@ class _AppearanceZoomRoute extends PageRoute<void>
     Widget? child,
   ) {
     final theme = Theme.of(context);
-    return theme.pageTransitionsTheme.delegatedTransition(theme.platform)?.call(
-      context,
-      animation,
-      secondaryAnimation,
-      false,
-      child,
-    );
+    return theme.pageTransitionsTheme
+        .delegatedTransition(theme.platform)
+        ?.call(context, animation, secondaryAnimation, false, child);
   }
 }
 
 final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 final _shellKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
+
+final _macRootRoutes = _MacMenuRouteObserver();
+final _macShellRoutes = _MacMenuRouteObserver();
+
+/// macOS can send a menu command before Flutter has focused a page widget.
+BuildContext? macMenuPageContext() {
+  final rootContext = _macRootRoutes.pageContext;
+  if (rootContext == null) return null;
+  final shellContext = _shellKey.currentContext;
+  if (shellContext != null &&
+      identical(ModalRoute.of(shellContext), _macRootRoutes.topRoute)) {
+    return _macShellRoutes.pageContext;
+  }
+  return rootContext;
+}
+
+class _MacMenuRouteObserver extends NavigatorObserver {
+  Route<dynamic>? topRoute;
+
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    this.topRoute = topRoute;
+  }
+
+  BuildContext? get pageContext {
+    final route = topRoute;
+    if (route is! PageRoute || !route.isCurrent || route.fullscreenDialog) {
+      return null;
+    }
+    final context = route.subtreeContext;
+    return context?.mounted == true ? context : null;
+  }
+}
 
 CustomTransitionPage<void> _noTransitionPage(Widget child) =>
     CustomTransitionPage<void>(
@@ -447,6 +541,17 @@ const referenceTab = (
   icon: Icons.bookmark_outline,
   filled: Icons.bookmark,
 );
+
+/// The tabs the shell shows, in order. A pinned Reference tab takes the
+/// Projects slot.
+List<({String path, NavTabKey labelKey, IconData icon, IconData filled})>
+shellTabs({required bool referencePinned}) => [
+  for (final tab in navTabs)
+    if (tab.labelKey == NavTabKey.projects && referencePinned)
+      referenceTab
+    else
+      tab,
+];
 
 /// The self-contained shell tabs, derived from [navTabs] so the two can
 /// never drift apart. Anything *not* in here is a detail route that lives

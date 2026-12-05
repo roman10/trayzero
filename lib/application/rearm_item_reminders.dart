@@ -3,11 +3,11 @@ import '../core/notification_scheduler.dart';
 import '../core/notification_strings.dart';
 import '../data/repositories/item_repository.dart';
 import '../domain/entities/entities.dart';
-import '../domain/item_invariants.dart';
 import 'calendar_sync_service.dart';
 import 'migrate_item_reminder_ids.dart';
 import 'reconcile_item_reminders.dart';
 import 'pending_snoozed_reminders.dart';
+import 'notification_canceller.dart';
 
 /// On app launch, re-schedule the Due:/Soon:/Ready: reminder for every
 /// active dated item.
@@ -76,9 +76,13 @@ final class RearmItemReminders {
     );
     if (candidateIds.isEmpty) return;
 
-    final pendingByOwner = pendingSnoozesByOwner(
-      await _scheduler.getPendingNotifications(),
-    );
+    final pending = await _scheduler.getPendingNotifications();
+    final pendingByOwner = pendingSnoozesByOwner(pending);
+    // One snapshot for the pass: most candidates need no cancel at all.
+    final cancels = NotificationCanceller.withSnapshot(_scheduler, {
+      for (final n in pending) n.id,
+      for (final n in await _scheduler.getActiveNotifications()) n.id,
+    });
     for (final id in candidateIds) {
       // Re-read current truth before acting (this overlaps the first
       // seconds of use): a concurrent edit / complete wins over the
@@ -93,20 +97,23 @@ final class RearmItemReminders {
           now: _clock.now(),
           itemId: item.id,
         ),
+        cancels,
       );
     }
   }
 
-  Future<void> _reconcile(Item item, Set<int> preserveIds) =>
-      reconcileItemReminders(
-        // Read-only normalise, exactly as SaveItem does before persisting,
-        // so a stray next-action dueAt is dropped (no "Due:" we'd ignore).
-        enforceStatusDateInvariant(item),
-        scheduler: _scheduler,
-        strings: _strings,
-        now: _clock.now(),
-        leadTimeMinutes: _leadTimeMinutes,
-        deferSurfaceMinutes: _deferSurfaceMinutes,
-        preserveNotificationIds: preserveIds,
-      );
+  Future<void> _reconcile(
+    Item item,
+    Set<int> preserveIds, [
+    NotificationCanceller? cancels,
+  ]) => reconcileItemReminders(
+    item,
+    scheduler: _scheduler,
+    strings: _strings,
+    now: _clock.now(),
+    leadTimeMinutes: _leadTimeMinutes,
+    deferSurfaceMinutes: _deferSurfaceMinutes,
+    preserveNotificationIds: preserveIds,
+    canceller: cancels,
+  );
 }

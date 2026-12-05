@@ -3,12 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_sheet.dart';
 import 'process_inbox_controller.dart';
 
 /// Rewords [item], the capture being clarified, without leaving the flow.
 /// The edit is saved before the sheet closes, so the next decision sees it.
 Future<void> showEditCapturedSheet(BuildContext context, Item item) =>
-    showModalBottomSheet<void>(
+    showAdaptiveSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../application/providers.dart';
 import '../../core/clock.dart';
 import '../../core/notification_scheduler.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/attention_banner.dart';
 import '../common/notification_permission_recovery.dart';
@@ -27,7 +28,7 @@ class ImportReminderWarning extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(_futureReminderProvider(lastReminderAt))) {
+    if (isDesktop || !ref.watch(_futureReminderProvider(lastReminderAt))) {
       return const SizedBox.shrink();
     }
     final status = ref.watch(notificationPermissionStatusProvider).valueOrNull;

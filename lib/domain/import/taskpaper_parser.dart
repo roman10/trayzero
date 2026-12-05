@@ -1,6 +1,7 @@
 import '../entities/entities.dart';
 import 'import_plan.dart';
 import 'import_values.dart';
+import 'taskpaper_syntax.dart';
 
 /// TaskPaper text and plain lists (ADR 0008): OmniFocus "Copy as
 /// TaskPaper", Things' copied to-dos, or any outline.
@@ -21,7 +22,11 @@ import 'import_values.dart';
 /// OmniFocus parameters per Omni's TaskPaper reference: `@due`, `@defer`
 /// (`@start`), `@done`, `@dropped`, `@tags(a, b)`, `@context`,
 /// `@estimate`, `@repeat-rule`, `@flagged`. Bare `@word` tags are kept as
-/// written, so `@phone` reads as a context.
+/// written, so `@phone` reads as a context. A project's `@parallel(false)`
+/// makes it sequential and its `@due` is the project's due date.
+///
+/// Trayzero's own escapes (`taskpaper_syntax.dart`) read back as written,
+/// so a project shared as text arrives intact (ADR 0017).
 ImportPlan parseTaskPaper(
   String text, {
   required ImportSourceApp source,
@@ -39,7 +44,8 @@ ImportPlan parseTaskPaper(
         mapper.task(node, project: null, context: const []);
       case _LineKind.task || _LineKind.project:
         final children = node.tasksAndProjects;
-        final isFolder = node.kind == _LineKind.project &&
+        final isFolder =
+            node.kind == _LineKind.project &&
             children.isNotEmpty &&
             children.every((c) => c.kind == _LineKind.task && c.hasTasks);
         if (isFolder) {
@@ -70,13 +76,8 @@ final class _Node {
   bool get hasTasks => tasksAndProjects.isNotEmpty;
 }
 
-final _taskPrefix = RegExp(
-  r'^(?:[-*•+–]\s+(?:\[( |x|X)\]\s+)?|\[( |x|X)\]\s+|([☐☑✓✔])\s*)',
-);
-final _param = RegExp(
-  r'(?<=^|\s)@([\p{L}\p{N}_-]+)(?:\(([^)]*)\))?',
-  unicode: true,
-);
+final _taskPrefix = taskPaperTaskPrefix;
+final _param = taskPaperParam;
 
 /// Parses lines into a forest by indentation.
 List<_Node> _outline(String text) {
@@ -91,7 +92,7 @@ List<_Node> _outline(String text) {
       .fold<int?>(null, (m, n) => m == null || n < m ? n : m);
   final structured = lines.any((l) {
     final t = l.trim();
-    return _taskPrefix.hasMatch(t) || _isProjectLine(t);
+    return _taskPrefix.hasMatch(t) || isTaskPaperHeading(t);
   });
 
   final roots = <_Node>[];
@@ -104,8 +105,11 @@ List<_Node> _outline(String text) {
   for (final raw in lines) {
     if (raw.trim().isEmpty) continue;
     final lead = RegExp(r'^[\t ]*').firstMatch(raw)!.group(0)!;
-    final depth = '\t'.allMatches(lead).length +
-        (spaceUnit == null ? 0 : (lead.replaceAll('\t', '').length ~/ spaceUnit));
+    final depth =
+        '\t'.allMatches(lead).length +
+        (spaceUnit == null
+            ? 0
+            : (lead.replaceAll('\t', '').length ~/ spaceUnit));
     final line = raw.trim();
     final closing = stack.indexWhere(
       (e) => (indentedHeadings[e.$2] ?? -1) >= depth,
@@ -125,7 +129,7 @@ List<_Node> _outline(String text) {
         (e) => e.$1 <= depth,
         orElse: () => stack.isEmpty ? (-1.0, _orphan) : stack.first,
       );
-      if (!identical(owner.$2, _orphan)) owner.$2.notes.add(line);
+      if (!identical(owner.$2, _orphan)) owner.$2.notes.add(node.title);
       continue;
     }
     final level = node.kind == _LineKind.project ? depth - 0.5 : depth * 1.0;
@@ -150,24 +154,27 @@ List<_Node> _outline(String text) {
 /// Sink for notes that precede every item; they are dropped.
 final _orphan = _Node(_LineKind.note, '', const []);
 
-bool _isProjectLine(String line) =>
-    !_taskPrefix.hasMatch(line) &&
-    line.replaceAll(_param, '').trimRight().endsWith(':') &&
-    line.replaceAll(_param, '').trim().length > 1;
-
 _Node _classify(String line, {required bool structured}) {
-  final task = _taskPrefix.firstMatch(line);
+  // A leading `\` makes the rest literal: never a task (ADR 0017).
+  final literal = structured && line.startsWith(r'\');
+  if (literal) line = line.substring(1);
+  final task = literal ? null : _taskPrefix.firstMatch(line);
   if (task != null || !structured) {
     final mark = task?.group(1) ?? task?.group(2) ?? task?.group(3);
     final done = mark != null && mark != ' ' && mark != '☐';
-    final body = task == null ? line : line.substring(task.end);
-    return _Node(_LineKind.task, _strip(body), _params(body), done: done);
+    var body = task == null ? line : line.substring(task.end);
+    if (task != null && body.startsWith(r'\')) body = body.substring(1);
+    return _Node(_LineKind.task, _title(body), _params(body), done: done);
   }
-  if (_isProjectLine(line)) {
+  if (line.endsWith(r'\')) {
+    // An escaped note line that would otherwise read as a heading.
+    return _Node(_LineKind.note, line.substring(0, line.length - 1), const []);
+  }
+  if (isTaskPaperHeading(line, literal: literal)) {
     final body = line.replaceAll(_param, '').trim();
     return _Node(
       _LineKind.project,
-      body.substring(0, body.length - 1).trim(),
+      unescapeTaskPaperTitle(body.substring(0, body.length - 1).trim()),
       _params(line),
     );
   }
@@ -179,8 +186,13 @@ List<(String, String?)> _params(String text) => [
     (m.group(1)!.toLowerCase(), m.group(2)?.trim()),
 ];
 
-String _strip(String text) =>
-    text.replaceAll(_param, ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+/// A parameter's value with escapes undone; list values stay escaped until
+/// they are split.
+String? _value(String? raw) => raw == null ? null : unescapeTaskPaperValue(raw);
+
+String _title(String text) => unescapeTaskPaperTitle(
+  text.replaceAll(_param, ' ').replaceAll(RegExp(r'\s+'), ' ').trim(),
+);
 
 bool _closed(_Node n) =>
     n.done ||
@@ -201,8 +213,15 @@ final class _Mapper {
     if (special == null) {
       project = builder.project(
         node.title,
-        outcome: joinNotes([...node.notes, if (folder != null) 'Folder: $folder']),
+        outcome: joinNotes([
+          node.notes.join('\n'),
+          if (folder != null) 'Folder: $folder',
+        ]),
         status: _projectStatus(node),
+        dueAt: _projectDue(node),
+        sequential: node.params.any(
+          (p) => p.$1 == 'parallel' && p.$2?.toLowerCase() == 'false',
+        ),
         sections: [
           for (final child in node.tasksAndProjects)
             if (_isSection(child)) child.title,
@@ -230,10 +249,7 @@ final class _Mapper {
     for (final child in parent.tasksAndProjects) {
       if (child.kind == _LineKind.project || child.hasTasks) {
         if (_closed(child)) {
-          builder.warn(
-            ImportWarning.completedSkipped,
-            _openTaskCount(child),
-          );
+          builder.warn(ImportWarning.completedSkipped, _openTaskCount(child));
           continue;
         }
         final isSection = top && _isSection(child);
@@ -282,7 +298,7 @@ final class _Mapper {
     } else if (context.isNotEmpty) {
       builder.warn(ImportWarning.sectionsInNotes);
     }
-    final notes = <String?>[...node.notes, ...context];
+    final notes = <String?>[node.notes.join('\n'), ...context];
     final tags = <String>[];
     DateTime? dueAt, deferUntil;
     String? rule;
@@ -299,16 +315,15 @@ final class _Mapper {
       return d;
     }
 
-    for (final (key, value) in node.params) {
+    for (final (key, raw) in node.params) {
+      final value = key == 'tags' ? raw : _value(raw);
       switch (key) {
         case 'due':
           dueAt = date('Due', value);
         case 'defer' || 'start':
           deferUntil = date('Defer', value);
         case 'tags':
-          tags.addAll(
-            (value ?? '').split(',').map((t) => t.trim()).where((t) => t.isNotEmpty),
-          );
+          tags.addAll(splitTaskPaperList(value ?? ''));
         case 'context':
           if (value != null && value.isNotEmpty) tags.add('@$value');
         case 'estimate':
@@ -348,7 +363,9 @@ final class _Mapper {
     builder.add(
       ImportedItem(
         title: node.title,
-        status: status ?? (project == null ? ItemStatus.inbox : ItemStatus.nextAction),
+        status:
+            status ??
+            (project == null ? ItemStatus.inbox : ItemStatus.nextAction),
         notes: joinNotes(notes),
         project: project,
         section: section,
@@ -360,6 +377,16 @@ final class _Mapper {
       ),
     );
   }
+}
+
+/// A project's `@due`, when it reads as a date.
+DateTime? _projectDue(_Node node) {
+  for (final (key, value) in node.params) {
+    if (key == 'due' && value != null) {
+      return parseAbsoluteDate(unescapeTaskPaperValue(value));
+    }
+  }
+  return null;
 }
 
 /// On-hold is not a documented TaskPaper parameter; recognize the common

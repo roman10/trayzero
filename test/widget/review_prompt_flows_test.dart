@@ -235,10 +235,12 @@ void main() {
     await tester.pumpAndSettle();
     env.scheduler.status = NotificationPermission.denied;
     final controller = container.read(processInboxControllerProvider.notifier);
-    controller.setDefer(env.clock.now().add(const Duration(days: 1)));
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 4; i++) {
       controller.advance();
     }
+    controller.advanceToDetails(
+      deferUntil: env.clock.now().add(const Duration(days: 1)),
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('File as next action'));
     await tester.tap(find.text('File as next action'));

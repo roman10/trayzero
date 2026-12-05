@@ -2,7 +2,9 @@ import '../core/defer_time.dart';
 import '../core/notification_intent.dart';
 import '../core/notification_scheduler.dart';
 import '../core/notification_strings.dart';
+import '../domain/calendar_slot.dart';
 import '../domain/entities/entities.dart';
+import 'notification_canceller.dart';
 
 /// Reconciles one item's Due:/Soon:/Ready: reminders against its current
 /// dates: schedule when the anchor is set, cancel the matching id when it is
@@ -15,10 +17,7 @@ import '../domain/entities/entities.dart';
 /// restored backup / Google Tasks import and any OEM-wiped alarm would stay
 /// silent.
 ///
-/// [item] must already be normalised by `enforceStatusDateInvariant`
-/// (`SaveItem` does this before persisting; the re-arm does it read-only) so
-/// a next action's stale `dueAt` is gone and the cancel branch tears down any
-/// "Due:" reminder we'd never honour. [now] anchors the lead-window check.
+/// [now] anchors the lead-window check.
 /// [strings] is the app-language copy written into each request.
 Future<void> reconcileItemReminders(
   Item item, {
@@ -30,15 +29,20 @@ Future<void> reconcileItemReminders(
   // Startup alone supplies validated future Snoozes. Saves deliberately use
   // the empty default so edits/completion still replace or cancel the alarm.
   Set<int> preserveNotificationIds = const {},
+  // Shared by a pass over many items; otherwise one per call. It skips
+  // cancels of ids that are neither scheduled nor showing.
+  NotificationCanceller? canceller,
 }) async {
+  final cancels = canceller ?? NotificationCanceller(scheduler);
   final dueId = notificationIdFor(item.id, 1);
   final deferId = notificationIdFor(item.id, 2);
   final soonId = notificationIdFor(item.id, 3);
   if (item.status == ItemStatus.done ||
       item.status == ItemStatus.trashed ||
+      item.status == ItemStatus.project ||
       item.completedAt != null) {
     for (final id in [dueId, deferId, soonId]) {
-      await scheduler.cancel(id);
+      await cancels.cancel(id);
     }
     return;
   }
@@ -50,13 +54,22 @@ Future<void> reconcileItemReminders(
   // previously-armed Due (from when the date was still future) alive to fire
   // at the old time. Reachable by editing a due date backward. Mirrors the
   // Soon/Ready branches, which already guard `isAfter(now)` then else-cancel.
+  //
+  // An all-day Calendar item (ADR 0019) is due at midnight; its reminder
+  // arrives at the same humane morning hour as a date-only defer.
+  final allDay = isAllDayCalendarItem(item);
+  final dueReminderAt = item.dueAt == null
+      ? null
+      : allDay
+      ? deferReminderAt(item.dueAt!, deferSurfaceMinutes)
+      : item.dueAt!;
   if (!(item.dueAt != null && preserveNotificationIds.contains(dueId))) {
-    if (item.dueAt != null && item.dueAt!.isAfter(now)) {
+    if (dueReminderAt != null && dueReminderAt.isAfter(now)) {
       final title = strings.dueTitle(item.title);
       final body = item.notes ?? '';
       await scheduler.schedule(
         id: dueId,
-        at: item.dueAt!,
+        at: dueReminderAt,
         title: title,
         body: body,
         payload: NotificationPayload(
@@ -66,16 +79,19 @@ Future<void> reconcileItemReminders(
           body: body,
         ).encode(),
       );
+      cancels.scheduled(dueId);
     } else {
-      await scheduler.cancel(dueId);
+      await cancels.cancel(dueId);
     }
   }
   // Pre-due "Soon:" tickler. Only when a lead time is configured and the
   // lead moment is still in the future — if the lead window has already
   // passed (lead larger than time-until-due, or due itself past) we skip
   // it; the due reminder above is handled independently.
+  // An all-day item has no start time to lead up to.
   final leadMoment = item.dueAt?.subtract(Duration(minutes: leadTimeMinutes));
   if (item.dueAt != null &&
+      !allDay &&
       leadTimeMinutes > 0 &&
       leadMoment != null &&
       leadMoment.isAfter(now)) {
@@ -97,8 +113,9 @@ Future<void> reconcileItemReminders(
         body: body,
       ).encode(),
     );
+    cancels.scheduled(soonId);
   } else {
-    await scheduler.cancel(soonId);
+    await cancels.cancel(soonId);
   }
   final readyAt = item.deferUntil == null
       ? null
@@ -128,8 +145,9 @@ Future<void> reconcileItemReminders(
           body: body,
         ).encode(),
       );
+      cancels.scheduled(deferId);
     } else {
-      await scheduler.cancel(deferId);
+      await cancels.cancel(deferId);
     }
   }
 }

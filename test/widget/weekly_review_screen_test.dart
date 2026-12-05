@@ -8,6 +8,7 @@ import 'package:cleartray/core/haptic_feedback.dart';
 import 'package:cleartray/data/repositories/review_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/features/common/complete_circle.dart';
+import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -121,6 +122,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   }
+
+  testWidgets('a long step builds only the cards on screen', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await resize(tester, const Size(390, 844));
+    c = env.container();
+    for (var i = 0; i < 150; i++) {
+      await c
+          .read(itemRepositoryProvider)
+          .upsert(
+            anItem(
+              id: 'a${i.toString().padLeft(3, '0')}',
+              title: 'Action $i',
+              status: ItemStatus.nextAction,
+            ),
+          );
+    }
+    await openReview(tester, step: WeeklyReviewStep.actions);
+    expect(find.text('150 items'), findsOneWidget);
+    final built = find.byType(ItemCard).evaluate().length;
+    expect(built, greaterThan(0));
+    expect(built, lessThan(40));
+    // Scrolling to the end still reaches the last card.
+    await tester.scrollUntilVisible(
+      find.text('Action 149'),
+      600,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const PageStorageKey(WeeklyReviewStep.actions)),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Action 149'), findsOneWidget);
+  });
 
   testWidgets(
     'capture draft and session survive compact, roomy and short windows',
@@ -460,6 +496,70 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     },
   );
+
+  testWidgets(
+    'the Calendar step looks back at last week before looking ahead',
+    (tester) async {
+      final items = ItemRepository(env.db, env.clock);
+      Item done(String id, String title, DateTime due) => anItem(
+        id: id,
+        title: title,
+        status: ItemStatus.done,
+        previousStatus: ItemStatus.calendar,
+        dueAt: due,
+        completedAt: due.add(const Duration(hours: 1)),
+      );
+      // The clock is Thu 14 May 2026, 09:00.
+      await items.upsert(
+        done('dentist', 'Dentist checkup', DateTime(2026, 5, 12, 10)),
+      );
+      await items.upsert(done('old', 'Old visit', DateTime(2026, 5, 1, 10)));
+      await items.upsert(
+        anItem(
+          id: 'done-action',
+          title: 'Filed taxes',
+          status: ItemStatus.done,
+          previousStatus: ItemStatus.nextAction,
+          dueAt: DateTime(2026, 5, 13, 10),
+          completedAt: DateTime(2026, 5, 13, 11),
+        ),
+      );
+      await items.upsert(
+        anItem(
+          id: 'offsite',
+          title: 'Team offsite',
+          status: ItemStatus.calendar,
+          dueAt: DateTime(2026, 5, 20, 9),
+        ),
+      );
+
+      await openReview(tester, step: WeeklyReviewStep.calendar);
+
+      expect(find.text('Look back and ahead'), findsWidgets);
+      final lookBack = find.text('Last 7 days: anything to follow up?');
+      final ahead = find.text('Open and coming up');
+      expect(lookBack, findsOneWidget);
+      expect(ahead, findsOneWidget);
+      expect(find.text('Dentist checkup'), findsOneWidget);
+      expect(find.text('Old visit'), findsNothing);
+      expect(find.text('Filed taxes'), findsNothing);
+      expect(find.text('Team offsite'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Dentist checkup')).dy,
+        lessThan(tester.getTopLeft(ahead).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('Team offsite')).dy,
+        greaterThan(tester.getTopLeft(ahead).dy),
+      );
+    },
+  );
+
+  testWidgets('the Calendar step hides an empty look back', (tester) async {
+    await openReview(tester, step: WeeklyReviewStep.calendar);
+    expect(find.text('Last 7 days: anything to follow up?'), findsNothing);
+    expect(find.text('Open and coming up'), findsOneWidget);
+  });
 
   testWidgets('Start over is confirmed, then opens a fresh session', (
     tester,

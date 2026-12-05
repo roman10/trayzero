@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 
 /// The round "mark done" control on an item card.
@@ -45,31 +46,38 @@ class _CompleteCircleState extends State<CompleteCircle> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final ringColor = _completing ? scheme.primary : scheme.outline;
+    final ring = SizedBox.square(
+      dimension: CompleteCircle.targetSize,
+      child: Center(
+        child: AnimatedContainer(
+          duration: CompleteCircle.feedbackDuration,
+          width: CompleteCircle.diameter,
+          height: CompleteCircle.diameter,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _completing ? scheme.primary : Colors.transparent,
+            border: Border.all(color: ringColor, width: 1.5),
+          ),
+          child: _completing
+              ? Icon(Icons.check, size: 16, color: scheme.onPrimary)
+              : null,
+        ),
+      ),
+    );
     return Semantics(
       label: AppLocalizations.of(context).markItemDone(widget.title),
       button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _complete,
-        child: SizedBox.square(
-          dimension: CompleteCircle.targetSize,
-          child: Center(
-            child: AnimatedContainer(
-              duration: CompleteCircle.feedbackDuration,
-              width: CompleteCircle.diameter,
-              height: CompleteCircle.diameter,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: _completing ? scheme.primary : Colors.transparent,
-                border: Border.all(color: ringColor, width: 1.5),
-              ),
-              child: _completing
-                  ? Icon(Icons.check, size: 16, color: scheme.onPrimary)
-                  : null,
+      child: isDesktop
+          ? InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _complete,
+              child: ring,
+            )
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _complete,
+              child: ring,
             ),
-          ),
-        ),
-      ),
     );
   }
 }

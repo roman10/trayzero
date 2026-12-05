@@ -6,6 +6,7 @@ import '../features/capture/share_intent_listener.dart';
 import '../features/common/notification_permission_refresher.dart';
 import '../features/common/time_sensitive_items_refresher.dart';
 import '../features/common/review_prompt_host.dart';
+import '../features/common/undo_snack_bar.dart';
 import '../features/settings/settings_controller.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'app_keyboard_shortcuts.dart';
@@ -39,11 +40,15 @@ class TrayzeroApp extends ConsumerWidget {
         return TimeSensitiveItemsRefresher(
           child: NotificationPermissionRefresher(
             child: ShareIntentListener(
+              onSharedProject: (shared) =>
+                  router.push('/import/shared', extra: shared),
               child: AppKeyboardShortcuts(
                 router: router,
-                child: ReviewPromptHost(
-                  router: router,
-                  child: child ?? const SizedBox.shrink(),
+                child: AppUndoShortcuts(
+                  child: ReviewPromptHost(
+                    router: router,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),

@@ -7,6 +7,7 @@ import '../../domain/entities/entities.dart';
 import '../../domain/tags.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
+import '../common/adaptive_sheet.dart';
 import '../common/error_view.dart';
 import '../common/fab_clearance.dart';
 import '../common/tag_picker.dart';
@@ -76,7 +77,7 @@ Future<void> _editTag(
   WidgetRef ref, {
   Tag? existing,
 }) async {
-  final edit = await showModalBottomSheet<_TagEdit>(
+  final edit = await showAdaptiveSheet<_TagEdit>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,

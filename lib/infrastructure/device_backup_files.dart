@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/backup_files.dart';
 import '../core/id_generator.dart';
+import '../data/app_data_directory.dart';
 
 class DeviceBackupFiles implements BackupFiles {
   DeviceBackupFiles({
@@ -14,35 +15,47 @@ class DeviceBackupFiles implements BackupFiles {
     Future<Directory> Function()? documentsDirectory,
     Future<Directory> Function()? temporaryDirectory,
   }) : _ids = ids,
-       _documentsDirectory =
-           documentsDirectory ?? getApplicationDocumentsDirectory,
+       _documentsDirectory = documentsDirectory ?? getAppDataDirectory,
        _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory;
 
   final IdGenerator _ids;
   final Future<Directory> Function() _documentsDirectory;
   final Future<Directory> Function() _temporaryDirectory;
 
-  Future<File> _attachmentFile(String path) async {
+  Future<({File file, Directory root})> _attachmentLocation(String path) async {
     final docs = await _documentsDirectory();
-    final root = p.join(docs.path, 'attachments');
+    final root = Directory(p.join(docs.path, 'attachments'));
     final absolute = p.normalize(p.join(docs.path, path));
-    if (p.isAbsolute(path) || !p.isWithin(root, absolute)) {
+    if (p.isAbsolute(path) || !p.isWithin(root.path, absolute)) {
       throw const FormatException('Invalid attachment path');
     }
-    return File(absolute);
+    return (file: File(absolute), root: root);
+  }
+
+  Future<String> _resolvedAttachmentRoot(Directory root) async {
+    final dataDirectory = await root.parent.resolveSymbolicLinks();
+    final resolvedRoot = await root.resolveSymbolicLinks();
+    if (!p.isWithin(dataDirectory, resolvedRoot)) {
+      throw const FormatException('Attachment folder is outside app data');
+    }
+    return resolvedRoot;
+  }
+
+  Future<void> _verifyAttachmentLocation(
+    String resolvedRoot,
+    FileSystemEntity entity,
+  ) async {
+    final resolved = await entity.resolveSymbolicLinks();
+    if (!p.isWithin(resolvedRoot, resolved) &&
+        !(entity is Directory && p.equals(resolvedRoot, resolved))) {
+      throw const FormatException('Attachment points outside its folder');
+    }
   }
 
   @override
   Future<List<int>> readAttachment(String path) async {
-    final file = await _attachmentFile(path);
-    final docs = await _documentsDirectory();
-    final resolved = await file.resolveSymbolicLinks();
-    final root = await Directory(
-      p.join(docs.path, 'attachments'),
-    ).resolveSymbolicLinks();
-    if (!p.isWithin(root, resolved)) {
-      throw const FormatException('Attachment points outside its folder');
-    }
+    final (:file, :root) = await _attachmentLocation(path);
+    await _verifyAttachmentLocation(await _resolvedAttachmentRoot(root), file);
     return file.readAsBytes();
   }
 
@@ -60,8 +73,11 @@ class DeviceBackupFiles implements BackupFiles {
       throw StateError('Invalid generated attachment id');
     }
     final path = p.join('attachments', 'restored', '$id$extension');
-    final file = await _attachmentFile(path);
+    final (:file, :root) = await _attachmentLocation(path);
+    if (!await root.exists()) await root.create(recursive: true);
+    final resolvedRoot = await _resolvedAttachmentRoot(root);
     await file.parent.create(recursive: true);
+    await _verifyAttachmentLocation(resolvedRoot, file.parent);
     // Exclusive creation also protects against a broken/replayed id generator.
     await file.create(exclusive: true);
     try {
@@ -75,8 +91,13 @@ class DeviceBackupFiles implements BackupFiles {
 
   @override
   Future<void> deleteAttachment(String path) async {
-    final file = await _attachmentFile(path);
-    if (await file.exists()) await file.delete();
+    final (:file, :root) = await _attachmentLocation(path);
+    if (!await file.exists()) return;
+    await _verifyAttachmentLocation(
+      await _resolvedAttachmentRoot(root),
+      file.parent,
+    );
+    await file.delete();
   }
 
   @override

@@ -313,9 +313,15 @@ void main() {
       await importer.undo(receipt);
       expect((await env.db.select(env.db.items).get()).single.id, existing.id);
       expect((await projects.watchAll().first).single.id, 'existing-project');
+      // Undo leaves no imported reminder armed; only armed ones need a cancel.
+      expect(env.scheduler.cancelled, isNotEmpty);
       for (final id in receipt.itemIds) {
-        expect(env.scheduler.cancelled, contains(notificationIdFor(id, 1)));
-        expect(env.scheduler.cancelled, contains(notificationIdFor(id, 2)));
+        for (final salt in [1, 2, 3]) {
+          expect(
+            env.scheduler.pending,
+            isNot(contains(notificationIdFor(id, salt))),
+          );
+        }
       }
       expect(gateway.reminders, hasLength(4));
     },

@@ -287,34 +287,34 @@ void main() {
       await drainSnackBar(tester);
     });
 
-    testWidgets(
-        'Next action has Undo that brings back the dates it set aside',
-        (tester) async {
+    testWidgets('Next action preserves deadlines and supports Undo', (
+      tester,
+    ) async {
       final due = DateTime(2026, 5, 20, 9);
-      await selectItems(tester, [
-        anItem(id: 'Dated', title: 'Dated', dueAt: due),
-        anItem(
-          id: 'Weekly',
-          title: 'Water plants',
-          dueAt: due,
-          recurrence: Recurrence.weekly,
-        ),
-      ], unselected: [plain('Other')]);
+      await selectItems(
+        tester,
+        [
+          anItem(id: 'Dated', title: 'Dated', dueAt: due),
+          anItem(
+            id: 'Weekly',
+            title: 'Water plants',
+            dueAt: due,
+            recurrence: Recurrence.weekly,
+          ),
+        ],
+        unselected: [plain('Other')],
+      );
 
       await tester.tap(inBar(find.text('Next action')));
-      await tester.pumpAndSettle();
-      expect(find.text('These 2 items have deadlines'), findsOneWidget);
-      await tester.tap(find.text('Remove deadlines'));
       await tester.pumpAndSettle();
 
       final dated = (await items.getById('Dated'))!;
       expect(dated.status, ItemStatus.nextAction);
-      // A next action cannot hold a hard date.
-      expect(dated.dueAt, isNull);
-      // A repeating item keeps its anchor as a tickler, so the series lives.
+      expect(dated.dueAt, due);
       final weekly = (await items.getById('Weekly'))!;
-      expect(weekly.dueAt, isNull);
-      expect(weekly.deferUntil, due);
+      expect(weekly.dueAt, due);
+      expect(weekly.deferUntil, isNull);
+      expect(weekly.recurrence, Recurrence.weekly);
       expect(find.text('Moved 2 to Next action.'), findsOneWidget);
       expect(find.byType(BottomAppBar), findsNothing);
 
@@ -345,8 +345,9 @@ void main() {
       await drainSnackBar(tester);
     });
 
-    testWidgets('a mixed batch keeps deadlines in Calendar, with Undo',
-        (tester) async {
+    testWidgets('a mixed batch retains deadlines and their reminders', (
+      tester,
+    ) async {
       final due = DateTime(2026, 5, 15, 9);
       await selectItems(tester, [
         anItem(id: 'Taxes', title: 'Send tax documents', dueAt: due),
@@ -356,47 +357,21 @@ void main() {
 
       await tester.tap(inBar(find.text('Next action')));
       await tester.pumpAndSettle();
-      expect(find.text('1 of 3 items has a deadline'), findsOneWidget);
-      await tester.tap(find.text('Keep deadline in Calendar'));
-      await tester.pumpAndSettle();
 
       final taxes = (await items.getById('Taxes'))!;
-      expect(taxes.status, ItemStatus.calendar);
+      expect(taxes.status, ItemStatus.nextAction);
       expect(taxes.dueAt, due);
       // The kept deadline's reminder is armed.
       expect(env.scheduler.scheduled.where((n) => n.at == due), isNotEmpty);
       expect((await items.getById('One'))!.status, ItemStatus.nextAction);
       expect((await items.getById('Two'))!.status, ItemStatus.nextAction);
-      expect(
-        find.text('Moved 2 to Next action. Moved 1 to Calendar.'),
-        findsOneWidget,
-      );
+      expect(find.text('Moved 3 to Next action.'), findsOneWidget);
 
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(await inboxIds(), ['One', 'Taxes', 'Two']);
 
       await drainSnackBar(tester);
-    });
-
-    testWidgets('dismissing the deadline question keeps the selection',
-        (tester) async {
-      await selectItems(tester, [
-        anItem(
-          id: 'Taxes',
-          title: 'Send tax documents',
-          dueAt: DateTime(2026, 5, 15, 9),
-        ),
-        plain('One'),
-      ]);
-
-      await tester.tap(inBar(find.text('Next action')));
-      await tester.pumpAndSettle();
-      await tester.tapAt(const Offset(10, 10));
-      await tester.pumpAndSettle();
-
-      expect(await inboxIds(), ['One', 'Taxes']);
-      expect(find.text('2 selected'), findsOneWidget);
     });
 
     testWidgets('Someday has Undo', (tester) async {

@@ -19,6 +19,7 @@
 		<string>fr</string>
 		<string>pt</string>
 		<string>ko</string>
+		<string>pl</string>
 		<string>ru</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>

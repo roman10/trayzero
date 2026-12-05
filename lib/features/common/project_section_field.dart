@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'adaptive_sheet.dart';
 
 /// The section (ADR 0015) an Item has inside its Project. Takes no space
 /// until the Project has a section, so the editor stays short for the many
@@ -53,7 +54,7 @@ Future<({String? id})?> _pickSection(
   BuildContext context, {
   required List<Section> sections,
   required String? currentId,
-}) => showModalBottomSheet<({String? id})>(
+}) => showAdaptiveSheet<({String? id})>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,

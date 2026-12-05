@@ -629,6 +629,153 @@ void main() {
     expect((await items.getById('waiting'))!.focusedAt, now);
   });
 
+  group('estimated total', () {
+    final totalLine = find.byKey(const ValueKey('today-estimate-total'));
+    final planTotal = find.byKey(const ValueKey('plan-estimate-total'));
+
+    Future<void> seedFocused({bool withEstimates = true}) async {
+      await items.upsert(
+        anItem(
+          id: 'long',
+          title: 'Write report',
+          status: ItemStatus.nextAction,
+        ).copyWith(
+          focusedAt: now,
+          timeEstimateMinutes: withEstimates ? 115 : null,
+        ),
+      );
+      await items.upsert(
+        anItem(
+          id: 'quick',
+          title: 'Reply to Ann',
+          status: ItemStatus.nextAction,
+          isTwoMin: withEstimates,
+        ).copyWith(focusedAt: now),
+      );
+      await items.upsert(
+        anItem(
+          id: 'untimed',
+          title: 'Tidy desk',
+          status: ItemStatus.nextAction,
+        ).copyWith(focusedAt: now),
+      );
+      // Done work no longer counts toward what is left today.
+      await items.upsert(
+        anItem(
+          id: 'done',
+          title: 'Pay rent',
+          status: ItemStatus.done,
+          completedAt: now,
+        ).copyWith(focusedAt: now, timeEstimateMinutes: 60),
+      );
+    }
+
+    testWidgets('Today shows the open starred total under Focus', (
+      tester,
+    ) async {
+      await seedFocused();
+      await pumpDo(tester);
+      await openToday(tester);
+      expect(totalLine, findsOneWidget);
+      expect(find.text('≈ 1 h 57 min · 1 without estimate'), findsOneWidget);
+      expect(
+        tester.getTopLeft(totalLine).dy,
+        greaterThan(tester.getBottomLeft(find.text('Focus')).dy),
+      );
+      expect(
+        find.bySemanticsLabel(
+          'Estimated: about 1 hour 57 minutes, 1 without estimate',
+        ),
+        findsOneWidget,
+      );
+
+      // Completing the long task drops it from the total.
+      await items.markCompleted('long', now);
+      await tester.pumpAndSettle();
+      expect(find.text('≈ 2 min · 1 without estimate'), findsOneWidget);
+    });
+
+    testWidgets('Today hides the total when nothing has an estimate', (
+      tester,
+    ) async {
+      await seedFocused(withEstimates: false);
+      await pumpDo(tester);
+      await openToday(tester);
+      expect(find.text('Tidy desk'), findsOneWidget);
+      expect(totalLine, findsNothing);
+      expect(find.textContaining('without estimate'), findsNothing);
+    });
+
+    testWidgets('the daily plan shows the running total under its intro', (
+      tester,
+    ) async {
+      await seedFocused();
+      await pumpApp(tester, const DailyPlanScreen(), env: env);
+      await tester.pumpAndSettle();
+      final l = await AppLocalizations.delegate.load(const Locale('en'));
+      expect(
+        tester.getTopLeft(planTotal).dy,
+        greaterThan(tester.getBottomLeft(find.text(l.planTodayIntro)).dy),
+      );
+      expect(
+        find.bySemanticsLabel(
+          'Estimated: about 1 hour 57 minutes, 1 without estimate',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('≈ 1 h 57 min · 1 without estimate'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Start my day')).value,
+        '3 focused for today, '
+        'Estimated: about 1 hour 57 minutes, 1 without estimate',
+      );
+
+      // Unstarring updates the running total.
+      Finder star(String id) =>
+          find.descendant(of: planRow(id), matching: find.byType(FocusStar));
+      await tester.ensureVisible(star('quick'));
+      await tester.tap(star('quick'));
+      await tester.pumpAndSettle();
+      expect(find.text('≈ 1 h 55 min · 1 without estimate'), findsOneWidget);
+      await tester.ensureVisible(star('long'));
+      await tester.tap(star('long'));
+      await tester.pumpAndSettle();
+      expect(planTotal, findsNothing);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Start my day')).value,
+        '1 focused for today',
+      );
+    });
+
+    for (final locale in [const Locale('en'), const Locale('de')]) {
+      testWidgets('the total fits a 320px phone at 3x ${locale.languageCode} '
+          'text', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 568));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await seedFocused();
+        await pumpApp(
+          tester,
+          const DailyPlanScreen(),
+          env: env,
+          locale: locale,
+          textScaler: const TextScaler.linear(3),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(planTotal, 100, maxScrolls: 50);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(planTotal, findsOneWidget);
+        expect(tester.getRect(planTotal).left, greaterThanOrEqualTo(0));
+        expect(tester.getRect(planTotal).right, lessThanOrEqualTo(320));
+        expect(
+          tester.getSize(find.byType(FilledButton)).height,
+          lessThan(568 / 2),
+          reason: 'Keep most of the small viewport available to cards',
+        );
+      });
+    }
+  });
+
   for (final scale in [1.0, 3.0]) {
     for (final locale in [const Locale('en'), const Locale('de')]) {
       testWidgets(

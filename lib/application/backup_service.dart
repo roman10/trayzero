@@ -54,7 +54,8 @@ class BackupService {
   // v6: + current step of incomplete Weekly Reviews.
   // v7: + Item Today focus and Project last-reviewed time (ADR 0007).
   // v8: + tags and each Item's tag ids (ADR 0010).
-  // Item areaId and priority are optional additive fields.
+  // Item areaId, priority, isAppointment and isAllDay are optional additive
+  // fields.
   // v9: reference sections and optional single-section filing.
   // v10: + Project sequential mode.
   // v11: + Project sections and each Item's section id (ADR 0015).
@@ -139,15 +140,22 @@ class BackupService {
     };
   }
 
-  Future<File> exportToFile() async {
-    final json = const JsonEncoder.withIndent('  ').convert(await export());
+  Future<String> exportJson() async =>
+      const JsonEncoder.withIndent('  ').convert(await export());
+
+  String get suggestedFileName {
     final stamp = clock
         .now()
         .toIso8601String()
         .replaceAll(':', '-')
         .split('.')
         .first;
-    return files.writeBackup('trayzero-backup-$stamp.json', json);
+    return 'trayzero-backup-$stamp.json';
+  }
+
+  Future<File> exportToFile() async {
+    final json = await exportJson();
+    return files.writeBackup(suggestedFileName, json);
   }
 
   Future<void> shareBackup({Rect? sharePositionOrigin}) async {
@@ -597,6 +605,8 @@ Map<String, Object?> _itemToJson(Item i) => {
   'energy': i.energy?.name,
   'timeEstimateMinutes': i.timeEstimateMinutes,
   'isTwoMin': i.isTwoMin,
+  'isAppointment': i.isAppointment,
+  'isAllDay': i.isAllDay,
   'createdAt': i.createdAt.toIso8601String(),
   'updatedAt': i.updatedAt.toIso8601String(),
   'completedAt': i.completedAt?.toIso8601String(),
@@ -635,6 +645,8 @@ Item _itemFromJson(Map<String, Object?> m, DateTime fallback) => Item(
       : Energy.values.byName(m['energy']! as String),
   timeEstimateMinutes: m['timeEstimateMinutes'] as int?,
   isTwoMin: (m['isTwoMin'] as bool?) ?? false,
+  isAppointment: (m['isAppointment'] as bool?) ?? false,
+  isAllDay: (m['isAllDay'] as bool?) ?? false,
   createdAt: _parseDate(m['createdAt']) ?? fallback,
   updatedAt: _parseDate(m['updatedAt']) ?? fallback,
   completedAt: _parseDate(m['completedAt']),

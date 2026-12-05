@@ -6,6 +6,8 @@ import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/item_card.dart';
+import 'package:cleartray/features/search/search_controller.dart'
+    show searchTypingPause;
 import 'package:cleartray/features/search/search_screen.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +43,8 @@ void main() {
   Future<void> type(WidgetTester tester, String q) async {
     await tester.enterText(find.byType(TextField), q);
     await tester.pump();
+    // Text queries run after the typing pause.
+    await tester.pump(searchTypingPause);
     await tester.pump(const Duration(milliseconds: 100));
   }
 

@@ -1,3 +1,4 @@
+import '../../core/platform_capabilities.dart';
 import '../../domain/import/import_plan.dart';
 import '../../l10n/gen/app_localizations.dart';
 
@@ -166,7 +167,10 @@ final Map<ImportSourceApp, ImportSourceSpec> importSourceCatalog = {
     name: (l) => l.importSourcePlainText,
     subtitle: (l) => l.importSubPlainText,
     group: ImportSourceGroup.paste,
-    steps: [(l) => l.importStepPlainText1, (l) => l.importStepPlainText2],
+    steps: [
+      (l) => l.importStepPlainText1,
+      (l) => isDesktop ? l.importStepPlainText2Desktop : l.importStepPlainText2,
+    ],
     note: (l) => l.importNotePlainText,
     fallbackHint: (l) => l.importHintPlainText,
     acceptsPaste: true,

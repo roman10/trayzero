@@ -1,9 +1,11 @@
 import 'dart:ui' show Tristate;
 
-import 'package:cleartray/application/providers.dart' show itemRepositoryProvider;
+import 'package:cleartray/application/providers.dart'
+    show itemRepositoryProvider;
 import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/data/db/database.dart' show ReferenceSectionRow;
 import 'package:cleartray/data/repositories/area_repository.dart';
+import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/data/repositories/project_section_repository.dart';
@@ -15,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
+import '../support/item_edit_helpers.dart';
 
 void expectPickerSelection(WidgetTester tester, String label, bool selected) {
   final node = tester.getSemantics(find.text(label).last);
@@ -49,14 +52,17 @@ void main() {
     NotificationPermission.denied,
     NotificationPermission.permanentlyDenied,
   ]) {
-    testWidgets('reminder warning expires after editing ($permission)',
-        (tester) async {
+    testWidgets('reminder warning expires after editing ($permission)', (
+      tester,
+    ) async {
       env.scheduler.status = permission;
-      await items.upsert(anItem(
-        id: 'reminder',
-        title: 'Book a table',
-        dueAt: DateTime(2026, 5, 15, 19),
-      ));
+      await items.upsert(
+        anItem(
+          id: 'reminder',
+          title: 'Book a table',
+          dueAt: DateTime(2026, 5, 15, 19),
+        ),
+      );
       await pumpApp(tester, const ItemEditScreen(itemId: 'reminder'), env: env);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.enterText(
@@ -74,17 +80,48 @@ void main() {
     });
   }
 
-  testWidgets('screen reader retains the reminder recovery action',
-      (tester) async {
+  testWidgets('New context names a context and sets it on the item', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(id: 'na', title: 'Oil the mower', status: ItemStatus.nextAction),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'na'), env: env);
+    await tester.pumpAndSettle();
+
+    final add = find.widgetWithText(ActionChip, 'New context');
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), '@Garage');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    final garage = (await ContextRepository(env.db).all()).single;
+    expect(garage.name, '@Garage');
+    expect((await items.getById('na'))!.contextId, garage.id);
+    final chip = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, '@Garage'),
+    );
+    expect(chip.selected, isTrue);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('screen reader retains the reminder recovery action', (
+    tester,
+  ) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(accessibleNavigation: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     env.scheduler.status = NotificationPermission.denied;
-    await items.upsert(anItem(
-      id: 'reminder',
-      title: 'Book a table',
-      dueAt: DateTime(2026, 5, 15, 19),
-    ));
+    await items.upsert(
+      anItem(
+        id: 'reminder',
+        title: 'Book a table',
+        dueAt: DateTime(2026, 5, 15, 19),
+      ),
+    );
     await pumpApp(tester, const ItemEditScreen(itemId: 'reminder'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.enterText(
@@ -101,8 +138,9 @@ void main() {
     expect(find.text('Turn on reminders?'), findsOneWidget);
   });
 
-  testWidgets('shows the shared error view when the item cannot be loaded',
-      (tester) async {
+  testWidgets('shows the shared error view when the item cannot be loaded', (
+    tester,
+  ) async {
     await pumpApp(tester, const ItemEditScreen(itemId: 'missing'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -111,12 +149,14 @@ void main() {
   });
 
   testWidgets('seeds the form fields from the loaded item', (tester) async {
-    await items.upsert(anItem(
-      id: 'a',
-      title: 'Call the plumber',
-      notes: 'Leaking tap in kitchen',
-      status: ItemStatus.nextAction,
-    ));
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Call the plumber',
+        notes: 'Leaking tap in kitchen',
+        status: ItemStatus.nextAction,
+      ),
+    );
 
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
@@ -124,42 +164,46 @@ void main() {
     expect(find.text('Edit'), findsOneWidget);
     expect(find.text('Call the plumber'), findsOneWidget);
     expect(find.text('Leaking tap in kitchen'), findsOneWidget);
-    // nextAction shows the Context/Energy sections.
-    expect(find.text('CONTEXT'), findsOneWidget);
-    expect(find.text('ENERGY'), findsOneWidget);
+    // nextAction shows Context; unset Energy waits under More details.
+    expect(find.text('Context'), findsOneWidget);
+    expect(find.text('Energy'), findsNothing);
+    await openMoreDetails(tester);
+    expect(find.text('Energy'), findsOneWidget);
   });
 
-  testWidgets('an assigned on-hold project can be cleared with no active projects',
-      (tester) async {
-    final projects = ProjectRepository(env.db);
-    Project held(String id, String title) => Project(
-      id: id,
-      title: title,
-      status: ProjectStatus.onHold,
-      createdAt: env.clock.now(),
-      updatedAt: env.clock.now(),
-    );
-    await projects.upsert(held('held', 'Chemistry'));
-    await projects.upsert(held('other', 'History'));
-    await items.upsert(anItem(id: 'a', projectId: 'held'));
-    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'an assigned on-hold project can be cleared with no active projects',
+    (tester) async {
+      final projects = ProjectRepository(env.db);
+      Project held(String id, String title) => Project(
+        id: id,
+        title: title,
+        status: ProjectStatus.onHold,
+        createdAt: env.clock.now(),
+        updatedAt: env.clock.now(),
+      );
+      await projects.upsert(held('held', 'Chemistry'));
+      await projects.upsert(held('other', 'History'));
+      await items.upsert(anItem(id: 'a', projectId: 'held'));
+      await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+      await tester.pumpAndSettle();
 
-    final selected = find.widgetWithText(ChoiceChip, 'Chemistry · On hold');
-    await tester.scrollUntilVisible(
-      selected,
-      180,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(tester.widget<ChoiceChip>(selected).selected, isTrue);
-    expect(find.textContaining('History'), findsNothing);
+      final selected = find.widgetWithText(ChoiceChip, 'Chemistry · On hold');
+      await tester.scrollUntilVisible(
+        selected,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(tester.widget<ChoiceChip>(selected).selected, isTrue);
+      expect(find.textContaining('History'), findsNothing);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'None').last);
-    await tester.pumpAndSettle();
-    expect((await items.getById('a'))!.projectId, isNull);
-    expect(find.text('No active projects yet.'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 3));
-  });
+      await tester.tap(find.widgetWithText(ChoiceChip, 'None').last);
+      await tester.pumpAndSettle();
+      expect((await items.getById('a'))!.projectId, isNull);
+      expect(find.text('No active projects yet.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    },
+  );
 
   testWidgets('long project lists use a picker next to the task Area', (
     tester,
@@ -197,6 +241,8 @@ void main() {
     await tester.tap(find.text('Semester project number 0'));
     await tester.pumpAndSettle();
     expect((await items.getById('a'))!.projectId, 'p0');
+    // An inherited Area is previewed under More details.
+    await openMoreDetails(tester);
     expect(
       find.widgetWithText(ListTile, 'School (from project)'),
       findsOneWidget,
@@ -219,13 +265,14 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await AreaRepository(env.db).upsert(
-      const Area(id: 'home', name: 'Household'),
-    );
+    await AreaRepository(
+      env.db,
+    ).upsert(const Area(id: 'home', name: 'Household'));
     await items.upsert(anItem(id: 'a', title: 'Wash dishes'));
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pumpAndSettle();
 
+    await openMoreDetails(tester);
     final field = find.text('Area of focus');
     await tester.scrollUntilVisible(
       field,
@@ -257,6 +304,7 @@ void main() {
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pumpAndSettle();
 
+    await openMoreDetails(tester);
     final field = find.text('Area of focus');
     await tester.scrollUntilVisible(
       field,
@@ -286,6 +334,7 @@ void main() {
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pumpAndSettle();
 
+    await openMoreDetails(tester);
     final field = find.text('Area of focus');
     await tester.scrollUntilVisible(
       field,
@@ -306,7 +355,9 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('an open task can save after its Area is deleted', (tester) async {
+  testWidgets('an open task can save after its Area is deleted', (
+    tester,
+  ) async {
     final areas = AreaRepository(env.db);
     await areas.upsert(const Area(id: 'home', name: 'Household'));
     await items.upsert(
@@ -314,7 +365,18 @@ void main() {
     );
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pumpAndSettle();
+    // A set Area stays above More details.
+    await tester.scrollUntilVisible(
+      find.text('Household'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Household'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.widgetWithText(TextField, 'Wash dishes'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
 
     await areas.delete('home');
     await tester.enterText(
@@ -330,19 +392,131 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('editing the title and unfocusing persists via the repo',
-      (tester) async {
-    await items.upsert(anItem(
-      id: 'a',
-      title: 'Old title',
-      status: ItemStatus.nextAction,
-    ));
+  testWidgets('Just show up is offered on Calendar items and saves', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'cal',
+        title: 'Dentist checkup',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 20, 10),
+      ),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'cal'), env: env);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final toggle = find.byKey(const Key('edit-appointment-switch'));
+    await tester.scrollUntilVisible(
+      toggle,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Just show up'), findsOneWidget);
+    expect(find.text('Done when it’s over'), findsOneWidget);
+
+    await tester.tap(toggle);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect((await items.getById('cal'))!.isAppointment, isTrue);
+
+    await tester.tap(toggle);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect((await items.getById('cal'))!.isAppointment, isFalse);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('a Calendar item sets its length with the dates, and can be '
+      'all day', (tester) async {
+    await items.upsert(
+      anItem(
+        id: 'cal',
+        title: 'Team workshop',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 20, 10),
+      ),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'cal'), env: env);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // The time estimate is beside Scheduled, not folded under More details.
+    final hint = find.text('Also sets how long it lasts. 1 hour when not set.');
+    await reveal(tester, hint);
+    await tester.tap(find.widgetWithText(ChoiceChip, '120 min'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect((await items.getById('cal'))!.timeEstimateMinutes, 120);
+
+    final allDay = find.byKey(const Key('edit-all-day-switch'));
+    await reveal(tester, allDay);
+    expect(find.text('For a day, not a time'), findsOneWidget);
+    await tester.tap(allDay);
+    await tester.pumpAndSettle();
+    var saved = (await items.getById('cal'))!;
+    expect(saved.isAllDay, isTrue);
+    expect(saved.dueAt, DateTime(2026, 5, 20));
+    // Length doesn't apply to a whole day; the estimate stays set but moves
+    // back with the other details.
+    expect(saved.timeEstimateMinutes, 120);
+    expect(hint, findsNothing);
+
+    // Off asks for a time on the same day.
+    await reveal(tester, allDay);
+    await tester.tap(allDay);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    saved = (await items.getById('cal'))!;
+    expect(saved.isAllDay, isFalse);
+    expect(saved.dueAt, DateTime(2026, 5, 20, 10));
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('a next action keeps its time estimate under More details', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(id: 'a', title: 'Draft slides', status: ItemStatus.nextAction),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byKey(const Key('edit-all-day-switch')), findsNothing);
+    expect(
+      find.text('Also sets how long it lasts. 1 hour when not set.'),
+      findsNothing,
+    );
+    expect(find.widgetWithText(ChoiceChip, '120 min'), findsNothing);
+  });
+
+  testWidgets('Just show up is not offered on next actions', (tester) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Draft slides',
+        status: ItemStatus.nextAction,
+        dueAt: DateTime(2026, 5, 20, 10),
+      ),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byKey(const Key('edit-appointment-switch')), findsNothing);
+    expect(find.text('Just show up'), findsNothing);
+  });
+
+  testWidgets('editing the title and unfocusing persists via the repo', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(id: 'a', title: 'Old title', status: ItemStatus.nextAction),
+    );
 
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
 
     await tester.enterText(
-        find.widgetWithText(TextField, 'Old title'), 'New shiny title');
+      find.widgetWithText(TextField, 'Old title'),
+      'New shiny title',
+    );
     // The title field schedules a 600ms debounced commit on change.
     await tester.pump(const Duration(milliseconds: 700));
 
@@ -441,18 +615,14 @@ void main() {
   });
 
   testWidgets('changing status commits immediately', (tester) async {
-    await items.upsert(anItem(
-      id: 'a',
-      title: 'Reconsider later',
-      status: ItemStatus.nextAction,
-    ));
+    await items.upsert(
+      anItem(id: 'a', title: 'Reconsider later', status: ItemStatus.nextAction),
+    );
 
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Someday / Maybe'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await chooseStatus(tester, 'Someday / Maybe');
 
     final saved = await items.getById('a');
     expect(saved!.status, ItemStatus.someday);
@@ -462,17 +632,17 @@ void main() {
   });
 
   testWidgets('debounced text change persists notes', (tester) async {
-    await items.upsert(anItem(
-      id: 'a',
-      title: 'Task',
-      status: ItemStatus.nextAction,
-    ));
+    await items.upsert(
+      anItem(id: 'a', title: 'Task', status: ItemStatus.nextAction),
+    );
 
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
 
     await tester.enterText(
-        find.widgetWithText(TextField, 'Notes'), 'Some fresh notes');
+      find.widgetWithText(TextField, 'Notes'),
+      'Some fresh notes',
+    );
     // 600ms debounce timer flushes the commit.
     await tester.pump(const Duration(milliseconds: 700));
 
@@ -504,15 +674,29 @@ void main() {
     },
   );
 
-  testWidgets('failed autosave keeps the draft and Retry persists it', (tester) async {
-    await items.upsert(anItem(id: 'a', title: 'Original', status: ItemStatus.nextAction));
+  testWidgets('failed autosave keeps the draft and Retry persists it', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(id: 'a', title: 'Original', status: ItemStatus.nextAction),
+    );
     final failing = _FailingItems(env);
-    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env,
-      extraOverrides: [itemRepositoryProvider.overrideWithValue(failing)]);
+    await pumpApp(
+      tester,
+      const ItemEditScreen(itemId: 'a'),
+      env: env,
+      extraOverrides: [itemRepositoryProvider.overrideWithValue(failing)],
+    );
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.enterText(find.widgetWithText(TextField, 'Title'), 'Keep this edit');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Keep this edit',
+    );
     await tester.pump(const Duration(milliseconds: 700));
-    expect(find.text("Couldn't save your changes. Please try again."), findsOneWidget);
+    expect(
+      find.text("Couldn't save your changes. Please try again."),
+      findsOneWidget,
+    );
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Keep this edit'), findsOneWidget);
     expect((await items.getById('a'))!.title, 'Original');
@@ -523,19 +707,23 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('recurrence interval stepper persists recurrenceInterval',
-      (tester) async {
-    await items.upsert(anItem(
-      id: 'a',
-      title: 'Water the plants',
-      status: ItemStatus.nextAction,
-      recurrence: Recurrence.weekly,
-      recurrenceInterval: 1,
-    ));
+  testWidgets('recurrence interval stepper persists recurrenceInterval', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Water the plants',
+        status: ItemStatus.nextAction,
+        recurrence: Recurrence.weekly,
+        recurrenceInterval: 1,
+      ),
+    );
 
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
 
+    await openRepeat(tester);
     // The stepper only renders when a recurrence is set; it lives near the
     // bottom of the form so scroll it into view first.
     await tester.scrollUntilVisible(
@@ -564,6 +752,7 @@ void main() {
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
 
+    await openRepeat(tester);
     final field = find.descendant(
       of: find.byType(IntervalStepper),
       matching: find.byType(TextField),
@@ -625,6 +814,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     expect((await items.getById('a'))!.recurrenceInterval, 1200);
 
+    await openRepeat(tester);
     final minus = find.byTooltip('Decrease repeat interval');
     await tester.scrollUntilVisible(
       minus,
@@ -671,27 +861,34 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('recurrence end picker enforces until/count exclusivity',
-      (tester) async {
-    await items.upsert(anItem(
-      id: 'a',
-      title: 'Weekly standup',
-      status: ItemStatus.nextAction,
-      recurrence: Recurrence.weekly,
-      recurrenceUntil: DateTime(2026, 12, 31),
-    ));
+  testWidgets('recurrence end picker enforces until/count exclusivity', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Weekly standup',
+        status: ItemStatus.nextAction,
+        recurrence: Recurrence.weekly,
+        recurrenceUntil: DateTime(2026, 12, 31),
+      ),
+    );
 
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
 
+    await openRepeat(tester);
     // Switching to a count cap must clear the until-date (at most one
     // end condition is meaningful at a time).
+    final countChoice = find
+        .widgetWithText(ChoiceChip, 'After N times')
+        .hitTestable();
     await tester.scrollUntilVisible(
-      find.widgetWithText(ChoiceChip, 'After N times'),
+      countChoice,
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.widgetWithText(ChoiceChip, 'After N times'));
+    await tester.tap(countChoice);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -751,6 +948,7 @@ void main() {
       );
       await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
       await tester.pump(const Duration(milliseconds: 100));
+      await openRepeat(tester);
       final field = find.descendant(
         of: find.byType(RecurrenceEndPicker),
         matching: find.byType(TextField),
@@ -781,25 +979,26 @@ void main() {
     });
   }
 
-  testWidgets('weekly weekday picker persists recurrenceByWeekdays',
-      (tester) async {
-    await items.upsert(anItem(
-      id: 'a',
-      title: 'Standup',
-      status: ItemStatus.nextAction,
-      recurrence: Recurrence.weekly,
-    ));
+  testWidgets('weekly weekday picker persists recurrenceByWeekdays', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Standup',
+        status: ItemStatus.nextAction,
+        recurrence: Recurrence.weekly,
+      ),
+    );
 
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.scrollUntilVisible(
-      find.widgetWithText(FilterChip, 'Wed'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await openRepeat(tester);
+    await reveal(tester, find.widgetWithText(FilterChip, 'Mon'));
     await tester.tap(find.widgetWithText(FilterChip, 'Mon'));
     await tester.pump(const Duration(milliseconds: 100));
+    await reveal(tester, find.widgetWithText(FilterChip, 'Wed'));
     await tester.tap(find.widgetWithText(FilterChip, 'Wed'));
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -809,23 +1008,23 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('monthly "Day of week" sets the nth-weekday qualifier',
-      (tester) async {
-    await items.upsert(anItem(
-      id: 'a',
-      title: 'Rent',
-      status: ItemStatus.nextAction,
-      recurrence: Recurrence.monthly,
-    ));
+  testWidgets('monthly "Day of week" sets the nth-weekday qualifier', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Rent',
+        status: ItemStatus.nextAction,
+        recurrence: Recurrence.monthly,
+      ),
+    );
 
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.scrollUntilVisible(
-      find.widgetWithText(ChoiceChip, 'Day of week'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await openRepeat(tester);
+    await reveal(tester, find.widgetWithText(ChoiceChip, 'Day of week'));
     await tester.tap(find.widgetWithText(ChoiceChip, 'Day of week'));
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -840,126 +1039,161 @@ void main() {
   // The form is a lazily-built list; scroll the Dates section into the
   // viewport so its tiles are actually constructed before asserting.
   Future<void> revealDates(WidgetTester tester) => tester.scrollUntilVisible(
-        find.text('Defer until'),
-        300,
-        scrollable: find.byType(Scrollable).first,
+    find.byKey(const Key('repeat-field')),
+    300,
+    scrollable: find.byType(Scrollable).first,
+  );
+
+  testWidgets('a Next Action offers Due by and Defer until', (tester) async {
+    await items.upsert(
+      anItem(id: 'a', title: 'Email Alice', status: ItemStatus.nextAction),
+    );
+
+    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+    await tester.pump(const Duration(milliseconds: 100));
+    await revealDates(tester);
+
+    expect(find.text('Defer until'), findsOneWidget);
+    expect(find.text('Due by'), findsOneWidget);
+  });
+
+  testWidgets('a calendar item shows its scheduled date', (tester) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Dentist',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 20, 9),
+      ),
+    );
+
+    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+    await tester.pump(const Duration(milliseconds: 100));
+    await revealDates(tester);
+
+    expect(find.text('Scheduled'), findsOneWidget);
+  });
+
+  testWidgets('a done appointment still reads as scheduled', (tester) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Dentist',
+        status: ItemStatus.done,
+        previousStatus: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 12, 9),
+        completedAt: DateTime(2026, 5, 12, 10),
+      ),
+    );
+
+    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+    await tester.pump(const Duration(milliseconds: 100));
+    await revealDates(tester);
+
+    expect(find.text('Scheduled'), findsOneWidget);
+    expect(find.text('Due'), findsNothing);
+  });
+
+  testWidgets('a calendar item keeps Defer until under More details', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Dentist',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 20, 9),
+      ),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+    await tester.pumpAndSettle();
+    await revealDates(tester);
+    expect(find.text('Defer until'), findsNothing);
+    await openMoreDetails(tester);
+    expect(find.text('Defer until', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('Mark complete is in the app bar and pinned at the bottom', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(id: 'a', title: 'Email Alice', status: ItemStatus.nextAction),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('app-bar-complete')), findsOneWidget);
+    expect(find.text('Mark complete').hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(const Key('app-bar-complete')));
+    await tester.pumpAndSettle();
+    expect((await items.getById('a'))!.status, ItemStatus.done);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('calendar details can be reviewed and changed after filing', (
+    tester,
+  ) async {
+    final due = DateTime(2026, 5, 20, 9);
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Call the venue',
+        status: ItemStatus.calendar,
+        dueAt: due,
+      ).copyWith(energy: Energy.high, timeEstimateMinutes: 45),
+    );
+
+    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+    await tester.pumpAndSettle();
+
+    // Set Energy and time estimate stay visible above More details.
+    expect(find.text('Context'), findsOneWidget);
+    final estimate = find.widgetWithText(ChoiceChip, '45 min');
+    await reveal(tester, estimate);
+    expect(tester.widget<ChoiceChip>(estimate).selected, isTrue);
+    await tester.tap(estimate);
+    await tester.pumpAndSettle();
+
+    final saved = (await items.getById('a'))!;
+    expect(saved.timeEstimateMinutes, isNull);
+    expect(saved.energy, Energy.high);
+    expect(saved.dueAt, due);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets(
+    'switching to Next Action keeps the date and allows clearing it',
+    (tester) async {
+      final due = DateTime(2026, 5, 20, 9);
+      await items.upsert(
+        anItem(id: 'a', status: ItemStatus.calendar, dueAt: due),
       );
+      await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+      await tester.pumpAndSettle();
 
-  testWidgets('no Due tile for a next action; Defer until is still offered',
-      (tester) async {
-    await items.upsert(anItem(
-      id: 'a',
-      title: 'Email Alice',
-      status: ItemStatus.nextAction,
-    ));
+      await chooseStatus(tester, 'Next action');
+      final saved = (await items.getById('a'))!;
+      expect(saved.status, ItemStatus.nextAction);
+      expect(saved.dueAt, due);
 
-    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
-    await tester.pump(const Duration(milliseconds: 100));
-    await revealDates(tester);
+      await revealDates(tester);
+      final clear = find.byTooltip('Clear date');
+      await tester.ensureVisible(clear);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect((await items.getById('a'))!.dueAt, isNull);
+      await tester.pump(const Duration(seconds: 3));
+    },
+  );
 
-    expect(find.text('Defer until'), findsOneWidget);
-    expect(find.text('Due'), findsNothing);
-  });
-
-  testWidgets('a calendar item still shows the Due tile', (tester) async {
-    await items.upsert(anItem(
-      id: 'a',
-      title: 'Dentist',
-      status: ItemStatus.calendar,
-      dueAt: DateTime(2026, 5, 20, 9),
-    ));
-
-    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
-    await tester.pump(const Duration(milliseconds: 100));
-    await revealDates(tester);
-
-    expect(find.text('Due'), findsOneWidget);
-  });
-
-  /// Taps the Next action status chip, which asks about the deadline first.
-  Future<void> chooseNextAction(WidgetTester tester) async {
-    // The status chips sit at the top of the form, in view from the start.
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Next action'));
-    await tester.pumpAndSettle();
-    expect(find.text('This item has a deadline'), findsOneWidget);
-  }
-
-  testWidgets('switching status to Next Action can clear the Due date',
-      (tester) async {
-    await items.upsert(anItem(
-      id: 'a',
-      title: 'Dentist',
-      status: ItemStatus.calendar,
-      dueAt: DateTime(2026, 5, 20, 9),
-    ));
-
-    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
-    await tester.pump(const Duration(milliseconds: 100));
-
-    await chooseNextAction(tester);
-    await tester.tap(find.text('Remove deadline'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    final saved = await items.getById('a');
-    expect(saved!.status, ItemStatus.nextAction);
-    expect(saved.dueAt, isNull);
-
-    // And the control is gone once it is a next action.
-    await revealDates(tester);
-    expect(find.text('Defer until'), findsOneWidget);
-    expect(find.text('Due'), findsNothing);
-
-    await tester.pump(const Duration(seconds: 3));
-  });
-
-  testWidgets('Next Action on a dated Inbox item can keep it in Calendar',
-      (tester) async {
-    final due = DateTime(2026, 5, 20, 9);
-    await items.upsert(anItem(id: 'a', title: 'Send tax documents', dueAt: due));
-
-    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
-    await tester.pump(const Duration(milliseconds: 100));
-
-    await chooseNextAction(tester);
-    await tester.tap(find.text('Keep deadline in Calendar'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    final saved = (await items.getById('a'))!;
-    expect(saved.status, ItemStatus.calendar);
-    expect(saved.dueAt, due);
-
-    await tester.pump(const Duration(seconds: 3));
-  });
-
-  testWidgets('dismissing the deadline question changes nothing',
-      (tester) async {
-    final due = DateTime(2026, 5, 20, 9);
-    await items.upsert(anItem(id: 'a', title: 'Send tax documents', dueAt: due));
-
-    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
-    await tester.pump(const Duration(milliseconds: 100));
-
-    await chooseNextAction(tester);
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pumpAndSettle();
-
-    final saved = (await items.getById('a'))!;
-    expect(saved.status, ItemStatus.inbox);
-    expect(saved.dueAt, due);
-  });
-
-  testWidgets('Next Action on an undated item files without asking',
-      (tester) async {
+  testWidgets('Next Action on an undated item files without asking', (
+    tester,
+  ) async {
     await items.upsert(anItem(id: 'a', title: 'Call Bob'));
 
     await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Next action'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await chooseStatus(tester, 'Next action');
 
     expect(find.text('This item has a deadline'), findsNothing);
     expect((await items.getById('a'))!.status, ItemStatus.nextAction);
@@ -1059,8 +1293,7 @@ void main() {
       tester,
     ) async {
       await openEditor(tester, step('a', 'car'));
-      await tester.ensureVisible(find.text('Add tag', skipOffstage: false));
-      await tester.pumpAndSettle();
+      await reveal(tester, find.byKey(const Key('more-details-toggle')));
       expect(
         find.widgetWithText(ChoiceChip, 'Sell car', skipOffstage: false),
         findsOneWidget,
@@ -1074,9 +1307,11 @@ void main() {
       tester,
     ) async {
       await items.upsert(
-        step('shelf', 'room', sectionId: 'shelves').copyWith(
-          projectSortOrder: 5,
-        ),
+        step(
+          'shelf',
+          'room',
+          sectionId: 'shelves',
+        ).copyWith(projectSortOrder: 5),
       );
       await openEditor(tester, step('a', 'room'));
       expect(row('No section'), findsOneWidget);
@@ -1135,8 +1370,7 @@ void main() {
         tester,
         anItem(id: 'r', status: ItemStatus.reference, projectId: 'room'),
       );
-      await tester.ensureVisible(find.text('Add tag', skipOffstage: false));
-      await tester.pumpAndSettle();
+      await reveal(tester, find.byKey(const Key('more-details-toggle')));
       expect(find.text('Section', skipOffstage: false), findsOneWidget);
       expect(find.text('Unfiled', skipOffstage: false), findsOneWidget);
       expect(find.text('No section', skipOffstage: false), findsNothing);

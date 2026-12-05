@@ -38,25 +38,64 @@ class WaitingDecision extends ProcessingDecision {
 }
 
 class ToProjectDecision extends ProcessingDecision {
-  const ToProjectDecision({required this.firstActionTitle});
-
-  /// Title for the reshaped first next action, already localized for the app
-  /// language because it is saved as user data.
-  final String firstActionTitle;
+  const ToProjectDecision();
 }
 
 class ToCalendarDecision extends ProcessingDecision {
-  const ToCalendarDecision({this.deferUntil, this.recurrence});
-  final DateTime? deferUntil;
+  const ToCalendarDecision({
+    this.dueAt,
+    this.recurrence,
+    this.details,
+    this.isAppointment = false,
+    this.keepsCapturedSchedule = false,
+    this.isAllDay = false,
+  });
 
-  /// Quick-pick cadence chosen in triage, or null for a one-off event. Only
-  /// the frequency is set here (interval 1, anchor-derived qualifiers);
-  /// finer tuning lives in the item editor.
+  /// An explicit date starts a new schedule. Null uses the captured due date.
+  final DateTime? dueAt;
+
+  /// [dueAt] only adjusts the captured date's time of day (All day on or off,
+  /// ADR 0019), so the captured recurrence stays.
+  final bool keepsCapturedSchedule;
+
+  /// For a day, not a time (ADR 0019): [dueAt] is local midnight.
+  final bool isAllDay;
+
+  /// A manually scheduled date uses this cadence or becomes a one-off.
+  /// A captured date keeps its existing recurrence when this is null.
   final Recurrence? recurrence;
+  final InboxActionDetails? details;
+
+  /// Attendance only: completes itself once over (ADR 0016).
+  final bool isAppointment;
 }
 
 class ToNextActionDecision extends ProcessingDecision {
   const ToNextActionDecision({
+    this.details = const InboxActionDetails(),
+    this.deferUntil,
+    this.dueAt,
+    this.clearDueAt = false,
+    this.recurrence,
+    this.replaceRecurrence = false,
+  });
+  final InboxActionDetails details;
+  final DateTime? deferUntil;
+
+  final DateTime? dueAt;
+  final bool clearDueAt;
+
+  /// Quick-pick cadence chosen in triage.
+  final Recurrence? recurrence;
+
+  /// A manual quick pick replaces any captured repeat rule, including when
+  /// the user selects “Doesn’t repeat.”
+  final bool replaceRecurrence;
+}
+
+/// Optional metadata shared by the Calendar and Next Action destinations.
+class InboxActionDetails {
+  const InboxActionDetails({
     this.contextId,
     this.priority,
     this.energy,
@@ -64,9 +103,8 @@ class ToNextActionDecision extends ProcessingDecision {
     this.projectId,
     this.areaId,
     this.clearArea = false,
-    this.deferUntil,
-    this.recurrence,
   });
+
   final String? contextId;
   final ActionPriority? priority;
   final Energy? energy;
@@ -74,12 +112,25 @@ class ToNextActionDecision extends ProcessingDecision {
   final String? projectId;
   final String? areaId;
   final bool clearArea;
-  final DateTime? deferUntil;
 
-  /// Quick-pick cadence chosen in triage, anchored on [deferUntil]. Null for
-  /// a one-off action.
-  final Recurrence? recurrence;
+  Item _applyTo(Item item) => item.copyWith(
+    contextId: contextId,
+    clearContext: contextId == null,
+    energy: energy,
+    clearEnergy: energy == null,
+    priority: priority,
+    clearPriority: priority == null,
+    timeEstimateMinutes: timeEstimateMinutes,
+    clearTimeEstimate: timeEstimateMinutes == null,
+    projectId: projectId,
+    clearProject: projectId == null,
+    areaId: areaId,
+    clearArea: clearArea,
+  );
 }
+
+/// Identifies any row created by a processing decision for follow-up.
+typedef ProcessingResult = ({String? spawnedRecurrenceId, String? projectId});
 
 /// Single entry point that takes the current inbox item plus a decision
 /// and dispatches to the right downstream use case.
@@ -99,9 +150,10 @@ final class ProcessInboxDecisionUseCase {
   final CompleteItem _completeItem;
   final ConvertToProject _convertToProject;
 
-  /// Returns the id of the recurrence instance spawned by [DoItNowDecision]
-  /// (null otherwise), which `UndoProcessDecision` needs to remove it again.
-  Future<String?> call(Item current, ProcessingDecision decision) async {
+  Future<ProcessingResult> call(
+    Item current,
+    ProcessingDecision decision,
+  ) async {
     switch (decision) {
       case TrashDecision():
         // Soft delete: the Process screen offers Undo; PurgeTrash finishes it.
@@ -114,66 +166,76 @@ final class ProcessInboxDecisionUseCase {
         // Mark done via CompleteItem so recurrence rollover + reminder
         // cancellation are honoured even for two-min items.
         await _saveItem(current.copyWith(isTwoMin: true));
-        return _completeItem(current.id);
+        return (
+          spawnedRecurrenceId: await _completeItem(current.id),
+          projectId: null,
+        );
       case WaitingDecision(:final waitingOn):
         await _saveItem(current.copyWith(
           status: ItemStatus.waiting,
           waitingOn: waitingOn,
           clearWaitingOn: waitingOn == null,
         ));
-      case ToProjectDecision(:final firstActionTitle):
-        await _convertToProject(current, firstActionTitle: firstActionTitle);
-      case ToCalendarDecision(:final deferUntil, :final recurrence):
-        // A calendar item lives on the GTD "hard landscape": it has a
-        // deadline (`dueAt`) and a single "Due:" reminder. It is NOT
-        // visibility-gated, so `deferUntil` is cleared — keeping both set
-        // double-fired "Due:" + "Ready:" at the same instant.
-        final effectiveDue = deferUntil ?? current.dueAt;
-        await _saveItem(current.copyWith(
-          status: ItemStatus.calendar,
-          dueAt: effectiveDue,
-          clearDueAt: effectiveDue == null,
-          clearDeferUntil: true,
-          // Recurrence needs a date anchor; the calendar anchor is `dueAt`,
-          // so only honour the quick-pick when one actually exists.
-          recurrence: effectiveDue == null ? null : recurrence,
-        ));
+      case ToProjectDecision():
+        final project = await _convertToProject(current.id);
+        return (spawnedRecurrenceId: null, projectId: project.id);
+      case ToCalendarDecision(
+        :final dueAt,
+        :final recurrence,
+        :final details,
+        :final isAppointment,
+        :final keepsCapturedSchedule,
+        :final isAllDay,
+      ):
+        // Calendar dates anchor due reminders and recurrence.
+        final effectiveDue = dueAt ?? current.dueAt;
+        var updated = details?._applyTo(current) ?? current;
+        if ((dueAt != null && !keepsCapturedSchedule) ||
+            effectiveDue == null) {
+          // A manual schedule replaces any captured recurrence qualifiers.
+          updated = updated.copyWith(
+            clearRecurrence: true,
+            recurrenceInterval: 1,
+          );
+        }
+        await _saveItem(
+          updated.copyWith(
+            status: ItemStatus.calendar,
+            dueAt: effectiveDue,
+            isAppointment: isAppointment,
+            isAllDay: isAllDay,
+            clearDeferUntil: true,
+            recurrence: effectiveDue == null ? null : recurrence,
+          ),
+        );
       case ToNextActionDecision(
-          :final contextId,
-          :final priority,
-          :final energy,
-          :final timeEstimateMinutes,
-          :final projectId,
-          :final areaId,
-          :final clearArea,
-          :final deferUntil,
-          :final recurrence,
-        ):
-        await _saveItem(current.copyWith(
-          status: ItemStatus.nextAction,
-          contextId: contextId,
-          clearContext: contextId == null,
-          energy: energy,
-          clearEnergy: energy == null,
-          priority: priority,
-          clearPriority: priority == null,
-          timeEstimateMinutes: timeEstimateMinutes,
-          clearTimeEstimate: timeEstimateMinutes == null,
-          projectId: projectId,
-          clearProject: projectId == null,
-          areaId: areaId,
-          clearArea: clearArea,
-          deferUntil: deferUntil,
-          clearDeferUntil: deferUntil == null,
-          // A next action's only date anchor is `deferUntil`: it lives off the
-          // calendar, so any captured `dueAt` is dropped here (SaveItem also
-          // enforces this — stated explicitly to keep intent local) and a
-          // stray cadence is dropped rather than left with nothing to repeat
-          // on.
-          clearDueAt: true,
-          recurrence: deferUntil == null ? null : recurrence,
-        ));
+        :final details,
+        :final deferUntil,
+        :final dueAt,
+        :final clearDueAt,
+        :final recurrence,
+        :final replaceRecurrence,
+      ):
+        final deadline = clearDueAt ? null : dueAt ?? current.dueAt;
+        final hasDate = deferUntil != null || deadline != null;
+        final detailsApplied = details._applyTo(current);
+        final updated = replaceRecurrence || recurrence != null || !hasDate
+            ? detailsApplied.copyWith(
+                clearRecurrence: true,
+                recurrenceInterval: 1,
+              )
+            : detailsApplied;
+        await _saveItem(
+          updated.copyWith(
+            status: ItemStatus.nextAction,
+            deferUntil: deferUntil,
+            clearDeferUntil: deferUntil == null,
+            dueAt: deadline,
+            clearDueAt: deadline == null,
+            recurrence: hasDate ? recurrence : null,
+          ),
+        );
     }
-    return null;
+    return (spawnedRecurrenceId: null, projectId: null);
   }
 }

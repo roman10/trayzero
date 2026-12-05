@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/adaptive_sheet.dart';
 
 /// What the user chose in [showNextStepPrompt]. `null` from the future means
 /// "Not now" or a dismissal: the project stays stalled until it is reviewed.
@@ -16,7 +17,7 @@ Future<NextStepPromptResult?> showNextStepPrompt(
   BuildContext context, {
   required Project project,
   String? contextId,
-}) => showModalBottomSheet<NextStepPromptResult>(
+}) => showAdaptiveSheet<NextStepPromptResult>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,

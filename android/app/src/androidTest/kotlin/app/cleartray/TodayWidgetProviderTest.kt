@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Rect
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -35,6 +36,34 @@ class TodayWidgetProviderTest {
     }
     private val rows = List(8) { index ->
         TodayWidgetProvider.Row("item-$index", "Task $index", pending = index == 0)
+    }
+
+    @Test
+    fun compactTextFitsAnExtraRowWithSmallerText() = onMain {
+        val snapshot = TodayWidgetProvider.Snapshot(rows, 0, 0)
+        val standard = inflate(snapshot, 210)
+        val compact = inflate(snapshot, 210, compact = true)
+        val standardRows = standard.findViewById<LinearLayout>(R.id.today_rows)
+        val compactRows = compact.findViewById<LinearLayout>(R.id.today_rows)
+        assertEquals(3, standardRows.childCount)
+        assertEquals(4, compactRows.childCount)
+        fun sp(value: Float) =
+            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, context.resources.displayMetrics)
+        fun title(widget: View) = widget.findViewById<TextView>(R.id.today_title).textSize
+        fun rowText(rendered: LinearLayout) =
+            rendered.getChildAt(0).findViewById<TextView>(R.id.today_row_title).textSize
+        assertEquals(sp(16f), title(standard), 1f)
+        assertEquals(sp(15f), title(compact), 1f)
+        assertEquals(sp(15f), rowText(standardRows), 1f)
+        assertEquals(sp(13.5f), rowText(compactRows), 1f)
+        assertEquals(pixels(48), standardRows.getChildAt(0).height)
+        assertEquals(pixels(36), compactRows.getChildAt(0).height)
+        val last = compactRows.getChildAt(3).findViewById<View>(R.id.today_row_check)
+        assertEquals(pixels(48), last.width)
+        assertTrue(compact.visibleHeightContains(last))
+        val overflow = compact.findViewById<TextView>(R.id.today_more)
+        assertEquals(context.getString(R.string.today_widget_more, 4), overflow.text)
+        assertTrue(compact.visibleHeightContains(overflow))
     }
 
     @Test
@@ -422,8 +451,8 @@ class TodayWidgetProviderTest {
         )
     }
 
-    private fun inflate(snapshot: TodayWidgetProvider.Snapshot, height: Int): View =
-        TodayWidgetProvider.viewsAtHeight(context, snapshot, height.toFloat())
+    private fun inflate(snapshot: TodayWidgetProvider.Snapshot, height: Int, compact: Boolean = false): View =
+        TodayWidgetProvider.viewsAtHeight(context, snapshot, height.toFloat(), compact)
             .apply(context, FrameLayout(context))
             .also { it.measureAndLayout(height) }
 

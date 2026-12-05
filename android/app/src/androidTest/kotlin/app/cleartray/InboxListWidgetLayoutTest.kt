@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.provider.Settings
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -32,10 +33,10 @@ class InboxListWidgetLayoutTest {
 
     private fun render(
         context: Context, width: Int, items: List<InboxListWidgetProvider.Row> = rows,
-        height: Int = 180, lastUndo: InboxListActions.Feedback? = null,
+        height: Int = 180, lastUndo: InboxListActions.Feedback? = null, compact: Boolean = false,
     ): View {
         val views = InboxListWidgetProvider.views(context, items, items.size,
-            SizeF(width.toFloat(), height.toFloat()), lastUndo)
+            SizeF(width.toFloat(), height.toFloat()), lastUndo, compact)
         val widget = views.apply(context, FrameLayout(context))
         val density = context.resources.displayMetrics.density
         fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * density).roundToInt(), View.MeasureSpec.EXACTLY)
@@ -45,6 +46,46 @@ class InboxListWidgetLayoutTest {
     }
 
     private fun bounds(view: View) = android.graphics.Rect().also { assertTrue(view.getGlobalVisibleRect(it)) }
+
+    @Test fun compactTextShowsAnExtraRowAndKeepsTheFooter() = instrumentation.runOnMainSync {
+        val context = contextFor(Locale.US, 1f)
+        val standard = render(context, 320, height = 250)
+        val compact = render(context, 320, height = 250, compact = true)
+        val standardRows = standard.findViewById<LinearLayout>(R.id.inbox_list_rows)
+        val compactRows = compact.findViewById<LinearLayout>(R.id.inbox_list_rows)
+        assertEquals(3, standardRows.childCount)
+        assertEquals(4, compactRows.childCount)
+        val metrics = context.resources.displayMetrics
+        fun sp(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, metrics)
+        fun header(widget: View) = widget.findViewById<TextView>(R.id.inbox_list_header).textSize
+        fun rowText(rendered: LinearLayout) =
+            rendered.getChildAt(0).findViewById<TextView>(R.id.inbox_row_title).textSize
+        assertEquals(sp(15f), header(standard), 1f)
+        assertEquals(sp(14f), header(compact), 1f)
+        assertEquals(sp(15f), rowText(standardRows), 1f)
+        assertEquals(sp(13.5f), rowText(compactRows), 1f)
+        assertEquals((36 * metrics.density).roundToInt(), compactRows.getChildAt(0).height)
+        val footer = compact.findViewById<TextView>(R.id.inbox_list_process)
+        assertEquals(View.VISIBLE, footer.visibility)
+        assertTrue(bounds(footer).bottom <= bounds(compact).bottom)
+    }
+
+    @Test fun compactCountWidgetUsesSmallerText() = instrumentation.runOnMainSync {
+        val context = contextFor(Locale.US, 1f)
+        val provider = CleartrayInboxWidgetProvider()
+        val metrics = context.resources.displayMetrics
+        fun sp(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, metrics)
+        fun size(widget: View, id: Int) = widget.findViewById<TextView>(id).textSize
+        val standard = provider.views(context, 3, wide = true).apply(context, FrameLayout(context))
+        val compact = provider.views(context, 3, wide = true, compactText = true)
+            .apply(context, FrameLayout(context))
+        assertEquals(sp(20f), size(standard, R.id.widget_count), 1f)
+        assertEquals(sp(14f), size(standard, R.id.widget_label), 1f)
+        assertEquals(sp(17f), size(compact, R.id.widget_count), 1f)
+        assertEquals(sp(12.5f), size(compact, R.id.widget_label), 1f)
+        assertEquals(sp(12.5f), size(compact, R.id.widget_capture_button), 1f)
+        assertTrue(size(compact, R.id.widget_process_button) < size(standard, R.id.widget_process_button))
+    }
 
     @Test fun compactHeaderExposesAnExtraRowAndFullSizedActions() = instrumentation.runOnMainSync {
         val context = contextFor(Locale.US, 1f)

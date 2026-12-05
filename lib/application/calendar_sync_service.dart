@@ -10,6 +10,8 @@ import '../core/calendar_gateway.dart';
 import '../core/clock.dart';
 import '../data/repositories/item_repository.dart';
 import '../data/repositories/calendar_mirror_repository.dart';
+import '../domain/appointment.dart';
+import '../domain/calendar_slot.dart';
 import '../domain/entities/entities.dart';
 
 /// Outcome of a [CalendarSyncService.mirrorOut] run.
@@ -103,7 +105,10 @@ class CalendarSyncService {
       i.status == ItemStatus.calendar &&
       i.completedAt == null &&
       i.dueAt != null &&
-      !i.id.startsWith(importedIdPrefix);
+      !i.id.startsWith(importedIdPrefix) &&
+      // Never publish or rewrite an appointment that has already ended; a
+      // reopened past appointment would otherwise get a duplicate event.
+      !isEndedAppointment(i, _clock.now());
 
   Future<MirrorOutResult> _mirrorOut(
     String calendarId,
@@ -149,7 +154,8 @@ class CalendarSyncService {
             title: '$tagPrefix${i.title}',
             description: i.notes,
             start: i.dueAt!,
-            end: i.dueAt!.add(const Duration(hours: 1)),
+            end: calendarSlotEnd(i)!,
+            allDay: isAllDayCalendarItem(i),
             recurrence: calendarRecurrenceOf(i),
           ),
         );
@@ -197,6 +203,19 @@ class CalendarSyncService {
           if (!_qualifies(stale)) {
             await _items.setCalendarEventId(stale.id, null);
           }
+        }
+        continue;
+      }
+      // An ended appointment waits for its automatic completion, which may
+      // hand a repeating series to the next occurrence (ADR 0016).
+      if (linked.any((i) => isEndedAppointment(i, _clock.now()))) continue;
+      // An appointment that took place keeps its event as calendar history.
+      // Release it: Trayzero stops managing it, so a later
+      // disconnect-and-remove leaves it alone too.
+      if (linked.any(isAttendedAppointment)) {
+        await _mirrors.forget(row);
+        for (final item in linked) {
+          await _items.setCalendarEventId(item.id, null);
         }
         continue;
       }
@@ -336,6 +355,8 @@ class CalendarSyncService {
           title: event.title,
           status: toInbox ? ItemStatus.inbox : ItemStatus.calendar,
           dueAt: event.start,
+          isAllDay: event.allDay && event.start != null,
+          timeEstimateMinutes: importedEventMinutes(event),
           createdAt: now,
           updatedAt: now,
         ),
@@ -375,6 +396,8 @@ class CalendarSyncService {
           title: cleaned.isEmpty ? '(untitled calendar event)' : cleaned,
           status: ItemStatus.calendar,
           dueAt: e.start,
+          isAllDay: e.allDay && e.start != null,
+          timeEstimateMinutes: importedEventMinutes(e),
           createdAt: ts,
           updatedAt: ts,
         ),
@@ -440,3 +463,17 @@ final calendarSyncServiceProvider = Provider<CalendarSyncService>(
     mirrors: ref.watch(calendarMirrorRepositoryProvider),
   ),
 );
+
+/// The time estimate an imported event carries: its length in minutes, so a
+/// published copy and an appointment keep the event's slot (ADR 0019). Null
+/// for all-day events, events without a usable end, and one-hour events,
+/// which the default slot already covers without an extra chip.
+int? importedEventMinutes(CalendarEventView event) {
+  final start = event.start, end = event.end;
+  if (event.allDay || start == null || end == null) return null;
+  final minutes = end.difference(start).inMinutes;
+  if (minutes <= 0 || minutes == defaultCalendarSlotLength.inMinutes) {
+    return null;
+  }
+  return minutes;
+}

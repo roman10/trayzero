@@ -5,6 +5,7 @@ import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/tags.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'adaptive_sheet.dart';
 
 /// Icon for a tag: a person keeps an Agenda (ADR 0010).
 IconData tagIcon(Tag tag) =>
@@ -58,7 +59,7 @@ class ItemTagsField extends ConsumerWidget {
 /// creates a tag (or a person) from what was typed. Every toggle saves at
 /// once, so dismissing the sheet never loses a choice.
 Future<void> showTagPicker(BuildContext context, {required String itemId}) =>
-    showModalBottomSheet<void>(
+    showAdaptiveSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,

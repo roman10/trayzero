@@ -43,6 +43,7 @@ void main() {
             files: files,
             clock: env.clock,
             changes: const Stream.empty(),
+            encode: encodeSnapshotNow,
             export: () async => {'version': 6, 'items': <Object>[]},
           ),
         ),
@@ -191,25 +192,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('restore row opens a sheet with the three sources', (
-    tester,
-  ) async {
-    await pumpScreen(tester);
-    // Only one restore entry point remains.
-    expect(find.text('Restore a backup'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('backup_restore')));
-    await tester.pumpAndSettle();
-    expect(
-      find.textContaining("You'll see what's inside before anything changes"),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('restore_source_folder')), findsOneWidget);
-    expect(find.byKey(const ValueKey('restore_source_file')), findsOneWidget);
-    expect(find.byKey(const ValueKey('restore_source_paste')), findsOneWidget);
-    expect(find.text('From backup folder'), findsOneWidget);
-    expect(find.text('From a file'), findsOneWidget);
-    expect(find.text('Paste backup text'), findsOneWidget);
-  });
+  testWidgets(
+    'mobile restore row opens the three-source sheet at tablet width',
+    (tester) async {
+      await pumpScreen(tester);
+      expect(find.text('Export a copy'), findsOneWidget);
+      expect(find.text('Restore a backup'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('backup_restore')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining("You'll see what's inside before anything changes"),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('restore_source_folder')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('restore_source_file')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('restore_source_paste')),
+        findsOneWidget,
+      );
+      expect(find.text('From backup folder'), findsOneWidget);
+      expect(find.text('From a file'), findsOneWidget);
+      expect(find.text('Paste backup text'), findsOneWidget);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
 
   testWidgets('footnote replaces the long copy and the import footer', (
     tester,

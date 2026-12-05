@@ -113,10 +113,12 @@ void main() {
         'No — keep clarifying',
         "No — it's on me",
         'Yes — single next action',
-        'No — do it as soon as I can',
+        'Available now',
       ]) {
         await tap(find.text(label));
       }
+      // Priority waits under More details until it holds a value.
+      await tap(find.byKey(const Key('more-details-toggle')));
       final high = find.descendant(
         of: find.byType(PrioritySelector),
         matching: find.text('High'),
@@ -280,12 +282,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Language row opens the language sheet', (tester) async {
-    await boot(tester);
-    await tester.tap(find.text('Language'));
-    await tester.pumpAndSettle();
-    expect(find.text('Deutsch'), findsOneWidget);
-  });
+  testWidgets(
+    'Language sheet switches the app to Polish and saves the choice',
+    (tester) async {
+      await boot(tester);
+      await tester.tap(find.text('Language'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Polski'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Język'), findsOneWidget);
+      expect(find.text('Polski'), findsOneWidget);
+      await env.prefs.reload();
+      expect(env.container().read(localeOverrideProvider), const Locale('pl'));
+    },
+  );
 
   testWidgets('Skip delegation persists and changes the Clarify route', (
     tester,

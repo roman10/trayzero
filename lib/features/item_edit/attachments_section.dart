@@ -11,10 +11,12 @@ import 'package:record/record.dart';
 
 import '../../application/providers.dart';
 import '../../core/clock.dart';
+import '../../core/platform_capabilities.dart';
 import '../../core/system_settings.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/image_viewer.dart';
+import '../common/pick_attachment_photo.dart';
 import '../common/thumbnail_file_image.dart';
 import '../common/undo_snack_bar.dart';
 
@@ -27,9 +29,8 @@ class AttachmentsSection extends ConsumerStatefulWidget {
 }
 
 class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
-  final _picker = ImagePicker();
-  final _recorder = AudioRecorder();
-  final _player = AudioPlayer();
+  final _recorder = isDesktop ? null : AudioRecorder();
+  AudioPlayer? _player;
   StreamSubscription<void>? _completeSub;
   bool _recording = false;
   String? _playingId;
@@ -41,40 +42,66 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
   @override
   void initState() {
     super.initState();
+    if (!isDesktop) _player = _createPlayer();
+  }
+
+  AudioPlayer _createPlayer() {
+    final player = AudioPlayer();
     // Reset the play/pause icon when a memo finishes on its own.
-    _completeSub = _player.onPlayerComplete.listen((_) {
-      if (mounted) setState(() => _playingId = null);
-    });
+    _completeSub = player.onPlayerComplete.listen(
+      (_) {
+        if (mounted) setState(() => _playingId = null);
+      },
+      onError: isDesktop
+          ? (Object error) {
+              // The desktop backend can fail after play() has returned.
+              // Errors while preparing the file also reach play() itself.
+              if (_playingId == null || !mounted) return;
+              _showDesktopPlaybackError(error);
+              unawaited(player.stop().catchError((Object _) {}));
+            }
+          : null,
+    );
+    return player;
   }
 
   @override
   void dispose() {
     _completeSub?.cancel();
-    _recorder.dispose();
-    _player.dispose();
+    unawaited(_recorder?.dispose());
+    unawaited(
+      _player?.dispose().catchError((Object error) {
+        if (!isDesktop) throw error;
+        debugPrint('[attachment] Audio player dispose failed: $error');
+      }),
+    );
     super.dispose();
   }
 
   Future<void> _pickImage(ImageSource source) async {
-    final file = await _picker.pickImage(
-      source: source,
-      maxWidth: 2400,
-      maxHeight: 2400,
-    );
-    if (file == null) return;
-    await ref
-        .read(attachmentRepositoryProvider)
-        .attach(
-          itemId: widget.itemId,
-          kind: AttachmentKind.image,
-          source: File(file.path),
-          originalName: p.basename(file.path),
-        );
+    try {
+      final file = await pickAttachmentPhoto(source);
+      if (file == null || !mounted) return;
+      await ref
+          .read(attachmentRepositoryProvider)
+          .attach(
+            itemId: widget.itemId,
+            kind: AttachmentKind.image,
+            source: File(file.path),
+            originalName: p.basename(file.path),
+          );
+    } catch (error) {
+      if (!isDesktop) rethrow;
+      debugPrint('[attachment] Photo import failed: $error');
+      if (mounted) _showMediaError(AppLocalizations.of(context).saveError);
+    }
   }
 
   Future<void> _toggleRecord() async {
+    final recorder = _recorder;
+    if (recorder == null) return;
     if (_recording) {
-      final path = await _recorder.stop();
+      final path = await recorder.stop();
       setState(() => _recording = false);
       if (path == null) return;
       await ref
@@ -90,7 +117,7 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
       if (await tmp.exists()) await tmp.delete();
       return;
     }
-    if (!await _recorder.hasPermission()) {
+    if (!await recorder.hasPermission()) {
       if (!mounted) return;
       _showMicrophoneDenied();
       return;
@@ -100,7 +127,7 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
       tmpDir.path,
       'rec_${ref.read(clockProvider).now().millisecondsSinceEpoch}.m4a',
     );
-    await _recorder.start(const RecordConfig(), path: tmpPath);
+    await recorder.start(const RecordConfig(), path: tmpPath);
     setState(() => _recording = true);
   }
 
@@ -123,18 +150,37 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
   }
 
   Future<void> _play(Attachment a) async {
-    if (_playingId == a.id) {
-      await _player.stop();
-      setState(() => _playingId = null);
-      return;
+    try {
+      if (_playingId == a.id) {
+        await _player?.stop();
+        if (mounted) setState(() => _playingId = null);
+        return;
+      }
+      final abs = await ref
+          .read(attachmentRepositoryProvider)
+          .absolutePathOf(a);
+      if (!mounted) return;
+      final player = _player ??= _createPlayer();
+      await player.stop();
+      await player.play(DeviceFileSource(abs));
+      if (!mounted) return;
+      setState(() => _playingId = a.id);
+    } catch (error) {
+      if (!isDesktop) rethrow;
+      _showDesktopPlaybackError(error);
     }
-    final abs = await ref.read(attachmentRepositoryProvider).absolutePathOf(a);
-    if (!mounted) return;
-    await _player.stop();
-    await _player.play(DeviceFileSource(abs));
-    if (!mounted) return;
-    setState(() => _playingId = a.id);
   }
+
+  void _showDesktopPlaybackError(Object error) {
+    debugPrint('[attachment] Playback failed: $error');
+    if (!mounted) return;
+    setState(() => _playingId = null);
+    _showMediaError(AppLocalizations.of(context).errorLoadTitle);
+  }
+
+  void _showMediaError(String message) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
 
   /// Hides [a] and offers Undo; the file and row are deleted only once the
   /// snackbar closes without Undo, so a mis-tap never destroys a photo.
@@ -144,7 +190,7 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
     // Resolved now: the snackbar can outlive this section (and its ref).
     final repo = ref.read(attachmentRepositoryProvider);
     if (_playingId == a.id) {
-      unawaited(_player.stop());
+      unawaited(_player?.stop());
       _playingId = null;
     }
     setState(() => _pendingRemoval.add(a.id));
@@ -198,26 +244,29 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Compact icon buttons: adding is occasional, so the row stays small.
         Wrap(
           spacing: 8,
           children: [
-            ActionChip(
-              avatar: const Icon(Icons.image_outlined, size: 18),
-              label: Text(l10n.attachmentPhoto),
+            IconButton.outlined(
+              tooltip: l10n.attachmentPhoto,
+              icon: const Icon(Icons.image_outlined),
               onPressed: () => _pickImage(ImageSource.gallery),
             ),
-            ActionChip(
-              avatar: const Icon(Icons.camera_alt_outlined, size: 18),
-              label: Text(l10n.attachmentCamera),
-              onPressed: () => _pickImage(ImageSource.camera),
-            ),
-            ActionChip(
-              avatar: Icon(_recording ? Icons.stop : Icons.mic_none, size: 18),
-              label: Text(
-                _recording ? l10n.attachmentStop : l10n.attachmentVoiceMemo,
+            if (_recorder != null) ...[
+              IconButton.outlined(
+                tooltip: l10n.attachmentCamera,
+                icon: const Icon(Icons.camera_alt_outlined),
+                onPressed: () => _pickImage(ImageSource.camera),
               ),
-              onPressed: _toggleRecord,
-            ),
+              IconButton.outlined(
+                tooltip: _recording
+                    ? l10n.attachmentStop
+                    : l10n.attachmentVoiceMemo,
+                icon: Icon(_recording ? Icons.stop : Icons.mic_none),
+                onPressed: _toggleRecord,
+              ),
+            ],
           ],
         ),
         if (attachments.isNotEmpty) ...[

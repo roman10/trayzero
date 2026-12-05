@@ -36,6 +36,17 @@ void main() {
     expect(next, isNull);
   });
 
+  test('"Do it now" marks one occurrence; the next is not a two-minute item',
+      () {
+    final done = base(r: Recurrence.weekly, dueAt: DateTime(2026, 5, 14, 9))
+        .copyWith(isTwoMin: true, isAllDay: true);
+    final next = nextRecurrenceOf(done,
+        completedAt: DateTime(2026, 5, 14), newId: 'n')!;
+    expect(next.isTwoMin, isFalse);
+    // All day describes the series, so it carries over.
+    expect(next.isAllDay, isTrue);
+  });
+
   test('daily recurrence advances dueAt by interval days', () {
     final next = nextRecurrenceOf(
       base(r: Recurrence.daily, interval: 3, dueAt: DateTime(2026, 5, 14, 9))
@@ -300,39 +311,46 @@ void main() {
       r: Recurrence.daily,
       dueAt: DateTime(2026, 5, 14, 9),
     ).copyWith(status: ItemStatus.inbox);
-    final next = nextRecurrenceOf(completed,
-        completedAt: DateTime(2026, 5, 14), newId: 'n');
+    final next = nextRecurrenceOf(
+      completed,
+      completedAt: DateTime(2026, 5, 14),
+      newId: 'n',
+    );
     expect(next!.status, ItemStatus.nextAction);
     // Next actions anchor on deferUntil, so the advanced due folds there.
     expect(next.dueAt, isNull);
     expect(next.deferUntil, DateTime(2026, 5, 15, 9));
   });
 
-  group('Option A — next-action anchor folding', () {
-    test('a recurring next action advances via deferUntil, never dueAt', () {
+  group('Next Action recurrence dates', () {
+    test('a recurring next action can advance with just a start date', () {
       final completed = base(
         r: Recurrence.weekly,
         deferUntil: DateTime(2026, 5, 14),
       ).copyWith(status: ItemStatus.nextAction);
-      final next = nextRecurrenceOf(completed,
-          completedAt: DateTime(2026, 5, 14), newId: 'n');
+      final next = nextRecurrenceOf(
+        completed,
+        completedAt: DateTime(2026, 5, 14),
+        newId: 'n',
+      );
       expect(next!.dueAt, isNull);
       expect(next.deferUntil, DateTime(2026, 5, 21));
     });
 
-    test('a dueAt-anchored series folds into deferUntil when it spawns a '
-        'next action — the anchor survives the status rules', () {
-      // A recurring item completed from `done` spawns a next action; its
-      // advanced dueAt must move to deferUntil or the series would die.
+    test('a repeating Next Action advances both dates', () {
       final completed = base(
         r: Recurrence.weekly,
-        dueAt: DateTime(2026, 5, 14),
-      ).copyWith(status: ItemStatus.done, completedAt: DateTime(2026, 5, 14));
-      final next = nextRecurrenceOf(completed,
-          completedAt: DateTime(2026, 5, 14), newId: 'n');
+        dueAt: DateTime(2026, 5, 14, 17),
+        deferUntil: DateTime(2026, 5, 12),
+      ).copyWith(status: ItemStatus.nextAction);
+      final next = nextRecurrenceOf(
+        completed,
+        completedAt: DateTime(2026, 5, 14),
+        newId: 'n',
+      );
       expect(next!.status, ItemStatus.nextAction);
-      expect(next.dueAt, isNull);
-      expect(next.deferUntil, DateTime(2026, 5, 21));
+      expect(next.dueAt, DateTime(2026, 5, 21, 17));
+      expect(next.deferUntil, DateTime(2026, 5, 19));
     });
 
     test('a recurring calendar item keeps its dueAt anchor', () {
