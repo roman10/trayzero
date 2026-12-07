@@ -22,8 +22,8 @@
   "search": "Szukaj",
   "select": "Wybierz",
   "selectAll": "Zaznacz wszystko",
-  "selectNone": "Nic",
-  "inbox": "Skrzynka odbiorcza",
+  "selectNone": "Odznacz wszystko",
+  "inbox": "Skrzynka",
   "@inbox": {
     "description": "GTD term — the universal capture bucket."
   },
@@ -54,18 +54,311 @@
   "@reflect": {
     "description": "GTD stage 4 — review your lists regularly."
   },
-  "engage": "Rób",
+  "engage": "Działaj",
   "@engage": {
     "description": "GTD stage 5 — actually do the work."
   },
   "nextAction": "Do zrobienia",
   "onboardingPage1Body": "Wszystko, co zaprząta ci głowę - zadania, pomysły, zmartwienia - trafiają do Skrzynki. Celem jest oczyścić umysł, na planowanie przyjdzie czas.",
   "onboardingPage2Title": "Porządkuj, jedna rzecz na raz",
-  "onboardingPage2Body": "Proces przetwarzania przeprowadza każdą rzecz przez drzewo decyzyjne GTD: czy jest tu coś do zrobienia? Czy zajmuje mniej niż 2 minuty? Oddelegować? Projekt? Pojedyńcze zadanie?",
+  "onboardingPage2Body": "Proces przetwarzania przeprowadza każdy wpis przez drzewo decyzyjne GTD: czy jest tu coś do zrobienia? Czy zajmuje mniej niż 2 minuty? Oddelegować? Projekt? Pojedyńcze zadanie?",
   "onboardingPage3Body": "Na karcie Działaj możesz filtrować zadania według kontekstu, energii i dostępnego czasu, żeby zawsze wiedzieć, co możesz teraz zrobić.",
   "onboardingSeedBody": "Dodaliśmy domyślne konteksty (@telefon, @komputer, @sprawunki, @dom, @biuro, @wszędzie, @oczekiwanie). Możesz je dodawać i edytować w {more} → {contexts}.",
   "onboardingSeedSampleSubtitle": "Dodaje projekt oraz parę rzeczy na start , żeby aplikacja nie była pusta.",
   "projectSectionUnfiled": "Nie przypisano",
   "sampleProjectTitle": "Wyciągnij jak najwięcej z GTD",
-  "sampleProjectOutcome": "Codziennie opróżniaj skrzynkę i rób Tygodniowy Przegląd co Piątek."
+  "sampleProjectOutcome": "Codziennie opróżniaj skrzynkę i rób Tygodniowy Przegląd co Piątek.",
+  "waitingFor": "Oczekujące",
+  "someday": "Kiedyś",
+  "somedayMaybe": "Kiedyś / Może",
+  "calendar": "Kalendarz",
+  "project": "Projekt",
+  "completed": "Ukończone",
+  "scheduled": "Zaplanowane",
+  "needsClarifying": "Do doprecyzowania",
+  "howGtdWorks": "Jak działa GTD",
+  "@howGtdWorks": {
+    "description": "Tooltip / button that opens the GTD workflow diagram."
+  },
+  "whatIsGtd": "Czym jest GTD?",
+  "@whatIsGtd": {
+    "description": "Settings entry opening the GTD overview."
+  },
+  "onboardingPage1Title": "Wyrzuć to z głowy",
+  "onboardingPage3Title": "Zrób, kiedy masz czas",
+  "onboardingPage4Title": "Przeglądaj żeby ufać systemowi",
+  "onboardingPage4Body": "Tygodniowe Przeglądy utrzymują system aktualnym. Raz w tygodniu, przejdź przez wszystkie listy, opróżnij skrzynkę i sprawdź nadchodzące zadania.",
+  "onboardingSeedTitle": "Wszystko gotowe",
+  "onboardingSeedSampleLabel": "Stwórz przykładowy projekt",
+  "projectSectionActive": "Aktywny",
+  "@projectSectionActive": {
+    "description": "Projects screen: header for the active-projects section"
+  },
+  "projectSectionOnHold": "Wstrzymany",
+  "@projectSectionOnHold": {
+    "description": "Projects screen: header for the on-hold projects section"
+  },
+  "projectSectionDropped": "Porzucony",
+  "@projectSectionDropped": {
+    "description": "Projects screen: header for the dropped projects section, listed last so they can be reactivated or deleted"
+  },
+  "sampleItemReadPrimer": "Przeczytaj “{guide}” w {more}",
+  "@sampleItemReadPrimer": {
+    "description": "Sample onboarding next action: read the GTD primer. {guide} is the More row label (moreHowGtdWorks) and {more} the More tab label (navMore).",
+    "placeholders": {
+      "guide": {
+        "type": "String"
+      },
+      "more": {
+        "type": "String"
+      }
+    }
+  },
+  "sampleItemEmptyEmail": "Przenieś swoją skrzynkę mailową tutaj",
+  "@sampleItemEmptyEmail": {
+    "description": "Sample onboarding next action: empty the email inbox"
+  },
+  "sampleItemScheduleReview": "Zaplanuj cotygodniowy Przegląd w Piątki",
+  "@sampleItemScheduleReview": {
+    "description": "Sample onboarding next action: schedule the weekly review"
+  },
+  "seedContextPhone": "@telefon",
+  "@seedContextPhone": {
+    "description": "Default GTD context: phone. Keep the leading @."
+  },
+  "seedContextComputer": "@komputer",
+  "@seedContextComputer": {
+    "description": "Default GTD context: computer. Keep the leading @."
+  },
+  "seedContextHome": "@dom",
+  "@seedContextHome": {
+    "description": "Default GTD context: home. Keep the leading @."
+  },
+  "seedContextOffice": "@biuro",
+  "@seedContextOffice": {
+    "description": "Default GTD context: office. Keep the leading @."
+  },
+  "seedContextAnywhere": "@gdziekolwiek",
+  "@seedContextAnywhere": {
+    "description": "Default GTD context: anywhere. Keep the leading @."
+  },
+  "seedContextWaiting": "@oczekujący",
+  "@seedContextWaiting": {
+    "description": "Default GTD context: waiting. Keep the leading @."
+  },
+  "onboardingFinish": "Zaczynamy",
+  "inboxEmptyTitle": "Skrzynka jest pusta",
+  "inboxEmptyMessage": "Nie ma nic do porządkowania. Użyj przycisku \"Przechwyć\" żeby zanotować cokolwiek, co zajmuje twoją uwagę - doprecyzujesz to później.",
+  "inboxEmptyMessageDesktop": "Nie ma nic do precyzowania. Użyj przycisku \"Przechwyć\" żeby zanotować cokolwiek, co zajmuje twoją uwagę - ustawisz to później.",
+  "@inboxEmptyMessageDesktop": {
+    "description": "Desktop variant of inboxEmptyMessage (pointer wording)."
+  },
+  "inboxEmptyAction": "Przechwyć cokolwiek",
+  "processInbox": "Przejdź przez skrzynkę",
+  "deleteItemsConfirmTitle": "{count, plural, =1{Usunąć 1 wpis?} other{Usunąć {count} wpisy?}}",
+  "@deleteItemsConfirmTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteItemsConfirmBody": "Ta akcja nieodwracalnie usunie wpisy oraz ich załączniki. Nie można tego cofnąć.",
+  "deletedItemsSnackbar": "{count, plural, one{Usunięto 1 wpis.} few{Usunięto {count} wpisy.} many{Usunięto {count} wpisów.} other{Usunięto {count} wpisów.}}",
+  "@deletedItemsSnackbar": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reference": "Materiały",
+  "inboxItemsToClarify": "{count, plural, =0{Brak wpisów do precyzowania} =1{1 wpis do doprecyzowania} few{{count} wpisy do doprecyzowania} many{{count} wpisów do doprecyzowania} other{{count} wpisów do doprecyzowania}}",
+  "@inboxItemsToClarify": {
+    "description": "Header in the inbox list showing how many items are waiting to be clarified.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "completedItemsSnackbar": "{count, plural, =1{Ukończono 1 zadanie.} few{Ukończono {count} zadania.} many{Completed {count} zadań.} other{Ukończono {count} zadań.}}",
+  "@completedItemsSnackbar": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filedItemsSnackbar": "Przypisano do projektu: {count}",
+  "@filedItemsSnackbar": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "linkedInboxItemsSnackbar": "{count, plural, =1{Przyporządkowano do projektu 1 wpis. Zostaje w skrzynce do doprecyzowania.} few{Przyporządkowano do projektu {count} wpisy. Zostaną w skrzynce do doprecyzowania.} many{Przyporządkowano do projektu {count} wpisów. Zostaną w skrzynce do doprecyzowania.} other{Przyporządkowano do projektu {count} wpisów. Zostaną w skrzynce do doprecyzowania.}}",
+  "@linkedInboxItemsSnackbar": {
+    "description": "Inbox bulk action: the selected items now belong to a project but are still inbox items awaiting clarification.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seedContextErrands": "@sprawunki",
+  "@seedContextErrands": {
+    "description": "Default GTD context: errands. Keep the leading @."
+  },
+  "movedItemsSnackbar": "{Przeniesiono {count} do {destination}.}",
+  "@movedItemsSnackbar": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "destination": {
+        "type": "String",
+        "example": "Someday"
+      }
+    }
+  },
+  "selectionCountTitle": "Wybrano {count}",
+  "@selectionCountTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureShowProjects": "{count, plural, one{Pokaż projekt} few{Pokaż wszystkie {count} projekty} many{Pokaż wszystkie {count} projektów} other{Pokaż wszystkie {count} projektów}}",
+  "@captureShowProjects": {
+    "description": "Opens all matching Quick Capture projects.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureTitle": "Wyrzuć z głowy",
+  "captureNotesHint": "Notatki (opcjonalne)",
+  "captureEmptyError": "Napisz coś do przechwycenia",
+  "captureSubmit": "Dodaj do skrzynki",
+  "captureSubmitCount": "{count, plural, one{Dodaj wpis do skrzynki} few{Dodaj {count} wpisy do skrzynki} many{Dodaj {count} wpisów do skrzynki} other{Dodaj {count} wpisów do skrzynki}}",
+  "@captureSubmitCount": {
+    "description": "Add button label when a brain dump holds several lines, each saved as its own Inbox Item.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureSplitNotice": "{count, plural, one{1 wpis} few{{count} wpisy, jeden na każdą linijkę} many{{count} wpisów, jeden na każdą linijkę} other{{count} wpisów, jeden na każdą linijkę}}",
+  "@captureSplitNotice": {
+    "description": "Notice in the capture sheet: the draft will be saved as this many Inbox Items, one per line.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureKeepAsOne": "Połącz w jedno",
+  "@captureKeepAsOne": {
+    "description": "Action that joins the lines of a brain dump back into a single Inbox Item."
+  },
+  "captureCommaSuggestion": "{count, plural, other{Podzielić według przecinków na {count} części?}}",
+  "@captureCommaSuggestion": {
+    "description": "Suggestion shown for a single line containing commas; the Split action puts each comma-separated part on its own line. Never automatic.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureSplitAtCommas": "Podziel",
+  "@captureSplitAtCommas": {
+    "description": "Action for captureCommaSuggestion: split the line at its commas."
+  },
+  "captureNotesEachItem": "Notatka zostanie dodana do każdego wpisu",
+  "@captureNotesEachItem": {
+    "description": "Helper under the notes field when a brain dump becomes several Inbox Items: the notes are saved on every one of them."
+  },
+  "dictate": "Dyktuj",
+  "stopDictation": "Przestań dyktować",
+  "dictationUnavailable": "Dyktowanie jest niedostępne. Wciąż możesz napisać swój wpis",
+  "processTitle": "Przejdź przez skrzynkę",
+  "processCompleteTitle": "Skrzynka pusta!",
+  "processCompleteNoItems": "Nie ma nic do precyzowania.",
+  "processCompleteStats": "Zapisano {filed}, wykonano {doneNow} w mniej niż 2 minuty, i usunięto {trashed}. Dobra robota.",
+  "@processCompleteStats": {
+    "placeholders": {
+      "filed": {
+        "type": "int"
+      },
+      "doneNow": {
+        "type": "int"
+      },
+      "trashed": {
+        "type": "int"
+      }
+    }
+  },
+  "processStepCounter": "Krok {step}. z {total}",
+  "@processStepCounter": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "processItemsRemaining": "Pozostało: {count}",
+  "@processItemsRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previousStepTooltip": "Poprzedni krok",
+  "skipItemTooltip": "Pomiń",
+  "actionableQuestion": "Czy to jest wykonalne?",
+  "actionableYes": "Tak - jest coś do zrobienia",
+  "thirdTab": "Trzecia zakładka",
+  "referenceInReview": "Materiały są dostępne w zakładce Przegląd.",
+  "projectsInMore": "Projekty są dostępne w zakładce Więcej.",
+  "referenceRename": "Zmień nazwę sekcji",
+  "referenceRemove": "Usuń sekcję",
+  "referenceRemoveTitle": "Usunąć \"{name}\"?",
+  "@referenceRemoveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "referenceNameTaken": "Sekcja o tej nazwie już istnieje.",
+  "referenceFindSection": "Znajdź sekcję",
+  "referenceSearchHint": "Przeszukaj sekcje, wpisy, notatki",
+  "referenceCreateNamed": "Utwórz \"{name}\"",
+  "@referenceCreateNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "referenceNewSectionAction": "Nowa sekcja…",
+  "actionableReference": "Nie - wpisz do reference",
+  "actionableSomeday": "Nie - kiedyś / może",
+  "actionableTrash": "Usuń",
+  "twoMinQuestion": "Czy to zajmie mniej niż 2 minuty?",
+  "twoMinYes": "Tak - zrobię to teraz",
+  "delegateQuestion": "Czy ktoś inny może to zrobić?",
+  "waitingOnPromptTitle": "Na kogo czekasz?",
+  "recurrencePrompt": "Powtarza się?",
+  "recurrenceOff": "Nie powtarza się",
+  "areaOfFocusOptional": "Obszar skupienia (opcjonalne)"
 }
