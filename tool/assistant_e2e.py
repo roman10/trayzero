@@ -105,6 +105,7 @@ class WindowsDesktop:
         self.env = dict(os.environ)
         self.data = pathlib.Path(os.environ["APPDATA"]) / "Trayzero/Trayzero"
         self.data.mkdir(parents=True, exist_ok=True)
+        self.socket = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Trayzero/mcp/mcp.sock"
 
     def set_enabled(self, on):
         import winreg
@@ -254,6 +255,30 @@ class Suite:
             stderr=open(self.d.data / "app.log", "ab"),
         )
 
+    def start_background(self, env=None):
+        """Starts the app for an assistant and waits until it listens.
+
+        A client started sooner finds no socket and starts a copy of its own,
+        and either copy may then be the one that runs.
+        """
+        deadline = time.monotonic() + 15
+        while True:
+            app = self.start_app(BACKGROUND, env=env)
+            wait_for(
+                "the app to listen",
+                # lexists: on Windows a socket is a reparse point stat() refuses.
+                lambda: os.path.lexists(self.d.socket) or app.poll() is not None,
+            )
+            if app.poll() is None:
+                return app
+            # A copy that has just ended can hold the data a moment longer
+            # (41, already running); the helper asks again then too.
+            code = app.returncode
+            assert code == 41 and time.monotonic() < deadline, (
+                f"Trayzero exited with {code}"
+            )
+            time.sleep(0.4)
+
     def wait_until_closed(self, timeout=15.0):
         wait_for("Trayzero to end", lambda: not self.app_pids(), timeout)
 
@@ -352,7 +377,7 @@ class Suite:
         assert rows == [("e2e-client",)], rows
 
     def check_idle_quit_is_clean(self):
-        app = self.start_app(BACKGROUND)
+        app = self.start_background()
         client = Client(self.d)
         assert "result" in client.initialize()
         assert len(self.app_pids()) == 1
@@ -392,7 +417,7 @@ class Suite:
     def check_reconnect_while_quitting(self):
         """A client that arrives as the app quits gets the old copy or a new one."""
         for step in range(4):
-            app = self.start_app(BACKGROUND)
+            app = self.start_background()
             client = Client(self.d)
             assert "result" in client.initialize()
             client.leave()
@@ -408,7 +433,7 @@ class Suite:
             assert app.wait(timeout=5) == 0
 
     def check_opening_ends_the_background(self):
-        app = self.start_app(BACKGROUND)
+        app = self.start_background()
         client = Client(self.d)
         assert "result" in client.initialize()
         assert not self.d.visible_window()
@@ -484,7 +509,7 @@ class Suite:
     def check_linux_without_session_bus(self):
         """Without D-Bus, GApplication cannot find the running copy."""
         env = self.d.env | {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent"}
-        app = self.start_app(BACKGROUND, env=env)
+        app = self.start_background(env=env)
         client = Client(self.d, env=env)
         assert "result" in client.initialize()
         assert self.start_app(env=env).wait(timeout=10) == 0
