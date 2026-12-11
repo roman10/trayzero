@@ -1626,6 +1626,8 @@
   "projectNextShort": "{count, plural, =1{{count} Schritt} other{{count} Schritte}}",
   "projectPickerRecent": "Zuletzt verwendet",
   "projectPickerCreateNamed": "Projekt „{name}“ erstellen",
+  "projectPickerNotActive": "Nicht aktiv",
+  "projectPickerNotActiveHint": "Aktiviere ein Projekt, um Einträge dorthin zu verschieben.",
   "dayLineMoreChip": "+{count} · {start}–{end}",
   "dayLineMoreLabel": "{count, plural, =1{{count} weiterer Eintrag, {start} bis {end}} other{{count} weitere Einträge, {start} bis {end}}}",
   "dayLineClusterTitle": "{count, plural, =1{{count} Eintrag · {start}–{end}} other{{count} Einträge · {start}–{end}}}",

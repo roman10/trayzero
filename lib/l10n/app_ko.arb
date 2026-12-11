@@ -1626,6 +1626,8 @@
   "projectNextShort": "{count, plural, other{다음 {count}개}}",
   "projectPickerRecent": "최근",
   "projectPickerCreateNamed": "'{name}' 프로젝트 만들기",
+  "projectPickerNotActive": "진행 중이 아님",
+  "projectPickerNotActiveHint": "항목을 옮기려면 프로젝트를 진행 중으로 바꾸세요.",
   "dayLineMoreChip": "+{count} · {start}–{end}",
   "dayLineMoreLabel": "{count, plural, other{{count}개 더, {start}~{end}}}",
   "dayLineClusterTitle": "{count, plural, other{{count}개 · {start}–{end}}}",

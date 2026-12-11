@@ -5971,6 +5971,12 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get projectPickerNotActive => '非进行中';
+
+  @override
+  String get projectPickerNotActiveHint => '将项目设为进行中后，才能把条目移入其中。';
+
+  @override
   String dayLineMoreChip(int count, String start, String end) {
     return '+$count · $start–$end';
   }
@@ -12119,6 +12125,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String projectPickerCreateNamed(String name) {
     return '建立專案「$name」';
   }
+
+  @override
+  String get projectPickerNotActive => '非進行中';
+
+  @override
+  String get projectPickerNotActiveHint => '將專案設為進行中後，才能把項目移入其中。';
 
   @override
   String dayLineMoreChip(int count, String start, String end) {

@@ -89,7 +89,7 @@ class ProjectListRow extends ConsumerWidget {
     Widget? trailing;
     if (!active) {
       if (showStatus) {
-        trailing = Text(project.status.localizedLabel(l10n), style: muted);
+        trailing = Text(project.status.sectionLabel(l10n), style: muted);
       }
     } else if (stalled) {
       trailing = Text(

@@ -237,7 +237,9 @@ void main() {
       expect(find.text('Kitchen remodel'), findsOneWidget);
       expect(find.text('Taxes'), findsOneWidget);
       expect(find.text('Old kitchen quote'), findsOneWidget);
-      expect(find.text('Done'), findsOneWidget);
+      // In the words of its section heading, not the status menu's "Done".
+      expect(find.text('Completed'), findsOneWidget);
+      expect(find.text('Done'), findsNothing);
       expect(find.text('Plan offsite'), findsNothing);
       expect(find.text('COMPLETED'), findsNothing);
       // Best match first: a title match before an outcome match.
@@ -306,8 +308,9 @@ void main() {
       await tester.enterText(findField, 'kitchen');
       await tester.pumpAndSettle();
       expect(find.textContaining('Old kitchen quote'), findsOneWidget);
-      // The status shows in the Next action column.
-      expect(find.text('Done'), findsOneWidget);
+      // The status shows in the Next action column, worded as its section.
+      expect(find.text('Completed'), findsOneWidget);
+      expect(find.text('Done'), findsNothing);
       expect(find.textContaining('Plan offsite'), findsNothing);
     }, variant: desktop);
 

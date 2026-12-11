@@ -162,6 +162,51 @@ void main() {
       ]);
       expect(projectPickerGroups(choices, areas, query: 'zzz'), isEmpty);
     });
+
+    test('a query also lists matching projects that are not active', () {
+      Project titled(String id, String title, ProjectStatus status) => Project(
+        id: id,
+        title: title,
+        status: status,
+        createdAt: ts,
+        updatedAt: ts,
+      );
+      final all = [
+        titled('sale', 'Garage sale', ProjectStatus.done),
+        titled('exact', 'Garage', ProjectStatus.dropped),
+        titled('held', 'Garage door', ProjectStatus.onHold),
+        titled('live', 'Garage shelves', ProjectStatus.active),
+      ];
+      final picks = [
+        all[2], // The current project, already a choice.
+        all[3],
+      ];
+      expect(
+        projectPickerGroups(
+          picks,
+          areas,
+          currentId: 'held',
+          query: 'GARAGE',
+          others: all,
+        ).map(describe),
+        // The exact title leads; the rest by status. Choices and active
+        // projects are not repeated.
+        ['matches: live,held', 'notActive: exact,sale'],
+      );
+      expect(
+        projectPickerGroups(
+          picks,
+          areas,
+          query: 'sale',
+          others: all,
+        ).map(describe),
+        ['notActive: sale'],
+      );
+      // Without a query, only the choices.
+      expect(projectPickerGroups(picks, areas, others: all).map(describe), [
+        'unfiled: live',
+      ]);
+    });
   });
 
   group('find, Recent and create', () {
@@ -288,6 +333,89 @@ void main() {
       final created = await ProjectRepository(env.db).getById(pick.id);
       expect(created!.title, 'Paint the fence');
       expect(env.prefs.getStringList('project_picker_recent_v1'), [pick.id]);
+    });
+
+    testWidgets('a closed project of that name shows, not pickable', (
+      tester,
+    ) async {
+      await seedMany();
+      await ProjectRepository(env.db).upsert(
+        Project(
+          id: 'sale',
+          title: 'Garage sale',
+          status: ProjectStatus.done,
+          createdAt: env.clock.now(),
+          updatedAt: env.clock.now(),
+        ),
+      );
+      final result = await pumpPicker(tester);
+      await tester.pumpAndSettle();
+      await open(tester);
+      // Not offered without a query.
+      expect(find.text('Garage sale'), findsNothing);
+
+      await tester.enterText(findField, 'garage');
+      await tester.pumpAndSettle();
+      final row = find.byKey(const ValueKey('project-pick-inactive-sale'));
+      expect(find.text('Not active'), findsOneWidget);
+      expect(
+        find.text('Make a project active to move items into it.'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.text('Garage sale')),
+        findsOneWidget,
+      );
+      // Worded as the Projects page's section heading.
+      expect(
+        find.descendant(of: row, matching: find.text('Completed')),
+        findsOneWidget,
+      );
+      expect(tester.widget<ListTile>(row).enabled, isFalse);
+      // The existing project is listed before the offer to create one.
+      final create = find.byKey(const Key('project-picker-create'));
+      expect(find.text('Create project "garage"'), findsOneWidget);
+      expect(tester.getTopLeft(row).dy, lessThan(tester.getTopLeft(create).dy));
+
+      // Tapping it does nothing; the sheet stays open.
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(findField, findsOneWidget);
+
+      // Creating a new one is still offered.
+      await tester.tap(create);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      final pick = (await result())! as ProjectPickId;
+      expect(pick.id, isNot('sale'));
+    });
+
+    testWidgets('an active match keeps the closed ones below it', (
+      tester,
+    ) async {
+      await seedMany();
+      await ProjectRepository(env.db).upsert(
+        Project(
+          id: 'old',
+          title: 'Project 3 archive',
+          status: ProjectStatus.dropped,
+          createdAt: env.clock.now(),
+          updatedAt: env.clock.now(),
+        ),
+      );
+      await pumpPicker(tester);
+      await tester.pumpAndSettle();
+      await open(tester);
+      await tester.enterText(findField, 'project 3');
+      await tester.pumpAndSettle();
+      final row = find.byKey(const ValueKey('project-pick-inactive-old'));
+      expect(find.text('Dropped'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Project 3')).dy,
+        lessThan(tester.getTopLeft(row).dy),
+      );
+      expect(find.byKey(const Key('project-picker-create')), findsNothing);
     });
 
     testWidgets(

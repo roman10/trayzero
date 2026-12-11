@@ -6615,6 +6615,13 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get projectPickerNotActive => 'Неактивные';
+
+  @override
+  String get projectPickerNotActiveHint =>
+      'Сделайте проект активным, чтобы переместить в него элементы.';
+
+  @override
   String dayLineMoreChip(int count, String start, String end) {
     return '+$count · $start–$end';
   }

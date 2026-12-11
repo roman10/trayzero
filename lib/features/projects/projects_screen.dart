@@ -10,6 +10,7 @@ import '../common/adaptive_fab.dart';
 import '../common/workspace_scroll_controller.dart';
 import '../common/fab_clearance.dart';
 import '../common/leave_guard.dart';
+import '../common/localized_entity_labels.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
 import '../shell/desktop_toolbar.dart' show DesktopShellScope, ShellAppBar;
@@ -32,11 +33,12 @@ String _sectionLabel(AppLocalizations l10n, ProjectSection s) {
   return switch (s.kind) {
     ProjectSectionKind.area => s.areaName ?? '',
     ProjectSectionKind.unfiled => l10n.projectSectionUnfiled,
-    ProjectSectionKind.active => l10n.projectSectionActive,
-    ProjectSectionKind.onHold => l10n.projectSectionOnHold,
-    ProjectSectionKind.someday => l10n.someday,
-    ProjectSectionKind.completed => l10n.completed,
-    ProjectSectionKind.dropped => l10n.projectSectionDropped,
+    // The same words name a status in find results ([sectionLabel]).
+    ProjectSectionKind.active => ProjectStatus.active.sectionLabel(l10n),
+    ProjectSectionKind.onHold => ProjectStatus.onHold.sectionLabel(l10n),
+    ProjectSectionKind.someday => ProjectStatus.someday.sectionLabel(l10n),
+    ProjectSectionKind.completed => ProjectStatus.done.sectionLabel(l10n),
+    ProjectSectionKind.dropped => ProjectStatus.dropped.sectionLabel(l10n),
   };
 }
 

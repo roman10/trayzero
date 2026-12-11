@@ -6436,6 +6436,13 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String get projectPickerNotActive => 'Nieaktywne';
+
+  @override
+  String get projectPickerNotActiveHint =>
+      'Wznów projekt, aby przenieść do niego elementy.';
+
+  @override
   String dayLineMoreChip(int count, String start, String end) {
     return '+$count · $start–$end';
   }

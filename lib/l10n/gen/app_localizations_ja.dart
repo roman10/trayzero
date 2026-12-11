@@ -6061,6 +6061,12 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get projectPickerNotActive => '進行中でないもの';
+
+  @override
+  String get projectPickerNotActiveHint => '項目を移動するには、プロジェクトを進行中にしてください。';
+
+  @override
   String dayLineMoreChip(int count, String start, String end) {
     return '+$count · $start–$end';
   }

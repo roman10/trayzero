@@ -1626,6 +1626,8 @@
   "projectNextShort": "{count, plural, one{{count} действие} few{{count} действия} many{{count} действий} other{{count} действия}}",
   "projectPickerRecent": "Недавние",
   "projectPickerCreateNamed": "Создать проект «{name}»",
+  "projectPickerNotActive": "Неактивные",
+  "projectPickerNotActiveHint": "Сделайте проект активным, чтобы переместить в него элементы.",
   "dayLineMoreChip": "+{count} · {start}–{end}",
   "dayLineMoreLabel": "{count, plural, one{Ещё {count} пункт, {start}–{end}} few{Ещё {count} пункта, {start}–{end}} many{Ещё {count} пунктов, {start}–{end}} other{Ещё {count} пункта, {start}–{end}}}",
   "dayLineClusterTitle": "{count, plural, one{{count} пункт · {start}–{end}} few{{count} пункта · {start}–{end}} many{{count} пунктов · {start}–{end}} other{{count} пункта · {start}–{end}}}",

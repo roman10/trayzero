@@ -180,7 +180,7 @@ class _ProjectTableRowState extends ConsumerState<ProjectTableRow> {
               project: project,
               title: title,
               statusLabel: widget.showStatus && !_active
-                  ? project.status.localizedLabel(l10n)
+                  ? project.status.sectionLabel(l10n)
                   : null,
               reveal: reveal,
               blankFocus: _blankFocus,

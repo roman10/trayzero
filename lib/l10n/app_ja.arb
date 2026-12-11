@@ -1626,6 +1626,8 @@
   "projectNextShort": "{count, plural, other{次 {count} 件}}",
   "projectPickerRecent": "最近使ったもの",
   "projectPickerCreateNamed": "プロジェクト「{name}」を作成",
+  "projectPickerNotActive": "進行中でないもの",
+  "projectPickerNotActiveHint": "項目を移動するには、プロジェクトを進行中にしてください。",
   "dayLineMoreChip": "+{count} · {start}–{end}",
   "dayLineMoreLabel": "{count, plural, other{ほか {count} 件、{start}〜{end}}}",
   "dayLineClusterTitle": "{count, plural, other{{count} 件 · {start}–{end}}}",

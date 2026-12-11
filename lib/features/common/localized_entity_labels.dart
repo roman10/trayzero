@@ -51,6 +51,20 @@ extension LocalizedProjectStatusLabel on ProjectStatus {
   };
 }
 
+/// A project status in the words of the Projects page's section headings
+/// ("Completed", not "Done"), for lists that sit beside those headings: the
+/// Projects page's find results and the project picker. Elsewhere, such as
+/// the project's own status menu, [LocalizedProjectStatusLabel] applies.
+extension ProjectStatusSectionLabel on ProjectStatus {
+  String sectionLabel(AppLocalizations l10n) => switch (this) {
+    ProjectStatus.active => l10n.projectSectionActive,
+    ProjectStatus.onHold => l10n.projectSectionOnHold,
+    ProjectStatus.someday => l10n.someday,
+    ProjectStatus.done => l10n.completed,
+    ProjectStatus.dropped => l10n.projectSectionDropped,
+  };
+}
+
 extension LocalizedProjectChoice on Project {
   String choiceLabel(AppLocalizations l10n) => status == ProjectStatus.active
       ? title

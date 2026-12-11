@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
 import '../../core/platform_capabilities.dart';
+import '../../core/search_text.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_sheet.dart';
@@ -359,10 +360,15 @@ class _ProjectPickerSheetState extends ConsumerState<_ProjectPickerSheet> {
       recentIds: recentIds,
       query: query,
       sort: ref.watch(projectSortOrderProvider),
+      // Every project, so a find also shows the closed ones it matches.
+      others: query.isEmpty
+          ? const []
+          : ref.watch(projectsProvider).valueOrNull ?? const [],
     );
-    _firstMatch = query.isEmpty
-        ? null
-        : groups.expand((g) => g.projects).firstOrNull;
+    _firstMatch = groups
+        .where((g) => g.kind == ProjectPickerGroupKind.matches)
+        .expand((g) => g.projects)
+        .firstOrNull;
 
     Widget tile(Project p) => ListTile(
       key: ValueKey('project-pick-${p.id}'),
@@ -378,12 +384,29 @@ class _ProjectPickerSheetState extends ConsumerState<_ProjectPickerSheet> {
       onTap: () => _pick(ProjectPickId(p.id)),
     );
 
+    // A project that is not active cannot take items from here: its actions
+    // would vanish from Do. Shown, disabled and with its status, so a find
+    // does not create a second project of the same name unawares.
+    Widget notActiveTile(Project p) => ListTile(
+      key: ValueKey('project-pick-inactive-${p.id}'),
+      enabled: false,
+      leading: const Icon(Icons.folder_outlined),
+      title: Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      trailing: Text(
+        p.status.sectionLabel(l10n),
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+      ),
+    );
+
     final hasAreas = areaList.isNotEmpty;
     final hasRecent = groups.any(
       (g) => g.kind == ProjectPickerGroupKind.recent,
     );
     String? heading(ProjectPickerGroup group) => switch (group.kind) {
       ProjectPickerGroupKind.current || ProjectPickerGroupKind.matches => null,
+      ProjectPickerGroupKind.notActive => l10n.projectPickerNotActive,
       ProjectPickerGroupKind.recent => l10n.projectPickerRecent,
       ProjectPickerGroupKind.area => group.areaName,
       ProjectPickerGroupKind.unfiled =>
@@ -458,7 +481,11 @@ class _ProjectPickerSheetState extends ConsumerState<_ProjectPickerSheet> {
               ),
             for (final group in groups) ...[
               if (heading(group) case final text?) _PickerHeading(text),
-              for (final p in group.projects) tile(p),
+              if (group.kind == ProjectPickerGroupKind.notActive) ...[
+                _PickerNote(l10n.projectPickerNotActiveHint),
+                for (final p in group.projects) notActiveTile(p),
+              ] else
+                for (final p in group.projects) tile(p),
             ],
             if (query.isNotEmpty && _firstMatch == null)
               ListTile(
@@ -505,6 +532,26 @@ class _PickerHeading extends StatelessWidget {
   }
 }
 
+/// A muted line under a heading, saying why its rows cannot be picked.
+class _PickerNote extends StatelessWidget {
+  const _PickerNote(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+      child: Text(
+        text,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
 /// What a group of the project picker holds.
 enum ProjectPickerGroupKind {
   /// The current project when it is not active, so its checkmark shows.
@@ -520,6 +567,11 @@ enum ProjectPickerGroupKind {
 
   /// What the find field matched, best first.
   matches,
+
+  /// Projects the find field matched that are not active and so cannot be
+  /// picked: listed so an existing project of that name is not duplicated
+  /// unawares.
+  notActive,
 }
 
 typedef ProjectPickerGroup = ({
@@ -530,8 +582,11 @@ typedef ProjectPickerGroup = ({
 
 /// The project picker's list, kept pure so it is unit-testable.
 ///
-/// With a [query], one group of the [choices] it matches (title, outcome or
-/// Area; see [projectsMatchingQuery]). Otherwise: the current project when
+/// With a [query], the [choices] it matches (title, outcome or Area; see
+/// [projectsMatchingQuery]), then a [ProjectPickerGroupKind.notActive] group
+/// of the [others] it matches that are neither active nor choices: those
+/// titled exactly as the query first, then by status (on hold, someday,
+/// completed, dropped). Otherwise: the current project when
 /// it is not active, up to [projectPickerRecentLimit] of [recentIds] that
 /// are still active choices, most recent first, then the other active
 /// projects by Area in [areas] order and the unfiled ones last, each in
@@ -544,15 +599,36 @@ List<ProjectPickerGroup> projectPickerGroups(
   List<String> recentIds = const [],
   String query = '',
   ProjectSortOrder sort = ProjectSortOrder.name,
+  List<Project> others = const [],
 }) {
   if (query.trim().isNotEmpty) {
     final matches = projectsMatchingQuery(choices, query, areas: areas);
+    final choiceIds = {for (final p in choices) p.id};
+    final otherMatches = projectsMatchingQuery(
+      [
+        for (final p in others)
+          if (p.status != ProjectStatus.active && !choiceIds.contains(p.id)) p,
+      ],
+      query,
+      areas: areas,
+    );
+    final needle = normalizeForSearch(query.trim());
+    bool exact(Project p) => normalizeForSearch(p.title.trim()) == needle;
     return [
       if (matches.isNotEmpty)
         (
           kind: ProjectPickerGroupKind.matches,
           areaName: null,
           projects: matches,
+        ),
+      if (otherMatches.isNotEmpty)
+        (
+          kind: ProjectPickerGroupKind.notActive,
+          areaName: null,
+          projects: [
+            ...otherMatches.where(exact),
+            ...otherMatches.where((p) => !exact(p)),
+          ],
         ),
     ];
   }

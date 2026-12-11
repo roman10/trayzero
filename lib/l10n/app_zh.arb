@@ -1626,6 +1626,8 @@
   "projectNextShort": "{count, plural, other{{count} 个下一步}}",
   "projectPickerRecent": "最近使用",
   "projectPickerCreateNamed": "创建项目“{name}”",
+  "projectPickerNotActive": "非进行中",
+  "projectPickerNotActiveHint": "将项目设为进行中后，才能把条目移入其中。",
   "dayLineMoreChip": "+{count} · {start}–{end}",
   "dayLineMoreLabel": "{count, plural, other{另外 {count} 项，{start}–{end}}}",
   "dayLineClusterTitle": "{count, plural, other{{count} 项 · {start}–{end}}}",

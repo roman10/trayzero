@@ -9613,6 +9613,18 @@ abstract class AppLocalizations {
   /// **'Create project \"{name}\"'**
   String projectPickerCreateNamed(String name);
 
+  /// Project picker: heading of found projects that are on hold, someday, completed or dropped, which cannot be picked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not active'**
+  String get projectPickerNotActive;
+
+  /// Project picker: note under the Not active heading explaining why those projects cannot be picked.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a project active to move items into it.'**
+  String get projectPickerNotActiveHint;
+
   /// Do page, desktop: chip on the day line standing for timed Calendar items too crowded to label. count is how many; start and end are times such as '7:00 PM'.
   ///
   /// In en, this message translates to:
