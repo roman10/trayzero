@@ -79,6 +79,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # flutter-action unpacks the SDK with unzip, which the runner's Git
+      # Bash no longer has.
+      - name: Install unzip
+        run: choco install unzip --no-progress -y
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -189,10 +193,16 @@ jobs:
     # Compile check only: unsigned (ad-hoc), nothing uploaded. Releases are
     # built, signed and notarized locally with tool/build_macos_release.sh.
     name: macOS build check (unsigned)
-    runs-on: macos-15
+    # Xcode 16 builds speech_to_text's x86_64 slice for macOS 10.14 and fails
+    # ("SFTranscription is only available in macOS 10.15"); releases are
+    # built with the newest Xcode, so the check uses it too.
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
