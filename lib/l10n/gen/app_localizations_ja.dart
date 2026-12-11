@@ -6224,4 +6224,18 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get itemRowNoEstimate => '所要時間の見積もりなし';
+
+  @override
+  String get projectsSortTooltip => 'プロジェクトを並べ替え';
+
+  @override
+  String projectsSortButton(String order) {
+    return '並べ替え: $order';
+  }
+
+  @override
+  String get projectsSortName => '名前';
+
+  @override
+  String get projectsSortRecent => '最近の変更';
 }

@@ -284,10 +284,16 @@ void main() {
       matching: find.byType(InkWell),
     );
     expect(tester.getSize(row.first).height, 36);
-    // The area's own capitalisation, with its count.
-    final heading = find.textContaining('music and the arts');
-    expect(heading, findsOneWidget);
-    expect(tester.widget<Text>(heading).textSpan!.toPlainText(), endsWith('1'));
+    // The area's own capitalisation, with its count, on its fold button.
+    final heading = find.byKey(const Key('projects-area-music'));
+    expect(
+      find.descendant(of: heading, matching: find.text('music and the arts')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: heading, matching: find.text('1')),
+      findsOneWidget,
+    );
   }, variant: desktop);
 
   testWidgets('a project without a next action is a quiet blank', (

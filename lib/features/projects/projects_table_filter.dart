@@ -12,6 +12,33 @@ import 'projects_table_state.dart';
 class ProjectsFilter extends ConsumerWidget {
   const ProjectsFilter({super.key});
 
+  /// The filter's width on one line for [counts], so the desktop page bar
+  /// can keep room for it beside the title.
+  static double width(BuildContext context, ProjectsNextCounts counts) {
+    final l10n = AppLocalizations.of(context);
+    double choice(String label, int count) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: '$label $count',
+          style: DefaultTextStyle.of(context).style.merge(
+            const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width + 2 * 10;
+    }
+
+    return choice(l10n.projectsFilterAll, counts.total) +
+        2 +
+        choice(l10n.projectsFilterNoNextAction, counts.noNextAction) +
+        1;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);

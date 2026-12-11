@@ -11,6 +11,7 @@ import '../common/item_list_selection.dart';
 import '../common/localized_entity_labels.dart';
 import 'project_preferences.dart';
 import 'project_search.dart';
+import 'projects_controller.dart';
 import 'projects_find_field.dart';
 
 /// Outcome of [showProjectPicker]. `null` from the future means the user
@@ -357,6 +358,7 @@ class _ProjectPickerSheetState extends ConsumerState<_ProjectPickerSheet> {
       currentId: currentId,
       recentIds: recentIds,
       query: query,
+      sort: ref.watch(projectSortOrderProvider),
     );
     _firstMatch = query.isEmpty
         ? null
@@ -531,8 +533,9 @@ typedef ProjectPickerGroup = ({
 /// With a [query], one group of the [choices] it matches (title, outcome or
 /// Area; see [projectsMatchingQuery]). Otherwise: the current project when
 /// it is not active, up to [projectPickerRecentLimit] of [recentIds] that
-/// are still active choices, then the other active projects by Area in
-/// [areas] order and the unfiled ones last. A recent project is not listed
+/// are still active choices, most recent first, then the other active
+/// projects by Area in [areas] order and the unfiled ones last, each in
+/// [sort] order as on the Projects page. A recent project is not listed
 /// twice.
 List<ProjectPickerGroup> projectPickerGroups(
   List<Project> choices,
@@ -540,6 +543,7 @@ List<ProjectPickerGroup> projectPickerGroups(
   String? currentId,
   List<String> recentIds = const [],
   String query = '',
+  ProjectSortOrder sort = ProjectSortOrder.name,
 }) {
   if (query.trim().isNotEmpty) {
     final matches = projectsMatchingQuery(choices, query, areas: areas);
@@ -561,10 +565,10 @@ List<ProjectPickerGroup> projectPickerGroups(
     for (final id in recentIds) ?byId[id],
   ].take(projectPickerRecentLimit).toList();
   final recentSet = {for (final p in recent) p.id};
-  final rest = [
+  final rest = sortProjects([
     for (final p in active)
       if (!recentSet.contains(p.id)) p,
-  ];
+  ], sort);
   final areaIds = {for (final a in areas) a.id};
   final groups = <ProjectPickerGroup>[
     (

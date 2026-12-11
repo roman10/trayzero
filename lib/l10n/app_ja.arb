@@ -1660,5 +1660,9 @@
   "filterAreaAll": "すべて",
   "filterShownOfTotal": "{total} 件中 {shown} 件を表示",
   "engageUpcomingStarts": "{date} から",
-  "itemRowNoEstimate": "所要時間の見積もりなし"
+  "itemRowNoEstimate": "所要時間の見積もりなし",
+  "projectsSortTooltip": "プロジェクトを並べ替え",
+  "projectsSortButton": "並べ替え: {order}",
+  "projectsSortName": "名前",
+  "projectsSortRecent": "最近の変更"
 }

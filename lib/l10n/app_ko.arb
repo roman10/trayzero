@@ -1660,5 +1660,9 @@
   "filterAreaAll": "전체",
   "filterShownOfTotal": "{total}개 중 {shown}개 표시",
   "engageUpcomingStarts": "{date} 시작",
-  "itemRowNoEstimate": "예상 시간 없음"
+  "itemRowNoEstimate": "예상 시간 없음",
+  "projectsSortTooltip": "프로젝트 정렬",
+  "projectsSortButton": "정렬: {order}",
+  "projectsSortName": "이름",
+  "projectsSortRecent": "최근 변경"
 }

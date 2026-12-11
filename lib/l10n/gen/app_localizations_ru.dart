@@ -6799,4 +6799,18 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get itemRowNoEstimate => 'Время не оценено';
+
+  @override
+  String get projectsSortTooltip => 'Сортировать проекты';
+
+  @override
+  String projectsSortButton(String order) {
+    return 'Сортировка: $order';
+  }
+
+  @override
+  String get projectsSortName => 'Название';
+
+  @override
+  String get projectsSortRecent => 'Недавно изменённые';
 }

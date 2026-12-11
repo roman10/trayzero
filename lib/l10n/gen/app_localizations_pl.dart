@@ -6620,4 +6620,18 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get itemRowNoEstimate => 'Brak szacowanego czasu';
+
+  @override
+  String get projectsSortTooltip => 'Sortuj projekty';
+
+  @override
+  String projectsSortButton(String order) {
+    return 'Sortuj: $order';
+  }
+
+  @override
+  String get projectsSortName => 'Nazwa';
+
+  @override
+  String get projectsSortRecent => 'Ostatnio zmienione';
 }

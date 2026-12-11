@@ -1660,5 +1660,9 @@
   "filterAreaAll": "全部",
   "filterShownOfTotal": "顯示 {total} 項中的 {shown} 項",
   "engageUpcomingStarts": "{date} 開始",
-  "itemRowNoEstimate": "未估計時間"
+  "itemRowNoEstimate": "未估計時間",
+  "projectsSortTooltip": "排序專案",
+  "projectsSortButton": "排序：{order}",
+  "projectsSortName": "名稱",
+  "projectsSortRecent": "最近變更"
 }

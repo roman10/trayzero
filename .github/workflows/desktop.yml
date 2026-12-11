@@ -71,7 +71,9 @@ env:
 jobs:
   windows:
     name: Windows installer
-    runs-on: windows-2022
+    # The installer needs Windows 11 (MinVersion 10.0.22000); Server 2022 is
+    # build 20348, so Setup refuses to start there. Server 2025 is 26100.
+    runs-on: windows-2025
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -92,6 +94,12 @@ jobs:
       - run: dart run build_runner build --delete-conflicting-outputs
       # The shipped build: assistants off (assistantsReadyOnWindows).
       - run: flutter build windows --release --no-pub
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
       - name: Package Windows installer
         shell: pwsh
         run: |
@@ -209,6 +217,15 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get --enforce-lockfile
+      # speech_to_text declares macOS 10.14, and Xcode before 27 then fails
+      # its x86_64 slice on SFTranscription (10.15+). The app needs 12.0, so
+      # raise the plugin's floor in this CI copy only.
+      - name: Raise speech_to_text's macOS floor
+        run: |
+          for f in "$HOME"/.pub-cache/hosted/pub.dev/speech_to_text-*/darwin/speech_to_text/Package.swift; do
+            sed -i '' 's/\.macOS("10.14")/.macOS("10.15")/' "$f"
+            grep -q '.macOS("10.15")' "$f"
+          done
       - run: dart run build_runner build --delete-conflicting-outputs
       - run: flutter build macos --release --no-pub
       - run: codesign --verify --deep --strict build/macos/Build/Products/Release/Trayzero.app

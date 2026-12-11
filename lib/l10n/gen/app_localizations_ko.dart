@@ -6229,4 +6229,18 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get itemRowNoEstimate => '예상 시간 없음';
+
+  @override
+  String get projectsSortTooltip => '프로젝트 정렬';
+
+  @override
+  String projectsSortButton(String order) {
+    return '정렬: $order';
+  }
+
+  @override
+  String get projectsSortName => '이름';
+
+  @override
+  String get projectsSortRecent => '최근 변경';
 }

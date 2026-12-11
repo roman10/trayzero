@@ -27,6 +27,8 @@ import 'package:cleartray/features/projects/projects_screen.dart';
 import 'package:cleartray/features/review/reference_library.dart';
 import 'package:cleartray/features/review/review_list_screen.dart';
 import 'package:cleartray/features/review/weekly_review_screen.dart';
+import 'package:cleartray/features/settings/settings_controller.dart'
+    show sharedPreferencesProvider;
 import 'package:cleartray/features/settings/settings_screen.dart';
 import 'package:cleartray/features/shell/desktop_sidebar.dart';
 import 'package:cleartray/features/shell/desktop_sidebar_controller.dart';
@@ -318,6 +320,162 @@ void main() {
     expect(find.bySemanticsLabel('Settings'), findsWidgets);
     expect(inSidebar('⌘,'), findsOneWidget);
     expect(inSidebar('Not synced yet'), findsNothing);
+  }, variant: mac);
+
+  group('sidebar area folds', () {
+    final workHeading = find.byKey(const Key('sidebar-area-work'));
+    List<String>? saved(ProviderContainer c, String key) =>
+        c.read(sharedPreferencesProvider).getStringList(key);
+    Tristate expanded(WidgetTester tester, Finder heading) =>
+        tester.getSemantics(heading).flagsCollection.isExpanded;
+
+    testWidgets('fold with a count, are remembered apart from the page, and '
+        'open for the selected project', (tester) async {
+      final container = await boot(tester, seed: seedSystem);
+      // Two projects: every area starts open.
+      expect(row(tester, 'Work'), ['Work', '1']);
+      expect(expanded(tester, workHeading), Tristate.isTrue);
+      expect(inSidebar('Launch site'), findsOneWidget);
+
+      await tester.tap(workHeading);
+      await tester.pumpAndSettle();
+      expect(inSidebar('Launch site'), findsNothing);
+      expect(inSidebar('Work'), findsOneWidget);
+      expect(expanded(tester, workHeading), Tristate.isFalse);
+      expect(saved(container, 'sidebar_folded_areas_v1'), ['work']);
+      expect(saved(container, 'projects_folded_areas_v1'), isNull);
+
+      // Opening its project shows the area open, without changing the
+      // saved fold.
+      container.read(routerProvider).go('/project/site');
+      await tester.pumpAndSettle();
+      expect(inSidebar('Launch site'), findsOneWidget);
+      expect(selected(tester, 'Launch site'), isTrue);
+      expect(saved(container, 'sidebar_folded_areas_v1'), ['work']);
+
+      // Folding it again is the user's call.
+      await tester.tap(workHeading);
+      await tester.pumpAndSettle();
+      expect(inSidebar('Launch site'), findsNothing);
+      await tester.tap(workHeading);
+      await tester.pumpAndSettle();
+      expect(inSidebar('Launch site'), findsOneWidget);
+      expect(saved(container, 'sidebar_folded_areas_v1'), isEmpty);
+    }, variant: mac);
+
+    testWidgets('many projects start folded, but for the selected one\'s '
+        'area', (tester) async {
+      final container = await boot(
+        tester,
+        // Tall enough for the open area and the headings below it.
+        size: const Size(1280, 1400),
+        seed: (c) async {
+          await seedSystem(c);
+          await c
+              .read(areaRepositoryProvider)
+              .upsert(const Area(id: 'home', name: 'Household'));
+          for (var i = 0; i < 12; i++) {
+            await c
+                .read(projectRepositoryProvider)
+                .upsert(
+                  Project(
+                    id: 'h$i',
+                    title: 'Home project $i',
+                    status: ProjectStatus.active,
+                    areaId: 'home',
+                    createdAt: now,
+                    updatedAt: now,
+                  ),
+                );
+          }
+        },
+      );
+      final homeHeading = find.byKey(const Key('sidebar-area-home'));
+      expect(row(tester, 'Household'), ['Household', '12']);
+      expect(expanded(tester, homeHeading), Tristate.isFalse);
+      expect(expanded(tester, workHeading), Tristate.isFalse);
+      expect(inSidebar('Home project 0'), findsNothing);
+      expect(inSidebar('Launch site'), findsNothing);
+      expect(saved(container, 'sidebar_folded_areas_v1'), isNull);
+
+      container.read(routerProvider).go('/project/h3');
+      await tester.pumpAndSettle();
+      expect(inSidebar('Home project 3'), findsOneWidget);
+      expect(inSidebar('Launch site'), findsNothing);
+
+      // Unfolding Work keeps Home folded (it is only shown open for the
+      // selected project) once the choice is saved.
+      await tester.tap(workHeading);
+      await tester.pumpAndSettle();
+      expect(inSidebar('Launch site'), findsOneWidget);
+      expect(saved(container, 'sidebar_folded_areas_v1'), ['_unfiled', 'home']);
+      expect(inSidebar('Home project 3'), findsOneWidget);
+      container.read(routerProvider).go('/inbox');
+      await tester.pumpAndSettle();
+      expect(inSidebar('Home project 3'), findsNothing);
+      expect(inSidebar('Launch site'), findsOneWidget);
+    }, variant: mac);
+  });
+
+  testWidgets('the Projects bar sorts by name; Recently changed reorders the '
+      'page and the sidebar', (tester) async {
+    final container = await boot(
+      tester,
+      size: const Size(1800, 900),
+      seed: (c) async {
+        await seedSystem(c);
+        await c
+            .read(projectRepositoryProvider)
+            .upsert(
+              Project(
+                id: 'zine',
+                title: 'Zine layout',
+                status: ProjectStatus.active,
+                areaId: 'work',
+                createdAt: now,
+                updatedAt: now.add(const Duration(hours: 1)),
+              ),
+            );
+      },
+    );
+    await tester.tap(inSidebar('Projects'));
+    await tester.pumpAndSettle();
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    Finder onPage(String text) => find.descendant(
+      of: find.byType(ProjectsScreen),
+      matching: find.textContaining(text),
+    );
+
+    expect(inBar(find.text('Sort: Name')), findsOneWidget);
+    // With room, the filter stays whole beside the sort and the field.
+    expect(captureField(), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const Key('projects-filter-none'))).height,
+      moreOrLessEquals(28),
+    );
+    expect(top(onPage('Launch site')), lessThan(top(onPage('Zine layout'))));
+    expect(
+      top(inSidebar('Launch site')),
+      lessThan(top(inSidebar('Zine layout'))),
+    );
+
+    await tester.tap(inBar(find.byKey(const Key('projects-sort'))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('projects-sort-recentlyChanged')));
+    await tester.pumpAndSettle();
+    expect(inBar(find.text('Sort: Recently changed')), findsOneWidget);
+    expect(top(onPage('Zine layout')), lessThan(top(onPage('Launch site'))));
+    expect(
+      top(inSidebar('Zine layout')),
+      lessThan(top(inSidebar('Launch site'))),
+    );
+    expect(
+      container
+          .read(sharedPreferencesProvider)
+          .getString('projects_sort_order_v1'),
+      'recentlyChanged',
+    );
+    expect(tester.takeException(), isNull);
   }, variant: mac);
 
   testWidgets('Today is a sidebar row while it is turned on', (tester) async {
@@ -667,6 +825,7 @@ void main() {
       String title, {
       String? count,
       List<String> tips = const [],
+      bool captureButton = false,
     }) {
       expect(find.byType(AppBar), findsNothing, reason: title);
       expect(inBar(find.text(title)), findsOneWidget, reason: title);
@@ -676,7 +835,16 @@ void main() {
       for (final tip in tips) {
         expect(inBar(find.byTooltip(tip)), findsOneWidget, reason: tip);
       }
-      expect(captureField(), findsOneWidget, reason: title);
+      if (captureButton) {
+        expect(captureField(), findsNothing, reason: title);
+        expect(
+          inBar(find.byTooltip('Capture to Inbox (⌘N)')),
+          findsOneWidget,
+          reason: title,
+        );
+      } else {
+        expect(captureField(), findsOneWidget, reason: title);
+      }
       expect(find.byKey(desktopPaletteButtonKey), findsOneWidget);
       expect(
         tester.getSize(bars.first).height,
@@ -711,7 +879,15 @@ void main() {
 
     await tester.tap(inSidebar('Projects'));
     await tester.pumpAndSettle();
-    expectBar('Projects', tips: ['Organize loose actions']);
+    // The test font is wide: beside the filter, the sort and the find
+    // field, the capture field gives way to its button rather than squeeze
+    // the filter.
+    expectBar(
+      'Projects',
+      tips: ['Organize loose actions', 'Sort projects'],
+      captureButton: true,
+    );
+    expect(inBar(find.text('Sort: Name')), findsOneWidget);
     // The bar holds the filter, with its counts; the table leaves it there.
     String choice(String key) => (tester
         .widget<Text>(

@@ -4,6 +4,7 @@ import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/projects/project_picker.dart';
+import 'package:cleartray/features/projects/projects_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -125,6 +126,34 @@ void main() {
         ).map(describe),
         ['current: held', 'recent: e,c,a', 'area Work: b', 'unfiled: d'],
       );
+    });
+
+    test('Area groups follow the sort order; Recent stays most recent', () {
+      final list = [
+        p('zeta', area: 'work'),
+        p('Alpha', area: 'work'),
+        p('mid', area: 'work'),
+        p('omega'),
+        p('beta'),
+      ];
+      List<String> of(ProjectSortOrder sort) => [
+        ...projectPickerGroups(
+          list,
+          areas,
+          recentIds: ['mid', 'zeta'],
+          sort: sort,
+        ).map(describe),
+      ];
+      expect(of(ProjectSortOrder.name), [
+        'recent: mid,zeta',
+        'area Work: Alpha',
+        'unfiled: beta,omega',
+      ]);
+      expect(of(ProjectSortOrder.recentlyChanged), [
+        'recent: mid,zeta',
+        'area Work: Alpha',
+        'unfiled: omega,beta',
+      ]);
     });
 
     test('a query lists its matches alone, Area names included', () {

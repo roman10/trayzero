@@ -19,6 +19,10 @@ import '../common/keyboard_shortcut_actions.dart';
 import '../common/undo_snack_bar.dart';
 import '../engage/day_line_controller.dart';
 import '../projects/projects_table.dart' show projectsTableMinWidth;
+import '../projects/project_preferences.dart';
+import '../projects/project_table_controller.dart'
+    show projectsNextCountsProvider;
+import '../projects/projects_sort_menu.dart';
 import '../projects/projects_table_filter.dart';
 import '../search/command_palette.dart';
 import 'desktop_sidebar_controller.dart';
@@ -267,19 +271,33 @@ class DesktopToolbar extends StatelessWidget implements PreferredSizeWidget {
                 ) ??
                 0,
           );
+          // The Projects list's filter sits beside the title, and is kept
+          // whole: the capture field gives up room for it first.
+          final counts = projectsList && width >= projectsTableMinWidth
+              ? ref.watch(projectsNextCountsProvider)
+              : null;
+          final subtitleWidth = counts == null || counts.total == 0
+              ? 0.0
+              : 10 + ProjectsFilter.width(context, counts);
           final leadingWidth = leading == null ? 0.0 : 44.0;
           final iconWidth = icon == null ? 0.0 : 26.0;
           final mac = theme.platform == TargetPlatform.macOS;
           final paletteWidth = (mac ? 68.0 : 92.0) * scale;
           // Text buttons are wider than icons; an estimate is enough, as the
           // trailing group clips rather than overflow. A sized action, such
-          // as the Projects page's find field, gives its own width.
+          // as the Projects page's find field, gives its own width, as does
+          // its sort button.
           final actionsWidth = actions.fold<double>(
             0,
             (sum, a) =>
                 sum +
                 switch (a) {
                   SizedBox(:final width?) => width,
+                  ProjectsSortMenu(compact: true) =>
+                    ProjectsSortMenu.compactWidth(
+                      context,
+                      ref.watch(projectSortOrderProvider),
+                    ),
                   TextButton() => 104.0 * scale,
                   _ => 44.0 * scale,
                 },
@@ -289,6 +307,7 @@ class DesktopToolbar extends StatelessWidget implements PreferredSizeWidget {
               leadingWidth -
               iconWidth -
               titleWidth -
+              subtitleWidth -
               actionsWidth -
               paletteWidth -
               20;

@@ -9822,6 +9822,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No time estimate'**
   String get itemRowNoEstimate;
+
+  /// Projects page: tooltip and screen-reader label of the menu that chooses how projects are ordered within their sections.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort projects'**
+  String get projectsSortTooltip;
+
+  /// Projects page, desktop bar: the sort menu's button. order is the current choice, projectsSortName or projectsSortRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort: {order}'**
+  String projectsSortButton(String order);
+
+  /// Projects page sort menu: projects in alphabetical order by title (the default).
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get projectsSortName;
+
+  /// Projects page sort menu: the most recently edited projects first.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently changed'**
+  String get projectsSortRecent;
 }
 
 class _AppLocalizationsDelegate

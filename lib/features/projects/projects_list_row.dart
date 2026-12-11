@@ -152,44 +152,49 @@ class ProjectListRow extends ConsumerWidget {
           borderRadius: BorderRadius.circular(10),
           onTap: selected ? null : onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: projectListRowHeight,
-            ),
+            constraints: const BoxConstraints(minHeight: projectListRowHeight),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                children: [
-                  ExcludeSemantics(child: mark),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      title,
-                      key: titleKey,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodyLarge?.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: selected
-                            ? scheme.onSecondaryContainer
-                            : active
-                            ? null
-                            : scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  if (trailing != null) ...[
+              child: LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  children: [
+                    ExcludeSemantics(child: mark),
                     const SizedBox(width: 12),
-                    // A long translation gives way to the title.
-                    Flexible(
-                      child: DefaultTextStyle.merge(
+                    Expanded(
+                      child: Text(
+                        title,
+                        key: titleKey,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        child: trailing,
+                        style: textTheme.bodyLarge?.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: selected
+                              ? scheme.onSecondaryContainer
+                              : active
+                              ? null
+                              : scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
+                    if (trailing != null) ...[
+                      const SizedBox(width: 12),
+                      // The title takes the rest of the row; a long
+                      // translation or large text is cut short instead of
+                      // crowding the title out.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * 0.4,
+                        ),
+                        child: DefaultTextStyle.merge(
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          child: trailing,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

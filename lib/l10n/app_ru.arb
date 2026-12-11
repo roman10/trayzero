@@ -1660,5 +1660,9 @@
   "filterAreaAll": "Все",
   "filterShownOfTotal": "Показано {shown} из {total}",
   "engageUpcomingStarts": "начало {date}",
-  "itemRowNoEstimate": "Время не оценено"
+  "itemRowNoEstimate": "Время не оценено",
+  "projectsSortTooltip": "Сортировать проекты",
+  "projectsSortButton": "Сортировка: {order}",
+  "projectsSortName": "Название",
+  "projectsSortRecent": "Недавно изменённые"
 }

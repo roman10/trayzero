@@ -20,6 +20,7 @@ import 'project_table_controller.dart';
 import 'projects_controller.dart';
 import 'projects_find_field.dart';
 import 'projects_list_row.dart';
+import 'projects_sort_menu.dart';
 import 'projects_table.dart';
 import 'projects_table_filter.dart';
 import 'projects_table_row.dart';
@@ -82,6 +83,16 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   /// section the user folds again stays folded.
   (String, ProjectSectionKind)? _revealedFor;
 
+  /// Area and Unfiled headings unfolded for this page only, because the
+  /// open project, or the one whose next action is being edited, is in
+  /// them. Not saved: the user's own choice is [projectAreaFoldsProvider].
+  final _revealedAreas = <String>{};
+
+  /// The open project and its area, then the edited project and its area,
+  /// that [_revealedAreas] last unfolded for, so an area the user folds
+  /// again stays folded.
+  final _revealedAreasFor = <(String, String)?>[null, null];
+
   /// Leaving waits for a next action being saved from a row (see
   /// `readyToLeavePage`).
   Future<bool> _settleSave() =>
@@ -128,6 +139,24 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   void _toggleFold(ProjectSectionKind kind, bool open) {
     setState(() => _revealedFolds.remove(kind));
     ref.read(projectSectionFoldsProvider.notifier).setOpen(kind, !open);
+  }
+
+  void _toggleArea(String key, bool open) {
+    setState(() => _revealedAreas.remove(key));
+    ref.read(projectAreaFoldsProvider.notifier).setFolded(key, open);
+  }
+
+  /// The Area and Unfiled headings shown folded: the user's, less the ones
+  /// holding the open project or the row being edited.
+  Set<String> _foldedAreas(List<ProjectSection> sections, String? editingId) {
+    for (final (i, id) in [widget.selectedProjectId, editingId].indexed) {
+      final key = areaFoldKeyOf(sections, id);
+      if (id != null && key != null && _revealedAreasFor[i] != (id, key)) {
+        _revealedAreasFor[i] = (id, key);
+        _revealedAreas.add(key);
+      }
+    }
+    return ref.watch(projectAreaFoldsProvider).difference(_revealedAreas);
   }
 
   /// The history sections shown unfolded: the user's, and the one holding
@@ -180,11 +209,15 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         title: Text(l10n.projectsTitle),
         automaticallyImplyLeading: widget.showBackButton,
         actions: [
-          if (newProjectInBar && hasProjects)
+          if (newProjectInBar && hasProjects) ...[
+            const ProjectsSortMenu(compact: true),
+            const SizedBox(width: 6),
             SizedBox(
               width: projectsFindBarWidth,
               child: findField(compact: true),
             ),
+          ],
+          if (!newProjectInBar && hasProjects) const ProjectsSortMenu(),
           if (newProjectInBar)
             TextButton.icon(
               key: const Key('projects-new-project'),
@@ -233,6 +266,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
 
           final secs = sections.valueOrNull ?? const <ProjectSection>[];
           final open = _openFolds(secs);
+          final foldedAreas = _foldedAreas(secs, editingId);
           // Finding searches every project, folded or not, in match order.
           final matches = query.isEmpty
               ? const <Project>[]
@@ -255,10 +289,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                         if (!narrowed || listed(p)) ProjectListProject(p),
                     ]
                   : projectListEntries(
-                      narrowed
-                          ? _filtered(secs, true, blankIds, kept)
-                          : secs,
+                      narrowed ? _filtered(secs, true, blankIds, kept) : secs,
                       open,
+                      foldedAreas: foldedAreas,
                     );
               final shown = [
                 for (final line in lines)
@@ -302,6 +335,24 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 for (final (i, line) in lines.indexed)
                   switch (line) {
                     ProjectListProject(:final project) => (_) => row(project),
+                    ProjectListHeading(:final section, :final open)
+                        when line.folds =>
+                      (_) => Padding(
+                        // Area headings keep their room above, folded or
+                        // not, so the list reads as groups.
+                        padding: EdgeInsets.only(
+                          top: i == 0 ? (table ? 4 : 0) : (table ? 8 : 10),
+                        ),
+                        child: ProjectsFoldHeading(
+                          key: Key('projects-area-${section.areaFoldKey}'),
+                          label: _sectionLabel(l10n, section),
+                          count: section.projects.length,
+                          open: open,
+                          table: table,
+                          onToggle: () =>
+                              _toggleArea(section.areaFoldKey!, open),
+                        ),
+                      ),
                     ProjectListHeading(:final section) =>
                       table
                           ? (_) => ProjectsAreaHeading(
@@ -391,6 +442,7 @@ List<ProjectSection> _filtered(
           ProjectSection(
             kind: section.kind,
             areaName: section.areaName,
+            areaId: section.areaId,
             projects: projects,
           ),
   ];

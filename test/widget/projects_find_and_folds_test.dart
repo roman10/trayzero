@@ -137,6 +137,44 @@ void main() {
       expect(tester.widget<Text>(find.text('Kitchen remodel')).maxLines, 1);
     });
 
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('a long title takes the room a short count leaves '
+          '(text ×$scale)', (tester) async {
+        await project(
+          'long',
+          'Crème brûlée workshop for the whole team before the holidays',
+        );
+        await items.upsert(
+          anItem(
+            id: 'l1',
+            title: 'Book the room',
+            status: ItemStatus.nextAction,
+            projectId: 'long',
+          ),
+        );
+        await pumpApp(
+          tester,
+          const ProjectsScreen(),
+          env: env,
+          textScaler: TextScaler.linear(scale),
+        );
+        await tester.pumpAndSettle();
+        final row = find.byType(ProjectListRow);
+        final title = find.textContaining('Crème brûlée');
+        expect(find.text('1 next'), findsOneWidget);
+        expect(
+          tester.getSize(title).width,
+          greaterThan(tester.getSize(row).width / 2),
+        );
+        // The count keeps its natural width.
+        expect(
+          tester.getSize(find.text('1 next')).width,
+          lessThan(tester.getSize(row).width * 0.4),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('history sections fold, and the choice outlives the page', (
       tester,
     ) async {

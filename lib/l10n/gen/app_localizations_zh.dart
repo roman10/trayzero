@@ -6134,6 +6134,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get itemRowNoEstimate => '未估计时间';
+
+  @override
+  String get projectsSortTooltip => '排序项目';
+
+  @override
+  String projectsSortButton(String order) {
+    return '排序：$order';
+  }
+
+  @override
+  String get projectsSortName => '名称';
+
+  @override
+  String get projectsSortRecent => '最近更改';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -12270,4 +12284,18 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get itemRowNoEstimate => '未估計時間';
+
+  @override
+  String get projectsSortTooltip => '排序專案';
+
+  @override
+  String projectsSortButton(String order) {
+    return '排序：$order';
+  }
+
+  @override
+  String get projectsSortName => '名稱';
+
+  @override
+  String get projectsSortRecent => '最近變更';
 }

@@ -9,6 +9,7 @@ import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/one_tab_stop.dart';
+import '../projects/project_preferences.dart';
 import 'desktop_sidebar_controller.dart';
 import 'shell_destinations.dart';
 
@@ -39,6 +40,38 @@ class DesktopSidebar extends ConsumerWidget {
     final counts = ref.watch(sidebarCountsProvider);
     final contexts = ref.watch(sidebarContextsProvider);
     final projectGroups = ref.watch(sidebarProjectGroupsProvider);
+    final selectedProject = selection.projectId;
+    final revealDismissed = ref.watch(sidebarRevealDismissedProvider);
+    final savedFolds = ref.watch(sidebarAreaFoldsProvider);
+    // The selected project's area is held open, unless the user folded it
+    // again while that project was selected.
+    final folded = sidebarFoldedAreas(
+      projectGroups,
+      saved: savedFolds,
+      revealProjectId: selectedProject == revealDismissed
+          ? null
+          : selectedProject,
+    );
+
+    void toggleArea(String key) {
+      final fold = !folded.contains(key);
+      final holdsSelected = projectGroups.any(
+        (g) =>
+            g.foldKey == key &&
+            g.projects.any((p) => p.project.id == selectedProject),
+      );
+      if (fold && holdsSelected) {
+        ref.read(sidebarRevealDismissedProvider.notifier).state =
+            selectedProject;
+      }
+      ref
+          .read(sidebarAreaFoldsProvider.notifier)
+          .setFolded(
+            key,
+            fold,
+            current: sidebarDefaultFoldedAreas(projectGroups),
+          );
+    }
 
     int? countOf(SidebarList list) => switch (list) {
       SidebarList.inbox => counts.inbox,
@@ -99,19 +132,24 @@ class DesktopSidebar extends ConsumerWidget {
                     if (projectGroups.isNotEmpty) ...[
                       _SidebarHeading(l.sidebarActiveProjects),
                       for (final group in projectGroups) ...[
-                        if (group.areaName != null || group.unfiled)
-                          _SidebarHeading(
-                            group.areaName ?? l.projectSectionUnfiled,
-                            area: true,
+                        if (group.foldKey case final key?)
+                          _SidebarAreaHeading(
+                            key: Key('sidebar-area-$key'),
+                            label: group.areaName ?? l.projectSectionUnfiled,
+                            count: group.projects.length,
+                            open: !folded.contains(key),
+                            onToggle: () => toggleArea(key),
                           ),
-                        for (final p in group.projects)
-                          _ProjectRow(
-                            project: p,
-                            selected:
-                                selection ==
-                                SidebarSelection.project(p.project.id),
-                            onTap: () => onNavigate('/project/${p.project.id}'),
-                          ),
+                        if (!folded.contains(group.foldKey))
+                          for (final p in group.projects)
+                            _ProjectRow(
+                              project: p,
+                              selected:
+                                  selection ==
+                                  SidebarSelection.project(p.project.id),
+                              onTap: () =>
+                                  onNavigate('/project/${p.project.id}'),
+                            ),
                       ],
                     ],
                   ],
@@ -133,16 +171,13 @@ String _contextName(GtdContext context) {
 }
 
 class _SidebarHeading extends StatelessWidget {
-  const _SidebarHeading(this.text, {this.area = false});
+  const _SidebarHeading(this.text);
 
   final String text;
 
-  /// An area of focus under the projects heading: closer and lighter.
-  final bool area;
-
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(8, area ? 8 : 16, 8, 5),
+    padding: const EdgeInsets.fromLTRB(8, 16, 8, 5),
     child: Semantics(
       header: true,
       child: Text(
@@ -151,12 +186,91 @@ class _SidebarHeading extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 11.5,
-          fontWeight: area ? FontWeight.w500 : FontWeight.w600,
+          fontWeight: FontWeight.w600,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
     ),
   );
+}
+
+/// An area of focus under the projects heading, closer and lighter than a
+/// heading: a button that folds its projects away, with how many it lists
+/// and a chevron, as the Projects page's headings fold.
+class _SidebarAreaHeading extends StatelessWidget {
+  const _SidebarAreaHeading({
+    required this.label,
+    required this.count,
+    required this.open,
+    required this.onToggle,
+    super.key,
+  });
+
+  final String label;
+  final int count;
+  final bool open;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final material = MaterialLocalizations.of(context);
+    final style = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w500,
+      color: scheme.onSurfaceVariant,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 1),
+      child: Semantics(
+        button: true,
+        header: true,
+        expanded: open,
+        onTapHint: open
+            ? material.expandedIconTapHint
+            : material.collapsedIconTapHint,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          hoverColor: scheme.onSurface.withValues(alpha: 0.05),
+          onTap: onToggle,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 26),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$count',
+                    style: style.copyWith(
+                      fontWeight: FontWeight.w400,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  ExcludeSemantics(
+                    child: Icon(
+                      open ? Icons.expand_more : Icons.chevron_right,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _AtSign extends StatelessWidget {

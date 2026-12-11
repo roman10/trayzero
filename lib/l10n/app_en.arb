@@ -2798,5 +2798,13 @@
   "engageUpcomingStarts": "starts {date}",
   "@engageUpcomingStarts": {"description": "Do page, desktop: after '2 upcoming actions' on the link to them, when the first one starts, joined with ' · '. date is a short date such as 'Dec 12'.", "placeholders": {"date": {"type": "String"}}},
   "itemRowNoEstimate": "No time estimate",
-  "@itemRowNoEstimate": {"description": "Desktop Do list row: tooltip and spoken label of the dash in the time column of an action whose time estimate is not set."}
+  "@itemRowNoEstimate": {"description": "Desktop Do list row: tooltip and spoken label of the dash in the time column of an action whose time estimate is not set."},
+  "projectsSortTooltip": "Sort projects",
+  "@projectsSortTooltip": {"description": "Projects page: tooltip and screen-reader label of the menu that chooses how projects are ordered within their sections."},
+  "projectsSortButton": "Sort: {order}",
+  "@projectsSortButton": {"description": "Projects page, desktop bar: the sort menu's button. order is the current choice, projectsSortName or projectsSortRecent.", "placeholders": {"order": {"type": "String"}}},
+  "projectsSortName": "Name",
+  "@projectsSortName": {"description": "Projects page sort menu: projects in alphabetical order by title (the default)."},
+  "projectsSortRecent": "Recently changed",
+  "@projectsSortRecent": {"description": "Projects page sort menu: the most recently edited projects first."}
 }

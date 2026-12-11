@@ -12,6 +12,7 @@ import '../../domain/project_next_step.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/localized_dates.dart';
 import '../engage/today_controller.dart';
+import '../projects/project_preferences.dart';
 import '../projects/project_table_controller.dart';
 import '../projects/projects_controller.dart';
 import '../settings/settings_controller.dart';
@@ -88,10 +89,13 @@ typedef SidebarProject = ({
 
 /// Active projects under one heading: an area of focus ([areaName]), the
 /// unfiled ones, or all of them when there are no areas ([areaName] null and
-/// [unfiled] false).
+/// [unfiled] false). [foldKey] is what the group's fold is saved under
+/// (see [ProjectSection.areaFoldKey]); null for the single list, which has
+/// no heading to fold.
 typedef SidebarProjectGroup = ({
   String? areaName,
   bool unfiled,
+  String? foldKey,
   List<SidebarProject> projects,
 });
 
@@ -101,18 +105,21 @@ int openProjectItems(Map<ItemStatus, int> counts) => counts.entries
     .where((e) => e.key != ItemStatus.project)
     .fold(0, (sum, e) => sum + e.value);
 
-/// Active projects grouped as on the Projects screen ([groupProjects]).
+/// Active projects grouped and ordered as on the Projects screen
+/// ([groupProjects]).
 List<SidebarProjectGroup> sidebarProjectGroups(
   List<Project> projects,
   List<Area> areas,
   Map<String, Map<ItemStatus, int>> counts,
-  Map<String, ProjectNextSummary> summaries,
-) => [
-  for (final section in groupProjects(projects, areas))
+  Map<String, ProjectNextSummary> summaries, {
+  ProjectSortOrder sort = ProjectSortOrder.name,
+}) => [
+  for (final section in groupProjects(projects, areas, sort: sort))
     if (section.isActiveGroup)
       (
         areaName: section.areaName,
         unfiled: section.kind == ProjectSectionKind.unfiled,
+        foldKey: section.areaFoldKey,
         projects: [
           for (final project in section.projects)
             (
@@ -132,8 +139,52 @@ final sidebarProjectGroupsProvider =
         ref.watch(areasProvider).valueOrNull ?? const [],
         ref.watch(projectStatusCountsProvider).valueOrNull ?? const {},
         ref.watch(projectNextSummariesProvider).valueOrNull ?? const {},
+        sort: ref.watch(projectSortOrderProvider),
       ),
     );
+
+/// Up to this many active projects, the sidebar lists every area open by
+/// default; past it, the areas start folded so the sidebar stays short.
+const sidebarUnfoldedProjectLimit = 12;
+
+/// The area groups the sidebar folds before the user has chosen: none for
+/// up to [sidebarUnfoldedProjectLimit] active projects, otherwise all.
+Set<String> sidebarDefaultFoldedAreas(List<SidebarProjectGroup> groups) {
+  final total = groups.fold(0, (sum, g) => sum + g.projects.length);
+  if (total <= sidebarUnfoldedProjectLimit) return const {};
+  return {for (final g in groups) ?g.foldKey};
+}
+
+/// The area groups the sidebar shows folded: the user's [saved] choice, or
+/// until there is one the default ([sidebarDefaultFoldedAreas]); except the
+/// group listing [revealProjectId], the selected project, which is shown
+/// open without changing the saved choice. A single list without areas has
+/// no folds.
+Set<String> sidebarFoldedAreas(
+  List<SidebarProjectGroup> groups, {
+  Set<String>? saved,
+  String? revealProjectId,
+}) {
+  final keys = {for (final g in groups) ?g.foldKey};
+  if (keys.isEmpty) return const {};
+  final reveal = revealProjectId == null
+      ? null
+      : groups
+            .where(
+              (g) => g.projects.any((p) => p.project.id == revealProjectId),
+            )
+            .firstOrNull
+            ?.foldKey;
+  return {
+    for (final key in saved ?? sidebarDefaultFoldedAreas(groups))
+      if (keys.contains(key) && key != reveal) key,
+  };
+}
+
+/// The selected project whose area the user folded again in the sidebar,
+/// so the sidebar no longer holds that area open for it. Not saved: a
+/// different selection is revealed afresh.
+final sidebarRevealDismissedProvider = StateProvider<String?>((ref) => null);
 
 /// The Weekly Review at the sidebar's foot: the step a saved review resumes
 /// at, and how many calendar days ago the last one finished.

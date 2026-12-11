@@ -94,6 +94,9 @@ void main() {
         'onboarding_complete_v1': true,
         'reference_tab_enabled_v1': false,
         'today_enabled': todayEnabled,
+        // A sidebar with many projects folds its areas until the user
+        // chooses; these tests scroll the whole list.
+        if (extraProjects > 0) 'sidebar_folded_areas_v1': <String>[],
       },
     );
     addTearDown(env.dispose);

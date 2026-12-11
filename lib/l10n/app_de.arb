@@ -1660,5 +1660,9 @@
   "filterAreaAll": "Alle",
   "filterShownOfTotal": "{shown} von {total} angezeigt",
   "engageUpcomingStarts": "ab {date}",
-  "itemRowNoEstimate": "Keine Zeitschätzung"
+  "itemRowNoEstimate": "Keine Zeitschätzung",
+  "projectsSortTooltip": "Projekte sortieren",
+  "projectsSortButton": "Sortieren: {order}",
+  "projectsSortName": "Name",
+  "projectsSortRecent": "Zuletzt geändert"
 }
