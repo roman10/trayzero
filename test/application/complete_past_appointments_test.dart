@@ -2,7 +2,6 @@ import 'package:cleartray/application/complete_item.dart';
 import 'package:cleartray/application/complete_past_appointments.dart';
 import 'package:cleartray/application/save_item.dart';
 import 'package:cleartray/core/clock.dart';
-import 'package:cleartray/core/id_generator.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/appointment.dart';
@@ -12,12 +11,6 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
-
-class _CountingIds implements IdGenerator {
-  var _n = 0;
-  @override
-  String newId() => 'next-${++_n}';
-}
 
 void main() {
   late AppDatabase db;
@@ -40,7 +33,6 @@ void main() {
         items: items,
         scheduler: scheduler,
         clock: clock,
-        ids: _CountingIds(),
         saveItem: saveItem,
       ),
     );

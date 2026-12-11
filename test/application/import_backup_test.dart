@@ -45,37 +45,37 @@ void main() {
   });
 
   group('inspect', () {
-    test('rejects empty input', () {
-      final r = importer.inspect('   ');
+    test('rejects empty input', () async {
+      final r = await importer.inspect('   ');
       expect(r, isA<Err<BackupPreview, BackupImportError>>());
       expect(((r as Err).error as BackupImportError).failure, BackupImportFailure.empty);
     });
 
-    test('rejects invalid JSON', () {
-      final r = importer.inspect('{not json');
+    test('rejects invalid JSON', () async {
+      final r = await importer.inspect('{not json');
       expect(((r as Err).error as BackupImportError).failure, BackupImportFailure.invalidJson);
     });
 
-    test('rejects a JSON value that is not an object', () {
-      final r = importer.inspect('[1,2,3]');
+    test('rejects a JSON value that is not an object', () async {
+      final r = await importer.inspect('[1,2,3]');
       expect(((r as Err).error as BackupImportError).failure, BackupImportFailure.notBackup);
     });
 
-    test('rejects a backup from a newer format version', () {
-      final r = importer.inspect(jsonEncode({
+    test('rejects a backup from a newer format version', () async {
+      final r = await importer.inspect(jsonEncode({
         'version': BackupService.formatVersion + 1,
         'items': [],
       }));
       expect(((r as Err).error as BackupImportError).failure, BackupImportFailure.newerVersion);
     });
 
-    test('rejects JSON object without any backup keys', () {
-      final r = importer.inspect(jsonEncode({'hello': 'world'}));
+    test('rejects JSON object without any backup keys', () async {
+      final r = await importer.inspect(jsonEncode({'hello': 'world'}));
       expect(((r as Err).error as BackupImportError).failure, BackupImportFailure.unrecognized);
     });
 
-    test('rejects a non-list entity value without throwing', () {
-      final r = importer.inspect(jsonEncode({
+    test('rejects a non-list entity value without throwing', () async {
+      final r = await importer.inspect(jsonEncode({
         'version': BackupService.formatVersion,
         'items': 5,
         'contexts': {'not': 'a list'},
@@ -84,8 +84,8 @@ void main() {
       expect(((r as Err).error as BackupImportError).failure, BackupImportFailure.invalidData);
     });
 
-    test('counts entities without writing', () {
-      final r = importer.inspect(jsonEncode({
+    test('counts entities without writing', () async {
+      final r = await importer.inspect(jsonEncode({
         'version': BackupService.formatVersion,
         'contexts': [
           {'id': 'c1', 'name': '@home'}
@@ -140,8 +140,8 @@ void main() {
       ],
     });
 
-    test('inspect auto-detects and counts the converted items', () {
-      final r = importer.inspect(takeout);
+    test('inspect auto-detects and counts the converted items', () async {
+      final r = await importer.inspect(takeout);
       final preview = (r as Ok<BackupPreview, BackupImportError>).value;
       expect(preview.items, 2);
       expect(preview.total, 2);

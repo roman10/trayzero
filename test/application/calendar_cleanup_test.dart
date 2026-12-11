@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../support/fakes.dart';
+import '../support/pre_sync_schema.dart';
 
 class RetryCalendar extends FakeCalendarGateway {
   bool failDeletes = false;
@@ -276,6 +277,7 @@ void main() {
         clock,
       ).upsert(dated('legacy').copyWith(calendarEventId: 'old-native'));
       await initial.close();
+      dropSyncEngine(raw);
       raw.execute('DROP TABLE calendar_mirrors');
       raw.execute('ALTER TABLE items DROP COLUMN focused_at');
       raw.execute('ALTER TABLE projects DROP COLUMN last_reviewed_at');

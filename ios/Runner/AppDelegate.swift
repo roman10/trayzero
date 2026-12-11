@@ -5,6 +5,8 @@ import flutter_local_notifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var lanDiscovery: LanDiscoveryChannel?
+  private var bluetoothSync: BluetoothSyncChannel?
   private var appIconChannel: FlutterMethodChannel?
   private var iconChangeInProgress = false
 
@@ -34,11 +36,18 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "FolderBackupPlugin") {
       FolderBackupPlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SyncFolderPlugin") {
+      SyncFolderPlugin.register(with: registrar)
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppleRemindersPlugin") {
       AppleRemindersPlugin.register(with: registrar)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TrayzeroStoreKitPlugin") {
       TrayzeroStoreKitPlugin.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LanDiscoveryChannel") {
+      lanDiscovery = LanDiscoveryChannel(messenger: registrar.messenger())
+      bluetoothSync = BluetoothSyncChannel(messenger: registrar.messenger())
     }
     // cleartray:// links and App Intent launches (ADR 0009).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TrayzeroLaunchLink") {

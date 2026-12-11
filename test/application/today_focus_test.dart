@@ -3,6 +3,7 @@ import 'package:cleartray/application/finish_daily_review.dart';
 import 'package:cleartray/application/mark_project_reviewed.dart';
 import 'package:cleartray/application/save_item.dart';
 import 'package:cleartray/application/set_today_focus.dart';
+import 'package:cleartray/application/today_widget_snapshot.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/core/id_generator.dart';
 import 'package:cleartray/data/db/database.dart';
@@ -10,6 +11,7 @@ import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/data/repositories/review_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/domain/recurrence/successor_id.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -78,7 +80,6 @@ void main() {
       items: items,
       scheduler: scheduler,
       clock: clock,
-      ids: FixedIdGenerator(['next']),
       saveItem: save,
     );
     await items.upsert(
@@ -89,9 +90,9 @@ void main() {
     );
     await focus([item('r')], focused: true);
     final spawned = await complete('r');
-    expect(spawned, 'next');
+    expect(spawned, recurrenceSuccessorId('r'));
     expect((await items.getById('r'))!.focusedAt, clock.now());
-    expect((await items.getById('next'))!.focusedAt, isNull);
+    expect((await items.getById(spawned!))!.focusedAt, isNull);
   });
 
   test('watchFocused keeps open carry-over and only today\'s completions',
@@ -145,6 +146,99 @@ void main() {
     // Undo puts the carry-over back.
     await focus.restore(cleared);
     expect((await items.getById('dropped'))!.focusedAt, DateTime(2026, 10, 24));
+  });
+
+  group('manual Today order (ADR 0021)', () {
+    Future<List<String>> order() async => [
+      for (final i in await items.watchFocused(since: created).first) i.id,
+    ];
+
+    Future<void> star(String id) async {
+      clock.advance(const Duration(minutes: 1));
+      await focus([(await items.getById(id))!], focused: true);
+    }
+
+    setUp(() async {
+      await items.upsertAll([item('a'), item('b'), item('c'), item('d')]);
+    });
+
+    test('without a drag Today keeps the starred order', () async {
+      for (final id in ['c', 'a', 'b']) {
+        await star(id);
+      }
+      expect(await order(), ['c', 'a', 'b']);
+    });
+
+    test('a drag sets the order without touching updatedAt or the stamp',
+        () async {
+      for (final id in ['a', 'b', 'c']) {
+        await star(id);
+      }
+      final stamp = (await items.getById('c'))!.focusedAt;
+      await focus.reorder(['c', 'a', 'b']);
+      expect(await order(), ['c', 'a', 'b']);
+      final c = (await items.getById('c'))!;
+      expect(c.focusRank, 0);
+      expect(c.focusedAt, stamp);
+      expect(c.updatedAt, created);
+    });
+
+    test('a new star joins the end after the placed Items', () async {
+      for (final id in ['a', 'b', 'c']) {
+        await star(id);
+      }
+      await focus.reorder(['c', 'b', 'a']);
+      await star('d');
+      expect(await order(), ['c', 'b', 'a', 'd']);
+      expect((await items.getById('d'))!.focusRank, isNull);
+    });
+
+    test('Undo of an unstar puts the Item back in its place', () async {
+      for (final id in ['a', 'b', 'c']) {
+        await star(id);
+      }
+      await focus.reorder(['c', 'b', 'a']);
+      final previous = await focus([(await items.getById('b'))!],
+          focused: false);
+      expect(await order(), ['c', 'a']);
+      await focus.restore(previous);
+      expect(await order(), ['c', 'b', 'a']);
+    });
+
+    test('starring again after unstarring starts at the end', () async {
+      for (final id in ['a', 'b', 'c']) {
+        await star(id);
+      }
+      await focus.reorder(['c', 'b', 'a']);
+      await focus([(await items.getById('c'))!], focused: false);
+      await star('c');
+      expect((await items.getById('c'))!.focusRank, isNull);
+      expect(await order(), ['b', 'a', 'c']);
+    });
+
+    test('the Today widget lists Items in the manual order', () async {
+      for (final id in ['a', 'b', 'c']) {
+        await star(id);
+      }
+      await focus.reorder(['c', 'a', 'b']);
+      final snapshot = buildTodayWidgetSnapshot(
+        await items.getFocused(since: created),
+        clock.now(),
+      );
+      expect(snapshot.items.map((r) => r.id), ['c', 'a', 'b']);
+    });
+
+    test('an edit saved from an older copy keeps the place', () async {
+      await star('a');
+      await star('b');
+      final stale = (await items.getById('b'))!;
+      await focus.reorder(['b', 'a']);
+      await items.upsert(stale.copyWith(title: 'Renamed'));
+      final b = (await items.getById('b'))!;
+      expect(b.title, 'Renamed');
+      expect(b.focusRank, 0);
+      expect(await order(), ['b', 'a']);
+    });
   });
 
   group('projects', () {

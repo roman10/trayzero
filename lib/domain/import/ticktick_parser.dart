@@ -99,6 +99,7 @@ ImportPlan parseTickTick(String text) {
     if (_isNote(table, row)) status = ItemStatus.reference;
 
     final notes = <String?>[table.cell(row, 'Content')];
+    final warnings = <ImportWarning, int>{};
     final folder = table.cell(row, 'Folder Name');
     final holder = columnRow(row);
     final column = holder == null ? '' : table.cell(holder, 'Column Name');
@@ -111,12 +112,12 @@ ImportPlan parseTickTick(String text) {
     if (folder.isNotEmpty) notes.add('Folder: $folder');
     if (columnInNotes) notes.add('Section: $column');
     if (folder.isNotEmpty || columnInNotes) {
-      builder.warn(ImportWarning.sectionsInNotes);
+      warnings.tally(ImportWarning.sectionsInNotes);
     }
     final parent = titleById[table.cell(row, 'parentId')];
     if (parent != null) {
       notes.add('Subtask of: $parent');
-      builder.warn(ImportWarning.subtasksFlattened);
+      warnings.tally(ImportWarning.subtasksFlattened);
     }
 
     final allDay = table.cell(row, 'Is All Day').toLowerCase() == 'true';
@@ -139,7 +140,7 @@ ImportPlan parseTickTick(String text) {
       final d = parseAbsoluteDate(value);
       if (d == null) {
         notes.add('$column: $raw');
-        builder.warn(ImportWarning.unparsedDate);
+        warnings.tally(ImportWarning.unparsedDate);
         return null;
       }
       return allDay ? DateTime(d.year, d.month, d.day) : d;
@@ -164,12 +165,12 @@ ImportPlan parseTickTick(String text) {
       repeat = anchor == null ? null : parseRRule(rule, anchor: anchor);
       if (repeat == null) {
         notes.add('Repeats: $rule');
-        builder.warn(ImportWarning.repeatInNotes);
+        warnings.tally(ImportWarning.repeatInNotes);
       }
     }
     final priority = table.cell(row, 'Priority');
     if (priority.isNotEmpty && priority != '0') {
-      builder.warn(ImportWarning.notImported);
+      warnings.tally(ImportWarning.notImported);
     }
 
     builder.add(
@@ -186,6 +187,7 @@ ImportPlan parseTickTick(String text) {
         dueAt: dueAt,
         deferUntil: deferUntil,
         repeat: repeat,
+        warnings: warnings,
       ),
     );
   }

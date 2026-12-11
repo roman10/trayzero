@@ -6,6 +6,7 @@ import '../../core/platform_capabilities.dart';
 import '../../domain/import/import_plan.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/readable_page_body.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
 import 'app_import_controller.dart';
 import 'import_source_catalog.dart';
 
@@ -28,7 +29,7 @@ class AppImportScreen extends ConsumerWidget {
       (ImportSourceGroup.paste, l10n.importGroupOther),
     ];
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.importFromApp)),
+      appBar: AppBar(title: Text(l10n.importFromApp)).inShell(context),
       body: ReadablePageBody(
         child: ListView(
           padding: const EdgeInsets.all(16),

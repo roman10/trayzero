@@ -9,6 +9,7 @@ import '../common/complete_with_undo.dart';
 import '../common/focus_star.dart';
 import '../common/item_card.dart';
 import '../common/localized_entity_labels.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
 
 /// One person's Agenda (ADR 0010): what to discuss with them, checked off
 /// during the conversation, plus Waiting For Items that name them.
@@ -65,7 +66,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
     final scheme = Theme.of(context).colorScheme;
     if (!ref.watch(tagsProvider).hasValue) {
       return Scaffold(
-        appBar: AppBar(),
+        appBar: AppBar().inShell(context),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -75,7 +76,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
         .firstOrNull;
     if (agenda == null) {
       return Scaffold(
-        appBar: AppBar(),
+        appBar: AppBar().inShell(context),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -103,7 +104,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
       ),
     );
     return Scaffold(
-      appBar: AppBar(title: Text(name)),
+      appBar: AppBar(title: Text(name)).inShell(context),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [

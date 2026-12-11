@@ -1,0 +1,872 @@
+# ADR 0020 — Device sync through storage the user controls
+
+- Status: Accepted (phase 1 built)
+- Date: 2026-12-05
+- Builds on: ADR 0006 (automatic folder backups), ADR 0013 (backup restore
+  and context identity), ADR 0018 (no Trayzero server holds task data).
+
+## Context
+
+People use Trayzero on more than one device: an iPhone and an Android phone,
+a phone and a Mac, a phone and a Linux or Windows desktop. Today the only way
+to move data between them is a backup and a manual restore. Restore updates
+matching rows and never deletes, so it cannot keep two devices in step.
+
+Constraints:
+
+- **Privacy promise.** The listings and privacy policy say task data never
+  leaves the device unless the user sends it, and that Trayzero runs no cloud
+  sync. Sync must keep the data under the user's control.
+- **Free, self-hosted.** Sync is free. Trayzero provides no hosted service for
+  it. Paid tiers and a managed relay are a separate, later decision; this
+  design must not rule them out.
+- **F-Droid build.** The FOSS variant cannot ship proprietary SDKs.
+- **Every platform.** iOS, Android, macOS, Windows and Linux, with the
+  iPhone ↔ Android pair as the hardest case: iCloud Drive does not reach
+  Android, and no single folder provider works well on both.
+- **Mobile lifecycles.** No always-running service. Sync happens while the app
+  is in use, like ADR 0006's folder backups.
+- **The schema has no sync metadata.** Ids are random UUID text, which is
+  enough for identity. Only Items and Projects carry `updatedAt`; nothing
+  records deletions.
+
+## Decision
+
+Sync has two layers: a **sync engine** that records and merges changes, and
+**transports** that move encrypted files between devices. The engine never
+depends on the transport.
+
+### 1. What syncs
+
+Synced tables: `items`, `projects`, `project_sections`, `contexts`, `areas`,
+`attachments` (row and file), `reviews`, `tags`, `item_tags`,
+`reference_sections`, `reference_filings`.
+
+Device-local, never synced:
+
+- Tables: `calendar_mirrors`, `import_batches`, `inbox_widget_receipts`.
+- Columns: `items.calendar_event_id` (a device calendar's event id),
+  `items.search_text` (derived; recomputed on apply), `attachments.path`
+  (a local file location).
+- SharedPreferences (Today opt-in, appearance, backup folder, reminders
+  settings), scheduled notifications, widget state.
+
+Synced settings may come later as their own small table.
+
+### 2. Change capture
+
+Schema v26 adds sync tables and leaves the domain tables unchanged
+(`lib/data/sync/sync_tables.dart`):
+
+- `sync_outbox(seq, table_name, row_id, kind, changed_columns)` — filled by
+  SQLite `AFTER INSERT/UPDATE/DELETE` triggers on every synced table. The
+  update trigger lists only columns where `OLD.c IS NOT NEW.c`, so the
+  mappers' whole-row upserts record only real changes; a changed primary key
+  is recorded as a delete of the old row and an insert of the new one.
+- `sync_rows(table_name, row_id, hlc, deleted, field_clocks)` — merge state
+  of every synced row: the hybrid logical clock (HLC) stamp of its last
+  insert or delete, and a JSON map of the stamps of fields changed since. One
+  row per entity, not one per field.
+- `sync_log(seq, payload, published)` — this device's own segments.
+- `sync_peers(device_id, applied_seq)` — how far each other device's log has
+  been applied.
+- `sync_parked(payload)` — remote changes this app version cannot apply yet
+  (§6).
+- `sync_state` — one row: this device's id, whether sync is on, its HLC, and
+  an `applying` flag. The triggers record only while sync is on and
+  `applying` is off, so applying remote changes does not echo them back.
+- `id_aliases(table_name, from_id, to_id)` — forwarding addresses left by
+  merging duplicates (§3). It syncs like user data.
+
+`SyncSchema` (`synced_schema.dart`) declares which tables sync, their
+device-local columns and every reference between synced rows. It reads
+columns and keys from the Drift schema, so a column added later syncs without
+further work. Opening sync fails if a table is declared neither synced nor
+device-local, and a test fails if a foreign key is not declared as a
+reference with the same action.
+
+Triggers, not repository code, are the capture point, so every write path
+(editor, Clarify, importers, restore, migrations, widgets, notification
+actions) is covered without changes. Their SQL is generated from
+`SyncSchema` and reinstalled on open whenever it differs. Nothing is
+captured until sync is turned on; turning it on records every existing row
+once.
+
+Draining the outbox stamps each changed row with an HLC (wall-clock
+milliseconds, a counter and the device id; monotonic on this device), reads
+the row's current values and appends one **op**: an insert carrying every
+synced column, an update carrying the changed ones, or a delete. Several
+changes to a row since the last drain become one op. Ops carry SQLite storage
+values by SQL name, not domain entities, so a device can carry columns and
+tables it does not know. Drained ops form one segment in `sync_log`.
+
+### 3. Merge rules
+
+- **Fields: last writer wins per field.** A remote field value is applied when
+  its HLC is greater than the field's stored clock. Two devices editing
+  different fields of one Item (title on one, context on the other) both keep
+  their edit.
+- **Deletes win over edits.** A delete removes the row, and field edits
+  to that id are ignored afterwards. Only an insert, which carries the whole
+  row, with a later stamp than the delete brings the id back (Undo of a
+  completion deletes the successor; completing again recreates the same
+  deterministic id, below). User-facing deletes are already soft (Trash), so
+  a permanent delete is otherwise final. Foreign-key cascades of a remote
+  delete run the same way on every device and are not sent.
+- **Link rows** (`item_tags`, `reference_filings`) use the joined key as the
+  row id, so adding and removing a link is an ordinary insert or tombstone.
+- **Order of arrival (causal delivery).** Each segment lists, for every
+  other device, the last of its segments the writer had applied. A reader
+  applies a device's segments in order, and each only once it holds those
+  dependencies, so a change never arrives before a row it refers to. Ready
+  segments are applied in stamp order in one transaction with
+  `PRAGMA defer_foreign_keys = ON`. The merge itself does not depend on
+  order: field stamps decide.
+- **References.** Merging can still leave a row pointing at a row another
+  device deleted (an Item added to a Project deleted elsewhere). After apply,
+  every declared reference to a missing row is cleared or its row removed,
+  as the reference declares, mirroring what the local delete does (a
+  Project's Items keep no Project and no section). These repairs follow from
+  the merged rows alone, so they run with capture paused on every device.
+- **Name identity.** Two devices can each create `@home` offline. After apply,
+  contexts with the same name (ADR 0013) and tags with the same name ignoring
+  case (ADR 0010) merge. Under sync the survivor is the **lowest id**, not the
+  context with most Items: every device must pick the same survivor even
+  before it has seen every change. Restore and upgrades keep the most-used
+  rule. A merge records a forwarding address in `id_aliases` and deletes the
+  merged-away row; both sync. References to it are moved by every device from
+  the address, with capture paused, so an edit made elsewhere before the
+  merge (an Item put in the merged-away context) still lands on the survivor,
+  and a concurrent edit of the same field is not overwritten by the move.
+  A remote delete of a merged-away row moves its references first, so a
+  cascade does not drop a tag's links.
+- **Repeating actions.** Completing a repeating Item creates its next
+  occurrence with a **deterministic id** (UUIDv5 of the completed Item's id;
+  an Item has at most one successor) instead of a random one. If two devices complete the
+  same occurrence offline, they create the same successor and it merges, not
+  duplicates.
+- **Invariants.** A merged row can combine fields no single device wrote
+  together (a Today focus from one device, a move to Someday from another).
+  After apply, `enforceItemInvariants` runs on the Items that changed and
+  their search text is recomputed; only differing columns are written, with
+  capture paused.
+- **Manual order.** `sortOrder`, `projectSortOrder` and section order stay
+  integers merged per field, with ties broken by id. Two devices reordering
+  the same list offline get a stable but possibly mixed order. Fractional
+  order keys are deferred until this is shown to matter.
+
+### 4. Device effects after apply
+
+Applying remote changes is a data write like an import. A sync reports the
+rows it wrote or removed (`SyncChanges`), and `RunSync` hands them to
+`ApplySyncEffects`:
+
+- **Reminders** for the Items written or removed are re-armed by the launch
+  re-arm's rules (`RearmItemReminders.forItems`): scheduled, moved or
+  cancelled to match edits, completions and deletions made elsewhere. A
+  snooze set on this device stays while the date it delays is still past,
+  and gives way when another device moves that date ahead. Events imported
+  from a calendar get none. Reminders stay per device: each device
+  schedules its own. Only Items whose reminder fields changed are touched
+  (`SyncChanges.itemsBefore` holds the Items the incoming changes name as
+  they were; `reminderInputsChanged` compares): every schedule or cancel
+  rewrites the platform's whole saved schedule, so re-arming every row a
+  snapshot or a join wrote would grow quadratically.
+- **Calendar mirror, widgets, folder backup** need no call: they follow
+  Drift change streams, and a sync notifies the tables it changed like any
+  local write, and the tables referring to them, which SQLite's own
+  foreign-key actions may have changed. Each device publishes to its own device calendar (the event
+  id is a device-local column).
+
+A failure in the effects does not fail the sync: the changes stand
+(`SyncResult.effectsFailed`), and the next launch re-arms every reminder.
+
+### 5. Sync space and log format
+
+A **sync space** is a directory the devices share:
+
+```
+Trayzero Sync/
+  space.json                  layout format, space id, key check (plain JSON)
+  devices/<deviceId>/
+    device.tzdev              name, platform, last seen, segments applied
+    log-<seq>.tzlog           op segments, immutable once published
+    snapshot-<n>.tzsnap        full merged state + per-device positions (§12)
+  blobs/<keyed hash>          attachment files
+```
+
+Everything but `space.json` is sealed with the space's key (§7).
+`SyncSpace` (`lib/data/sync/sync_space.dart`) owns this layout; it opens a
+space only with the right key and, for a device already in a space, only that
+space. A device rewrites its record when its name or applied positions change,
+and otherwise hourly, so idle devices do not churn a folder sync tool.
+
+Problems a person can act on are `SyncProblem`s
+(`lib/domain/sync/sync_problem.dart`): no space here, a space already here,
+wrong key, missing key, another space, a newer format, a damaged file. The
+Sync settings turn each into a message and a repair.
+
+- **Each device writes only its own directory** (and new blobs, whose names
+  are their content hashes). No two devices write the same file, so the
+  storage needs no locking and folder tools never create conflict copies.
+- Files are written to a hidden temporary name and published by rename after
+  the write closes, as in ADR 0006.
+- **Snapshots** (§12) let a new or long-absent device start without every
+  log ever written, and let devices remove the segments a snapshot covers.
+  Segments, snapshots and blobs are all removed by housekeeping (§11 to §13),
+  and only ever by the device that owns the file (blobs: any device, by the
+  rule in §13).
+- **Attachments** gain synced `content_hash` (SHA-256 of the file) and
+  `file_extension` columns (schema v28); `path` stays device-local, with
+  `local_hash`, the hash of the file this device holds there. A restore
+  that rewrites a row clears all three, so the new file is hashed again.
+  `SyncAttachments`, run by every sync:
+  - hashes files this device has but has not hashed (existing files,
+    restores, imports) before logging, so the hashes go out with its changes;
+  - uploads the blobs the space lacks, sealed like every file and named by
+    an HMAC of the hash under a key derived from the space key, so the
+    folder's host cannot test for a file it knows; equal files are one blob.
+    Files over 64 MiB stay on their device for now (each is sealed whole in
+    memory);
+  - downloads every file this device lacks, or holds older content of
+    (`local_hash` differs), as soon as its blob is there
+    (not on demand: backups made on any device stay complete), checks it
+    against the hash, and stores it as `attachments/synced/<sha256><ext>`,
+    named by content, never by ids another device chose; a blob not there
+    yet is fetched at a later sync, one that does not open is removed so a
+    device holding the file writes it again, and backups leave out an
+    attachment whose file has not arrived;
+  - deletes the files of attachments a sync removed. A trigger records the
+    path of every attachment row deleted while applying, cascades included
+    (`attachment_file_removals`, device-local); a file another attachment
+    still uses stays, here and when deleting locally.
+  Failures with files never fail the sync; they are tried again next time.
+  Blobs no attachment uses any more are left for housekeeping.
+
+**One device id per copy of the database.** An OS backup restored to a new
+phone, a cloned disk, or an older backup restored to the same phone carries
+the database and with it the device's sync id and log. Two copies writing
+under one id would replace each other's segments, and devices that applied
+the first version would never see the second. So every sync starts with a
+cheap check (`DeviceIdentity`): the space must hold nothing past this
+device's last logged segment, and its last published segment as logged.
+
+- Its own segments gone from the space (a folder cleaned up): they are
+  published again under the same id, which is safe.
+- Anything else (the space is ahead, or holds a different or damaged last
+  segment): the device takes a new id (`SyncStore.reidentify`). The old id
+  becomes a peer, read from the start like any other device, so what either
+  copy wrote under it is applied. Readers stop at a gap, so the old id's
+  log must stay unbroken: its own segments missing or damaged there are
+  written back first (content any reader may already have). From the first
+  segment another copy replaced, its logged segments are stamped again
+  under the new id (same clock times, new node; a moved change could win a
+  same-millisecond tie it lost before, accepted) and published as its first
+  segments, depending on the old id's kept ones. Field clocks are kept, so
+  nothing newer is overwritten. Before publishing, a logged segment the
+  space already holds is compared too, so a copy never writes over another
+  copy's segment; a segment written but not marked published (a sync cut
+  short) is recognized as its own.
+
+The old id's record stays in the space as a device last seen before the
+split; the Sync settings can offer to forget devices not seen for a long
+time. Pruning must drop a segment from `sync_log` when it removes it from
+the space, so a pruned segment is never taken for one a copy replaced:
+`dropLogThrough` does so, and the missing-segment check starts at the first
+segment still logged.
+
+### 6. Version skew
+
+Ops name columns and tables, so they survive schema changes. A device on an
+older app version parks (`sync_parked`) what it cannot store: an unknown
+table, an unknown column, or a value of the wrong type or that a column's
+converter does not know (a new enum value, which the converter would
+otherwise read as its fallback). An insert missing a required column is
+parked whole; otherwise only the unreadable fields are, and the rest
+applies. An update to a row the device has never received waits in the same
+place for its insert. Parked changes are retried on every sync, so an app
+update applies them. `space.json` will carry a log format version; a segment
+in a newer format (`SyncFormatException`) stops sync until the app is
+updated.
+
+### 7. Encryption and pairing
+
+Every file in a sync space is encrypted, also on a self-hosted server: a
+"self-hosted" folder often sits on someone else's cloud, and it keeps a later
+hosted option able to store data it cannot read.
+
+- Creating a space generates a random 256-bit **sync key** (`SyncKey`).
+  Files use XChaCha20-Poly1305 with a random 24-byte nonce per file, through
+  the pure-Dart `cryptography` package (allowed in the F-Droid build). A
+  sealed file is `TZS` + a format byte, the nonce, the ciphertext and the tag.
+  The space id and the file's path are authenticated with it
+  (`SpaceCipher`), so a file copied over another (an old segment in place of
+  a new one) or from another space does not open.
+- The key's text form is `TZ1-` and Crockford base32 in groups of five, with
+  a two-byte checksum so a typo is caught before the key is tried; case,
+  spaces, dashes and O/I/L for 0/1 are forgiven. The QR code carries the
+  same text.
+- A second device joins by choosing the same folder or WebDAV account and
+  **asking to join through it** (pairing): nothing to type or scan.
+  1. The new device writes `pairing/<id>/request.json`: its name, an
+     ephemeral X25519 public key and a commitment to a random nonce.
+  2. A member (any device in the space, showing its join requests) answers
+     with its own X25519 key and nonce, once per request.
+  3. The new device takes the first answer and reveals its nonce. Both show
+     a six-digit code hashed from both keys and both nonces.
+  4. When the person sees the same code on both and approves on the member,
+     the member seals the space key for the new device (X25519, HKDF-SHA256
+     over the transcript, XChaCha20-Poly1305 with the transcript as
+     associated data). The new device opens the space with it and joins.
+  The folder's host can read and replace these files, so the code is what
+  makes pairing safe. The new device commits to its nonce, name and
+  platform before it sees an answer, and a member holds that commitment
+  before it picks its own nonce, so each side's random part is fixed before
+  a party in the middle must commit to its own: the two codes it produces
+  match only by chance (one in a million, each try needing the person to
+  approve), and the person sees codes that differ. A low-order X25519 key
+  is refused. Each member declines in its own file, so only the chosen
+  member's answer settles a request. Requests are answered for 15
+  minutes; request folders older than a day are removed by members. The
+  pairing files are the only plain files besides `space.json`, and hold the
+  asking device's name but no data. Protocol: `domain/sync/pairing.dart`;
+  files: `SpacePairing`; use cases: `RequestToJoin`, `ListJoinRequests`,
+  `AnswerJoinRequest`.
+- Scanning a QR code or pasting the key as text stays as the fallback, for
+  a device joining when no other is at hand (`JoinSyncSpace`). The key
+  reaches `JoinSyncSpace` the same way however it came (see **The key as a
+  QR code** below).
+  `space.json` holds a sealed known value, so a wrong key fails at once and
+  joining with it changes nothing.
+- The key is stored in the platform keystore (Keychain / Android Keystore /
+  desktop secure storage) behind the `SecretStore` port, one entry per space,
+  and never in the database, backups or logs (`KeystoreSecretStore`, over
+  `flutter_secure_storage`). On iOS it is `…ThisDeviceOnly`, so it stays
+  out of backups; macOS uses the login keychain (the data protection
+  keychain needs development signing); an Android key that no longer opens (an app
+  backup restored onto another phone) reads as absent. Either way a restored
+  device reports a missing key and joins again. `sync_state` keeps the space id
+  and the device's name (schema v27 recreated the never-used v26
+  `sync_state` with these columns and the location). Settings can show it
+  again as a QR code or text, with a prompt to save it: losing every device and
+  the key means the space cannot be read.
+
+### 8. Transports
+
+A transport lists, reads, writes (temporary name plus rename) and deletes
+files in the space.
+
+- **Folder.** iOS uses a bookmark from the folder-backup picker, with
+  coordinated reads and writes that download files a provider has evicted
+  (iCloud Drive placeholders are listed under their real names). Android uses
+  the folder-backup picker's persisted Storage Access Framework tree URI.
+  Both run natively behind the `app.cleartray/sync_folder` channel
+  (`ChannelSyncStorage`). Desktops read and write with `dart:io`
+  (`IoSyncStorage`); macOS keeps the sandboxed folder as a security-scoped
+  bookmark (`app.cleartray/folder_grant`), Windows and Linux as a path.
+  Intended for Syncthing, Nextcloud desktop clients, and iCloud Drive between
+  Apple devices.
+
+  A `SyncLocation` (`lib/core/sync_location.dart`) records how this device
+  reaches its space and is kept in `sync_state`; `SyncLocations` opens it as
+  `SyncStorage`. Paths are plain `/`-separated names (no `..`, no hidden
+  names), checked in Dart and natively. Hidden files are never listed, so
+  temporary files of this app and of folder tools stay invisible. A grant
+  that stops working (folder moved or deleted, permission revoked) raises
+  `SyncLocationUnavailable`: the person chooses the folder again. Folder
+  backup may share the same grant, so leaving sync releases it only when
+  backup does not use it.
+- **Local Wi-Fi.** Trayzero on macOS, iOS, or Android hosts a dedicated space
+  in its app data. Android and iOS can join on the same local network. The host
+  advertises a stable ID through Bonjour or Android Network Service Discovery,
+  and clients resolve that ID again after their cached address fails. The
+  pairing QR supplies a direct private IPv4 address when discovery is blocked.
+  On phones, **Show a QR code** starts hosting and **Scan a QR code** joins an
+  existing host.
+
+  Pairing uses a versioned QR carrying the host ID, local endpoint, server
+  certificate fingerprint and a short-lived invitation. The client pins the
+  certificate before sending the invitation. An authorized exchange returns
+  the space key and a separate revocable credential for that peer. The
+  credential and space key live in the platform keystore. The same encrypted
+  space format, atomic file operations and merge rules apply. Each client joins
+  by merging existing data. The QR can also update the endpoint for an
+  existing peer, after authenticating the same host and space.
+  The client remembers the last address used for a successful Wi-Fi sync.
+  QR recovery saves the address that answered the paired credential, including
+  an address found through Bonjour if the QR address has gone stale.
+
+  The Mac listens while Trayzero is running. A phone listens on its Wi-Fi
+  address while Trayzero is open in the foreground. Leaving the foreground
+  stops its listener and advertisement. Reopening the app keeps the same
+  host identity and paired devices. Other phones join this host one at a
+  time and can sync with it independently. Remote log and attachment writes
+  schedule a coalesced sync on the host. Clients can keep editing while the
+  host is unavailable. The transport uses one active space per device, as
+  folder sync does.
+- **Bluetooth fallback.** The Mac can advertise a BLE service for Android and
+  iOS clients. The phone's in-app scanner accepts the Mac's pairing QR, including
+  the Bluetooth-only format. A BLE characteristic supplies the L2CAP channel
+  number. The phone relays the same pinned TLS connection through Bluetooth
+  when Wi-Fi is unavailable. On iOS, Local Network access is used for Wi-Fi and
+  Bluetooth permission is requested from the pairing or sync repair screen.
+  When Wi-Fi discovery fails, a paired client first asks the Mac for its
+  current address over the authenticated Bluetooth relay. It verifies the
+  same certificate pin when it tries that address over Wi-Fi. Hosts without
+  address lookup and networks without a direct route still support Bluetooth
+  sync.
+- **WebDAV (planned).** URL, user name and app password (in the keystore). `PROPFIND` to
+  list, `GET`, `PUT` to a temporary name, then `MOVE`. Works with Nextcloud,
+  ownCloud, Synology, and other WebDAV servers, and connects iPhone and
+  Android without a folder tool.
+
+Out of scope for now: Dropbox, Google Drive and OneDrive APIs (OAuth client
+registration and provider review) and a Trayzero-hosted relay.
+Each would be another transport over the same space format.
+
+**When sync runs:** on launch and resume, after local changes (debounced, five
+seconds, one-minute maximum as in ADR 0006), every five minutes for other
+devices' changes, on pull to refresh, and from **Sync now**, only while the
+app is in front (`SyncController`, started from `main` on every platform).
+One sync runs at a time; a request during one gets one more right after it.
+A change notice that only a sync's own writes caused starts nothing: the
+debounce checks for changes not yet in the space (`hasLocalChanges`). No
+background service; a best-effort background refresh can be added later per
+platform.
+
+**The key as a QR code.** "Show sync key" shows the key's text form as a QR
+code beside the text (above it on a phone), and a joining device can scan it
+instead of typing: "Use a sync key instead" offers **Scan QR code** next to
+the field. The code holds the key text and nothing else (`SyncKeyQr`), so
+what is scanned goes through `SyncKey.parse` like typed text, with the same
+checksum, and then through `JoinSyncSpace`; a code that is not a key is
+reported and scanning goes on. The code is a secret like the text: the sheet
+keeps the warning, the QR is dark on a light plate whatever the theme (so it
+scans in dark mode), and the screen reader announces "QR code of your sync
+key" without the key.
+
+*Choice of scanner.* The F-Droid build cannot carry Google ML Kit or Play
+Services, which rules out `mobile_scanner` (ML Kit on Android, and on iOS in
+the versions that support it) and `google_mlkit_*`. The code is drawn with
+`qr` (pure Dart, BSD, maintained by the Dart team's `kevmoo`) and read with
+`qr_code_dart_scan` (MIT, 0.14.0, 2026-08): the Flutter team's `camera`
+plugin for the preview and frames (AndroidX CameraX on Android, AVFoundation
+on iOS: Apache/BSD, no Google Play dependency), and `qr_code_dart_decoder`
+over `zxing_lib`, a pure-Dart port of ZXing (Apache 2.0), decoding in an
+isolate. Nothing native beyond `camera` is added, no network, and no frame
+leaves the device or is kept. Audio is not requested (`enableAudio: false`).
+`flutter_zxing` (FFI to zxing-cpp, native build) was the alternative: it
+needs the same `camera` plugin and adds a C++ toolchain to every build for
+nothing this screen needs. The decoder is slower than ML Kit, which suits a
+code scanned once. Scanning is offered on Android and iOS, where `camera`
+works (`cameraScanningAvailable`); macOS, Windows and Linux show the typed
+field only, and a device without a camera, or one where access was refused,
+is told so and goes back to typing.
+
+*Permissions.* Android already declares `CAMERA` (photo attachments), and the
+`camera` plugin's manifest adds nothing the app does not already hold except
+the legacy `WRITE_EXTERNAL_STORAGE` for API 28 and below, which is
+removed in the app's manifest. iOS already had `NSCameraUsageDescription`;
+its text now also names scanning the sync key. The permission is asked for
+when the scanner opens, never earlier. `camera` also declares
+`android.hardware.camera.any` as required; that is not a regression, since
+the `CAMERA` permission the app already held implies the same requirement
+for Play's device filtering.
+
+*Toolchain.* `camera` 0.12.2 needs Dart 3.12 and Flutter 3.44, so the
+environment floors are `^3.12.0` / `>=3.44.0`. CI and the F-Droid recipe's
+`submodules/flutter` already pin Flutter 3.44.0, so nothing else moves.
+
+### 9. Joining with existing data
+
+When a device that holds data of its own joins a space, by approval or by
+key, it asks first, before any request is made: **Merge** (the default) or
+**Replace this device's data**. A device without data of its own is not asked
+(`SyncStore.holdsData`: anything in a synced table but the contexts every
+install is seeded with).
+
+- **Merge** (`JoinMode.merge`): this device's rows are added as changes.
+  Rows with the same ids (e.g. both devices restored one backup) merge;
+  separately created Items stay separate, and contexts and tags merge by
+  name.
+- **Replace** (`JoinMode.replace`): this device's synced data is discarded
+  and the space's state loaded in its place. Nothing of what is discarded
+  reaches the space.
+
+Restoring a backup on a synced device writes its rows as new changes, so they
+reach every device. The restore screen says so.
+
+**Replace, step by step** (`JoinSyncSpace`). The destructive part is one
+database transaction, and everything that can fail comes before it:
+
+1. The person picks Replace and confirms a dialog that says what goes (items,
+   projects, contexts, tags, attachments), what stays (settings, reminder
+   preferences, calendar choices) and where the backup will go. The
+   confirmation button is the destructive one. Nothing is changed.
+2. The key arrives (approval) or is entered, and the space is opened with it.
+3. The space is **read**: the best snapshot if the device must or should
+   start from one (`SnapshotStarter`, as for any new device), then the
+   segments after it. `SpaceNotReadyYet` when other devices removed segments
+   and no snapshot stands for them yet (try again later), and
+   `NothingToReplaceWith` when the space holds no changes at all, so a
+   freshly created, never synced space cannot empty a device. Nothing is
+   changed.
+4. The **backup** (`SafetyBackup`, through the `backUp` callback), as late as
+   possible so it holds what is there when the removal starts. With automatic
+   folder backups on, a complete backup is written to that folder, silently
+   (Restore from the folder lists it with the others); otherwise the existing
+   export flow runs: the share sheet on phones, the save dialog on desktop.
+   A share sheet or dialog closed without saving (`BackupNotSaved`), or any
+   failure, stops here and nothing is changed; the approval flow asks again
+   at the next poll, because the key stays granted until the request is
+   finished. The sheet's result is only as reliable as the platform's: where
+   it cannot tell whether the person saved (some platforms report no status),
+   the dialog has said that Trayzero opens the sheet for exactly that.
+   Folder backups keep ten snapshots, so the safety backup rotates out after
+   many later changes; the join screen tells the person where it went and
+   to keep it.
+5. The key is stored, then `SyncStore.enableReplacing` runs **one
+   transaction**. First it checks that nothing changed since the backup: a
+   hash of every synced table (`SyncStore.contentFingerprint`, over row
+   contents in a fixed order, not timestamps), taken just before the backup,
+   must equal the hash inside the transaction, else `LocalDataChanged` and
+   nothing is changed (try again for a new backup). Then it inserts the sync
+   state, removes every row of every
+   synced table and all sync bookkeeping (`LocalDataEraser`, with capture
+   paused, so no delete is logged), and applies the snapshot and segments
+   exactly as a first sync does (`exchange`). Nothing is enqueued from what
+   was here: its ids may or may not exist in the space, and neither matters.
+6. Device effects run on what changed: reminders of removed items are
+   cancelled and those of the space's items armed (`ApplySyncEffects`, as
+   after any sync). The calendar mirror, widgets and folder backup follow
+   the database change streams, as after any sync.
+
+**Interruption.** The transaction is the only moment data changes, so there is
+no half-replaced state to recover from: a crash, a kill or an error before
+the commit rolls back to the device exactly as it was, with sync off, and the
+person can try again (the key stored just before is removed again; one left
+behind by a crash opens nothing without the state that names it). After the commit the device is a member
+holding the space's data, and the next sync carries on as for any device.
+What remains is recovered like anything else: reminders by the launch re-arm
+(`SyncResult.effectsFailed` says the same), and the files of attachments
+whose rows were removed are deleted by the next sync from a list the
+database keeps (`attachment_file_removals`), while the space's files are
+fetched. The backup, taken before, holds the discarded attachments' bytes.
+There is no state in which the old data is gone and the new is not there:
+the commit is both.
+
+**What stays.** Only the synced tables are emptied. `calendar_mirrors`,
+import history, SharedPreferences (appearance, backup
+folder, reminder and Today settings), scheduled notifications (until the
+re-arm replaces them) and the device's own notification and calendar
+permissions are not touched. Events in the device calendar that belonged to
+removed items are cleaned up by the calendar mirror like those of items a
+remote delete removed. Widget receipts refer to items with a cascading foreign
+key, the only device-local table with a foreign key into a synced one
+(`calendar_mirrors` and `import_batches` have none), so deleting the items
+would silently drop them: `LocalDataEraser` sets them aside and puts back
+those whose item exists once the space's data is loaded, in the same
+transaction. Receipts of items the space does not have go with their items.
+
+**Limits.** The backup is taken before the removal, not inside the
+transaction, and the share sheet can stay open for minutes while
+notification actions and widgets write in the background. The fingerprint
+check above turns such an edit into a refusal rather than a loss: the
+person starts again and gets a new backup. The check covers the synced
+tables; attachment files on disk are not hashed. A very large
+space is read and applied in memory and one transaction, as a first sync is.
+
+### 10. Settings
+
+A **Sync** page under More → Data: set up or join a space, the transport and
+location, this device's name, other devices with last-seen times, last sync
+and errors with repair actions (choose the folder again, check the WebDAV
+password), **Sync now**, show sync key, and leave the space (keeps local data,
+stops syncing). Localized in every shipped language with large-text layouts,
+like ADR 0006.
+
+**Renaming.** The name is edited from the Sync page at any time
+(`SyncController.rename`). It is trimmed, must not be blank and is cut at
+`syncDeviceNameMaxLength` (40) characters, the limit of the name field when
+joining too (`cleanDeviceName`). It is stored in `sync_state` at once and
+reaches the space with the device's record: `RunSync` rewrites the record
+when the name differs from the one it holds, so the rename starts a sync, and
+a space that cannot be reached now gets the name at the next successful
+sync. Other devices list the new name once they read the record.
+
+Leaving goes through `SyncController`, so it never overlaps a sync: one last
+sync sends edits not yet out (leaving goes ahead if it fails), then
+`LeaveSyncSpace` removes the sync state, log, peers and clocks in one
+transaction, so capture stops at once, forgets the key and gives up the
+folder grant. A grant is shared with folder backups when both use the
+same folder: leaving keeps it while backups use it, and backups (changing
+folder, restoring) keep it while sync uses it (`syncHoldsFolderProvider`).
+
+### 11. Housekeeping
+
+Without it the bookkeeping grows with the history, not the data. A sync
+runs housekeeping at its first run after launch and hourly after that
+(`SyncHousekeeping`, run by `RunSync` after publishing), reading every other
+device's record. Each step is safe to repeat or to skip, so a failure
+or a closed app only leaves work for next time, and no failure fails the sync.
+
+**What a device record says.** Besides its name and last-seen time, each
+`device.tzdev` carries how far the device has read (`applied`, the last
+segment of each other device, and `appliedClocks`, the stamp of the last
+change in that segment) and the last of its own segments it has
+`published`, and `forgotten`: for each device, the newest stamp among the
+deleted rows this device has forgotten (see below). The record is written after the segments, so a reader who sees
+`published: n` finds segments up to n (or on their way through a folder
+tool).
+
+**Who counts.** `PeerProgress` is the one place that reads these records. A
+device seen within 90 days is *live* and holds back whatever it has not yet
+read. A device silent longer stops holding anything back; when it returns it
+reads what is still there, or starts from a snapshot (§12). A device that is
+in the space (it has a directory) but whose record is missing or damaged
+holds everything back, because nothing is known about it; it stops when its
+record is readable again. The one case that never recovers is a device that
+died before writing any record, and it keeps this device's housekeeping off
+until the space's devices are tidied (forgetting a device is a later
+feature).
+
+**Deleted rows.** `sync_rows` keeps one row per synced row. Live rows keep
+theirs forever: their field clocks decide later edits, and they are bounded
+by the data. A deleted row's state (the tombstone) exists to refuse later
+edits and older inserts, and is forgotten once nothing of that kind can still
+arrive (`PeerProgress.settles`): every live device has read the delete, which
+needs its `appliedClocks` entry for the deleting device to reach the delete's
+stamp, and this device has applied every segment each live device had
+published, so any change made there before it read the delete is already
+here and lost. A device records this stamp per peer in `sync_peers.applied_hlc`
+(schema v29), which works because a device's stamps rise from segment to
+segment. A device silent for 90 days that comes back is told by the others'
+records to start from a snapshot (§12), so it does not send changes to rows
+whose delete is gone; a change it published anyway waits in `sync_parked`
+(harmless, never applied). The forgotten stamps are kept in
+`sync_state.forgotten`.
+
+### 12. Snapshots and pruning
+
+**Why.** Without them the space grows with the history, and a device that
+joins must read every segment ever written. A *snapshot* is one device's
+merged state at a moment, so everything before it can go.
+
+**Contents.** `snapshot-<n>.tzsnap` (`SyncSnapshot`, sealed like every file)
+holds, for every row, an insert op plus one update op per later field stamp
+(so the field clocks survive), deleted rows as delete ops (their tombstones),
+the ops parked on this device, `covers` (the last segment of every device,
+its own included, that it has read) and `clocks` (the stamp of the last
+change in each). It is written from a transaction in which nothing local
+waits to be logged, so `covers[self]` is the last segment of this device. A
+link whose key merging duplicates moved is written under the key it was sent
+with (`AliasMoves`), so a device that holds it by that key keeps it.
+
+**When one is written** (`SnapshotPolicy.shouldWrite`): when segments were
+removed and no snapshot in the space covers them, or when every 50 segments
+(`defaultEvery`) were logged beyond the newest snapshot that a device wrote
+and this device has read to at least as far. The device's record names the
+newest one (`snapshot`: its number and `covers`); an older one of its own is
+removed once the record names a newer.
+
+**Removing segments** (`SnapshotPolicy.removableThrough`). A device removes
+its own segments up to the lowest of: the last it published; one before the
+newest it logged (log numbering continues from it); what every live device's
+record says it has read (`applied[self]`); and what every snapshot written by
+a live device covers of this device. Zero when a record is missing or
+damaged, or no snapshot exists. Order, so a reader never meets a file the
+record does not explain: drop the rows from `sync_log`, write the record
+(`pruned` says how far), delete the files.
+
+**Starting from a snapshot.** A device adopts one (`SnapshotStarter`,
+`SnapshotLoader`) when it is *stale* (a peer's `pruned` is past what it has
+read, or a peer forgot deletes it has not read, below), or when one saves at
+least `every` segments of reading. Adoption is always a *rebase*, never a
+fast forward, because the tombstones that would reveal a delete may have been
+forgotten. A snapshot is the truth only for what it has read, so a row this
+device holds with state is removed only if the snapshot lacks it and the
+snapshot has read the stamp that created it (`clocks` of the creating device
+reaches the row's stamp). A row created beyond that, on this device or on
+another one the snapshot is behind on, stays with all its changes and
+unpublished ops. The rows the snapshot deletes, and the rows it lacks that it
+has read, go, and this device's unpublished ops on them are dropped. Deletes
+win over edits (§3), also over edits made later: an edit to a row someone
+deleted cannot be told from one made by a device that never saw the delete,
+and once the delete is forgotten nothing could place it. Parked ops and peer
+positions are replaced by the snapshot's; segments after `covers` are then
+read as usual. A device that joins reads the best snapshot, then
+what follows it.
+
+**The 90-day rule, and why no clock decides who starts over.** A device
+whose record is older than 90 days stops holding anything back, and the
+others may then forget deletes it has not read. It cannot be left to the
+returning device to notice it was away: its own clock may be anything. Instead
+every device that forgets deleted rows records, in `forgotten`, the newest
+stamp forgotten per device (HLC stamps, which are comparable whatever the
+clocks said). A device that has read data starts from a snapshot when some
+record's `forgotten` names a stamp beyond what it has read of that device
+(`PeerProgress.forgottenBeyond`, checked in `SnapshotStarter`), or when
+segments it needs were removed (`pruned`). Both signals come from what the
+others wrote, not from the device's own idea of the date. A device that has
+read nothing yet has nothing that could come back, so it is not held to this.
+No released build has sync, so every device in a space writes `forgotten`
+from the first release; there is no mixed-version case to gate.
+The snapshot it starts from must itself know every such delete: its `clocks`
+must reach the forgotten stamps, else the next one is tried.
+
+To make sure one exists, a device that is about to forget deletes while a
+device that is not live is in the space first writes a snapshot of its whole
+state, unless its newest snapshot already covers everything it has read and
+logged; when it cannot (local changes wait to be logged) it forgets nothing
+yet. The rare window between forgetting and writing the record is harmless:
+a returning device may publish a change that parks on the others, and it
+starts over at its next sync.
+
+**A peer whose record cannot be read** says nothing of what it removed or
+forgot. Reading never goes on across a gap in a device's segments
+(`segmentsAfter` stops at the first missing number, and `exchange` applies a
+device's segments strictly in order), so no delete is skipped; the device
+only cannot catch up on that peer. `SnapshotStarter` reports `awaiting` when
+such a peer has removed segments the device has not read, and the device
+starts over as soon as the record, or a snapshot, can be read. A row whose
+delete sits in the gap stays until then; changes the device publishes for it
+park on the others (harmless).
+
+A non-stale adoption (one done only to save reading) is refused when the
+snapshot is behind what this device has read of some device.
+
+**Limits.** A snapshot is built and read whole in memory (the app's data is
+small; attachment files are not in it). A device that is in the space but
+never wrote a record keeps housekeeping off until it is removed (a later
+feature). A returning device can still publish a change for a row whose
+delete was forgotten in the moment before the forgetting device's record
+was written; it parks on the others (harmless, never applied) and the device
+starts over at its next sync.
+
+**Batched first drain.** `OutboxDrain` takes at most `drainBatch` (1000)
+outbox entries per segment, and `RunSync` publishes one logged segment at a
+time, so the first sync of a large database neither builds one huge segment
+nor holds them all.
+
+**Tests.** `test/domain/sync/snapshot_policy_test.dart`,
+`sync_snapshot_test.dart`, `test/application/sync_snapshots_test.dart`
+(pruning, silent and unknown devices, late joiner, joiner with data, away
+device, restored copy), and two convergence families with random edits: one
+with a snapshot every 3 segments and one where a device edits offline for
+120 steps while the others' clocks run 100 days on.
+
+### 13. Unused blobs
+
+A blob is `blobs/<HMAC of the content hash>`. `BlobPruner`, run by
+housekeeping, removes one only when all hold: no attachment row names its
+hash and no change waits in `sync_parked`; this device has applied everything
+every device in the space has published (`PeerProgress.hasReadEverything`),
+so any row that exists anywhere is already here; and this device has seen it
+unreferenced, with those two true each time, for 14 days
+(`sync_blob_candidates`, device-local, cleared on leaving). A run that
+cannot judge removes nothing and notes nothing new, but looks at what is
+named: a blob found named drops out of the list, and its period starts over
+when it is next seen unused. So the period can finish in a space where this
+device is often behind, and a blob named at any run in between does not
+count. The grace period covers a device that uploaded a blob before its row was published. A removal
+that proves wrong is repaired by the existing paths: the device holding the
+file uploads the blob again, one without it asks again at its next sync.
+
+## Consequences
+
+- Task data can now leave the device, but only, encrypted, to storage the user
+  chose. The privacy policy, store listings, site and the App Store privacy
+  answers must change wording ("no cloud sync" becomes "optional end-to-end
+  encrypted sync through your own folder or WebDAV server; Trayzero runs no
+  sync server"). App Store privacy "data collected" stays "none": Trayzero
+  receives nothing.
+- Schema v26 adds the sync tables and triggers. Phase 2 adds
+  `attachments.content_hash` and `file_extension` and the device-local
+  `attachment_file_removals` (schema v28); backups do not carry them. Schema
+  v29 adds `sync_peers.applied_hlc` and the device-local
+  `sync_blob_candidates` (§11, §13).
+- A column added to a synced table syncs automatically; a new table must be
+  declared synced or device-local in `SyncSchema`.
+- Older-schema migration fixtures built from a fresh database must drop the
+  sync engine first (`test/support/pre_sync_schema.dart`): its triggers name
+  columns those fixtures remove.
+- Recurrence successors get deterministic ids for every user, synced or not.
+  Completing a reopened repeating Item again keeps the occurrence the first
+  completion created instead of adding a second one.
+- Duplicate contexts and tags that sync merges keep the lowest id; restore
+  and upgrades keep the most-used context.
+- Calendar publishing stays per device. Two devices that both publish to
+  calendars that the user's account also syncs will show each event twice; the
+  calendar settings recommend publishing from one device.
+- `plan.md`'s Supabase / PowerSync sync plan is superseded.
+
+## Rejected alternatives
+
+- **Supabase or PowerSync with readable data on a server.** Breaks the privacy
+  promise and needs a hosted service.
+- **CloudKit on Apple, Google Drive app folder on Android.** Two islands; does
+  not connect an iPhone to an Android phone; CloudKit has no F-Droid or
+  desktop Linux/Windows path.
+- **cr-sqlite or Automerge as the engine.** Native extensions or a parallel
+  document model alongside Drift, with little benefit over per-field
+  last-writer-wins for a task list.
+- **One shared database or JSON file in the folder.** Folder tools create
+  conflict copies when two devices write one file; per-device logs avoid it.
+- **Repeated backup + "merge restore".** No deletions, no per-field merge, and
+  manual.
+- **Unencrypted sync files.** Simpler pairing, but a self-hosted folder is often
+  a third-party cloud, and a later hosted option would hold readable data.
+
+## Validation
+
+- **Convergence property tests:** three to five simulated devices with an
+  in-memory transport make random edits, deletes, reorders, completions of
+  repeating Items and duplicate contexts and tags, then exchange logs in
+  random order and with random delays. Every device must end with identical
+  synced tables, no parked ops left, and invariants holding.
+- Triggers skip device-local columns and are reinstalled when they differ
+  from the schema; every foreign key between synced tables is declared as a
+  reference with the same action.
+- Version-skew test: ops with unknown columns, tables and enum values park and
+  apply after a simulated upgrade.
+- Crypto: wrong key fails cleanly; tampered or truncated files are rejected,
+  never partly applied.
+- Transport tests against a local folder and a WebDAV server in CI (e.g. a
+  container), including interrupted writes and missing files.
+- Real devices: an iPhone and an Android phone through Nextcloud WebDAV and
+  Syncthing; iPhone and Mac through iCloud Drive; edits offline on both, then
+  reconnect. Follow AGENTS.md: preserve existing app data on physical devices
+  and use disposable emulators/simulators for destructive cases.
+
+## Rollout
+
+1. **Engine (done, 2026-12-06).** Schema v26, generated capture triggers,
+   outbox drain, HLC, apply with parking, causal delivery, reference repair,
+   duplicate merging with forwarding addresses, deterministic recurrence
+   successors, the space layout over a `SyncStorage` port with an in-memory
+   implementation, and the `EnableSync` / `RunSync` use cases. No UI or
+   providers yet. Code: `lib/domain/sync`, `lib/data/sync`,
+   `lib/application/sync`, `lib/core/sync_storage.dart`. Tests:
+   `test/domain/sync`, `test/data/sync` (scenarios and a randomized
+   three-device convergence test).
+2. Folder transport, encryption codec, `space.json` and `device.json`,
+   pairing, Sync settings and providers. Also:
+   - device effects after apply (§4), driven by `SyncChanges`;
+   - attachment files (`content_hash`, schema v28) and cleanup of files whose
+     rows a sync removed (done);
+   - housekeeping: forgetting deleted rows (§11), snapshots and pruning of
+     published segments and of `sync_log` (§12), unused blobs (§13), all
+     done;
+   - one device id per copy of the database (§5, done);
+   - providers, keystore, leaving, and sync triggers (§7, §8, §10, done);
+   - Sync settings page (§10, done; `lib/features/sync`), shown by default.
+     Release builds can hide it with `--dart-define=TRAYZERO_SYNC_PREVIEW=false`.
+     Choosing a folder decides: an empty one starts a space, one in use
+     asks to join by code. The key as a QR code, shown and scanned (done,
+     §7); **Replace this device's data** when joining (done, §9); a device's
+     name can be changed after joining (done, §10);
+   - batch the first drain after turning sync on (done, §2, §12).
+3. Local Wi-Fi with macOS, iOS, and Android hosting and mobile QR joining.
+   macOS hosts can also provide the Bluetooth fallback.
+4. WebDAV transport.
+5. Copy changes (privacy policy, listings, site), then release.

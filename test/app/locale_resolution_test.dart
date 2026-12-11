@@ -15,11 +15,16 @@ void main() {
       );
     });
 
-    test('selects Polish for a device set to Polish (Poland)', () {
+    test('skips Polish and uses the next supported device language', () {
       expect(
-        resolveAppLocale(const [Locale('pl', 'PL'), Locale('en')]),
-        const Locale('pl'),
+        resolveAppLocale(const [Locale('pl', 'PL'), Locale('de')]),
+        const Locale('de'),
       );
+      expect(resolveAppLocale(const [Locale('pl', 'PL')]), const Locale('en'));
     });
+  });
+
+  test('a saved Polish override falls back to the device language', () {
+    expect(localeFromTag('pl'), isNull);
   });
 }

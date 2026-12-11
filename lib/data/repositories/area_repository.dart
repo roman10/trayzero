@@ -9,10 +9,15 @@ class AreaRepository {
   AreaRepository(this._db);
   final AppDatabase _db;
 
+  SimpleSelectStatement<$AreasTable, AreaRow> get _all =>
+      _db.select(_db.areas)..orderBy([(t) => OrderingTerm.asc(t.name)]);
+
+  /// One-shot [watchAll].
+  Future<List<Area>> all() async =>
+      [for (final r in await _all.get()) r.toEntity()];
+
   Stream<List<Area>> watchAll() {
-    final query = _db.select(_db.areas)
-      ..orderBy([(t) => OrderingTerm.asc(t.name)]);
-    return query
+    return _all
         .watch()
         .distinctRows()
         .map((rows) => rows.map((r) => r.toEntity()).toList());

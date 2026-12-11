@@ -52,12 +52,37 @@ Use these terms exactly; they match the code.
   deferred Next Actions, and Projects with waiting or scheduled work count
   as moving; only active Projects without movement need repair.
 - **Attachment** — a file/link attached to an Item.
+- **AI assistant** — an app such as Claude Code that reads lists, captures
+  to the Inbox and, where allowed, asks to change Items through the Mac app
+  (ADR 0023). `addedBy` on an Item or Project names the assistant that added
+  it; null means the person did.
+- **Assistant review** — the changes an AI assistant asked for, waiting in a
+  panel beside the page. Each is a **proposal** the person accepts or
+  declines; nothing is written before that.
 - **Recurrence / RecurrenceRule / RecurrencePolicy** — repeating actions.
   `Recurrence` is the cadence (`daily`/`weekly`/`monthly`/`yearly`); the rule
   carries interval, end condition (until date / count), and structured
   patterns (by-weekday, monthly Nth-weekday). On completion a recurring Item
   is cloned with shifted dates by the policy.
 - **Energy** — `low` / `medium` / `high`, for filtering "what can I do now".
+- **Sync space** — a folder or WebDAV location the user chose, shared by
+  their devices (ADR 0020). Each device publishes its changes there as
+  numbered **segments** of **sync changes** (`SyncOp`: an insert, update or
+  delete of one row, stamped with a hybrid logical clock, `Hlc`). Fields
+  merge by stamp; a delete wins over edits. Trayzero runs no sync server.
+- **Join request / pairing code** — how a device joins a sync space without
+  typing its key: it asks through the shared folder, a device already in the
+  space (a **member**) answers, both show the same six-digit **pairing
+  code**, and approving on the member hands the key over sealed.
+- **AI assistant** — an AI app (Claude Code, Codex, …) the person approved to
+  use Trayzero on this computer (ADR 0023). It reads only through
+  `AssistantLibrary` and writes only through `AssistantWrites`.
+- **Hidden Area** — an Area no AI assistant can see, with everything in it.
+  An Item in a hidden Project is hidden whatever its own Area. Hidden answers
+  like unknown. Device-local, as are **Include notes** and the activity log.
+- **Activity** — what AI assistants read and changed on this computer in the
+  last 30 days, with Undo for what they changed. Changes made **without
+  asking** (unattended) exist only with a saved Undo.
 
 The five GTD steps structure the UX: **Capture → Clarify → Organize →
 Reflect → Engage**.

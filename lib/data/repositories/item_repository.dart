@@ -5,10 +5,11 @@ import '../../core/home_widget_bridge.dart';
 import '../../core/search_text.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/item_invariants.dart';
+import '../../domain/sectioned_list.dart';
 import '../../domain/today_focus.dart';
 import '../db/database.dart';
 import '../mappers.dart';
-import 'reference_section_repository.dart';
+import 'list_section_repository.dart';
 import '../db/distinct_rows.dart';
 
 typedef ReferenceDetach = ({
@@ -16,6 +17,17 @@ typedef ReferenceDetach = ({
   String projectId,
   String? sectionId,
   DateTime detachedAt,
+});
+
+/// Where an Item is, without its text (see [ItemRepository.places]).
+typedef ItemPlace = ({
+  String id,
+  ItemStatus status,
+  bool open,
+  String? areaId,
+  String? projectId,
+  String? sectionId,
+  String? contextId,
 });
 
 class ItemRepository {
@@ -29,9 +41,16 @@ class ItemRepository {
   static const _widgetCaptureTie =
       "CASE WHEN id GLOB 'widget-capture-*' THEN rowid END";
 
-  Future<Item> saveReferenceFiling(Item item, String? sectionId, {String? newSection}) =>
+  /// Saves [item] filed in section [sectionId] of [list], or in a new
+  /// section named [newSection]; null for neither files it in no section.
+  Future<Item> saveSectionFiling(
+    Item item,
+    SectionedList list,
+    String? sectionId, {
+    String? newSection,
+  }) =>
       _db.transaction(() async {
-        final sections = ReferenceSectionRepository(_db);
+        final sections = ListSectionRepository(_db, list);
         final saved = await saveEdit(item);
         final destination = newSection == null ? sectionId : await sections.create(newSection);
         await sections.file(item.id, destination);
@@ -285,6 +304,23 @@ class ItemRepository {
         .distinct();
   }
 
+  /// How many open (not completed) Items are in each status: the length of
+  /// [watchByStatus] without reading a row. Only statuses that have Items
+  /// appear.
+  Stream<Map<ItemStatus, int>> watchOpenCountsByStatus() {
+    final count = _db.items.id.count();
+    final query = _db.selectOnly(_db.items)
+      ..addColumns([_db.items.status, count])
+      ..where(_db.items.completedAt.isNull())
+      ..groupBy([_db.items.status]);
+    return query.watch().map((rows) {
+      return {
+        for (final row in rows)
+          row.readWithConverter(_db.items.status)!: row.read(count) ?? 0,
+      };
+    }).distinctDeep();
+  }
+
   /// Everything the user has captured and kept, done items included: not
   /// trashed and not a project's umbrella row. Used to judge whether there is
   /// enough data to be worth backing up (ADR 0013).
@@ -362,6 +398,29 @@ class ItemRepository {
     return row?.toEntity();
   }
 
+  /// The items among [ids] that exist, by id: one query per 500 ids.
+  Future<Map<String, Item>> getByIds(Iterable<String> ids) async {
+    final all = ids.toSet().toList();
+    final found = <String, Item>{};
+    // Stay within SQLite's parameter limit on older devices.
+    for (var start = 0; start < all.length; start += 500) {
+      final chunk = all.skip(start).take(500);
+      final rows = await (_db.select(
+        _db.items,
+      )..where((t) => t.id.isIn(chunk))).get();
+      for (final row in rows) {
+        found[row.id] = row.toEntity();
+      }
+    }
+    return found;
+  }
+
+  // Escape LIKE metacharacters so titles and queries are compared literally.
+  String _searchNeedle(String query) => normalizeForSearch(query)
+      .replaceAll('!', '!!')
+      .replaceAll('%', '!%')
+      .replaceAll('_', '!_');
+
   /// Builds the search select. Matches against the pre-normalised
   /// [Items.searchText] (folded title+notes) so search is accent- and
   /// case-insensitive across scripts; the query is folded through the same
@@ -376,10 +435,10 @@ class ItemRepository {
     String query, {
     Iterable<String> tagIds = const [],
   }) {
-    final pattern = '%${normalizeForSearch(query)}%';
+    final pattern = '%${_searchNeedle(query)}%';
     return _db.select(_db.items)
       ..where((t) {
-        Expression<bool> matches = t.searchText.like(pattern);
+        Expression<bool> matches = t.searchText.like(pattern, escapeChar: '!');
         if (tagIds.isNotEmpty) {
           matches = matches |
               t.id.isInQuery(
@@ -417,6 +476,40 @@ class ItemRepository {
         .map((rows) => rows.map((r) => r.toEntity()).toList());
   }
 
+  /// Bounded search for the command palette. Apply its default filters
+  /// before the limit, including hiding captures represented by Projects.
+  Stream<List<Item>> watchSearchPreview(
+    String query, {
+    required int limit,
+    required Set<String> matchingProjectIds,
+    Iterable<String> tagIds = const [],
+  }) {
+    if (query.trim().isEmpty) return Stream.value(const []);
+    final needle = _searchNeedle(query);
+    final select = _searchQuery(query, tagIds: tagIds)
+      ..where((t) => t.status.equals(ItemStatus.done.name).not())
+      ..orderBy([
+        (t) => OrderingTerm.desc(t.searchText.like('$needle\n%', escapeChar: '!')),
+        (t) => OrderingTerm.desc(t.searchText.like('$needle%', escapeChar: '!')),
+        (t) => OrderingTerm.desc(t.updatedAt),
+        (t) => OrderingTerm.asc(t.id),
+      ])
+      ..limit(limit);
+    if (matchingProjectIds.isNotEmpty) {
+      select.where((t) {
+        final representedByProject =
+            t.status.equals(ItemStatus.project.name) &
+            t.projectId.isNotNull() &
+            t.projectId.isIn(matchingProjectIds);
+        return representedByProject.not();
+      });
+    }
+    return select
+        .watch()
+        .distinctRows()
+        .map((rows) => rows.map((row) => row.toEntity()).toList());
+  }
+
   /// Browse one project, or a context (including unassigned) across projects.
   /// With [anyContext], every non-trashed item, for filters applied afterwards.
   Stream<List<Item>> watchSearchScope({
@@ -440,11 +533,13 @@ class ItemRepository {
 
   /// Inserts or saves an ordinary edit of [item].
   ///
-  /// An existing row keeps its stored Today focus: callers save from an
-  /// in-memory copy (an open edit screen, a list snapshot) that may predate a
-  /// star tapped elsewhere, so `focusedAt` is written only by [setFocusedAt].
-  /// The one exception is the focus invariant — moving the row to a status
-  /// that cannot hold focus still clears it. A new row is inserted whole.
+  /// An existing row keeps its stored Today focus and Today place: callers
+  /// save from an in-memory copy (an open edit screen, a list snapshot) that
+  /// may predate a star tapped or a drag elsewhere, so `focusedAt` is written
+  /// only by [setFocusedAt] and `focusRank` only by [setFocusedAt] and
+  /// [setFocusRanks]. The one exception is the focus invariant — moving the
+  /// row to a status that cannot hold focus still clears it. A new row is
+  /// inserted whole.
   Future<void> upsert(Item item) async {
     final row = enforceItemInvariants(item);
     final companion = row.toCompanion();
@@ -456,18 +551,25 @@ class ItemRepository {
             focusedAt: canHoldFocus(row.status)
                 ? const Value.absent()
                 : const Value(null),
+            focusRank: const Value.absent(),
           ),
         ),
       );
-      // A section only means something while the item is Reference. Drop the
-      // filing on leaving so coming back later does not resurrect it. Trash
-      // keeps it so Undo restores the item to its section; the purge removes
-      // it with the row.
-      if (row.status != ItemStatus.reference &&
-          row.status != ItemStatus.trashed) {
-        await (_db.delete(_db.referenceFilings)
-              ..where((f) => f.itemId.equals(row.id)))
-            .go();
+      // A Reference or Someday section only means something while the item
+      // is in that list. Drop the filing on leaving so coming back later does
+      // not resurrect it. Trash keeps it so Undo restores the item to its
+      // section; the purge removes it with the row.
+      if (row.status != ItemStatus.trashed) {
+        if (row.status != ItemStatus.reference) {
+          await (_db.delete(_db.referenceFilings)
+                ..where((f) => f.itemId.equals(row.id)))
+              .go();
+        }
+        if (row.status != ItemStatus.someday) {
+          await (_db.delete(_db.somedayFilings)
+                ..where((f) => f.itemId.equals(row.id)))
+              .go();
+        }
       }
     });
   }
@@ -559,7 +661,14 @@ class ItemRepository {
   /// state, not an edit, so it neither reorders lists nor counts as Project
   /// activity. A non-null stamp only lands on statuses that can hold focus,
   /// so a stale tap on an Item filed to Someday meanwhile is a no-op.
-  Future<void> setFocusedAt(Map<String, DateTime?> updates) async {
+  ///
+  /// [resetRank] also clears each Item's manual Today place (ADR 0021), so a
+  /// fresh star joins the end of Today. Without it the place is kept: an
+  /// Undo that restores an earlier stamp puts the Item back where it was.
+  Future<void> setFocusedAt(
+    Map<String, DateTime?> updates, {
+    bool resetRank = false,
+  }) async {
     if (updates.isEmpty) return;
     final focusable = ItemStatus.values
         .where(canHoldFocus)
@@ -569,10 +678,30 @@ class ItemRepository {
       for (final MapEntry(key: id, value: at) in updates.entries) {
         b.update(
           _db.items,
-          ItemsCompanion(focusedAt: Value(at)),
+          ItemsCompanion(
+            focusedAt: Value(at),
+            focusRank: resetRank ? const Value(null) : const Value.absent(),
+          ),
           where: (t) => at == null
               ? t.id.equals(id)
               : t.id.equals(id) & t.status.isIn(focusable),
+        );
+      }
+    });
+  }
+
+  /// Saves the user's manual Today order (ADR 0021): each id gets its index
+  /// in [orderedIds] as its place. Like [setFocusedAt] it writes one
+  /// non-invariant column and does not stamp `updatedAt`, since the order of
+  /// Today is daily planning state, not an edit.
+  Future<void> setFocusRanks(List<String> orderedIds) async {
+    if (orderedIds.isEmpty) return;
+    await _db.batch((b) {
+      for (final (rank, id) in orderedIds.indexed) {
+        b.update(
+          _db.items,
+          ItemsCompanion(focusRank: Value(rank)),
+          where: (t) => t.id.equals(id),
         );
       }
     });
@@ -582,6 +711,9 @@ class ItemRepository {
   /// carry-over stays visible, plus those completed since [since] for the
   /// "done today" count. Older done rows keep their stamp for Undo but are
   /// excluded so the stream does not grow with history.
+  ///
+  /// In Today order (ADR 0021): Items the user placed by dragging first, by
+  /// place, then the rest in the order they were starred.
   Stream<List<Item>> watchFocused({required DateTime since}) =>
       _focusedItems(since).watch().distinctRows().map(
         (rows) => rows.map((r) => r.toEntity()).toList(),
@@ -604,6 +736,9 @@ class ItemRepository {
             (t.completedAt.isNull() | t.completedAt.isBiggerOrEqualValue(since)),
       )
       ..orderBy([
+        // Unranked last, spelled portably (no NULLS LAST).
+        (t) => OrderingTerm.asc(t.focusRank.isNull()),
+        (t) => OrderingTerm.asc(t.focusRank),
         (t) => OrderingTerm.asc(t.focusedAt),
         (t) => OrderingTerm.asc(t.createdAt),
         (t) => OrderingTerm.asc(t.rowId),
@@ -655,6 +790,38 @@ class ItemRepository {
       }
       return result;
     }).distinctDeep();
+  }
+
+  /// Where every Item is, in any status, or every Item of [projectId]. Reads
+  /// no titles or notes, so it stays light on a large database.
+  Future<List<ItemPlace>> places({String? projectId}) async {
+    final items = _db.items;
+    final query = _db.selectOnly(items)
+      ..addColumns([
+        items.id,
+        items.status,
+        items.completedAt,
+        items.areaId,
+        items.projectId,
+        items.sectionId,
+        items.contextId,
+      ]);
+    if (projectId != null) query.where(items.projectId.equals(projectId));
+    return [
+      for (final row in await query.get())
+        (
+          id: row.read(items.id)!,
+          status: row.readWithConverter(items.status)!,
+          // As in [watchForProject].
+          open:
+              row.read(items.completedAt) == null &&
+              row.readWithConverter(items.status) != ItemStatus.trashed,
+          areaId: row.read(items.areaId),
+          projectId: row.read(items.projectId),
+          sectionId: row.read(items.sectionId),
+          contextId: row.read(items.contextId),
+        ),
+    ];
   }
 
   /// Deletes the row. Its tag links cascade; deleting them explicitly too
@@ -734,7 +901,14 @@ class ItemRepository {
         current.status == ItemStatus.project) {
       return null;
     }
-    final successor = successorOf(current);
+    final planned = successorOf(current);
+    // Successor ids are derived from the completed Item (ADR 0020), so a
+    // completion after a reopen finds the occurrence the first one created.
+    // That occurrence may have become real work: keep it, and report no new
+    // successor so an Undo never deletes it.
+    final successor = planned == null || await getById(planned.id) != null
+        ? null
+        : planned;
     await markCompleted(id, now);
     if (successor != null) {
       await upsert(successor);
@@ -970,10 +1144,11 @@ class ItemRepository {
   /// Rows that should survive an export/import round trip. Completed items
   /// are user history, so they belong in backups; trashed items remain
   /// excluded because every user-facing surface treats trash as discarded.
-  Future<List<Item>> allRestorable() async {
-    final rows = await (_db.select(_db.items)
-          ..where((t) => t.status.equals(ItemStatus.trashed.name).not()))
-        .get();
-    return rows.map((r) => r.toEntity()).toList();
+  Future<List<Item>> allRestorable({bool includeTrash = false}) async {
+    final query = _db.select(_db.items);
+    if (!includeTrash) {
+      query.where((t) => t.status.equals(ItemStatus.trashed.name).not());
+    }
+    return [for (final r in await query.get()) r.toEntity()];
   }
 }

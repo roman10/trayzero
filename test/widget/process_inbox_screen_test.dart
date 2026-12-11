@@ -46,6 +46,17 @@ Future<void> _tapStep(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
+/// Opens the Calendar picker on the item's own date and keeps it
+/// (issue #16): OK on the date, then OK on the time unless [allDay].
+Future<void> _keepDateOnCalendar(
+  WidgetTester tester, {
+  bool allDay = false,
+}) async {
+  await _tapStep(tester, find.text('Schedule on the calendar'));
+  await _tapStep(tester, find.text('OK'));
+  if (!allDay) await _tapStep(tester, find.text('OK'));
+}
+
 Future<void> _reachTimingStep(WidgetTester tester) async {
   for (final label in [
     'Yes — there is something to do',
@@ -372,7 +383,7 @@ void main() {
     await pumpApp(tester, const ProcessInboxScreen(), env: env);
     await tester.pumpAndSettle();
     await _reachTimingStep(tester);
-    await _tapStep(tester, find.textContaining('On calendar'));
+    await _keepDateOnCalendar(tester);
 
     final toggle = find.byKey(const Key('process-appointment-switch'));
     expect(toggle, findsOneWidget);
@@ -400,7 +411,7 @@ void main() {
     await pumpApp(tester, const ProcessInboxScreen(), env: env);
     await tester.pumpAndSettle();
     await _reachTimingStep(tester);
-    await _tapStep(tester, find.textContaining('On calendar'));
+    await _keepDateOnCalendar(tester);
 
     final toggle = find.byKey(const Key('process-all-day-switch'));
     expect(toggle, findsOneWidget);
@@ -435,7 +446,7 @@ void main() {
       await tester.pumpAndSettle();
       await _reachTimingStep(tester);
 
-      await _tapStep(tester, find.textContaining('On calendar'));
+      await _keepDateOnCalendar(tester);
       expect(find.text('Add details'), findsOneWidget);
       expect(find.text('Every 2 weeks'), findsOneWidget);
       final estimate = find.widgetWithText(ChoiceChip, '45 min');
@@ -458,6 +469,114 @@ void main() {
       expect(restored.timeEstimateMinutes, 45);
     },
   );
+
+  testWidgets('An imported date is the deadline of Available now (#16)', (
+    tester,
+  ) async {
+    final due = DateTime(2026, 5, 22, 14);
+    await items.upsert(
+      anItem(id: 'a', title: 'Submit VAT return').copyWith(dueAt: due),
+    );
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+
+    // No separate one-tap Calendar choice for the date.
+    expect(find.textContaining('On calendar'), findsNothing);
+    expect(find.text('Due by Fri, May 22'), findsOneWidget);
+    await _tapStep(tester, find.text('Available now'));
+    await _tapStep(tester, find.text('File as next action'));
+
+    final filed = (await items.getById('a'))!;
+    expect(filed.status, ItemStatus.nextAction);
+    expect(filed.dueAt, due);
+  });
+
+  testWidgets('Available now shows no deadline line without a date', (
+    tester,
+  ) async {
+    await items.upsert(anItem(id: 'a', title: 'Draft slides'));
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+
+    expect(find.text('Available now'), findsOneWidget);
+    expect(find.textContaining('Due by'), findsNothing);
+  });
+
+  testWidgets('A changed Calendar date asks for a repeat and drops the old', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(id: 'a', title: 'Call the venue').copyWith(
+        dueAt: DateTime(2026, 5, 22, 14),
+        recurrence: Recurrence.weekly,
+      ),
+    );
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+
+    await _tapStep(tester, find.text('Schedule on the calendar'));
+    // The picker opens on the imported day.
+    await _tapStep(tester, find.text('25'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text("Doesn't repeat"));
+    await _tapStep(tester, find.text('File to calendar'));
+
+    final filed = (await items.getById('a'))!;
+    expect(filed.status, ItemStatus.calendar);
+    expect(filed.dueAt, DateTime(2026, 5, 25, 14));
+    expect(filed.recurrence, isNull);
+  });
+
+  testWidgets('An all-day date stays all day on the Calendar', (tester) async {
+    final day = DateTime(2026, 5, 22);
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Bank holiday',
+      ).copyWith(dueAt: day, isAllDay: true),
+    );
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+
+    await _keepDateOnCalendar(tester, allDay: true);
+    await _tapStep(tester, find.text('File to calendar'));
+
+    final filed = (await items.getById('a'))!;
+    expect(filed.status, ItemStatus.calendar);
+    expect(filed.dueAt, day);
+    expect(filed.isAllDay, isTrue);
+  });
+
+  testWidgets('Defer cannot pick a start date past the deadline', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Submit VAT return',
+      ).copyWith(dueAt: DateTime(2026, 5, 20, 14)),
+    );
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+
+    await _tapStep(tester, find.text('Defer until a date'));
+    await _tapStep(tester, find.text('21'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text("Doesn't repeat"));
+    await _tapStep(tester, find.text('File as next action'));
+
+    final filed = (await items.getById('a'))!;
+    // 21 is past the deadline, so the tap left today's date selected.
+    final now = env.clock.now();
+    expect(filed.deferUntil, DateTime(now.year, now.month, now.day));
+    expect(filed.dueAt, DateTime(2026, 5, 20, 14));
+  });
 
   testWidgets('Clarify adds a deadline and time estimate to a Next Action', (
     tester,
@@ -551,7 +670,7 @@ void main() {
     await pumpApp(tester, const ProcessInboxScreen(), env: env);
     await tester.pumpAndSettle();
     await _reachTimingStep(tester);
-    await _tapStep(tester, find.textContaining('On calendar'));
+    await _keepDateOnCalendar(tester);
     expect(find.text("Doesn't repeat"), findsOneWidget);
     await _tapStep(tester, find.byTooltip('Previous step'));
     await _tapStep(tester, find.textContaining('Start on'));

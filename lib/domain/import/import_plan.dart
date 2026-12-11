@@ -159,6 +159,7 @@ final class ImportedItem {
     this.createdAt,
     this.updatedAt,
     this.completedAt,
+    this.warnings = const {},
   });
 
   final String title;
@@ -186,6 +187,11 @@ final class ImportedItem {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final DateTime? completedAt;
+
+  /// What the preview reports about this task alone (a date kept as text, a
+  /// repeat kept in notes, …), so leaving the task out of the import also
+  /// leaves its warnings out of the counts (issue #10).
+  final Map<ImportWarning, int> warnings;
 }
 
 /// How a Mindwtr file was written; the same stable task IDs apply to both.
@@ -216,6 +222,23 @@ final class MindwtrImportDetails {
   final List<String> archived;
   final List<String> cancelled;
   final List<String> oneTime;
+
+  /// These details with [oneTime] narrowed to [items]: the tasks whose
+  /// repeat was kept in notes, the only ones the parser lists there.
+  MindwtrImportDetails forItems(Iterable<ImportedItem> items) =>
+      MindwtrImportDetails(
+        sourceRows: sourceRows,
+        text: text,
+        format: format,
+        alreadyImported: alreadyImported,
+        repeatedRows: repeatedRows,
+        archived: archived,
+        cancelled: cancelled,
+        oneTime: [
+          for (final i in items)
+            if (i.warnings.containsKey(ImportWarning.repeatInNotes)) i.title,
+        ],
+      );
 }
 
 final class ImportPlan {
@@ -223,11 +246,11 @@ final class ImportPlan {
     required this.source,
     required this.projects,
     required this.items,
-    required this.warnings,
+    required Map<ImportWarning, int> warnings,
     this.areas = const [],
     this.fingerprint,
     this.mindwtrDetails,
-  });
+  }) : fileWarnings = warnings;
 
   /// Source and input content hash, attached by the application decoder.
   final String? fingerprint;
@@ -235,7 +258,20 @@ final class ImportPlan {
   final ImportSourceApp source;
   final List<ImportedProject> projects;
   final List<ImportedItem> items;
-  final Map<ImportWarning, int> warnings;
+
+  /// Warnings about the file rather than one of [items]: rows that never
+  /// became tasks (skipped, unreadable) and Project-level notes. Passed to
+  /// the constructor as `warnings`; each item carries its own.
+  final Map<ImportWarning, int> fileWarnings;
+
+  /// Every warning the preview reports: [fileWarnings] plus each item's.
+  Map<ImportWarning, int> get warnings {
+    final total = {...fileWarnings};
+    for (final item in items) {
+      item.warnings.forEach(total.tally);
+    }
+    return Map.unmodifiable(total);
+  }
 
   /// Area names to create even when no project or task refers to them.
   final List<String> areas;
@@ -255,10 +291,11 @@ final class ImportPlanBuilder {
   final _areas = <String>{};
   final _warnings = <ImportWarning, int>{};
 
-  void warn(ImportWarning warning, [int count = 1]) {
-    if (count <= 0) return;
-    _warnings.update(warning, (n) => n + count, ifAbsent: () => count);
-  }
+  /// Counts a warning about the file as a whole, such as a skipped row.
+  /// A warning about a task that is added goes in its
+  /// [ImportedItem.warnings] instead, so the checklist can leave it out.
+  void warn(ImportWarning warning, [int count = 1]) =>
+      _warnings.tally(warning, count);
 
   /// Registers a Project and returns the canonical title items must use.
   /// [sections] are appended to the Project's sections, merged by name.
@@ -333,6 +370,14 @@ final class ImportPlanBuilder {
     areas: List.unmodifiable(_areas),
     warnings: Map.unmodifiable(_warnings),
   );
+}
+
+extension ImportWarningTally on Map<ImportWarning, int> {
+  /// Adds [count] (when positive) to [warning]'s count.
+  void tally(ImportWarning warning, [int count = 1]) {
+    if (count <= 0) return;
+    update(warning, (n) => n + count, ifAbsent: () => count);
+  }
 }
 
 /// Joins non-empty note parts with blank lines; null when nothing remains.

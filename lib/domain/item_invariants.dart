@@ -25,6 +25,50 @@ Item changeItemStatus(Item item, ItemStatus status, {DateTime? dueAt}) {
   );
 }
 
+/// Takes a Calendar item off the calendar (issue #18): it becomes a Next
+/// action with no date. Everything that only means something on a scheduled
+/// item goes with the date — All day, Just show up, and the repeat, which
+/// with no date to advance would silently end the series on completion.
+/// [restoreSchedule] undoes it.
+Item unscheduleCalendarItem(Item item) {
+  assert(item.status == ItemStatus.calendar);
+  return enforceItemInvariants(
+    item.copyWith(
+      status: ItemStatus.nextAction,
+      clearDueAt: true,
+      isAllDay: false,
+      isAppointment: false,
+      clearRecurrence: true,
+      recurrenceInterval: 1,
+    ),
+  );
+}
+
+/// Puts back on [current] what [unscheduleCalendarItem] took from [before],
+/// leaving every other field as it is now, so edits made since are kept.
+Item restoreSchedule(Item current, Item before) => enforceItemInvariants(
+  current.copyWith(
+    status: before.status,
+    dueAt: before.dueAt,
+    clearDueAt: before.dueAt == null,
+    clearDeferUntil: true,
+    isAllDay: before.isAllDay,
+    isAppointment: before.isAppointment,
+    recurrence: before.recurrence,
+    clearRecurrence: before.recurrence == null,
+    recurrenceInterval: before.recurrenceInterval,
+    recurrenceUntil: before.recurrenceUntil,
+    clearRecurrenceUntil: before.recurrenceUntil == null,
+    recurrenceCount: before.recurrenceCount,
+    clearRecurrenceCount: before.recurrenceCount == null,
+    recurrenceDoneCount: before.recurrenceDoneCount,
+    recurrenceByWeekdays: before.recurrenceByWeekdays,
+    recurrenceMonthlyWeek: before.recurrenceMonthlyWeek,
+    recurrenceMonthlyWeekday: before.recurrenceMonthlyWeekday,
+    clearRecurrenceMonthlyNth: before.recurrenceMonthlyWeek == null,
+  ),
+);
+
 /// Every persistence invariant, applied at the write chokepoints
 /// (`ItemRepository.upsert`, `SaveItem`, reminder re-arm). Adds the Today
 /// focus rule (ADR 0007): moving an Item to Inbox, Someday, Reference, Trash,

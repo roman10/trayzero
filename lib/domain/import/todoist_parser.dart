@@ -25,7 +25,9 @@ ImportPlan parseTodoist(
     recognized = true;
     _parseProject(builder, table, todoistProjectName(file.name), now);
   }
-  if (!recognized) throw const ImportFormatException(ImportFailure.unrecognized);
+  if (!recognized) {
+    throw const ImportFormatException(ImportFailure.unrecognized);
+  }
   return builder.build(ImportSourceApp.todoist);
 }
 
@@ -52,6 +54,7 @@ class _Task {
   DateTime? deferUntil;
   ImportedRepeat? repeat;
   int? minutes;
+  final warnings = <ImportWarning, int>{};
 }
 
 void _parseProject(
@@ -108,20 +111,20 @@ void _parseProject(
       task.section = section;
     } else if (section != null) {
       task.notes.add('Section: $section');
-      builder.warn(ImportWarning.sectionsInNotes);
+      task.warnings.tally(ImportWarning.sectionsInNotes);
     }
     final indent = int.tryParse(table.cell(row, 'INDENT')) ?? 1;
     final parent = indent > 1 ? parents[indent - 1] : null;
     if (parent != null) {
       task.notes.add('Subtask of: $parent');
-      builder.warn(ImportWarning.subtasksFlattened);
+      task.warnings.tally(ImportWarning.subtasksFlattened);
     }
     parents
       ..removeWhere((level, _) => level >= indent)
       ..[indent] = title;
     task.priority = table.cell(row, 'PRIORITY');
     task.assigned = table.cell(row, 'RESPONSIBLE').isNotEmpty;
-    _readDates(builder, table, row, task, now);
+    _readDates(table, row, task, now);
     final duration = table.cell(row, 'DURATION');
     if (duration.isNotEmpty && duration.toLowerCase() != 'none') {
       task.minutes = parseMinutes(duration);
@@ -132,7 +135,7 @@ void _parseProject(
   final project = inProject
       ? builder.project(projectName, sections: sections)
       : null;
-  _countPriorities(builder, tasks);
+  _countPriorities(tasks);
   for (final t in tasks) {
     builder.add(
       ImportedItem(
@@ -146,18 +149,13 @@ void _parseProject(
         deferUntil: t.deferUntil,
         timeEstimateMinutes: t.minutes,
         repeat: t.repeat,
+        warnings: t.warnings,
       ),
     );
   }
 }
 
-void _readDates(
-  ImportPlanBuilder builder,
-  CsvTable table,
-  List<String> row,
-  _Task task,
-  DateTime now,
-) {
+void _readDates(CsvTable table, List<String> row, _Task task, DateTime now) {
   final dateText = table.cell(row, 'DATE');
   final deadlineText = table.cell(row, 'DEADLINE');
   DateTime? deadline;
@@ -165,7 +163,7 @@ void _readDates(
     deadline = parseExportDate(deadlineText, now: now);
     if (deadline == null) {
       task.notes.add('Deadline: $deadlineText');
-      builder.warn(ImportWarning.unparsedDate);
+      task.warnings.tally(ImportWarning.unparsedDate);
     }
   }
   DateTime? date;
@@ -188,7 +186,7 @@ void _readDates(
       if (date == null) {
         final repeating = dateText.toLowerCase().contains('every');
         task.notes.add('${repeating ? 'Repeats' : 'Date'}: $dateText');
-        builder.warn(
+        task.warnings.tally(
           repeating ? ImportWarning.repeatInNotes : ImportWarning.unparsedDate,
         );
       }
@@ -206,7 +204,7 @@ void _readDates(
 /// Counts tasks with an assignee or a priority, neither of which Trayzero
 /// has. Todoist's priority numbering is not stable across export versions,
 /// so the unprioritized value is taken to be the most common one.
-void _countPriorities(ImportPlanBuilder builder, List<_Task> tasks) {
+void _countPriorities(List<_Task> tasks) {
   final counts = <String, int>{};
   for (final t in tasks) {
     final p = t.priority;
@@ -218,9 +216,12 @@ void _countPriorities(ImportPlanBuilder builder, List<_Task> tasks) {
       ? null
       : counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
   bool prioritized(_Task t) =>
-      counts.length > 1 && (t.priority ?? '').isNotEmpty && t.priority != common;
-  builder.warn(
-    ImportWarning.notImported,
-    tasks.where((t) => t.assigned || prioritized(t)).length,
-  );
+      counts.length > 1 &&
+      (t.priority ?? '').isNotEmpty &&
+      t.priority != common;
+  for (final t in tasks) {
+    if (t.assigned || prioritized(t)) {
+      t.warnings.tally(ImportWarning.notImported);
+    }
+  }
 }

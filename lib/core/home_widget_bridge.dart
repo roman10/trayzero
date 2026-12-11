@@ -17,6 +17,9 @@ abstract class HomeWidgetBridge {
   /// when native storage already holds [size].
   Future<void> publishWidgetTextSize(WidgetTextSize size);
 
+  /// Shares the clock toggle with the Android home-screen widgets.
+  Future<void> publishWidgetClock(bool enabled);
+
   /// Emits `cleartray://` links from widget taps, the Quick Settings tile,
   /// launcher shortcuts, and App Intents (e.g. `cleartray://capture`,
   /// `cleartray://today`). Cold-launch and warm-launch links both come

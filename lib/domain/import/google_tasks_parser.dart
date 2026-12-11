@@ -47,13 +47,14 @@ ImportPlan parseGoogleTasks(String text, {required DateTime now}) {
         continue;
       }
       final notes = <String?>[string(task['notes'])];
+      final warnings = <ImportWarning, int>{};
       final meta = <String>[];
       final listName = string(list['title']);
       if (listName != null) meta.add('List: $listName');
       final parent = titles[string(task['parent'])];
       if (parent != null) {
         meta.add('Subtask of: $parent');
-        builder.warn(ImportWarning.subtasksFlattened);
+        warnings.tally(ImportWarning.subtasksFlattened);
       }
       if (meta.isNotEmpty) notes.add(meta.join(' · '));
       DateTime? date(Object? raw, String label) {
@@ -62,7 +63,7 @@ ImportPlan parseGoogleTasks(String text, {required DateTime now}) {
         final parsed = DateTime.tryParse(value)?.toLocal();
         if (parsed == null) {
           notes.add('$label: $value');
-          builder.warn(ImportWarning.unparsedDate);
+          warnings.tally(ImportWarning.unparsedDate);
         }
         return parsed;
       }
@@ -85,7 +86,7 @@ ImportPlan parseGoogleTasks(String text, {required DateTime now}) {
         dueDate = parseGoogleTasksDueDate(value);
         if (value != null && dueDate == null) {
           notes.add('Due: $value');
-          builder.warn(ImportWarning.unparsedDate);
+          warnings.tally(ImportWarning.unparsedDate);
         }
       }
       final due = scheduledAt ?? dueDate;
@@ -104,6 +105,7 @@ ImportPlan parseGoogleTasks(String text, {required DateTime now}) {
           createdAt: created,
           updatedAt: updated ?? created,
           completedAt: completed,
+          warnings: warnings,
         ),
       );
     }

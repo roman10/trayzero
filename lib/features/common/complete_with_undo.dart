@@ -7,6 +7,7 @@ import '../../core/haptic_feedback.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../projects/next_step_prompt_sheet.dart';
+import 'item_list_selection.dart';
 import 'play_haptic.dart';
 import 'undo_snack_bar.dart';
 
@@ -15,18 +16,44 @@ import 'undo_snack_bar.dart';
 /// the item just spawned — and restores it to the list it came from.
 ///
 /// When the item was the last open step of an active project, a sheet then
-/// asks what comes next (see [showNextStepPrompt]).
+/// asks what comes next (see [showNextStepPrompt]). A list that asks in place
+/// passes [onNeedsNextStep] instead, which gets the project and no sheet
+/// opens.
 ///
 /// [onCompleted] receives the feedback lifetime after a successful completion.
 /// It can schedule follow-up work once Undo has finished.
 ///
 /// Use this from list screens (review / engage / project detail) in place of
 /// calling `completeItemProvider` directly, so completion is never silent.
+///
+/// Beside the desktop inspector, completing the open item first moves the
+/// inspector on (see [runItemListAction]).
 Future<void> completeWithUndo(
   BuildContext context,
   WidgetRef ref,
   String itemId, {
   void Function(Future<void> settled)? onCompleted,
+  void Function(Project project)? onNeedsNextStep,
+}) => runItemListAction(
+  context,
+  ref,
+  itemId,
+  (_) => _completeWithUndo(
+    context,
+    ref,
+    itemId,
+    onCompleted: onCompleted,
+    onNeedsNextStep: onNeedsNextStep,
+  ),
+  removesItem: true,
+);
+
+Future<void> _completeWithUndo(
+  BuildContext context,
+  WidgetRef ref,
+  String itemId, {
+  void Function(Future<void> settled)? onCompleted,
+  void Function(Project project)? onNeedsNextStep,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
@@ -67,6 +94,11 @@ Future<void> completeWithUndo(
   onCompleted?.call(bar.closed.then((_) {}));
   // A recurring step just spawned its next occurrence: still an open step.
   if (completion.spawnedRecurrenceId != null) return;
+  if (onNeedsNextStep != null) {
+    final needed = await findProjectNeedingNextStep(itemId);
+    if (needed != null && context.mounted) onNeedsNextStep(needed.project);
+    return;
+  }
   closedProjectId = await promptForNextStep(
     navigator,
     route,

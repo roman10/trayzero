@@ -1,14 +1,24 @@
 import 'dart:async';
 
 import 'package:cleartray/application/automatic_folder_backup.dart';
+import 'package:cleartray/application/backup_service.dart';
 import 'package:cleartray/core/folder_backup.dart';
+
+import 'backup_files_fake.dart';
 
 /// [encodeSnapshot] without a background isolate, which never completes
 /// under fake-async widget tests and finishes too late for zero-delay settles.
 Future<EncodedSnapshot> encodeSnapshotNow(
-  Map<String, Object?> snapshot,
+  PendingBackup snapshot,
   String? known,
-) async => encodeSnapshot(snapshot, known);
+) => encodeSnapshot(snapshot, known);
+
+/// A pending backup of [content], whose attachments name their file by
+/// [PendingBackup.pathKey], read from in-memory [files].
+PendingBackup pendingBackup(
+  Map<String, Object?> content, [
+  Map<String, List<int>> files = const {},
+]) => PendingBackup(content, MemoryAttachmentReader(files));
 
 class MemoryFolderBackupPreferences implements FolderBackupPreferences {
   FolderBackupSettings settings = const FolderBackupSettings();

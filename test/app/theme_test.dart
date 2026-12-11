@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:cleartray/app/theme.dart';
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -111,5 +114,193 @@ void main() {
       }
       expect(const Color(0xFFE64A19).contrastingForeground, Colors.black);
     });
+  });
+
+  group('page transitions', () {
+    final navigator = GlobalKey<NavigatorState>();
+    late FocusNode firstFocus;
+
+    setUp(() => firstFocus = FocusNode(debugLabel: 'first page'));
+    tearDown(() => firstFocus.dispose());
+
+    Future<void> pumpApp(WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          home: Scaffold(
+            body: Focus(focusNode: firstFocus, child: const Text('First')),
+          ),
+        ),
+      );
+    }
+
+    PageRoute<void> pageRoute() => MaterialPageRoute<void>(
+      builder: (_) => const Scaffold(body: Text('Second')),
+    );
+
+    ModalRoute<dynamic> routeOf(WidgetTester tester, String text) =>
+        ModalRoute.of(tester.element(find.text(text)))!;
+
+    Finder transitionsAbove(String text) => find.ancestor(
+      of: find.text(text),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is FadeTransition ||
+            w is ScaleTransition ||
+            w is SlideTransition ||
+            w is DualTransitionBuilder,
+      ),
+    );
+
+    testWidgets(
+      'desktop pages replace each other at once, restoring focus on pop',
+      (tester) async {
+        await pumpApp(tester);
+        firstFocus.requestFocus();
+        await tester.pump();
+        expect(firstFocus.hasPrimaryFocus, isTrue);
+        final first = routeOf(tester, 'First');
+
+        unawaited(navigator.currentState!.push(pageRoute()));
+        await tester.pump();
+        final second = routeOf(tester, 'Second');
+        expect(second.transitionDuration, Duration.zero);
+        expect(second.reverseTransitionDuration, Duration.zero);
+        expect(second.animation!.status, AnimationStatus.completed);
+        expect(first.secondaryAnimation!.status, AnimationStatus.completed);
+        expect(tester.hasRunningAnimations, isFalse);
+        expect(find.text('First'), findsNothing);
+        expect(find.text('Second'), findsOneWidget);
+        expect(transitionsAbove('Second'), findsNothing);
+        expect(firstFocus.hasFocus, isFalse);
+
+        navigator.currentState!.pop();
+        await tester.pump();
+        expect(tester.hasRunningAnimations, isFalse);
+        expect(find.text('Second'), findsNothing);
+        expect(find.text('First'), findsOneWidget);
+        expect(first.isCurrent, isTrue);
+        expect(firstFocus.hasPrimaryFocus, isTrue);
+      },
+      variant: TargetPlatformVariant.desktop(),
+    );
+
+    testWidgets(
+      'desktop dialogs, sheets and menus keep their own transitions',
+      (tester) async {
+        await pumpApp(tester);
+        final context = tester.element(find.text('First'));
+
+        Future<void> expectAnimates(String text) async {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 16));
+          final route = routeOf(tester, text);
+          expect(route, isNot(isA<PageRoute<dynamic>>()));
+          expect(route.transitionDuration, greaterThan(Duration.zero));
+          expect(route.animation!.isAnimating, isTrue);
+          await tester.pumpAndSettle();
+          navigator.currentState!.pop();
+          await tester.pumpAndSettle();
+        }
+
+        unawaited(
+          showDialog<void>(
+            context: context,
+            builder: (_) => const AlertDialog(content: Text('Dialog')),
+          ),
+        );
+        await expectAnimates('Dialog');
+
+        unawaited(
+          showModalBottomSheet<void>(
+            context: context,
+            builder: (_) => const Text('Sheet'),
+          ),
+        );
+        await expectAnimates('Sheet');
+
+        unawaited(
+          showMenu<void>(
+            context: context,
+            position: const RelativeRect.fromLTRB(0, 0, 0, 0),
+            items: const [PopupMenuItem(child: Text('Menu'))],
+          ),
+        );
+        await expectAnimates('Menu');
+      },
+      variant: TargetPlatformVariant.desktop(),
+    );
+
+    // As when a deep link replaces a section's page (and its focused list)
+    // and pushes a page over it in one frame.
+    testWidgets(
+      'a desktop page keeps focus when the focused widget under it goes away '
+      'as it opens',
+      (tester) async {
+        final showFocused = ValueNotifier(true);
+        addTearDown(showFocused.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: navigator,
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: ValueListenableBuilder(
+                valueListenable: showFocused,
+                builder: (_, show, _) => show
+                    ? Focus(focusNode: firstFocus, child: const Text('First'))
+                    : const Text('First'),
+              ),
+            ),
+          ),
+        );
+        firstFocus.requestFocus();
+        await tester.pump();
+        expect(firstFocus.hasPrimaryFocus, isTrue);
+
+        showFocused.value = false;
+        unawaited(navigator.currentState!.push(pageRoute()));
+        await tester.pump();
+        final focused = FocusManager.instance.primaryFocus!.context!;
+        expect(ModalRoute.of(focused), routeOf(tester, 'Second'));
+      },
+      variant: TargetPlatformVariant.desktop(),
+    );
+
+    test('phones keep their platform page transitions', () {
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        final builders = theme.pageTransitionsTheme.builders;
+        expect(
+          builders[TargetPlatform.iOS],
+          isA<CupertinoPageTransitionsBuilder>(),
+        );
+        expect(
+          builders[TargetPlatform.android],
+          isA<ZoomPageTransitionsBuilder>(),
+        );
+      }
+    });
+
+    testWidgets(
+      'phone pages still animate in',
+      (tester) async {
+        await pumpApp(tester);
+        unawaited(navigator.currentState!.push(pageRoute()));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        final second = routeOf(tester, 'Second');
+        expect(second.transitionDuration, greaterThan(Duration.zero));
+        expect(second.animation!.isAnimating, isTrue);
+        expect(transitionsAbove('Second'), findsWidgets);
+        expect(find.text('First'), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.text('First'), findsNothing);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
   });
 }

@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/backup_files_fake.dart';
 import '../support/harness.dart';
 
 void main() {
@@ -235,7 +236,7 @@ class _BackupService extends Fake implements BackupService {
   String get suggestedFileName => 'trayzero-backup-2026-11-29T09-00-00.json';
 
   @override
-  Future<String> exportJson() async => jsonEncode({
+  Future<String> exportJson({bool includeTrash = false}) async => jsonEncode({
     'version': BackupService.formatVersion,
     'items': [
       {'id': 'portable', 'title': 'Take notes'},
@@ -243,7 +244,7 @@ class _BackupService extends Fake implements BackupService {
   });
 
   @override
-  void validate(Map<String, Object?> raw) {}
+  BackgroundRun get runInBackground => runNow;
 
   @override
   Future<int> import(Map<String, Object?> raw) async {

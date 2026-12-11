@@ -12,6 +12,17 @@ GtdContext _ctx(String id, String name, {int sortOrder = 0}) => GtdContext(
 
 void main() {
   group('planDuplicateContextMerge', () {
+    test('lowestId ignores use and sort order', () {
+      expect(
+        planDuplicateContextMerge(
+          [_ctx('b', '@home'), _ctx('a', '@home', sortOrder: 9)],
+          const {'b': 5},
+          survivor: DuplicateSurvivor.lowestId,
+        ),
+        {'b': 'a'},
+      );
+    });
+
     test('merges only names that are exactly equal once trimmed', () {
       final merges = planDuplicateContextMerge([
         _ctx('a', '@home'),

@@ -7,40 +7,53 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../application/providers.dart' show resumableWeeklyReviewProvider;
 import '../core/platform_capabilities.dart';
 import '../features/capture/capture_sheet.dart';
 import '../features/common/keyboard_shortcut_actions.dart';
-import '../features/item_edit/item_edit_screen.dart';
+import '../features/common/leave_guard.dart';
+import '../features/common/page_find_field.dart';
+import '../features/common/undo_snack_bar.dart';
 import '../features/settings/feedback_links.dart';
 import '../features/settings/settings_controller.dart';
+import '../features/search/command_palette.dart';
+import '../features/search/command_palette_controller.dart';
 import '../features/shell/app_shell.dart';
+import '../features/shell/shell_destinations.dart';
+import '../infrastructure/updates/method_channel_native_updater.dart';
 import '../l10n/gen/app_localizations.dart';
+import 'mac_menu_bar.dart';
 import 'router.dart';
 
+/// Native → Flutter commands (`AppDelegate.swift`), answered with whether
+/// Flutter ran them; and Flutter → native `closeWindow` and `showWindow`
+/// (`MainFlutterWindow.swift`).
 const _desktopCommands = MethodChannel('app.trayzero/desktop_commands');
 
-/// Flutter → native: which menu commands Flutter would currently accept, so
-/// the macOS menu can disable the rest.
-const _desktopMenuState = MethodChannel('app.trayzero/desktop_menu_state');
-
-const _macSettingsShortcut = SingleActivator(
-  LogicalKeyboardKey.comma,
-  meta: true,
-  includeRepeats: false,
-);
-const _macBackShortcut = SingleActivator(
-  LogicalKeyboardKey.bracketLeft,
-  meta: true,
-  includeRepeats: false,
-);
 const _escape = SingleActivator(LogicalKeyboardKey.escape);
-const _macSectionKeys = [
-  LogicalKeyboardKey.digit1,
-  LogicalKeyboardKey.digit2,
-  LogicalKeyboardKey.digit3,
-  LogicalKeyboardKey.digit4,
-  LogicalKeyboardKey.digit5,
-];
+
+/// Where Help › Trayzero Help goes.
+@visibleForTesting
+final trayzeroHelpUri = Uri.parse('https://trayzero.app');
+
+/// Closes the window exactly as its close button does: that hides it while
+/// the menu-bar icon is on (ADR 0024), and otherwise quits, asking the app
+/// first (see `_onExitRequested`).
+final closeWindowProvider = Provider<void Function()>(
+  (ref) =>
+      () => unawaited(_invokeWindow('closeWindow')),
+);
+
+/// Brings back a window hidden by closing it; nothing while it shows.
+Future<void> _showWindow() => _invokeWindow('showWindow');
+
+Future<void> _invokeWindow(String method) async {
+  try {
+    await _desktopCommands.invokeMethod<void>(method);
+  } on MissingPluginException {
+    // Widget tests have no native window.
+  }
+}
 
 @visibleForTesting
 final trayzeroFeedbackUri = Uri(
@@ -49,14 +62,26 @@ final trayzeroFeedbackUri = Uri(
   query: 'subject=${Uri.encodeComponent('Trayzero feedback')}',
 );
 
-enum _AppCommand { search, capture, settings }
+enum _AppCommand {
+  search,
+  capture,
+  settings,
+  palette,
+  processInbox,
+  weeklyReview,
+  newProject,
+  importData,
+  backup,
+}
 
 /// App commands are independent of the current navigation layout.
 ///
-/// On macOS the native menu (see `AppDelegate.swift`) forwards Capture,
-/// Search, Settings, Close, Back, the Go sections and Send Feedback here over
-/// `app.trayzero/desktop_commands`. Every new binding is desktop-only; phones
-/// and tablets, including iPad hardware keyboards, keep Search and Capture.
+/// On macOS this also owns the menu bar ([macMenus], a [PlatformMenuBar]):
+/// its items run the same commands as the keys below and the command
+/// palette. Native code can still send Capture, Search, Settings, Close,
+/// Back, a section and Send Feedback over `app.trayzero/desktop_commands`.
+/// Every new binding is desktop-only; phones and tablets, including iPad
+/// hardware keyboards, keep Search and Capture.
 class AppKeyboardShortcuts extends ConsumerStatefulWidget {
   const AppKeyboardShortcuts({
     required this.router,
@@ -74,9 +99,16 @@ class AppKeyboardShortcuts extends ConsumerStatefulWidget {
 
 class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
   bool _hasNativeMenu = false;
-  Map<String, String>? _menuLabels;
-  Map<String, bool>? _menuState;
+
+  /// Whether page commands, and Back, can run now: the menu bar disables
+  /// its items to match.
+  ({bool commands, bool back}) _menuState = (commands: true, back: false);
   bool _menuStateScheduled = false;
+
+  /// The menus last built, and what they were built from: the menu bar is
+  /// sent to AppKit again only when one of these changes.
+  List<PlatformMenuItem>? _menus;
+  Object? _menusKey;
   AppLifecycleListener? _exitListener;
   bool _exitBlockedBySaveError = false;
 
@@ -110,32 +142,15 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
   /// Quitting saves editor text still waiting for its debounce. Capture
   /// drafts guard themselves (see `CaptureSheet`).
   Future<AppExitResponse> _onExitRequested() async {
-    if (await ItemEditScreen.flushOpenEditors()) {
+    if (await readyToLeavePage()) {
       _exitBlockedBySaveError = false;
       return AppExitResponse.exit;
     }
-    // The editor shows the save error. A second quit is honored, so a broken
+    // The page shows the save error. A second quit is honored, so a broken
     // database can never trap the user in the app.
     if (_exitBlockedBySaveError) return AppExitResponse.exit;
     _exitBlockedBySaveError = true;
     return AppExitResponse.cancel;
-  }
-
-  void _syncMenuLabels(AppLocalizations l10n, bool referencePinned) {
-    final tabs = shellTabs(referencePinned: referencePinned);
-    final labels = {
-      'capture': l10n.capture,
-      'search': l10n.search,
-      'settings': l10n.settings,
-      'back': l10n.back,
-      for (var i = 0; i < tabs.length; i++)
-        'section${i + 1}': navTabLabel(l10n, tabs[i].labelKey),
-      'help': l10n.trayzeroHelp,
-      'feedback': '${l10n.sendFeedback}…',
-    };
-    if (mapEquals(labels, _menuLabels)) return;
-    _menuLabels = labels;
-    unawaited(_invokeNative(_desktopCommands, 'setLabels', labels));
   }
 
   void _scheduleMenuState() {
@@ -144,39 +159,125 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _menuStateScheduled = false;
       if (!mounted) return;
-      final state = {
-        'commands': _canRunPageCommand(fromMenu: true),
-        'back': widget.router.canPop(),
-      };
-      if (mapEquals(state, _menuState)) return;
-      _menuState = state;
-      unawaited(_invokeNative(_desktopMenuState, 'setState', state));
+      final state = (
+        commands: _canRunPageCommand(fromMenu: true),
+        back: widget.router.canPop(),
+      );
+      if (state == _menuState) return;
+      setState(() => _menuState = state);
     });
     // Route and focus changes do not always schedule a frame on their own.
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  Future<void> _invokeNative(
-    MethodChannel channel,
-    String method,
-    Object arguments,
-  ) async {
-    try {
-      await channel.invokeMethod<void>(method, arguments);
-    } on MissingPluginException {
-      // Widget tests have no native menu.
-    }
-  }
-
   Future<bool> _handleMenu(MethodCall call) async => switch (call.method) {
-    'search' => _dispatch(_AppCommand.search, _menuPageContext()),
-    'capture' => _dispatch(_AppCommand.capture, _menuPageContext()),
-    'settings' => _dispatch(_AppCommand.settings, _menuPageContext()),
+    'search' => _menuCommand(_AppCommand.search),
+    'capture' => _menuCommand(_AppCommand.capture),
+    'settings' => _menuCommand(_AppCommand.settings),
     'close' || 'back' => _popTopmost(),
     'section' => _selectSection(call.arguments as int, fromMenu: true),
     'feedback' => _sendFeedback(),
     _ => false,
   };
+
+  bool _menuCommand(_AppCommand command) =>
+      _dispatch(command, _menuPageContext());
+
+  /// ⌘W closes the topmost dialog or page; at a root section it closes the
+  /// window. With the window already hidden there is nothing to close, and
+  /// the page it will come back to stays.
+  void _closeWindow() {
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.hidden) {
+      return;
+    }
+    if (!_popTopmost()) ref.read(closeWindowProvider)();
+  }
+
+  Future<void> _openHelp() async {
+    try {
+      await ref.read(externalLinkLauncherProvider)(trayzeroHelpUri);
+    } catch (_) {
+      // Nothing to fall back to: the help is the website.
+    }
+  }
+
+  /// Runs [intent] on the focused widget, as its key would: the Edit menu's
+  /// items act on the focused text field or selectable text.
+  void _invokeOnFocus(Intent intent) {
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context != null) Actions.maybeInvoke(context, intent);
+  }
+
+  /// Undo in a text field is the field's; elsewhere it is the app's most
+  /// recent action that still offers Undo, as ⌘Z is (see
+  /// [AppUndoShortcuts]).
+  void _undo() {
+    if (_textFieldFocused()) {
+      _invokeOnFocus(const UndoTextIntent(SelectionChangedCause.keyboard));
+    } else {
+      undoMostRecent();
+    }
+  }
+
+  List<PlatformMenuItem> _macMenus(AppLocalizations l10n) {
+    final todayEnabled = ref.watch(todayEnabledProvider);
+    final reviewInProgress = ref.watch(resumableWeeklyReviewProvider) != null;
+    final key = (l10n, _menuState, todayEnabled, reviewInProgress);
+    if (_menus case final menus? when key == _menusKey) return menus;
+    final page = _menuState.commands;
+    // The menu bar outlives a window hidden by closing it (ADR 0024), so a
+    // command that shows something brings the window back first.
+    VoidCallback inWindow(VoidCallback run) => () {
+      unawaited(_showWindow());
+      run();
+    };
+    VoidCallback? command(_AppCommand command) =>
+        page ? inWindow(() => _menuCommand(command)) : null;
+    _menusKey = key;
+    return _menus = macMenus(
+      l10n,
+      MacMenuCommands(
+        // Sparkle shows its own window, even with ours hidden.
+        checkForUpdates: () => unawaited(const MethodChannelNativeUpdater().checkNow()),
+        settings: command(_AppCommand.settings),
+        capture: command(_AppCommand.capture),
+        processInbox: command(_AppCommand.processInbox),
+        weeklyReview: command(_AppCommand.weeklyReview),
+        newProject: command(_AppCommand.newProject),
+        importData: command(_AppCommand.importData),
+        backup: command(_AppCommand.backup),
+        closeWindow: _closeWindow,
+        undo: _undo,
+        redo: () => _invokeOnFocus(
+          const RedoTextIntent(SelectionChangedCause.keyboard),
+        ),
+        cut: () => _invokeOnFocus(
+          const CopySelectionTextIntent.cut(SelectionChangedCause.keyboard),
+        ),
+        copy: () => _invokeOnFocus(CopySelectionTextIntent.copy),
+        paste: () => _invokeOnFocus(
+          const PasteTextIntent(SelectionChangedCause.keyboard),
+        ),
+        selectAll: () => _invokeOnFocus(
+          const SelectAllTextIntent(SelectionChangedCause.keyboard),
+        ),
+        back: _menuState.back ? inWindow(_popTopmost) : null,
+        sections: [
+          for (var i = 0; i < sectionShortcutLists.length; i++)
+            page &&
+                    (sectionShortcutLists[i] != SidebarList.today ||
+                        todayEnabled)
+                ? inWindow(() => _selectSection(i + 1, fromMenu: true))
+                : null,
+        ],
+        search: command(_AppCommand.search),
+        commandPalette: command(_AppCommand.palette),
+        help: _openHelp,
+        feedback: _sendFeedback,
+      ),
+      reviewInProgress: reviewInProgress,
+    );
+  }
 
   KeyEventResult _handleKey(FocusNode _, KeyEvent event) {
     final platform = Theme.of(context).platform;
@@ -187,9 +288,13 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
       _ when captureShortcut(platform).accepts(event, keyboard) =>
         _AppCommand.capture,
       _
+          when isDesktop &&
+              commandPaletteShortcut(platform).accepts(event, keyboard) =>
+        _AppCommand.palette,
+      _
           when _isMac &&
               platform == TargetPlatform.macOS &&
-              _macSettingsShortcut.accepts(event, keyboard) =>
+              macSettingsShortcut.accepts(event, keyboard) =>
         _AppCommand.settings,
       _ => null,
     };
@@ -200,19 +305,14 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
     }
     if (!isDesktop) return KeyEventResult.ignored;
     if (_isMac && platform == TargetPlatform.macOS) {
-      for (var i = 0; i < _macSectionKeys.length; i++) {
-        final shortcut = SingleActivator(
-          _macSectionKeys[i],
-          meta: true,
-          includeRepeats: false,
-        );
-        if (shortcut.accepts(event, keyboard)) {
+      for (var i = 0; i < macSectionShortcuts.length; i++) {
+        if (macSectionShortcuts[i].accepts(event, keyboard)) {
           return _selectSection(i + 1)
               ? KeyEventResult.handled
               : KeyEventResult.ignored;
         }
       }
-      if (_macBackShortcut.accepts(event, keyboard)) {
+      if (macBackShortcut.accepts(event, keyboard)) {
         return _popTopmost() ? KeyEventResult.handled : KeyEventResult.ignored;
       }
     }
@@ -249,26 +349,24 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
     return true;
   }
 
-  /// Selects the [section]th shell tab (1-based), matching the side rail.
+  /// Opens the [section]th of [sectionShortcutLists] (1-based), whatever the
+  /// window's width.
   bool _selectSection(int section, {bool fromMenu = false}) {
     if (!_canRunPageCommand(fromMenu: fromMenu)) return false;
-    final tabs = shellTabs(
-      referencePinned: ref.read(referenceTabEnabledProvider),
-    );
-    if (section < 1 || section > tabs.length) return false;
-    unawaited(_goToTab(tabs[section - 1].path));
+    if (section < 1 || section > sectionShortcutLists.length) return false;
+    final list = sectionShortcutLists[section - 1];
+    // Today has no page while it is turned off.
+    if (list == SidebarList.today && !ref.read(todayEnabledProvider)) {
+      return false;
+    }
+    unawaited(_goToTab(sidebarListLocation(list)));
     return true;
   }
 
-  Future<void> _goToTab(String path) async {
-    final router = widget.router;
-    if (router.state.uri.toString() == path) return;
-    // Switching sections replaces the page stack without popping it, so save
-    // an open editor first, as the rail inside an item workspace does.
-    if (!await ItemEditScreen.flushOpenEditors()) return;
-    if (!mounted) return;
-    router.go(path);
-  }
+  Future<void> _goToTab(String path) =>
+      // Saves an open editor first: switching sections replaces the page
+      // stack without popping it.
+      goToDesktopTab(widget.router, path);
 
   Future<bool> _sendFeedback() async {
     final context = widget.router.routerDelegate.navigatorKey.currentContext;
@@ -307,6 +405,8 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
 
     switch (command) {
       case _AppCommand.search:
+        // A page with its own find field, such as Projects, finds there.
+        if (isDesktop && focusPageFindField()) return true;
         final canRefocus =
             current == '/search' ||
             (isDesktop && uri.queryParameters['workspace'] == 'search');
@@ -320,27 +420,59 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
           unawaited(router.push('/search'));
         }
       case _AppCommand.capture:
-        unawaited(showCaptureSheet(context));
+        // The desktop toolbar's capture field, where it is on screen.
+        if (!focusDesktopCaptureField()) unawaited(showCaptureSheet(context));
       case _AppCommand.settings:
-        // Settings is a side-rail section on desktop.
+        // Settings sits at the foot of the desktop sidebar.
         unawaited(_goToTab('/settings'));
+      case _AppCommand.palette:
+        unawaited(
+          openCommandPalette(
+            router.routerDelegate.navigatorKey.currentContext ?? context,
+            ref,
+            router: router,
+          ),
+        );
+      // The palette's own actions.
+      case _AppCommand.processInbox:
+        _runPaletteChoice(const PaletteClarifyInbox(), context);
+      case _AppCommand.weeklyReview:
+        _runPaletteChoice(const PaletteWeeklyReview(), context);
+      case _AppCommand.newProject:
+        _runPaletteChoice(const PaletteNewProject(), context);
+      // Settings pages, opened over Settings as its rows open them.
+      case _AppCommand.importData:
+        unawaited(openShellDestination(router, '/settings/import'));
+      case _AppCommand.backup:
+        unawaited(openShellDestination(router, '/settings/backup'));
     }
     return true;
   }
 
+  void _runPaletteChoice(PaletteChoice choice, BuildContext context) {
+    final router = widget.router;
+    unawaited(
+      runPaletteChoice(
+        choice,
+        router.routerDelegate.navigatorKey.currentContext ?? context,
+        ref,
+        router,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_hasNativeMenu) {
-      _syncMenuLabels(
-        AppLocalizations.of(context),
-        ref.watch(referenceTabEnabledProvider),
-      );
-    }
-    return Focus(
+    final keys = Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: _handleKey,
       child: widget.child,
+    );
+    if (!_hasNativeMenu) return keys;
+    return PlatformMenuBar(
+      menus: _macMenus(AppLocalizations.of(context)),
+      child: keys,
     );
   }
 }

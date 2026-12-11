@@ -149,6 +149,16 @@ class Items extends Table {
   /// existing Calendar item timed.
   BoolColumn get isAllDay => boolean().withDefault(const Constant(false))();
 
+  /// The user's manual place in Today (ADR 0021), lowest first. Only read
+  /// while [focusedAt] is set; a fresh star clears it so the Item joins the
+  /// end of Today. Null for every row the v29→v30 column add touches.
+  IntColumn get focusRank => integer().nullable()();
+
+  /// The AI assistant that captured the Item, by its client name ("Claude
+  /// Code"; ADR 0023 §7). Null for everything the person added. Synced, so
+  /// other devices show where an Inbox item came from.
+  TextColumn get addedBy => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -172,6 +182,9 @@ class Projects extends Table {
   /// Sequential projects surface only their first open step as a next
   /// action (see `domain/project_sequence.dart`). False = parallel.
   BoolColumn get sequential => boolean().withDefault(const Constant(false))();
+
+  /// The AI assistant that created the Project (ADR 0023 §7), or null.
+  TextColumn get addedBy => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -223,9 +236,28 @@ class Attachments extends Table {
   TextColumn get name => text().nullable()(); // optional display name
   IntColumn get sizeBytes => integer().nullable()();
   DateTimeColumn get createdAt => dateTime()();
+  // v28, device sync (ADR 0020 §5): the file's SHA-256 (hex), naming its
+  // blob in a sync space, and the extension a device stores it under. Null
+  // until a device that has the file hashes it.
+  TextColumn get contentHash => text().nullable()();
+  TextColumn get fileExtension => text().nullable()();
+  // Device-local: the SHA-256 of the file at [path], so a changed
+  // contentHash (another device's new file under the same id) is fetched.
+  TextColumn get localHash => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Files of attachments that a sync removed, waiting to be deleted from
+/// this device (ADR 0020 §5). Device-local; filled by a trigger, so rows a
+/// cascade removed are caught too.
+@DataClassName('AttachmentFileRemovalRow')
+class AttachmentFileRemovals extends Table {
+  TextColumn get path => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {path};
 }
 
 @DataClassName('ReviewRow')
@@ -331,4 +363,120 @@ class ReferenceFilings extends Table {
       text().references(ReferenceSections, #id, onDelete: KeyAction.cascade)();
   @override
   Set<Column<Object>> get primaryKey => {itemId};
+}
+
+/// Sections of the Someday / Maybe list (ADR 0025). A namespace of their
+/// own: "Books" here and "Books" in Reference are two sections. Ids are the
+/// lowercase names, as Reference's are, so two devices that name the same
+/// section meet in one row.
+@DataClassName('SomedaySectionRow')
+class SomedaySections extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// The Someday section an Item is in, if any: one per Item.
+@DataClassName('SomedayFilingRow')
+class SomedayFilings extends Table {
+  TextColumn get itemId =>
+      text().references(Items, #id, onDelete: KeyAction.cascade)();
+  TextColumn get sectionId =>
+      text().references(SomedaySections, #id, onDelete: KeyAction.cascade)();
+  @override
+  Set<Column<Object>> get primaryKey => {itemId};
+}
+
+/// AI assistant apps the person approved on this device (ADR 0023 §3).
+/// Device-local: a grant belongs to the computer whose app was approved.
+@DataClassName('AssistantClientRow')
+class AssistantClients extends Table {
+  /// The client key: `clientInfo.name` and the helper's parent executable
+  /// path, joined (see `AssistantClientKey`).
+  TextColumn get clientKey => text()();
+  TextColumn get name => text()();
+  TextColumn get parentPath => text().nullable()();
+
+  /// An `AssistantAccess` name.
+  TextColumn get access => text()();
+  DateTimeColumn get approvedAt => dateTime()();
+  DateTimeColumn get lastUsedAt => dateTime().nullable()();
+
+  /// False once the person chose not to be asked about this app's changes
+  /// (ADR 0023 §5). Every approval starts with asking.
+  BoolColumn get asksFirst => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {clientKey};
+}
+
+/// Areas the person hid from every AI assistant on this device (ADR 0023
+/// §6). No reference to `areas`: a row must outlive its Area, because what
+/// was in a deleted Area must not become visible by itself.
+@DataClassName('AssistantHiddenAreaRow')
+class AssistantHiddenAreas extends Table {
+  TextColumn get areaId => text()();
+
+  /// The Area's name, kept current by a trigger. An Area with this name
+  /// counts as hidden too, as when a restore or sync brings it back under
+  /// another id.
+  TextColumn get name => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {areaId};
+}
+
+/// The other limits on AI assistants (ADR 0023 §6), by name. Device-local.
+@DataClassName('AssistantSettingRow')
+class AssistantSettings extends Table {
+  TextColumn get name => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {name};
+}
+
+/// What AI assistants read and changed on this device (ADR 0023 §7). Kept 30
+/// days. Holds structured data; the UI puts it into words.
+@DataClassName('AssistantActivityRow')
+class AssistantActivities extends Table {
+  @override
+  String get tableName => 'assistant_activity';
+
+  IntColumn get id => integer().autoIncrement()();
+
+  /// An `AssistantClientKey` value.
+  TextColumn get clientKey => text()();
+
+  /// The MCP tool's name.
+  TextColumn get tool => text()();
+
+  /// The latest call the row stands for.
+  DateTimeColumn get at => dateTime()();
+
+  /// How many reads the row stands for.
+  IntColumn get calls => integer().withDefault(const Constant(1))();
+
+  /// An `AssistantActivityState` name.
+  TextColumn get state => text()();
+
+  /// JSON: what was asked, never what was found.
+  TextColumn get detail => text()();
+}
+
+/// What undoing an `assistant_activity` row takes, one step per change.
+/// Apart from it, so listing the activity does not read them.
+@DataClassName('AssistantUndoStepRow')
+@TableIndex(name: 'assistant_undo_steps_activity', columns: {#activityId})
+class AssistantUndoSteps extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get activityId => integer().references(
+    AssistantActivities,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+
+  /// An encoded `AssistantUndoStep`.
+  TextColumn get step => text()();
 }

@@ -7,8 +7,8 @@ import 'package:intl/intl.dart';
 
 import '../../application/providers.dart';
 import '../../core/haptic_feedback.dart';
+import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
-import '../../domain/project_movement.dart';
 import '../../domain/project_sequence.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/project_display_labels.dart';
@@ -16,42 +16,66 @@ import '../common/complete_with_undo.dart';
 import '../common/adaptive_workspace.dart';
 import '../common/error_view.dart';
 import '../common/item_card.dart';
+import '../common/leave_guard.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/play_haptic.dart';
-import '../common/undo_snack_bar.dart';
 import '../common/localized_dates.dart';
+import '../shell/desktop_toolbar.dart' show DesktopShellScope, ShellAppBar;
+import 'open_weekly_review.dart';
 import 'weekly_review_controller.dart';
+import 'weekly_review_desktop.dart';
+import 'weekly_review_labels.dart';
+import 'weekly_review_project_actions.dart';
 
-String _stepTitle(AppLocalizations l, WeeklyReviewStep step) => switch (step) {
-  WeeklyReviewStep.capture => l.reviewStep1Title,
-  WeeklyReviewStep.inbox => l.reviewStep2Title,
-  WeeklyReviewStep.actions => l.reviewStep3Title,
-  WeeklyReviewStep.waiting => l.reviewStep4Title,
-  WeeklyReviewStep.projects => l.reviewStep5Title,
-  WeeklyReviewStep.calendar => l.reviewStep6Title,
-  WeeklyReviewStep.someday => l.reviewStep7Title,
-};
-String _stepBody(AppLocalizations l, WeeklyReviewStep step) => switch (step) {
-  WeeklyReviewStep.capture => l.reviewStep1Body,
-  WeeklyReviewStep.inbox => l.reviewStep2Body,
-  WeeklyReviewStep.actions => l.reviewStep3Body,
-  WeeklyReviewStep.waiting => l.reviewStep4Body,
-  WeeklyReviewStep.projects => l.reviewStep5Body,
-  WeeklyReviewStep.calendar => l.reviewStep6Body,
-  WeeklyReviewStep.someday => l.reviewStep7Body,
-};
-
+/// The Weekly Review. On desktop, beside the sidebar with room for its step
+/// list, it shows the desktop frame (see [WeeklyReviewDesktopFrame]);
+/// otherwise the step-by-step pages.
 class WeeklyReviewScreen extends ConsumerStatefulWidget {
   const WeeklyReviewScreen({super.key});
+
   @override
   ConsumerState<WeeklyReviewScreen> createState() => _WeeklyReviewScreenState();
 }
 
 class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
-  bool _saving = false;
   bool _finished = false;
+
+  /// A step move, the finish or a fresh start is being saved.
+  bool _saving = false;
+
+  /// The capture step's lines are being saved.
   bool _capturing = false;
+
   bool get _busy => _saving || _capturing;
+
+  /// The capture step's unsent text. Held here, above the layout switch, so
+  /// resizing between the desktop frame and the step pages keeps it.
+  final _captureDraft = TextEditingController();
+
+  /// Opening another place waits for what is being saved.
+  final _leaveGuard = BusyLeaveGuard();
+
+  // [_saving] and [_capturing] change only inside setState: keep the guard
+  // in step at once, not at the next build.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _leaveGuard.busy = _busy;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    addLeaveGuard(_leaveGuard.call);
+  }
+
+  @override
+  void dispose() {
+    removeLeaveGuard(_leaveGuard.call);
+    _leaveGuard.dispose();
+    _captureDraft.dispose();
+    super.dispose();
+  }
 
   Future<void> _navigate(WeeklyReviewStep step, {bool finish = false}) async {
     if (_busy) return;
@@ -83,148 +107,237 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     }
   }
 
+  /// Starts a fresh session after a confirmation, from the desktop frame.
+  Future<void> _startOver() async {
+    if (_busy) return;
+    final l = AppLocalizations.of(context);
+    if (!await confirmWeeklyReviewStartOver(context) || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(startWeeklyReviewProvider).call(startOver: true);
+      // The controller restarts from the new session's first step.
+      ref.invalidate(weeklyReviewControllerProvider);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l.weeklyReviewActionError)));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// The step's own working content, below its heading.
+  List<Widget> _stepSlivers(WeeklyReviewStep step, {required bool compact}) => [
+    SliverList.list(
+      children: [
+        if (step == WeeklyReviewStep.capture)
+          _CapturePanel(
+            controller: _captureDraft,
+            onSavingChanged: (saving) => setState(() => _capturing = saving),
+          ),
+        if (step == WeeklyReviewStep.inbox)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: FilledButton.icon(
+              onPressed: () => context.push('/process'),
+              icon: const Icon(Icons.inbox_outlined),
+              label: Text(AppLocalizations.of(context).processInbox),
+            ),
+          ),
+        if (step == WeeklyReviewStep.projects && compact)
+          const _ProjectsPanel(),
+      ],
+    ),
+    if (step != WeeklyReviewStep.projects) _ItemsPanel(step: step),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final session = ref.watch(weeklyReviewControllerProvider);
     return PopScope(
       canPop: !_busy || _finished,
-      child: session.when(
-        loading: () => Scaffold(
-          appBar: AppBar(title: Text(l.weeklyReviewCardTitle)),
-          body: const Center(child: CircularProgressIndicator()),
-        ),
-        error: (e, st) => Scaffold(
-          appBar: AppBar(title: Text(l.weeklyReviewCardTitle)),
-          body: ErrorView(
-            error: e,
-            stackTrace: st,
-            onRetry: () => ref.invalidate(weeklyReviewControllerProvider),
-          ),
-        ),
-        data: (review) {
-          final step = review.currentStep;
-          final index = step.index;
-          final isLast = step == WeeklyReviewStep.someday;
-          return Scaffold(
-            appBar: AppBar(
-              title: Text(
-                l.reviewStepCounter(index + 1, WeeklyReviewStep.values.length),
-              ),
-            ),
-            bottomNavigationBar: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: Row(
-                  children: [
-                    if (index > 0)
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () =>
-                                  _navigate(WeeklyReviewStep.values[index - 1]),
-                        child: Text(l.back),
-                      ),
-                    const Spacer(),
-                    Flexible(
-                      child: FilledButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : () => _navigate(
-                                isLast
-                                    ? step
-                                    : WeeklyReviewStep.values[index + 1],
-                                finish: isLast,
-                              ),
-                        icon: Icon(isLast ? Icons.check : Icons.arrow_forward),
-                        label: Text(isLast ? l.finishReview : l.next),
-                      ),
-                    ),
-                  ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Beside the desktop sidebar, with room for the step list, the
+          // review is a desktop page in the shell's bar. Otherwise it is the
+          // step-by-step pages.
+          final inShell =
+              isDesktop &&
+              DesktopShellScope.isActive(context) &&
+              hasNavigationRailRoom(
+                context,
+                constraints,
+                railWidth: 0,
+                detailWidth: weeklyReviewDesktopWidth,
+              );
+          // The shell's bar names the review and its step; the sidebar and
+          // the review's own Back and Next do the navigating.
+          Widget hosted(Widget body, {WeeklyReviewStep? step}) => Scaffold(
+            appBar:
+                AppBar(
+                  automaticallyImplyLeading: false,
+                  title: Text(l.weeklyReviewCardTitle),
+                ).inShell(
+                  context,
+                  subtitle: step == null
+                      ? null
+                      : Text(
+                          l.reviewStepCounter(
+                            step.index + 1,
+                            WeeklyReviewStep.values.length,
+                          ),
+                        ),
                 ),
-              ),
-            ),
-            body: SafeArea(
-              top: false,
-              child: AdaptiveWorkspace(
-                primary: WeeklyReviewSteps(
+            body: body,
+          );
+          return session.when(
+            loading: () => inShell
+                ? hosted(const Center(child: CircularProgressIndicator()))
+                : Scaffold(
+                    appBar: AppBar(
+                      title: Text(l.weeklyReviewCardTitle),
+                    ).inShell(context),
+                    body: const Center(child: CircularProgressIndicator()),
+                  ),
+            error: (e, st) {
+              final view = ErrorView(
+                error: e,
+                stackTrace: st,
+                onRetry: () => ref.invalidate(weeklyReviewControllerProvider),
+              );
+              return inShell
+                  ? hosted(view)
+                  : Scaffold(
+                      appBar: AppBar(
+                        title: Text(l.weeklyReviewCardTitle),
+                      ).inShell(context),
+                      body: view,
+                    );
+            },
+            data: (review) {
+              final step = review.currentStep;
+              if (inShell) {
+                return hosted(
+                  WeeklyReviewDesktopFrame(
+                    step: step,
+                    busy: _busy,
+                    onNavigate: (to, {bool finish = false}) =>
+                        _navigate(to, finish: finish),
+                    onStartOver: _startOver,
+                    content: _stepSlivers(step, compact: false),
+                  ),
                   step: step,
-                  onSelected: _busy ? null : _navigate,
-                ),
-                detail: Column(
-                  children: [
-                    LinearProgressIndicator(
-                      value: (index + 1) / WeeklyReviewStep.values.length,
+                );
+              }
+              final index = step.index;
+              final isLast = step == WeeklyReviewStep.someday;
+              return Scaffold(
+                appBar: AppBar(
+                  title: Text(
+                    l.reviewStepCounter(
+                      index + 1,
+                      WeeklyReviewStep.values.length,
                     ),
-                    Expanded(
-                      // Slivers, so a long step (every Next Action or Someday
-                      // item) builds only the cards on screen.
-                      child: CustomScrollView(
-                        key: PageStorageKey(step),
-                        slivers: [
-                          SliverPadding(
-                            padding: const EdgeInsets.all(20),
-                            sliver: SliverMainAxisGroup(
-                              slivers: [
-                                SliverList.list(
-                                  children: [
-                                    Text(
-                                      _stepTitle(l, step),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.headlineSmall,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      _stepBody(l, step),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodyLarge,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      l.weeklyReviewProgressSaved,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
-                                    ),
-                                    const SizedBox(height: 20),
-                                    if (step == WeeklyReviewStep.capture)
-                                      _CapturePanel(
-                                        onSavingChanged: (saving) {
-                                          setState(() => _capturing = saving);
-                                        },
-                                      ),
-                                    if (step == WeeklyReviewStep.inbox)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 16,
+                  ),
+                ).inShell(context),
+                bottomNavigationBar: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                    child: Row(
+                      children: [
+                        if (index > 0)
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _navigate(
+                                    WeeklyReviewStep.values[index - 1],
+                                  ),
+                            child: Text(l.back),
+                          ),
+                        const Spacer(),
+                        Flexible(
+                          child: FilledButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => _navigate(
+                                    isLast
+                                        ? step
+                                        : WeeklyReviewStep.values[index + 1],
+                                    finish: isLast,
+                                  ),
+                            icon: Icon(
+                              isLast ? Icons.check : Icons.arrow_forward,
+                            ),
+                            label: Text(isLast ? l.finishReview : l.next),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                body: SafeArea(
+                  top: false,
+                  child: AdaptiveWorkspace(
+                    primary: WeeklyReviewSteps(
+                      step: step,
+                      onSelected: _busy ? null : _navigate,
+                    ),
+                    detail: Column(
+                      children: [
+                        LinearProgressIndicator(
+                          value: (index + 1) / WeeklyReviewStep.values.length,
+                        ),
+                        Expanded(
+                          // Slivers, so a long step (every Next Action or
+                          // Someday item) builds only the cards on screen.
+                          child: CustomScrollView(
+                            key: PageStorageKey(step),
+                            slivers: [
+                              SliverPadding(
+                                padding: const EdgeInsets.all(20),
+                                sliver: SliverMainAxisGroup(
+                                  slivers: [
+                                    SliverList.list(
+                                      children: [
+                                        Text(
+                                          weeklyReviewStepTitle(l, step),
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.headlineSmall,
                                         ),
-                                        child: FilledButton.icon(
-                                          onPressed: () =>
-                                              context.push('/process'),
-                                          icon: const Icon(
-                                            Icons.inbox_outlined,
-                                          ),
-                                          label: Text(l.processInbox),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          weeklyReviewStepBody(l, step),
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodyLarge,
                                         ),
-                                      ),
-                                    if (step == WeeklyReviewStep.projects)
-                                      const _ProjectsPanel(),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          l.weeklyReviewProgressSaved,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
+                                        ),
+                                        const SizedBox(height: 20),
+                                      ],
+                                    ),
+                                    ..._stepSlivers(step, compact: true),
                                   ],
                                 ),
-                                if (step != WeeklyReviewStep.projects)
-                                  _ItemsPanel(step: step),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           );
         },
       ),
@@ -257,7 +370,7 @@ class WeeklyReviewSteps extends StatelessWidget {
             key: ValueKey('review-step-${entry.name}'),
             selected: entry == step,
             leading: Text('${entry.index + 1}'),
-            title: Text(_stepTitle(l, entry)),
+            title: Text(weeklyReviewStepTitle(l, entry)),
             onTap: onSelected == null ? null : () => onSelected!(entry),
           ),
       ],
@@ -266,7 +379,11 @@ class WeeklyReviewSteps extends StatelessWidget {
 }
 
 class _CapturePanel extends ConsumerStatefulWidget {
-  const _CapturePanel({required this.onSavingChanged});
+  const _CapturePanel({
+    required this.controller,
+    required this.onSavingChanged,
+  });
+  final TextEditingController controller;
   final ValueChanged<bool> onSavingChanged;
   @override
   ConsumerState<_CapturePanel> createState() => _CapturePanelState();
@@ -278,13 +395,8 @@ class _CapturePanelState extends ConsumerState<_CapturePanel>
   // interrupt the parent's capture-in-flight guard.
   @override
   bool get wantKeepAlive => true;
-  final _title = TextEditingController();
+  TextEditingController get _title => widget.controller;
   bool _saving = false;
-  @override
-  void dispose() {
-    _title.dispose();
-    super.dispose();
-  }
 
   Future<void> _capture() async {
     final title = _title.text.trim();
@@ -473,10 +585,7 @@ class _ProjectsPanel extends ConsumerWidget {
         .watch(weeklyReviewControllerProvider)
         .valueOrNull
         ?.startedAt;
-    bool reviewed(Project p) =>
-        startedAt != null &&
-        p.lastReviewedAt != null &&
-        !p.lastReviewedAt!.isBefore(startedAt);
+    bool reviewed(Project p) => projectReviewedInSession(p, startedAt);
     return ref
         .watch(weeklyReviewProjectsProvider)
         .when(
@@ -536,30 +645,9 @@ class _ReviewProjectCard extends ConsumerStatefulWidget {
 
 class _ReviewProjectCardState extends ConsumerState<_ReviewProjectCard> {
   bool _saving = false;
-  Future<void> _changeStatus(ProjectStatus status) {
-    final change = ref.read(changeProjectStatusProvider);
-    final id = widget.entry.project.id;
-    final previous = widget.entry.project.status;
-    // Closing a project is hard to spot as a mistake right beside "On hold",
-    // so offer Undo. The card leaves the list once the status changes, so the
-    // snackbar and its callback must not depend on this widget staying alive.
-    final snackBar = status == ProjectStatus.done
-        ? undoSnackBar(
-            context,
-            message: AppLocalizations.of(context).completed,
-            onUndo: () => change(id, previous),
-          )
-        : null;
-    final messenger = ScaffoldMessenger.of(context);
-    return _run(() async {
-      await change(id, status);
-      if (snackBar != null) {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(snackBar);
-      }
-    });
-  }
+  Future<void> _changeStatus(ProjectStatus status) => _run(
+    () => changeReviewProjectStatus(context, ref, widget.entry.project, status),
+  );
 
   Future<void> _run(Future<void> Function() action) async {
     if (_saving) return;
@@ -606,23 +694,11 @@ class _ReviewProjectCardState extends ConsumerState<_ReviewProjectCard> {
           ? '$action · ${projectLabel!.text}'
           : null,
     );
-    final stalled =
-        p.status == ProjectStatus.active &&
-        widget.entry.movement == ProjectMovement.stalled;
+    final state = weeklyReviewProjectState(l, widget.entry);
+    final stalled = state.stalled;
+    final status = state.text;
     final scheme = Theme.of(context).colorScheme;
     final lastReviewed = p.lastReviewedAt;
-    final status = switch (p.status) {
-      ProjectStatus.active =>
-        stalled
-            ? l.projectMissingNextAction
-            : widget.entry.movement == ProjectMovement.awaiting
-            ? l.weeklyReviewProjectAwaiting
-            : l.weeklyReviewProjectMoving,
-      ProjectStatus.onHold => l.projectSectionOnHold,
-      ProjectStatus.someday => l.somedayMaybe,
-      ProjectStatus.done => l.done,
-      ProjectStatus.dropped => l.projectStatusDropped,
-    };
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),

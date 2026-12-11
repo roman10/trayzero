@@ -6,12 +6,18 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/core/search_text.dart';
 import 'package:cleartray/data/db/database.dart';
+import 'package:cleartray/data/repositories/area_repository.dart';
+import 'package:cleartray/data/repositories/assistant_client_repository.dart';
+import 'package:cleartray/data/repositories/assistant_limits_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
+import 'package:cleartray/data/repositories/list_section_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/data/repositories/review_repository.dart';
 import 'package:cleartray/data/repositories/tag_repository.dart';
+import 'package:cleartray/domain/assistant/assistant_client.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import '../support/pre_sync_schema.dart';
 
 /// Opens older SQLite schemas through the same Drift migration used by the app.
 void main() {
@@ -43,6 +49,41 @@ void main() {
         'table:project_sections',
         'index:sqlite_autoindex_project_sections_1',
         'index:project_sections_project_id',
+        // v26: sync engine (ADR 0020).
+        'table:sync_state',
+        'table:sync_outbox',
+        'table:sync_rows',
+        'index:sqlite_autoindex_sync_rows_1',
+        'table:sync_log',
+        'table:sync_peers',
+        'index:sqlite_autoindex_sync_peers_1',
+        'table:sync_parked',
+        'table:sqlite_sequence', // the first AUTOINCREMENT tables
+        'table:id_aliases',
+        'index:sqlite_autoindex_id_aliases_1',
+        // v28: attachment files with device sync.
+        'table:attachment_file_removals',
+        'index:sqlite_autoindex_attachment_file_removals_1',
+        // v29: housekeeping of the sync bookkeeping.
+        'table:sync_blob_candidates',
+        'index:sqlite_autoindex_sync_blob_candidates_1',
+        // v31: approved AI assistant apps (ADR 0023).
+        'table:assistant_clients',
+        'index:sqlite_autoindex_assistant_clients_1',
+        // v32: limits and activity of AI assistants.
+        'table:assistant_hidden_areas',
+        'index:sqlite_autoindex_assistant_hidden_areas_1',
+        'table:assistant_settings',
+        'index:sqlite_autoindex_assistant_settings_1',
+        'table:assistant_activity',
+        'table:assistant_undo_steps',
+        'index:assistant_undo_steps_activity',
+        'trigger:assistant_hidden_area_renamed',
+        // v33: sections in Someday / Maybe (ADR 0025).
+        'table:someday_sections',
+        'table:someday_filings',
+        'index:sqlite_autoindex_someday_sections_1',
+        'index:sqlite_autoindex_someday_filings_1',
       };
       final tables = [
         for (final row in raw.select(
@@ -122,32 +163,59 @@ void main() {
         // v25: every existing Calendar item keeps its time (ADR 0019).
         expect(item, containsPair('is_all_day', 0));
         item.remove('is_all_day');
+        // v30: Today keeps its starred order until a drag (ADR 0021).
+        expect(item, containsPair('focus_rank', null));
+        item.remove('focus_rank');
+        // v31: everything already there was added by the person (ADR 0023).
+        expect(item, containsPair('added_by', null));
+        item.remove('added_by');
       }
       for (final batch in rowsAfter['import_batches']!) {
         expect(batch, containsPair('mindwtr_receipt', null));
         batch.remove('mindwtr_receipt');
       }
+      // v28: attachments are hashed when device sync next runs.
+      for (final attachment in rowsAfter['attachments']!) {
+        expect(attachment, containsPair('content_hash', null));
+        expect(attachment, containsPair('file_extension', null));
+        expect(attachment, containsPair('local_hash', null));
+        attachment
+          ..remove('content_hash')
+          ..remove('file_extension')
+          ..remove('local_hash');
+      }
       // v21 adds `projects.sequential`; every existing project is parallel.
       for (final project in rowsAfter['projects']!) {
         expect(project, containsPair('sequential', 0));
         project.remove('sequential');
+        expect(project, containsPair('added_by', null));
+        project.remove('added_by');
       }
       expect(rowsAfter, rowsBefore);
       final schemaAfter = schemaOf(raw);
+      // The sync capture triggers are generated from the schema; the
+      // comparison with a fresh database below checks them.
       expect(
-        schemaAfter.keys.toSet().difference(schemaBefore.keys.toSet()),
+        schemaAfter.keys.toSet().difference(schemaBefore.keys.toSet())
+          ..removeWhere((key) => key.startsWith('trigger:sync_capture_')),
         newSchemaEntries,
       );
       expect(
         Map.of(schemaAfter)
-          ..removeWhere((key, _) => newSchemaEntries.contains(key))
+          ..removeWhere(
+            (key, _) =>
+                newSchemaEntries.contains(key) ||
+                key.startsWith('trigger:sync_capture_'),
+          )
           ..remove('table:items')
           ..remove('table:import_batches')
-          ..remove('table:projects'),
+          ..remove('table:projects')
+          ..remove('table:attachments'),
         schemaBefore
           ..remove('table:items')
           ..remove('table:import_batches')
-          ..remove('table:projects'),
+          ..remove('table:projects')
+          ..remove('table:attachments'),
       );
       expect(raw.select('PRAGMA foreign_key_check'), isEmpty);
       expect(raw.select('PRAGMA integrity_check').single.values.single, 'ok');
@@ -165,6 +233,10 @@ void main() {
       expect(
         fresh.select('PRAGMA table_info(items)'),
         raw.select('PRAGMA table_info(items)'),
+      );
+      expect(
+        fresh.select('PRAGMA table_info(attachments)'),
+        raw.select('PRAGMA table_info(attachments)'),
       );
       expect(
         fresh.select('PRAGMA foreign_key_list(items)'),
@@ -207,6 +279,7 @@ void main() {
         ),
       );
       await seed.close();
+      dropSyncEngine(raw);
       raw.execute('ALTER TABLE import_batches DROP COLUMN mindwtr_receipt');
       raw.execute('PRAGMA user_version = 19');
 
@@ -237,6 +310,7 @@ void main() {
       ),
     );
     await seed.close();
+    dropSyncEngine(raw);
     raw.execute('ALTER TABLE projects DROP COLUMN sequential');
     raw.execute('PRAGMA user_version = 20');
 
@@ -253,6 +327,334 @@ void main() {
       raw.select('PRAGMA user_version').first['user_version'],
       migrated.schemaVersion,
     );
+  });
+
+  test('v26 → v27 recreates the never-used sync_state', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    final seed = open();
+    await seed.select(seed.syncState).get(); // Opens it at the current schema.
+    await seed.close();
+    // A v26 sync_state, with the capture triggers that name it in place.
+    final triggers = [
+      for (final row in raw.select(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' "
+        "AND name LIKE 'sync_capture_%'",
+      ))
+        (row['name'] as String, row['sql'] as String),
+    ];
+    for (final (name, _) in triggers) {
+      raw.execute('DROP TRIGGER "$name"');
+    }
+    raw.execute('DROP TABLE sync_state');
+    raw.execute(
+      'CREATE TABLE sync_state (id INTEGER NOT NULL PRIMARY KEY, '
+      'device_id TEXT NOT NULL, enabled INTEGER NOT NULL, '
+      'applying INTEGER NOT NULL DEFAULT 0, hlc TEXT NOT NULL)',
+    );
+    for (final (_, sql) in triggers) {
+      raw.execute(sql);
+    }
+    raw.execute('PRAGMA user_version = 26');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    expect(await migrated.select(migrated.syncState).get(), isEmpty);
+    final columns = {
+      for (final row in raw.select('PRAGMA table_info(sync_state)'))
+        row['name'] as String,
+    };
+    expect(columns, containsAll(['space_id', 'device_name', 'location']));
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+  });
+
+  test('v27 → v28 adds attachment hashes, keeping attachments', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    final seed = open();
+    await seed.select(seed.attachments).get(); // Opens at the current schema.
+    await seed.close();
+    // A v27 attachments table: without the new columns. The capture
+    // triggers name every column, and are reinstalled on open.
+    for (final row in raw.select(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+      "AND name LIKE 'sync_capture_%'",
+    )) {
+      raw.execute('DROP TRIGGER "${row['name']}"');
+    }
+    raw.execute('ALTER TABLE attachments DROP COLUMN content_hash');
+    raw.execute('ALTER TABLE attachments DROP COLUMN file_extension');
+    raw.execute('ALTER TABLE attachments DROP COLUMN local_hash');
+    raw.execute('DROP TABLE attachment_file_removals');
+    raw.execute(
+      'INSERT INTO items (id, title, status, created_at, updated_at) '
+      "VALUES ('i1', 'Dentist', 'inbox', 0, 0)",
+    );
+    raw.execute(
+      'INSERT INTO attachments (id, item_id, kind, path, created_at) '
+      "VALUES ('a1', 'i1', 'image', 'attachments/i1/a1.jpg', 0)",
+    );
+    raw.execute('PRAGMA user_version = 27');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final rows = await migrated.select(migrated.attachments).get();
+    expect(rows.single.path, 'attachments/i1/a1.jpg');
+    expect(rows.single.contentHash, isNull);
+    expect(rows.single.localHash, isNull);
+    expect(await migrated.select(migrated.attachmentFileRemovals).get(), isEmpty);
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+  });
+
+  test('v28 → v29 adds peer clocks, keeping what a device applied', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    final seed = open();
+    await seed.select(seed.syncPeers).get(); // Opens at the current schema.
+    await seed.close();
+    raw.execute('ALTER TABLE sync_peers DROP COLUMN applied_hlc');
+    raw.execute('DROP TABLE sync_blob_candidates');
+    raw.execute('ALTER TABLE sync_state DROP COLUMN forgotten');
+    raw.execute("INSERT INTO sync_peers (device_id, applied_seq) VALUES ('b', 7)");
+    raw.execute('PRAGMA user_version = 28');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final peers = await migrated.select(migrated.syncPeers).get();
+    expect(peers.single.deviceId, 'b');
+    expect(peers.single.appliedSeq, 7);
+    expect(peers.single.appliedHlc, isNull);
+    expect(await migrated.select(migrated.syncBlobCandidates).get(), isEmpty);
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+  });
+
+  test('v29 → v30 adds the manual Today order, keeping Today as starred',
+      () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    final seed = open();
+    final now = DateTime(2026, 12, 6, 8);
+    final seedItems = ItemRepository(seed, FakeClock(now));
+    for (final id in ['b', 'a']) {
+      await seedItems.upsert(Item(
+        id: id,
+        title: id,
+        status: ItemStatus.nextAction,
+        createdAt: now,
+        updatedAt: now,
+      ));
+    }
+    await seedItems.setFocusedAt({
+      'b': now,
+      'a': now.add(const Duration(minutes: 1)),
+    });
+    await seed.close();
+    raw.execute('ALTER TABLE items DROP COLUMN focus_rank');
+    raw.execute('PRAGMA user_version = 29');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final focused = await ItemRepository(
+      migrated,
+      FakeClock(now),
+    ).getFocused(since: now);
+    expect(focused.map((i) => i.id), ['b', 'a']);
+    expect(focused.map((i) => i.focusRank), [null, null]);
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+    // Same column order as a fresh install.
+    expect(
+      raw.select('PRAGMA table_info(items)').last['name'],
+      'focus_rank',
+    );
+  });
+
+  test('v30 → v31 adds added_by and assistant grants, keeping every row',
+      () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    final seed = open();
+    final now = DateTime(2026, 12, 8, 9);
+    await ItemRepository(seed, FakeClock(now)).upsert(Item(
+      id: 'a',
+      title: 'Call the dentist',
+      status: ItemStatus.inbox,
+      createdAt: now,
+      updatedAt: now,
+    ));
+    await ProjectRepository(seed).upsert(Project(
+      id: 'p',
+      title: 'Move house',
+      status: ProjectStatus.active,
+      createdAt: now,
+      updatedAt: now,
+    ));
+    await seed.close();
+    // The capture triggers name every column; opening reinstalls them.
+    for (final row in raw.select(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+      "AND name LIKE 'sync_capture_%'",
+    )) {
+      raw.execute('DROP TRIGGER "${row['name']}"');
+    }
+    raw
+      ..execute('ALTER TABLE items DROP COLUMN added_by')
+      ..execute('ALTER TABLE projects DROP COLUMN added_by')
+      ..execute('DROP TABLE assistant_clients')
+      ..execute('PRAGMA user_version = 30');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final item = await ItemRepository(migrated, FakeClock(now)).getById('a');
+    expect(item!.title, 'Call the dentist');
+    expect(item.addedBy, isNull);
+    expect((await ProjectRepository(migrated).getById('p'))!.addedBy, isNull);
+    expect(await migrated.select(migrated.assistantClients).get(), isEmpty);
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+    // Same column order as a fresh install.
+    expect(raw.select('PRAGMA table_info(items)').last['name'], 'added_by');
+    expect(raw.select('PRAGMA table_info(projects)').last['name'], 'added_by');
+  });
+
+  test('v31 → v32 adds assistant limits and activity; approved apps keep '
+      'asking', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    Map<String, String?> schema() => {
+      for (final row in raw.select(
+        "SELECT name, sql FROM sqlite_master WHERE name LIKE 'assistant%'",
+      ))
+        row['name'] as String: row['sql'] as String?,
+    };
+    final seed = open();
+    final now = DateTime(2026, 12, 8, 9);
+    const key = AssistantClientKey('claude-code', '/bin/claude');
+    await AssistantClientRepository(seed).save(
+      AssistantClient(
+        key: key,
+        access: AssistantAccess.change,
+        approvedAt: now,
+        lastUsedAt: now,
+      ),
+    );
+    await AreaRepository(seed).upsert(const Area(id: 'h', name: 'Health'));
+    await seed.close();
+    final fresh = schema();
+    raw
+      ..execute('DROP TRIGGER assistant_hidden_area_renamed')
+      ..execute('DROP TABLE assistant_undo_steps')
+      ..execute('DROP TABLE assistant_activity')
+      ..execute('DROP TABLE assistant_settings')
+      ..execute('DROP TABLE assistant_hidden_areas')
+      ..execute('ALTER TABLE assistant_clients DROP COLUMN asks_first')
+      ..execute('PRAGMA user_version = 31');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final client = (await AssistantClientRepository(migrated).get(key))!;
+    expect(client.access, AssistantAccess.change);
+    expect(client.lastUsedAt, now);
+    expect(client.asksFirst, isTrue);
+    final limits = AssistantLimitsRepository(migrated);
+    expect((await limits.get()).hiddenAreas, isEmpty);
+    expect((await limits.get()).includeNotes, isTrue);
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+    // The same tables as on a fresh install, and the same trigger.
+    expect(schema().keys, unorderedEquals(fresh.keys));
+    for (final name in fresh.keys.where((n) => n != 'assistant_clients')) {
+      expect(schema()[name], fresh[name], reason: name);
+    }
+    await limits.hide(const Area(id: 'h', name: 'Health'));
+    await AreaRepository(migrated).upsert(const Area(id: 'h', name: 'Body'));
+    expect((await limits.get()).hiddenAreas.single.name, 'Body');
+  });
+
+  test('v32 → v33 adds Someday sections; every Someday item is in none',
+      () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    Map<String, String?> schema() => {
+      for (final row in raw.select(
+        "SELECT name, sql FROM sqlite_master WHERE name LIKE '%someday%' "
+        "AND name NOT LIKE 'sync_capture_%'",
+      ))
+        row['name'] as String: row['sql'] as String?,
+    };
+    final seed = open();
+    final now = DateTime(2026, 12, 9, 9);
+    await ItemRepository(seed, FakeClock(now)).upsert(Item(
+      id: 's',
+      title: 'Learn the cello',
+      status: ItemStatus.someday,
+      createdAt: now,
+      updatedAt: now,
+    ));
+    await seed.close();
+    final fresh = schema();
+    expect(fresh, isNotEmpty);
+    for (final row in raw.select(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+      "AND name LIKE 'sync_capture_%'",
+    )) {
+      raw.execute('DROP TRIGGER "${row['name']}"');
+    }
+    raw
+      ..execute('DROP TABLE someday_filings')
+      ..execute('DROP TABLE someday_sections')
+      ..execute('PRAGMA user_version = 32');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final item = await ItemRepository(migrated, FakeClock(now)).getById('s');
+    expect(item!.status, ItemStatus.someday);
+    final sections = SomedaySectionRepository(migrated);
+    expect(await sections.watchSections().first, isEmpty);
+    expect(await sections.watchFilings().first, isEmpty);
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+    expect(schema(), fresh);
+    await sections.file('s', await sections.create('Music'));
+    expect(await sections.watchFilings().first, {'s': 'music'});
   });
 
   test('v22 → v23 merges contexts listed twice by a restore', () async {
@@ -296,6 +698,7 @@ void main() {
       item('loose', null),
     ]);
     await seed.close();
+    dropSyncEngine(raw);
     raw.execute('PRAGMA user_version = 22');
 
     final migrated = open();
@@ -347,6 +750,7 @@ void main() {
         ),
       );
       await seed.close();
+      dropSyncEngine(raw);
       raw.execute('DROP TABLE import_batches');
       raw.execute('PRAGMA user_version = 13');
       final migrated = open();
@@ -400,6 +804,7 @@ void main() {
       updatedAt: now,
     ));
     await seed.close();
+    dropSyncEngine(raw);
     raw.execute('ALTER TABLE items DROP COLUMN focused_at');
     raw.execute('ALTER TABLE projects DROP COLUMN last_reviewed_at');
     raw.execute('DROP TABLE item_tags');
@@ -445,6 +850,7 @@ void main() {
       updatedAt: now,
     ));
     await seed.close();
+    dropSyncEngine(raw);
     raw.execute('DROP TABLE item_tags');
     raw.execute('DROP TABLE tags');
     raw.execute('DROP TABLE import_batches');
@@ -506,6 +912,7 @@ void main() {
         ),
       );
       await seed.close();
+      dropSyncEngine(raw);
       raw.execute('ALTER TABLE items DROP COLUMN focused_at');
       raw.execute('ALTER TABLE projects DROP COLUMN last_reviewed_at');
       raw.execute('ALTER TABLE reviews DROP COLUMN current_step');
@@ -595,6 +1002,7 @@ void main() {
       updatedAt: now,
     ));
     await seedDb.close(); // leaves `raw` open
+    dropSyncEngine(raw);
 
     // 2. Rewind that same database to the pre-v7 on-disk shape: drop the
     //    columns added since (search_text @v7, project_sort_order @v9),
@@ -720,6 +1128,7 @@ void main() {
     final seed = open();
     await seed.customSelect('SELECT 1').get();
     await seed.close();
+    dropSyncEngine(raw);
 
     // Model an older migrator interrupted after its schema changes and
     // backfills, but before it could update user_version.

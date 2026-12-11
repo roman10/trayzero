@@ -36,6 +36,7 @@ import 'check_notification_permission.dart';
 import 'complete_item.dart';
 import 'complete_past_appointments.dart';
 import 'convert_to_project.dart';
+import 'create_project.dart';
 import 'current_time.dart';
 import 'delete_item.dart';
 import 'drain_external_queue.dart';
@@ -102,6 +103,11 @@ final resumableWeeklyReviewProvider = Provider.autoDispose<ReviewLog?>((ref) {
   final now = ref.watch(currentTimeProvider);
   return isResumableWeeklyReview(review, now) ? review : null;
 });
+
+/// The last finished Weekly Review, or null before the first one.
+final latestWeeklyReviewProvider = StreamProvider<ReviewLog?>(
+  (ref) => ref.watch(reviewRepositoryProvider).watchLatestCompletedWeekly(),
+);
 final reviewItemsProvider = StreamProvider.autoDispose<List<Item>>(
   (ref) => ref.watch(itemRepositoryProvider).watchActiveForReview(),
 );
@@ -225,7 +231,6 @@ final completeItemProvider = Provider<CompleteItem>(
     items: ref.watch(itemRepositoryProvider),
     scheduler: ref.watch(notificationSchedulerProvider),
     clock: ref.watch(clockProvider),
-    ids: ref.watch(idGeneratorProvider),
     saveItem: ref.watch(saveItemProvider),
   ),
 );
@@ -367,6 +372,16 @@ final convertToProjectProvider = Provider<ConvertToProject>(
   ),
 );
 
+final createProjectProvider = Provider<CreateProject>(
+  (ref) => CreateProject(
+    database: ref.watch(databaseProvider),
+    projects: ref.watch(projectRepositoryProvider),
+    saveItem: ref.watch(saveItemProvider),
+    clock: ref.watch(clockProvider),
+    ids: ref.watch(idGeneratorProvider),
+  ),
+);
+
 final moveItemToProjectProvider = Provider<MoveItemToProject>(
   (ref) => MoveItemToProject(saveItem: ref.watch(saveItemProvider)),
 );
@@ -407,6 +422,7 @@ final undoProcessDecisionProvider = Provider<UndoProcessDecision>(
     restoreTrashedItem: ref.watch(restoreTrashedItemProvider),
     undoComplete: ref.watch(undoCompleteProvider),
     referenceSections: ref.watch(referenceSectionRepositoryProvider),
+    somedaySections: ref.watch(somedaySectionRepositoryProvider),
   ),
 );
 
@@ -566,8 +582,9 @@ final areasProvider = StreamProvider<List<Area>>(
   (ref) => ref.watch(areaRepositoryProvider).watchAll(),
 );
 
+/// Auto-disposed: each opened item would otherwise keep its query alive.
 final attachmentsForItemProvider =
-    StreamProvider.family<List<Attachment>, String>(
+    StreamProvider.autoDispose.family<List<Attachment>, String>(
       (ref, id) => ref.watch(attachmentRepositoryProvider).watchForItem(id),
     );
 
@@ -735,6 +752,11 @@ final somedayProvider = StreamProvider<List<Item>>(
   (ref) => ref.watch(itemRepositoryProvider).watchByStatus(ItemStatus.someday),
 );
 
+/// Open Items per status, for the counts that only need a number.
+final openItemCountsProvider = StreamProvider<Map<ItemStatus, int>>(
+  (ref) => ref.watch(itemRepositoryProvider).watchOpenCountsByStatus(),
+);
+
 final referenceProvider = StreamProvider<List<Item>>(
   (ref) =>
       ref.watch(itemRepositoryProvider).watchByStatus(ItemStatus.reference),
@@ -754,6 +776,71 @@ final _reviewCalendarProvider = StreamProvider.autoDispose<List<Item>>(
   (ref) =>
       ref.watch(itemRepositoryProvider).watchCalendar(includeDeadlines: true),
 );
+
+/// What the date picker shows for one day (issue #12).
+enum DatePickerEntryKind { scheduled, allDay, due }
+
+/// One thing already on a day: a Calendar item, or the deadline of an open
+/// next action or active project.
+class DatePickerEntry {
+  const DatePickerEntry({
+    required this.id,
+    required this.title,
+    required this.at,
+    required this.kind,
+  });
+
+  /// The item's or project's id, so the one being edited can be left out.
+  final String id;
+  final String title;
+  final DateTime at;
+  final DatePickerEntryKind kind;
+}
+
+/// Everything dated, keyed by local day (midnight): Calendar items in time
+/// order, then deadlines (open next actions with a Due by date and active
+/// projects' due dates). Feeds the date picker's dots and day list.
+final datePickerDaysProvider =
+    Provider.autoDispose<Map<DateTime, List<DatePickerEntry>>>((ref) {
+      final items =
+          ref.watch(_reviewCalendarProvider).valueOrNull ?? const <Item>[];
+      final projects =
+          ref.watch(activeProjectsProvider).valueOrNull ?? const <Project>[];
+      final entries = <DatePickerEntry>[
+        for (final item in items)
+          DatePickerEntry(
+            id: item.id,
+            title: item.title,
+            at: item.dueAt!,
+            kind: item.status != ItemStatus.calendar
+                ? DatePickerEntryKind.due
+                : item.isAllDay
+                ? DatePickerEntryKind.allDay
+                : DatePickerEntryKind.scheduled,
+          ),
+        for (final project in projects)
+          if (project.dueAt case final due?)
+            DatePickerEntry(
+              id: project.id,
+              title: project.title,
+              at: due,
+              kind: DatePickerEntryKind.due,
+            ),
+      ];
+      entries.sort((a, b) {
+        final deadline = (a.kind == DatePickerEntryKind.due ? 1 : 0)
+            .compareTo(b.kind == DatePickerEntryKind.due ? 1 : 0);
+        if (deadline != 0) return deadline;
+        final time = a.at.compareTo(b.at);
+        return time != 0 ? time : a.title.compareTo(b.title);
+      });
+      final byDay = <DateTime, List<DatePickerEntry>>{};
+      for (final entry in entries) {
+        final d = entry.at;
+        (byDay[DateTime(d.year, d.month, d.day)] ??= []).add(entry);
+      }
+      return byDay;
+    });
 
 /// Items whose due day is in the past — they need rescheduling, completing,
 /// or dropping (GTD: a missed hard date is a decision, not a notification).
@@ -870,6 +957,12 @@ final activeProjectsProvider = StreamProvider<List<Project>>(
       ref.watch(projectRepositoryProvider).watchByStatus(ProjectStatus.active),
 );
 
+final activeProjectCountProvider = StreamProvider<int>(
+  (ref) => ref
+      .watch(projectRepositoryProvider)
+      .watchCountByStatus(ProjectStatus.active),
+);
+
 /// Active destinations, plus the assigned project so it can be kept or cleared.
 final projectChoicesProvider = Provider.autoDispose
     .family<AsyncValue<List<Project>>, String?>((ref, currentId) {
@@ -969,4 +1062,14 @@ final referenceSectionsProvider = StreamProvider.autoDispose<Map<String, String>
 );
 final referenceFilingsProvider = StreamProvider.autoDispose<Map<String, String>>(
   (ref) => ref.watch(referenceSectionRepositoryProvider).watchFilings(),
+);
+
+/// Someday / Maybe's sections, id → name (ADR 0025).
+final somedaySectionsProvider = StreamProvider.autoDispose<Map<String, String>>(
+  (ref) => ref.watch(somedaySectionRepositoryProvider).watchSections(),
+);
+
+/// Which Someday section each filed Item is in, item id → section id.
+final somedayFilingsProvider = StreamProvider.autoDispose<Map<String, String>>(
+  (ref) => ref.watch(somedaySectionRepositoryProvider).watchFilings(),
 );

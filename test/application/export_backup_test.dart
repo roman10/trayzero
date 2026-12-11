@@ -143,7 +143,11 @@ class _SpyBackupService extends BackupService {
   final List<Rect?> capturedOrigins = [];
 
   @override
-  Future<void> shareBackup({Rect? sharePositionOrigin}) async {
+  Future<bool> shareBackup({
+    Rect? sharePositionOrigin,
+    bool includeTrash = false,
+  }) async {
     capturedOrigins.add(sharePositionOrigin);
+    return true;
   }
 }

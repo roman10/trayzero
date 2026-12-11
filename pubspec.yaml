@@ -2,11 +2,11 @@
 name: cleartray
 description: "Trayzero — a GTD-method productivity app: capture, clarify, organize, reflect, engage."
 publish_to: 'none'
-version: 1.0.11+69
+version: 1.0.11+74
 
 environment:
-  sdk: ^3.11.4
-  flutter: ">=3.24.0"
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
 
 dependencies:
   flutter:
@@ -63,6 +63,12 @@ dependencies:
   url_launcher: ^6.3.0
   flutter_linkify: ^6.0.0
 
+  # Device sync (ADR 0020): the sync key as a QR code. `qr` draws it in pure
+  # Dart; `qr_code_dart_scan` reads one with the `camera` plugin and a pure
+  # Dart ZXing port, so no Google ML Kit or Play Services (F-Droid build).
+  qr: ^4.0.0
+  qr_code_dart_scan: ^0.14.0
+
   # Crash reporting (opt-in; off by default for privacy)
   sentry_flutter: ^9.20.0
 
@@ -89,7 +95,19 @@ dependencies:
   # Optional Microsoft To Do import: native OAuth/PKCE, Graph reads, HTML notes.
   flutter_appauth: ^12.0.0
   http: ^1.6.0
+  # Desktop update feed (Sparkle appcast) on Windows and Linux.
+  xml: ^6.5.0
   html: ^0.15.7
+  # Device sync file encryption (ADR 0020): XChaCha20-Poly1305 in pure Dart,
+  # so the FOSS build needs no native crypto.
+  cryptography: ^2.9.0
+  # Sync keys in the platform keystore (core/secret_store.dart), never in
+  # the database or backups.
+  flutter_secure_storage: ^10.3.4
+  basic_utils: ^5.8.2 # self-signed TLS identity for local Wi-Fi sync
+  synchronized: ^3.4.0+1 # serializes local Wi-Fi pairing and revocation
+  # AI assistant connector (ADR 0023): the MCP server inside the desktop app.
+  dart_mcp: ^0.5.2
 
 dependency_overrides:
   # Local sampling fix; see third_party/image_picker_android/PATCH.md.
@@ -128,6 +146,7 @@ flutter:
   generate: true
   assets:
     - assets/icon/app-icons/
+    - assets/icon/trayzero-1024.png # in the Claude Desktop bundle
 
 flutter_launcher_icons:
   android: "ic_launcher"

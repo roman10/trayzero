@@ -1,4 +1,5 @@
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/features/projects/project_search.dart';
 import 'package:cleartray/features/search/search_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -70,7 +70,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   bool _focusResult(int index) {
     if (index < 0 || index >= _resultOrder.length) return false;
     final node = _resultFocus[_resultOrder[index]];
-    final target = node?.context;
+    final target = _scroll.itemKey(_resultOrder[index]).currentContext;
+    if (target == null &&
+        index == 0 &&
+        _scroll.hasClients &&
+        _scroll.offset > 0) {
+      final first = _resultOrder.first;
+      _scroll.jumpTo(0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _searchFocus.hasFocus &&
+            _resultOrder.firstOrNull == first) {
+          _focusResult(0);
+        }
+      });
+      return true;
+    }
     if (node == null || target == null || !node.canRequestFocus) return false;
     node.requestFocus();
     Scrollable.ensureVisible(
@@ -220,12 +235,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         onRetry: () => ref.invalidate(searchResultsProvider),
                       ),
                       data: (list) {
-                        if (widget.selectedItemId != null) {
-                          _scroll.prepare(
-                            widget.selectedItemId,
-                            list.map((item) => item.id).toList(),
-                          );
-                        }
                         final projectResults = ref.watch(
                           searchProjectResultsProvider,
                         );
@@ -261,56 +270,90 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         final filings = ref
                             .watch(referenceFilingsProvider)
                             .valueOrNull;
-                        String? sectionOf(Item item) =>
-                            item.status != ItemStatus.reference ||
-                                sections == null ||
-                                sections.isEmpty
-                            ? null
-                            : sections[filings?[item.id]] ?? l.referenceUnfiled;
-                        // Matching Projects lead as one unkeyed group row.
-                        final lead = hasProjects ? 1 : 0;
+                        final somedaySections = ref
+                            .watch(somedaySectionsProvider)
+                            .valueOrNull;
+                        final somedayFilings = ref
+                            .watch(somedayFilingsProvider)
+                            .valueOrNull;
+                        // A Someday item names its section only when it is
+                        // in one (ADR 0025).
+                        String? sectionOf(Item item) => switch (item.status) {
+                          ItemStatus.reference
+                              when sections != null && sections.isNotEmpty =>
+                            sections[filings?[item.id]] ?? l.referenceUnfiled,
+                          ItemStatus.someday =>
+                            somedaySections?[somedayFilings?[item.id]],
+                          _ => null,
+                        };
                         final desktop = isDesktop;
-                        _setResultOrder(
-                          desktop
-                              ? [
-                                  for (final p in projectResults) 'p:${p.id}',
-                                  for (final item in list) 'i:${item.id}',
-                                ]
-                              : const [],
+                        final order = [
+                          for (final p in projectResults) 'p:${p.id}',
+                          for (final item in list) 'i:${item.id}',
+                        ];
+                        if (desktop) _setResultOrder(order);
+                        final selected = widget.selectedItemId;
+                        _scroll.prepare(
+                          selected == null ? null : 'i:$selected',
+                          order,
                         );
+                        final projectEntries = hasProjects
+                            ? projectResults.length + 1
+                            : 0;
                         final listView = WorkspaceListViewport(
                           controller: _scroll,
-                          child: ListView.separated(
+                          child: ListView.builder(
                             controller: _scroll,
                             padding: const EdgeInsets.all(16),
-                            itemCount: lead + list.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 8),
+                            itemCount: projectEntries + list.length,
                             itemBuilder: (_, index) {
-                              if (index < lead) {
-                                return _ProjectResults(
-                                  projects: projectResults,
-                                  onOpen: (id) => context.push('/project/$id'),
-                                  focusNodeFor: desktop
-                                      ? (id) => _resultNode('p:$id')
-                                      : null,
+                              if (hasProjects && index == 0) {
+                                return const _ProjectResultsHeading();
+                              }
+                              if (index < projectEntries) {
+                                final project = projectResults[index - 1];
+                                final key = 'p:${project.id}';
+                                return KeyedSubtree(
+                                  key: _scroll.itemKey(key),
+                                  child: Padding(
+                                    padding: EdgeInsets.only(
+                                      bottom: index == projectEntries - 1
+                                          ? 16
+                                          : 8,
+                                    ),
+                                    child: _ProjectResult(
+                                      project: project,
+                                      focusNode: desktop
+                                          ? _resultNode(key)
+                                          : null,
+                                      onTap: () => context.push(
+                                        '/project/${project.id}',
+                                      ),
+                                    ),
+                                  ),
                                 );
                               }
-                              final item = list[index - lead];
-                              return ItemCard(
-                                key: widget.onOpenItem != null
-                                    ? _scroll.itemKey(item.id)
-                                    : null,
-                                item: item,
-                                areaQualifier: qualifiers[item.id],
-                                referenceSection: sectionOf(item),
-                                highlighted: item.id == widget.selectedItemId,
-                                focusNode: desktop
-                                    ? _resultNode('i:${item.id}')
-                                    : null,
-                                onTap: item.id == widget.selectedItemId
-                                    ? null
-                                    : () => _openItem(item.id),
+                              final item = list[index - projectEntries];
+                              return KeyedSubtree(
+                                key: _scroll.itemKey('i:${item.id}'),
+                                child: Padding(
+                                  padding: EdgeInsets.only(
+                                    top: index == 0 ? 0 : 8,
+                                  ),
+                                  child: ItemCard(
+                                    item: item,
+                                    areaQualifier: qualifiers[item.id],
+                                    referenceSection: sectionOf(item),
+                                    highlighted:
+                                        item.id == widget.selectedItemId,
+                                    focusNode: desktop
+                                        ? _resultNode('i:${item.id}')
+                                        : null,
+                                    onTap: item.id == widget.selectedItemId
+                                        ? null
+                                        : () => _openItem(item.id),
+                                  ),
+                                ),
                               );
                             },
                           ),
@@ -484,7 +527,7 @@ class _SearchFilterBar extends ConsumerWidget {
                 for (final s in searchStatusChips) ...[
                   FilterChip(
                     selected: filter.statuses.contains(s),
-                    label: Text(_statusLabel(l, s)),
+                    label: Text(searchStatusLabel(l, s)),
                     onSelected: (_) => controller.toggleStatus(s),
                   ),
                   const SizedBox(width: 6),
@@ -533,64 +576,75 @@ class _SearchFilterBar extends ConsumerWidget {
           const SizedBox(height: 6),
           SizedBox(
             height: 48,
-            child: ListView(
+            child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                if (areas.isNotEmpty) ...[
-                  Builder(
-                    builder: (chipContext) => FilterChip(
-                      key: const Key('search-filter-area'),
-                      selected: !filter.area.isAll,
-                      showCheckmark: false,
-                      avatar: const Icon(Icons.flag_outlined, size: 16),
-                      label: Text(
-                        selectedArea?.name ??
-                            (filter.area.isUnassigned
-                                ? l.filterNoArea
-                                : l.filterAllAreas),
+              itemCount: contexts.length + 1,
+              itemBuilder: (_, index) {
+                if (index == 0) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (areas.isNotEmpty) ...[
+                        Builder(
+                          builder: (chipContext) => FilterChip(
+                            key: const Key('search-filter-area'),
+                            selected: !filter.area.isAll,
+                            showCheckmark: false,
+                            avatar: const Icon(Icons.flag_outlined, size: 16),
+                            label: Text(
+                              selectedArea?.name ??
+                                  (filter.area.isUnassigned
+                                      ? l.filterNoArea
+                                      : l.filterAllAreas),
+                            ),
+                            onSelected: (_) async {
+                              final picked = await pickArea(
+                                chipContext,
+                                areas: areas,
+                                currentId: filter.area.id,
+                                defaultLabel: l.filterAllAreas,
+                                unassignedLabel: l.filterNoArea,
+                                unassignedSelected: filter.area.isUnassigned,
+                              );
+                              if (picked == null) return;
+                              controller.setArea(
+                                picked.unassigned
+                                    ? const SearchAreaFilter.unassigned()
+                                    : picked.id == null
+                                    ? const SearchAreaFilter.all()
+                                    : SearchAreaFilter.assigned(picked.id!),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      FilterChip(
+                        selected: filter.context.isAll,
+                        label: Text(l.filterAllContexts),
+                        onSelected: (_) => controller.setContext(
+                          const SearchContextFilter.all(),
+                        ),
                       ),
-                      onSelected: (_) async {
-                        final picked = await pickArea(
-                          chipContext,
-                          areas: areas,
-                          currentId: filter.area.id,
-                          defaultLabel: l.filterAllAreas,
-                          unassignedLabel: l.filterNoArea,
-                          unassignedSelected: filter.area.isUnassigned,
-                        );
-                        if (picked == null) return;
-                        controller.setArea(
-                          picked.unassigned
-                              ? const SearchAreaFilter.unassigned()
-                              : picked.id == null
-                              ? const SearchAreaFilter.all()
-                              : SearchAreaFilter.assigned(picked.id!),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                FilterChip(
-                  selected: filter.context.isAll,
-                  label: Text(l.filterAllContexts),
-                  onSelected: (_) =>
-                      controller.setContext(const SearchContextFilter.all()),
-                ),
-                const SizedBox(width: 6),
-                FilterChip(
-                  selected: filter.context.isUnassigned,
-                  label: Text(l.filterNoContext),
-                  onSelected: (selected) => controller.setContext(
-                    selected
-                        ? const SearchContextFilter.unassigned()
-                        : const SearchContextFilter.all(),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                for (final c in contexts) ...[
-                  FilterChip(
+                      const SizedBox(width: 6),
+                      FilterChip(
+                        selected: filter.context.isUnassigned,
+                        label: Text(l.filterNoContext),
+                        onSelected: (selected) => controller.setContext(
+                          selected
+                              ? const SearchContextFilter.unassigned()
+                              : const SearchContextFilter.all(),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                  );
+                }
+                final c = contexts[index - 1];
+                return Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: FilterChip(
                     selected: filter.context.id == c.id,
                     label: Text(c.name),
                     onSelected: (selected) => controller.setContext(
@@ -599,9 +653,8 @@ class _SearchFilterBar extends ConsumerWidget {
                           : const SearchContextFilter.all(),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                ],
-              ],
+                );
+              },
             ),
           ),
         ],
@@ -612,7 +665,7 @@ class _SearchFilterBar extends ConsumerWidget {
 
 /// Short status labels for the filter chips (the enum's own `label` is too
 /// long for a chip strip, e.g. "Someday / Maybe").
-String _statusLabel(AppLocalizations l, ItemStatus s) => switch (s) {
+String searchStatusLabel(AppLocalizations l, ItemStatus s) => switch (s) {
   ItemStatus.inbox => l.statusInbox,
   ItemStatus.nextAction => l.statusNext,
   ItemStatus.waiting => l.statusWaiting,
@@ -621,65 +674,59 @@ String _statusLabel(AppLocalizations l, ItemStatus s) => switch (s) {
   _ => s.label,
 };
 
-/// The Projects whose title matches the query, as a small headed group above
-/// the item results. A tap opens the Project.
-class _ProjectResults extends ConsumerWidget {
-  const _ProjectResults({
-    required this.projects,
-    required this.onOpen,
-    this.focusNodeFor,
+class _ProjectResultsHeading extends StatelessWidget {
+  const _ProjectResultsHeading();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    key: const Key('search-project-results'),
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Semantics(
+      header: true,
+      child: Text(
+        AppLocalizations.of(context).projectsTitle.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11.5,
+          letterSpacing: 0.6,
+          fontWeight: FontWeight.w600,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    ),
+  );
+}
+
+class _ProjectResult extends ConsumerWidget {
+  const _ProjectResult({
+    required this.project,
+    required this.focusNode,
+    required this.onTap,
   });
-  final List<Project> projects;
-  final ValueChanged<String> onOpen;
-  final FocusNode Function(String projectId)? focusNodeFor;
+  final Project project;
+  final FocusNode? focusNode;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
-    // Titles qualified by Area where two Projects share a name.
-    final labels = ref.watch(projectDisplayLabelsProvider(l));
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        key: const Key('search-project-results'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Semantics(
-              header: true,
-              child: Text(
-                l.projectsTitle.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 11.5,
-                  letterSpacing: 0.6,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-          for (final p in projects)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Material(
-                color: scheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(16),
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  focusNode: focusNodeFor?.call(p.id),
-                  leading: Icon(Icons.folder_outlined, color: scheme.primary),
-                  title: Text(labels[p.id]?.text ?? p.title),
-                  // Inactive Projects say so: their actions are hidden in Do.
-                  subtitle: p.status == ProjectStatus.active
-                      ? null
-                      : Text(p.status.localizedLabel(l)),
-                  onTap: () => onOpen(p.id),
-                ),
-              ),
-            ),
-        ],
+    final title = ref.watch(
+      projectDisplayLabelsProvider(
+        l,
+      ).select((labels) => labels[project.id]?.text),
+    );
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        focusNode: focusNode,
+        leading: Icon(Icons.folder_outlined, color: scheme.primary),
+        title: Text(title ?? project.title),
+        subtitle: project.status == ProjectStatus.active
+            ? null
+            : Text(project.status.localizedLabel(l)),
+        onTap: onTap,
       ),
     );
   }

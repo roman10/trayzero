@@ -1,9 +1,14 @@
 import 'dart:async';
 
 import 'core/calendar_connection.dart';
+import 'application/sync/sync_history.dart';
 import 'infrastructure/shared_preferences_calendar_connection.dart';
+import 'infrastructure/shared_preferences_sync_history.dart';
 import 'application/calendar_connection_controller.dart';
+import 'application/sync/sync_controller.dart';
+import 'application/sync/lan_sync_host.dart';
 
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'app/app.dart';
+import 'app/app_binding.dart';
 import 'app/app_links.dart';
 import 'app/locale_resolution.dart';
 import 'app/notification_strings.dart';
@@ -36,6 +42,9 @@ import 'core/platform_capabilities.dart';
 import 'data/seed.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'features/settings/settings_controller.dart';
+import 'application/assistant/assistant_controller.dart';
+import 'features/common/write_beside_editor.dart';
+import 'infrastructure/assistant_platforms.dart';
 import 'infrastructure/billing_providers.dart';
 import 'infrastructure/device_haptics.dart';
 import 'infrastructure/pending_notification_intents.dart';
@@ -43,6 +52,8 @@ import 'infrastructure/providers.dart';
 import 'infrastructure/shared_preferences_appearance_store.dart';
 import 'infrastructure/shared_preferences_folder_backup.dart';
 import 'infrastructure/shared_preferences_review_prompt_store.dart';
+import 'infrastructure/updates/shared_preferences_update_preferences.dart';
+import 'core/app_updates.dart';
 import 'infrastructure/time_zone.dart';
 import 'application/launch_item_rearm.dart';
 
@@ -57,8 +68,33 @@ const _sentryDsn = String.fromEnvironment('SENTRY_DSN');
 // ignore: unused_element
 AppLifecycleListener? _lifecycleListener;
 
+/// Device sync (ADR 0020) on every platform, while the app is in front.
+/// Does nothing until this device is in a sync space.
+void _startDeviceSync(ProviderContainer container) {
+  final sync = container.read(syncControllerProvider.notifier);
+  unawaited(sync.resume());
+  // The binding keeps the listener for the life of the app.
+  final hosting = isPhonePlatform ? container.read(lanSyncHostProvider) : null;
+  AppLifecycleListener(
+    onPause: () {
+      sync.pause();
+      if (hosting != null) {
+        unawaited(
+          hosting.setForeground(false).catchError((Object error) {
+            debugPrint('Could not close the device sync listener: $error');
+          }),
+        );
+      }
+    },
+    onResume: () {
+      if (hosting != null) unawaited(hosting.setForeground(true));
+      unawaited(sync.resume());
+    },
+  );
+}
+
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = TrayzeroBinding.ensureInitialized();
   // Use the platform's supported orientations. A portrait-only runtime lock
   // overrides the iOS manifest and prevents landscape on the outer display.
 
@@ -71,6 +107,9 @@ Future<void> main() async {
   final container = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
+      syncHistoryProvider.overrideWithValue(
+        SharedPreferencesSyncHistory(prefs),
+      ),
       startupStandingRemindersProvider.overrideWithValue(
         standingRemindersReady.future,
       ),
@@ -86,13 +125,43 @@ Future<void> main() async {
       reviewPromptStoreProvider.overrideWithValue(
         SharedPreferencesReviewPromptStore(prefs),
       ),
+      updatePreferencesProvider.overrideWithValue(
+        SharedPreferencesUpdatePreferences(prefs),
+      ),
       appNotificationStrings,
       ...defaultInfrastructureOverrides(),
+      if (isDesktop) ...[
+        ...assistantOverrides(),
+        // An assistant may change an item that is open in an editor.
+        assistantBesideEditorProvider.overrideWith(
+          (ref) =>
+              (id, write) => writeBesideEditor(ref.container, id, write),
+        ),
+      ],
     ],
   );
+  binding.beforeExit = () async {
+    // First, so that an assistant connecting now starts a new copy instead
+    // of reaching one without a database.
+    if (isDesktop) {
+      await container.read(assistantControllerProvider.notifier).shutdown();
+    }
+    await container.read(databaseProvider).close();
+  };
 
-  // Before anything reads the Today setting (ADR 0007): people who used Today
-  // before it became opt-in keep it.
+  if (isDesktop) {
+    // Show a loading frame while SQLite opens. Bootstrap can also run with
+    // the window hidden for the assistant, so it must never wait for a frame.
+    runApp(
+      _DesktopLoading(
+        mode: container.read(appearancePreferencesStoreProvider).load().mode,
+      ),
+    );
+  }
+
+  // Load prefs first: the Today opt-in migration reads them and may open
+  // SQLite and upgrade its schema. Finish it before seeding or mounting the
+  // app, so readers see the saved Today choice (ADR 0007) and context defaults.
   try {
     await migrateTodayOptIn(prefs, container.read(databaseProvider));
   } catch (error, stack) {
@@ -116,9 +185,8 @@ Future<void> main() async {
     });
   }
 
-  // Bootstrap one-time defaults (idempotent). Resolve the UI locale the same
-  // way MaterialApp will, and load its strings, so seeded context names match
-  // the language the app renders in.
+  // Seeding opens SQLite if the Today migration skipped it. Resolve the UI
+  // locale the same way MaterialApp will so the default names match.
   final seedLocale = container.read(localeOverrideProvider) ??
       resolveAppLocale(WidgetsBinding.instance.platformDispatcher.locales);
   final seedL10n = await AppLocalizations.delegate.load(seedLocale);
@@ -144,6 +212,14 @@ Future<void> main() async {
   } else {
     await _startMobileIntegrations(container, standingRemindersReady);
   }
+  _startDeviceSync(container);
+  // AI assistant connector (ADR 0023): listens only once turned on.
+  if (isDesktop) {
+    container.read(assistantControllerProvider);
+    // Starting purges its activity log; an app left open does it daily.
+    final log = container.read(assistantActivityLogProvider);
+    Timer.periodic(const Duration(days: 1), (_) => unawaited(log.purge()));
+  }
 
   final app = UncontrolledProviderScope(
     container: container,
@@ -163,6 +239,30 @@ Future<void> main() async {
     );
   } else {
     runApp(app);
+  }
+}
+
+class _DesktopLoading extends StatelessWidget {
+  const _DesktopLoading({required this.mode});
+
+  final AppearanceMode mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = switch (mode) {
+      AppearanceMode.system =>
+        MediaQuery.platformBrightnessOf(context) == Brightness.dark,
+      AppearanceMode.light => false,
+      AppearanceMode.dark => true,
+    };
+    return ColoredBox(
+      color: isDark ? const Color(0xFF181818) : const Color(0xFFFAFAFA),
+      child: Center(
+        child: CupertinoActivityIndicator(
+          color: isDark ? Colors.white70 : Colors.black54,
+        ),
+      ),
+    );
   }
 }
 
@@ -220,6 +320,17 @@ Future<void> _startMobileIntegrations(
   );
 
   syncWidgetTextSize(container, homeWidget);
+  if (hasAndroidWidgetClock) {
+    container.listen<bool>(
+      widgetClockProvider,
+      (_, enabled) => unawaited(
+        homeWidget.publishWidgetClock(enabled).catchError((Object error) {
+          debugPrint('[widget] clock publish FAILED: $error');
+        }),
+      ),
+      fireImmediately: true,
+    );
+  }
 
   // Apply widget checkbox taps and Siri captures queued outside the app:
   // at startup, on resume (below), and when native code signals new work
@@ -260,7 +371,7 @@ Future<void> _startMobileIntegrations(
     moveToNextActions: container.read(moveItemToNextActionsProvider),
     clock: container.read(clockProvider),
     navigate: (location) =>
-        openDeepLink(container.read(routerProvider), location),
+        unawaited(openDeepLink(container.read(routerProvider), location)),
   );
   notifications.responses.listen((e) {
     unawaited(notificationHandler.call(e));
@@ -343,7 +454,9 @@ Future<void> _startMobileIntegrations(
           );
     if (decision is OpenScreen) {
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => openDeepLink(container.read(routerProvider), decision.location),
+        (_) => unawaited(
+          openDeepLink(container.read(routerProvider), decision.location),
+        ),
       );
     } else if (decision != null) {
       unawaited(notificationHandler.call(launch));

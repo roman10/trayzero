@@ -6,6 +6,7 @@ import '../domain/entities/entities.dart';
 import 'calendar_sync_service.dart';
 import 'migrate_item_reminder_ids.dart';
 import 'reconcile_item_reminders.dart';
+import 'reminder_inputs.dart';
 import 'pending_snoozed_reminders.dart';
 import 'notification_canceller.dart';
 
@@ -34,6 +35,8 @@ import 'notification_canceller.dart';
 ///
 /// Requests still pending under an older notification-id scheme are first
 /// moved onto the current ids ([migrateItemReminderIds]).
+///
+/// [forItems] applies the same rules to items device sync changed.
 ///
 /// Imported calendar events (`cal-` id prefix) are skipped: they came from
 /// the user's real calendar, which already alerts, so Trayzero nagging too
@@ -74,6 +77,55 @@ final class RearmItemReminders {
     final candidateIds = await _items.reminderCandidateIds(
       importedCalendarIdPrefix: CalendarSyncService.importedIdPrefix,
     );
+    await _rearm(candidateIds);
+  }
+
+  /// The same for [ids] only: items another device changed or removed
+  /// (ADR 0020 §4). A removed item's reminders are cancelled. A snooze set
+  /// here is kept while the reminder it delays is still due, and dropped
+  /// once the other device moved that date into the future, so the moved
+  /// reminder is set instead.
+  ///
+  /// [before] holds items as they were before the sync
+  /// ([SyncChanges.itemsBefore]; null for one this device did not hold). An
+  /// item listed there is left alone when nothing its reminders read
+  /// changed ([reminderInputsChanged]), and a new one when it has no date to
+  /// remind of: every schedule and cancel rewrites the whole saved schedule,
+  /// so re-arming every item a snapshot or a join wrote grows quadratically.
+  /// An item missing from [before] is re-armed.
+  Future<void> forItems(
+    Iterable<String> ids, {
+    Map<String, Item?> before = const {},
+  }) async {
+    final candidates = {
+      for (final id in ids)
+        if (!id.startsWith(CalendarSyncService.importedIdPrefix)) id,
+    };
+    if (candidates.isEmpty) return;
+    final current = await _items.getByIds(candidates);
+    bool needed(String id) {
+      final now = current[id];
+      if (now == null || !before.containsKey(id)) return true;
+      final was = before[id];
+      return was == null
+          ? now.dueAt != null || now.deferUntil != null
+          : reminderInputsChanged(was, now);
+    }
+
+    // Removed items first, right after the pass's snapshot of what is
+    // scheduled or showing, which their cancels go through.
+    await _rearm([
+      for (final id in candidates)
+        if (current[id] == null) id,
+      for (final id in candidates)
+        if (current[id] != null && needed(id)) id,
+    ], fromSync: true);
+  }
+
+  Future<void> _rearm(
+    List<String> candidateIds, {
+    bool fromSync = false,
+  }) async {
     if (candidateIds.isEmpty) return;
 
     final pending = await _scheduler.getPendingNotifications();
@@ -89,16 +141,34 @@ final class RearmItemReminders {
       // snapshot, and a row deleted meanwhile yields null — never revive
       // its reminder.
       final item = await _items.getById(id);
-      if (item == null || item.completedAt != null) continue;
-      await _reconcile(
-        item,
-        pendingSnoozedReminderIds(
-          pendingByOwner[item.id] ?? const [],
-          now: _clock.now(),
-          itemId: item.id,
-        ),
-        cancels,
+      if (item == null) {
+        // Through the snapshot, which [forItems] takes just before it
+        // reaches removed items: blind cancels would each rewrite the saved
+        // schedule, for a sync removing many items. A save that brings the
+        // row back meanwhile sets its own reminder, which must stay.
+        if (fromSync) {
+          await cancels.cancelAll([
+            for (final salt in [1, 2, 3]) notificationIdFor(id, salt),
+          ]);
+        }
+        continue;
+      }
+      if (item.completedAt != null && !fromSync) continue;
+      final now = _clock.now();
+      final snoozed = pendingSnoozedReminderIds(
+        pendingByOwner[item.id] ?? const [],
+        now: now,
+        itemId: item.id,
       );
+      if (fromSync) {
+        if (item.dueAt?.isAfter(now) ?? false) {
+          snoozed.remove(notificationIdFor(item.id, 1));
+        }
+        if (item.deferUntil?.isAfter(now) ?? false) {
+          snoozed.remove(notificationIdFor(item.id, 2));
+        }
+      }
+      await _reconcile(item, snoozed, cancels);
     }
   }
 

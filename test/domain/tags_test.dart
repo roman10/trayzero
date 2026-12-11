@@ -233,4 +233,17 @@ void main() {
       expect(plan.upserts, isEmpty);
     });
   });
+
+  test('planDuplicateTagMerge merges names equal ignoring case into the '
+      'lowest id', () {
+    expect(
+      planDuplicateTagMerge(const [
+        Tag(id: 'c', name: 'kitchen'),
+        Tag(id: 'b', name: 'Kitchen'),
+        Tag(id: 'a', name: 'Garden'),
+        Tag(id: 'd', name: '#KITCHEN'),
+      ]),
+      {'c': 'b', 'd': 'b'},
+    );
+  });
 }

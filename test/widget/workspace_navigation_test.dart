@@ -130,11 +130,19 @@ void main() {
     return router;
   }
 
-  testWidgets('Android Edit Task zoom only snapshots the incoming page', (
+  testWidgets('Android project item zoom keeps both pages live', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    await items.upsert(
+      anItem(
+        id: 'ref',
+        title: 'Wall measurements',
+        status: ItemStatus.reference,
+        projectId: 'p',
+      ),
+    );
     final zoom = _RecordingZoomTransition();
     await open(
       tester,
@@ -153,20 +161,27 @@ void main() {
     )!;
     expect(projectRoute.allowSnapshotting, isTrue);
 
-    zoom.backgroundSnapshotting.clear();
-    await tester.tap(find.widgetWithText(ItemCard, 'Task a'));
-    await _settle(tester);
-    final route = ModalRoute.of(tester.element(find.byType(ItemEditScreen)))!;
-    expect(route.allowSnapshotting, isTrue);
-    expect(zoom.backgroundSnapshotting, isNotEmpty);
-    expect(zoom.backgroundSnapshotting, everyElement(isFalse));
+    for (final row in [
+      find.widgetWithText(ItemCard, 'Task a'),
+      find.widgetWithText(ProjectReferenceRow, 'Wall measurements'),
+    ]) {
+      await tester.ensureVisible(row);
+      await _settle(tester);
+      zoom.backgroundSnapshotting.clear();
+      await tester.tap(row);
+      await _settle(tester);
+      final route = ModalRoute.of(tester.element(find.byType(ItemEditScreen)))!;
+      expect(route.allowSnapshotting, isFalse);
+      expect(zoom.backgroundSnapshotting, isNotEmpty);
+      expect(zoom.backgroundSnapshotting, everyElement(isFalse));
 
-    zoom.backgroundSnapshotting.clear();
-    await tester.pageBack();
-    await _settle(tester);
-    expect(zoom.backgroundSnapshotting, isNotEmpty);
-    expect(zoom.backgroundSnapshotting, everyElement(isFalse));
-    expect(find.byType(ProjectDetailScreen), findsOneWidget);
+      zoom.backgroundSnapshotting.clear();
+      await tester.pageBack();
+      await _settle(tester);
+      expect(zoom.backgroundSnapshotting, isNotEmpty);
+      expect(zoom.backgroundSnapshotting, everyElement(isFalse));
+      expect(find.byType(ProjectDetailScreen), findsOneWidget);
+    }
   });
 
   testWidgets('Do editor preserves its list before adding the rail', (
@@ -178,6 +193,7 @@ void main() {
     await tester.tap(find.widgetWithText(ItemCard, 'Task a'));
     await _settle(tester);
     final editor = tester.state(find.byType(ItemEditScreen));
+    expect(ModalRoute.of(editor.context)!.allowSnapshotting, isTrue);
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.byType(NavigationRail), findsNothing);
     expect(find.widgetWithText(ItemCard, 'Task b'), findsNothing);
@@ -358,7 +374,10 @@ void main() {
     );
     await tester.tap(find.text('Launch plan'));
     await _settle(tester);
-    final outcome = find.byType(TextField);
+    final outcome = find.descendant(
+      of: find.byType(ProjectDetailScreen),
+      matching: find.byType(TextField),
+    );
     await tester.enterText(outcome, 'First edit');
     await tester.enterText(outcome, 'Latest edit');
     await tester.tap(_destination('Do'));

@@ -47,7 +47,7 @@ void main() {
       clock: env.clock,
       changes: const Stream.empty(),
       encode: encodeSnapshotNow,
-      export: () async => {'version': 6, 'items': <Object>[]},
+      export: () async => pendingBackup({'version': 6, 'items': <Object>[]}),
     ),
   );
 
@@ -73,7 +73,10 @@ void main() {
       buildSignature: '',
     );
     await env.dispose();
-    env = await TestEnv.create(now: DateTime(2026, 11, 4, 9), prefsValues: prefs);
+    env = await TestEnv.create(
+      now: DateTime(2026, 11, 4, 9),
+      prefsValues: prefs,
+    );
     files = MemoryFolderBackupFiles()
       ..selection = _folder
       ..snapshots.addAll(snapshots);
@@ -235,10 +238,7 @@ void main() {
         go: '/settings',
       );
       expect(find.byType(SettingsScreen), findsOneWidget);
-      expect(
-        find.textContaining('No fresh backup for 9 days'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('No fresh backup for 9 days'), findsOneWidget);
       // Quiet: no loud failure banner.
       expect(find.text('Backup failed'), findsNothing);
       expect(container.read(backupHealthProvider), BackupHealth.stale);
@@ -263,7 +263,10 @@ void main() {
         prefs: backupPrefs(now.subtract(const Duration(days: 12))),
         go: '/settings/backup',
       );
-      expect(find.textContaining('No fresh backup for 12 days'), findsOneWidget);
+      expect(
+        find.textContaining('No fresh backup for 12 days'),
+        findsOneWidget,
+      );
       expect(
         find.text('Choose the folder again if backups have stopped working.'),
         findsOneWidget,
@@ -292,10 +295,7 @@ void main() {
         prefs: {},
         snapshots: [_backup(2), _backup(4)],
       );
-      expect(
-        find.text('Restore a Trayzero backup'),
-        findsOneWidget,
-      );
+      expect(find.text('Restore a Trayzero backup'), findsOneWidget);
       // The device has no configured folder, so the user picks one.
       await tester.tap(find.byKey(const ValueKey('onboarding_restore')));
       await tester.pumpAndSettle();
@@ -322,7 +322,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        container.read(routerProvider).routerDelegate.currentConfiguration.last
+        container
+            .read(routerProvider)
+            .routerDelegate
+            .currentConfiguration
+            .last
             .matchedLocation,
         '/inbox',
       );
@@ -352,11 +356,17 @@ void main() {
     });
 
     testWidgets('shows an empty and a failed folder state', (tester) async {
-      await bootApp(tester, prefs: {'onboarding_complete_v1': true},
-          go: '/settings/backup/restore');
+      await bootApp(
+        tester,
+        prefs: {'onboarding_complete_v1': true},
+        go: '/settings/backup/restore',
+      );
       await tester.tap(find.byKey(const ValueKey('restore_choose_folder')));
       await tester.pumpAndSettle();
-      expect(find.text('No Trayzero backups found in this folder.'), findsOneWidget);
+      expect(
+        find.text('No Trayzero backups found in this folder.'),
+        findsOneWidget,
+      );
 
       files.listFails = true;
       await tester.tap(find.byKey(const ValueKey('restore_choose_folder')));

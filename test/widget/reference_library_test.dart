@@ -1,5 +1,5 @@
 import 'package:cleartray/data/repositories/item_repository.dart';
-import 'package:cleartray/data/repositories/reference_section_repository.dart';
+import 'package:cleartray/data/repositories/list_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/app/router.dart';
 import 'package:cleartray/app/theme.dart';

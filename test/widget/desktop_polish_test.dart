@@ -108,9 +108,14 @@ void main() {
         for (var i = 0; i < 12; i++) {
           expect(find.text('Sample context $i').hitTestable(), findsOneWidget);
         }
+        // Time and energy are inline on desktop, not behind the sheet chip.
         expect(
-          find.byKey(const Key('engage-filter-time-energy')).hitTestable(),
+          find.byKey(const Key('engage-time-any')).hitTestable(),
           findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('engage-filter-time-energy')),
+          findsNothing,
         );
       } else {
         expect(wrap, findsNothing);

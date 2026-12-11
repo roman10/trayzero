@@ -15,7 +15,6 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:gravity="center_vertical"
-        android:importantForAccessibility="noHideDescendants"
         android:orientation="vertical">
 
         <LinearLayout
@@ -29,6 +28,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
+                android:importantForAccessibility="no"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="@string/inbox_widget_initial_count"
@@ -42,11 +42,14 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:importantForAccessibility="no"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="@string/inbox_widget_inbox"
                 android:textColor="@android:color/white"
                 android:textSize="14sp" />
+
+            <include layout="@layout/trayzero_widget_clock" />
         </LinearLayout>
     </LinearLayout>
 

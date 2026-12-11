@@ -97,12 +97,29 @@ quick capture does (ADR 0007), so a due reminder never fires at midnight.
    picker cannot filter `.csv`/`.taskpaper` reliably. A file that is not the
    chosen app's export, or holds no open task, explains why on that card.
 2. *Preview* — total tasks to add; counts per list (Inbox, Next Actions,
-   Waiting For, Calendar, Someday, Reference); Projects with action counts,
-   each marked *New* or *Adds to existing*; Contexts split into new and
+   Waiting For, Calendar, Someday, Reference); a *Choose what to import*
+   checklist (below); Contexts split into new and
    existing; a "Good to know" list of counted warnings (skipped completed
    tasks, dates kept as text, tags kept in notes, flattened subtasks,
    unmapped repeats, ignored priorities, unreadable rows). Nothing is written
    yet. Back returns to the source list.
+
+   The checklist (issue #10) lists each Project, marked *New* or *Adds to
+   existing* with its ticked-of-total count, then the loose tasks grouped by
+   status. Everything starts ticked, so ignoring it imports what the file
+   holds. A group's tri-state box ticks or unticks all of it; its row opens a
+   sheet (built lazily) for single tasks. A Project imports while any of its
+   tasks does (a Project without tasks has its own box), and an Area is
+   created only if something chosen still uses it or nothing ever did. The
+   counts and the button ("Import 14 of 16 tasks") follow each change; with
+   nothing ticked the button is disabled. Selection is `ImportChoice`
+   (`domain/import/import_choice.dart`), which yields the plan that is
+   written. Mindwtr re-reads its file at write time to skip tasks imported
+   meanwhile; `limitToChosen` keeps that re-read to the chosen tasks.
+   Parsers attach each task's own warnings to that task
+   (`ImportedItem.warnings`) and keep only file-level ones (skipped rows,
+   Project notes) on the plan, so "Good to know" and Mindwtr's one-time
+   tasks count only the tasks still ticked.
 3. *Import* — one database transaction. Existing names are re-resolved
    inside the transaction, so a Context created meanwhile is still merged.
    Reminders are reconciled after commit (best effort; the launch re-arm heals
@@ -156,8 +173,11 @@ and no new backup fields.
 - *Every tag a Context?* Rejected. Tags like `urgent` or `2024` would litter
   the Context list, which drives the Do-tab filter. Unmatched tags stay
   searchable in notes until a tags feature exists.
-- *Per-row checkboxes in the preview?* Rejected for now: a long list is slow
-  to review on a phone, and Undo makes a wrong import cheap.
+- *Per-row checkboxes in the preview?* First rejected (a long list is slow to
+  review on a phone, and Undo makes a wrong import cheap), then revised for
+  issue #10: people moving apps want to leave old work behind before it
+  lands. Ticks sit on Project and status groups, so a long file is still a
+  short list; single tasks are one tap further, in a sheet.
 - *Parse in an isolate?* Not needed: a few thousand rows parse in
   milliseconds; the write is the slow part and already shows progress.
 

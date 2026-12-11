@@ -7,7 +7,10 @@ import 'package:flutter/rendering.dart';
 /// workspace. Lazy lists seek by bounded offset search until the item builds;
 /// variable-height text remains free to wrap at the user's text size.
 class WorkspaceScrollController extends ScrollController {
-  WorkspaceScrollController({super.initialScrollOffset});
+  WorkspaceScrollController({super.initialScrollOffset, this.selectedAnchor});
+
+  /// A smaller target within the selected row, e.g. a wrapping project title.
+  final GlobalKey? selectedAnchor;
 
   final _keys = <String, GlobalKey>{};
   Map<String, int> _indices = {};
@@ -80,7 +83,9 @@ class WorkspaceScrollController extends ScrollController {
         _seeking = false;
         return;
       }
-      final target = _keys[selected]?.currentContext?.findRenderObject();
+      final target =
+          selectedAnchor?.currentContext?.findRenderObject() ??
+          _keys[selected]?.currentContext?.findRenderObject();
       if (target != null && target.attached) {
         final viewport = RenderAbstractViewport.of(target);
         final start = viewport.getOffsetToReveal(target, 0).offset;
@@ -134,7 +139,11 @@ class WorkspaceScrollController extends ScrollController {
         aboveSelection ?? position.maxScrollExtent,
         position.maxScrollExtent,
       );
-      final next = ((lower + upper) / 2).clamp(0.0, position.maxScrollExtent);
+      // After text reflow a lazy sliver can repeatedly correct its estimated
+      // leading offset. Go to the start directly when seeking the first row.
+      final next = index == 0 && aboveSelection != null && lower == 0
+          ? position.minScrollExtent
+          : ((lower + upper) / 2).clamp(0.0, position.maxScrollExtent);
       if ((next - position.pixels).abs() < .5) {
         _seeking = false;
         return;

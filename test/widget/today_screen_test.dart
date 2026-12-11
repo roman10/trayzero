@@ -250,6 +250,120 @@ void main() {
     });
   }
 
+  group('manual Today order (ADR 0021)', () {
+    Future<void> seedFocus(List<String> titles) async {
+      await items.upsertAll([
+        for (final (i, title) in titles.indexed)
+          anItem(id: 'f$i', title: title, status: ItemStatus.nextAction)
+              .copyWith(
+                priority: title == 'Call plumber' ? ActionPriority.high : null,
+              ),
+      ]);
+      await items.setFocusedAt({
+        for (var i = 0; i < titles.length; i++)
+          'f$i': now.add(Duration(minutes: i)),
+      });
+    }
+
+    List<String> shownOrder(WidgetTester tester, List<String> titles) =>
+        [...titles]..sort(
+          (a, b) => tester
+              .getTopLeft(find.text(a))
+              .dy
+              .compareTo(tester.getTopLeft(find.text(b)).dy),
+        );
+
+    Future<List<String>> savedOrder() async => [
+      for (final i in await items.getFocused(since: now)) i.title,
+    ];
+
+    const titles = ['Email Sara', 'Buy milk', 'Call plumber'];
+
+    testWidgets('dragging a handle moves a task and keeps the order', (
+      tester,
+    ) async {
+      await seedFocus(titles);
+      await pumpDo(tester);
+      await openToday(tester);
+      expect(find.bySemanticsLabel('Drag to reorder'), findsNWidgets(3));
+      // Screen readers get move actions instead of a drag.
+      final semantics = tester.ensureSemantics();
+      final middle = tester.getSemantics(
+        find.byKey(const ValueKey('today-row-f1')),
+      );
+      expect(
+        middle.getSemanticsData().customSemanticsActionIds,
+        hasLength(greaterThanOrEqualTo(2)),
+      );
+      semantics.dispose();
+
+      // Drag "Call plumber" by its handle above "Email Sara".
+      final handle = find.byKey(const ValueKey('today-drag-f2'));
+      final target = tester.getTopLeft(find.text('Email Sara')).dy;
+      final gesture = await tester.startGesture(tester.getCenter(handle));
+      await tester.pump(const Duration(milliseconds: 50));
+      final distance = target - tester.getCenter(handle).dy;
+      for (var step = 0; step < 10; step++) {
+        await gesture.moveBy(Offset(0, distance / 10));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(shownOrder(tester, titles), [
+        'Call plumber',
+        'Email Sara',
+        'Buy milk',
+      ]);
+      expect(await savedOrder(), ['Call plumber', 'Email Sara', 'Buy milk']);
+      expect(env.prefs.getString('action_priority_mode'), isNull);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a single task has no drag handle', (tester) async {
+      await seedFocus(['Email Sara']);
+      await pumpDo(tester);
+      await openToday(tester);
+      expect(find.text('Email Sara'), findsOneWidget);
+      expect(find.bySemanticsLabel('Drag to reorder'), findsNothing);
+    });
+
+    testWidgets('dragging while Highest priority first is on turns it off', (
+      tester,
+    ) async {
+      await env.prefs.setString('action_priority_mode', 'highestFirst');
+      await seedFocus(titles);
+      await pumpDo(tester);
+      await openToday(tester);
+      // High priority shows first: Call plumber, Email Sara, Buy milk.
+      expect(shownOrder(tester, titles), [
+        'Call plumber',
+        'Email Sara',
+        'Buy milk',
+      ]);
+
+      // Move "Buy milk" to the top of what is shown.
+      tester
+          .widget<ReorderableListView>(find.byType(ReorderableListView))
+          .onReorderItem!(2, 0);
+      await tester.pumpAndSettle();
+
+      expect(
+        env.prefs.getString('action_priority_mode'),
+        ActionPriorityMode.usualOrder.name,
+      );
+      expect(
+        find.text('Highest priority first is off, so your order is kept.'),
+        findsOneWidget,
+      );
+      const dragged = ['Buy milk', 'Call plumber', 'Email Sara'];
+      expect(shownOrder(tester, titles), dragged);
+      expect(await savedOrder(), dragged);
+      // Priority labels stay on: only the sort changed.
+      expect(find.text('Priority: High'), findsOneWidget);
+    });
+  });
+
   testWidgets('the chosen view is remembered', (tester) async {
     await pumpDo(tester);
     await openToday(tester);

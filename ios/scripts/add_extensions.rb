@@ -94,7 +94,7 @@ def add_file_to_target(project, target, group, relative_path, build: :sources)
   ref
 end
 
-LOCALES = %w[en de es fr ja ko pl pt ru zh-Hans zh-Hant].freeze
+LOCALES = %w[en de es fr ja ko pt ru zh-Hans zh-Hant].freeze
 
 # Adds `<locale>.lproj/<name>` files under a variant group in [group] and the
 # group to [target]'s resources.

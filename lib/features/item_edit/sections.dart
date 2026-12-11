@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../common/calendar_aware_date_picker.dart';
 import '../../core/clock.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -179,6 +180,7 @@ Future<DateTime?> pickDateTime(
   BuildContext context,
   WidgetRef ref, {
   DateTime? initial,
+  String? excludeId,
 }) async {
   final now = ref.read(clockProvider).now();
   final firstDate = now.subtract(const Duration(days: 1));
@@ -187,11 +189,12 @@ Future<DateTime?> pickDateTime(
   final initialDate = seed.isBefore(firstDate)
       ? now
       : (seed.isAfter(lastDate) ? lastDate : seed);
-  final date = await showDatePicker(
+  final date = await showCalendarAwareDatePicker(
     context: context,
     firstDate: firstDate,
     lastDate: lastDate,
     initialDate: initialDate,
+    excludeId: excludeId,
   );
   if (date == null) return null;
   if (!context.mounted) return null;
@@ -231,6 +234,7 @@ Future<DateTime?> pickDateOnly(
   BuildContext context,
   WidgetRef ref, {
   DateTime? initial,
+  String? excludeId,
 }) async {
   final now = ref.read(clockProvider).now();
   final firstDate = now.subtract(const Duration(days: 1));
@@ -239,11 +243,12 @@ Future<DateTime?> pickDateOnly(
   final initialDate = seed.isBefore(firstDate)
       ? now
       : (seed.isAfter(lastDate) ? lastDate : seed);
-  final date = await showDatePicker(
+  final date = await showCalendarAwareDatePicker(
     context: context,
     firstDate: firstDate,
     lastDate: lastDate,
     initialDate: initialDate,
+    excludeId: excludeId,
   );
   if (date == null) return null;
   return DateTime(date.year, date.month, date.day);
@@ -256,13 +261,19 @@ class DateTile extends ConsumerWidget {
     required this.value,
     required this.onChange,
     this.dateOnly = false,
-    this.allowClear = true,
+    this.clearTooltip,
+    this.excludeId,
     super.key,
   });
 
   /// When true the tile only asks for a day (stored as local start-of-day).
   final bool dateOnly;
-  final bool allowClear;
+
+  /// What the clear button says to screen readers; defaults to Clear date.
+  final String? clearTooltip;
+
+  /// The item being dated, left out of the picker's day markers.
+  final String? excludeId;
   final String label;
   final IconData icon;
   final DateTime? value;
@@ -287,17 +298,25 @@ class DateTile extends ConsumerWidget {
             ),
       trailing: value == null
           ? const Icon(Icons.add)
-          : !allowClear
-          ? null
           : IconButton(
-              tooltip: l10n.clearDate,
+              tooltip: clearTooltip ?? l10n.clearDate,
               icon: const Icon(Icons.close),
               onPressed: () => onChange(null),
             ),
       onTap: () async {
         final picked = dateOnly
-            ? await pickDateOnly(context, ref, initial: value)
-            : await pickDateTime(context, ref, initial: value);
+            ? await pickDateOnly(
+                context,
+                ref,
+                initial: value,
+                excludeId: excludeId,
+              )
+            : await pickDateTime(
+                context,
+                ref,
+                initial: value,
+                excludeId: excludeId,
+              );
         if (picked != null && context.mounted) onChange(picked);
       },
     );

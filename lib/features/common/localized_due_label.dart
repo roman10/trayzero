@@ -1,6 +1,8 @@
 import 'package:intl/intl.dart';
 
 import '../../core/due_status.dart';
+import '../../domain/day_horizon.dart';
+import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'localized_dates.dart';
 
@@ -26,4 +28,18 @@ String localizedDueChipLabel(
       final date = (hasTime ? format.add_jm() : format).format(dueAt);
       return deadline ? l10n.dueByDate(date) : date;
   }
+}
+
+/// How late an open Calendar [item] is at [now] ("since yesterday", "5 days
+/// late", "since 9:00 AM" for one timed earlier today), or null when it is
+/// not late (see [isLateCalendarItem]).
+String? localizedLatenessLabel(Item item, DateTime now, AppLocalizations l10n) {
+  if (!isLateCalendarItem(item, now)) return null;
+  final due = item.dueAt!;
+  final days = dueStatusOf(due, now).dayDelta;
+  if (days == 0) {
+    return l10n.dueSinceTime(DateFormat.jm(l10n.dateLocaleName).format(due));
+  }
+  if (days == -1) return l10n.dueSinceYesterday;
+  return l10n.dueDaysLate(days.abs());
 }

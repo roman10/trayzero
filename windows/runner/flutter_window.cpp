@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "assistant_host.h"
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -25,10 +26,15 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  AssistantHost::Get().Attach(flutter_controller_->engine()->messenger(),
+                              GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    // A background start for an AI assistant (ADR 0023) shows no window.
+    if (!AssistantHost::Get().InBackground()) {
+      this->Show();
+    }
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -40,6 +46,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  AssistantHost::Get().Detach();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -59,6 +66,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (result) {
       return *result;
     }
+  }
+
+  if (AssistantHost::Get().HandleMessage(message, wparam, lparam)) {
+    return 0;
   }
 
   switch (message) {

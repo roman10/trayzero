@@ -7,7 +7,34 @@ import '../../l10n/gen/app_localizations.dart';
 import '../item_edit/sections.dart';
 import 'complete_with_undo.dart';
 import 'delete_with_undo.dart';
+import 'item_list_selection.dart';
 import 'reminder_delivery_recovery.dart';
+
+/// Reschedule, the first re-decision: pick a new date and time for [item],
+/// keeping its status. Also the desktop Do list's row menu entry.
+Future<void> rescheduleItem(
+  BuildContext context,
+  WidgetRef ref,
+  Item item,
+) async {
+  final picked = await pickDateTime(
+    context,
+    ref,
+    initial: item.dueAt,
+    excludeId: item.id,
+  );
+  if (picked == null) return;
+  final save = ref.read(saveItemProvider);
+  Future<void> write(Item? latest) =>
+      save.call((latest ?? item).copyWith(dueAt: picked));
+  // Beside the desktop inspector, rescheduling the open item goes through
+  // its editor: the saved draft gets the new date, and keeps it.
+  await (context.mounted
+      ? runItemListAction(context, ref, item.id, write)
+      : write(null));
+  if (!context.mounted) return;
+  await ensureReminderDeliveryReachable(context, ref);
+}
 
 /// The three GTD re-decisions for a past-due hard-landscape item:
 /// reschedule (renegotiate the date), complete (it's done), or drop
@@ -24,14 +51,6 @@ class ReDecideActions extends ConsumerWidget {
   final Item item;
   final String? areaQualifier;
 
-  Future<void> _reschedule(BuildContext context, WidgetRef ref) async {
-    final picked = await pickDateTime(context, ref, initial: item.dueAt);
-    if (picked == null) return;
-    await ref.read(saveItemProvider).call(item.copyWith(dueAt: picked));
-    if (!context.mounted) return;
-    await ensureReminderDeliveryReachable(context, ref);
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
@@ -46,7 +65,7 @@ class ReDecideActions extends ConsumerWidget {
         TextButton.icon(
           icon: const Icon(Icons.event_repeat, size: 18),
           label: actionLabel(l10n.reschedule),
-          onPressed: () => _reschedule(context, ref),
+          onPressed: () => rescheduleItem(context, ref, item),
         ),
         TextButton.icon(
           icon: const Icon(Icons.check_circle_outline, size: 18),

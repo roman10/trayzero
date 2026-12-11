@@ -77,6 +77,9 @@ class _QueueBridge implements HomeWidgetBridge {
   }
   @override
   Future<void> publishWidgetTextSize(WidgetTextSize size) async {}
+
+  @override
+  Future<void> publishWidgetClock(bool enabled) async {}
   @override
   Stream<Uri> get widgetTaps => const Stream.empty();
   @override
@@ -117,7 +120,6 @@ void main() {
         items: items,
         scheduler: scheduler,
         clock: clock,
-        ids: ids,
         saveItem: save,
       ),
       captureItem: CaptureItem(items: items, clock: clock, ids: ids),

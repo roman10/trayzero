@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../common/calendar_aware_date_picker.dart';
 import '../../application/providers.dart';
 import '../../core/clock.dart';
 import '../../core/id_generator.dart';
+import '../../core/platform_capabilities.dart';
 import '../../data/repositories/project_repository.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/project_sequence.dart';
@@ -15,16 +17,23 @@ import '../common/adaptive_fab.dart';
 import '../common/adaptive_sheet.dart';
 import '../common/complete_with_undo.dart';
 import '../common/delete_with_undo.dart';
+import '../common/desktop_menu.dart';
 import '../common/fab_clearance.dart';
 import '../common/wrapping_toolbar_height.dart';
 import '../common/focus_star.dart';
 import '../common/item_card.dart';
+import '../common/leave_guard.dart';
 import '../common/localized_entity_labels.dart';
+import '../common/manual_order.dart';
 import '../common/project_display_labels.dart';
 import '../common/undo_snack_bar.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
 import 'add_existing_actions_sheet.dart';
 import 'add_project_reference_dialog.dart';
 import 'project_movement.dart';
+import 'project_outline.dart';
+import 'project_outline_action_draft.dart';
+import 'project_outline_header.dart';
 import 'project_reference_row.dart';
 import 'share_project_sheet.dart';
 
@@ -53,34 +62,8 @@ enum _ProjectMenuAction {
   delete,
 }
 
-enum _SectionMenuAction { rename, moveUp, moveDown, delete }
-
-/// Applies a `ReorderableListView` move to an id list. `newIndex` is the
-/// destination index after the item at `oldIndex` is removed — matching the
-/// `onReorderItem` callback contract introduced in Flutter 3.42 (the older
-/// `onReorder` shifted `newIndex` by one when moving downward; that is now
-/// the framework's job). Pure so it is unit-testable without a widget tree.
-List<String> reorderedActionIds(List<String> ids, int oldIndex, int newIndex) {
-  final next = [...ids];
-  next.insert(newIndex, next.removeAt(oldIndex));
-  return next;
-}
-
-/// Reorders [live] (DB order) to follow [pendingIds]. Ids in [pendingIds]
-/// come first in that order; any live item not in it (e.g. just added
-/// elsewhere) keeps its DB position at the end. Pure — the caller decides
-/// when the pending override is no longer needed.
-List<Item> applyManualOrder(List<Item> live, List<String>? pendingIds) {
-  if (pendingIds == null) return live;
-  final byId = {for (final i in live) i.id: i};
-  final ordered = <Item>[];
-  for (final id in pendingIds) {
-    final it = byId.remove(id);
-    if (it != null) ordered.add(it);
-  }
-  ordered.addAll(live.where((i) => byId.containsKey(i.id)));
-  return ordered;
-}
+/// What a project section's menu can do.
+enum ProjectSectionAction { rename, moveUp, moveDown, delete }
 
 /// The draggable list of a project: its next actions, or in a sequential
 /// project every open step (next action, waiting-for, calendar) so the
@@ -156,10 +139,17 @@ class ProjectDetailScreen extends ConsumerStatefulWidget {
   const ProjectDetailScreen({
     required this.projectId,
     this.inboxSetup = false,
+    this.onOpenItem,
+    this.selectedItemId,
     super.key,
   });
   final String projectId;
   final bool inboxSetup;
+
+  /// Beside the desktop inspector (see `ProjectItemWorkspace`): shows an item
+  /// in it instead of pushing a route. [selectedItemId] is the open one.
+  final ValueChanged<String>? onOpenItem;
+  final String? selectedItemId;
 
   @override
   ConsumerState<ProjectDetailScreen> createState() =>
@@ -174,6 +164,10 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   bool _returningToInbox = false;
   bool _showAllReferences = false;
 
+  /// Whether the desktop outline is showing; it has its own add button.
+  final _outlineFits = ValueNotifier<bool>(false);
+  final _outlineActionDraft = isDesktop ? ProjectOutlineActionDraft() : null;
+
   /// Optimistic next-action order: the id sequence the user just dropped.
   /// Rendered immediately so the list never snaps back while the batched
   /// write round-trips; cleared by [_reconcilePendingOrder] once
@@ -187,7 +181,25 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   void initState() {
     super.initState();
     _outcome = TextEditingController();
+    addLeaveGuard(_beforeLeaving);
     _load();
+  }
+
+  /// Opening another place waits for the outcome being written.
+  Future<bool> _beforeLeaving() async {
+    try {
+      await commitOutcome();
+      return true;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(AppLocalizations.of(context).saveError)),
+          );
+      }
+      return false;
+    }
   }
 
   Future<void> _load() async {
@@ -203,7 +215,10 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
 
   @override
   void dispose() {
+    removeLeaveGuard(_beforeLeaving);
     _outcome.dispose();
+    _outlineFits.dispose();
+    _outlineActionDraft?.dispose();
     super.dispose();
   }
 
@@ -288,14 +303,14 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   }
 
   Future<void> _onSectionMenu(
-    _SectionMenuAction action,
+    ProjectSectionAction action,
     Section section,
     List<Section> sections,
   ) async {
     final repository = ref.read(projectSectionRepositoryProvider);
     final l10n = AppLocalizations.of(context);
     switch (action) {
-      case _SectionMenuAction.rename:
+      case ProjectSectionAction.rename:
         final name = await _askSectionName(
           l10n.projectSectionRenameTitle,
           initial: section.title,
@@ -303,14 +318,14 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         if (name != null && name != section.title) {
           await repository.rename(section.id, name);
         }
-      case _SectionMenuAction.moveUp || _SectionMenuAction.moveDown:
+      case ProjectSectionAction.moveUp || ProjectSectionAction.moveDown:
         final ids = [for (final s in sections) s.id];
         final from = ids.indexOf(section.id);
-        final to = action == _SectionMenuAction.moveUp ? from - 1 : from + 1;
+        final to = action == ProjectSectionAction.moveUp ? from - 1 : from + 1;
         if (from < 0 || to < 0 || to >= ids.length) return;
         ids.insert(to, ids.removeAt(from));
         await repository.reorder(ids);
-      case _SectionMenuAction.delete:
+      case ProjectSectionAction.delete:
         final messenger = ScaffoldMessenger.of(context);
         final removal = await repository.delete(section.id);
         if (removal == null || !mounted) return;
@@ -358,21 +373,34 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
     );
     final title = ctrl.text.trim();
     if (ok != true || title.isEmpty || !mounted) return;
+    await _createAction(title, sectionId: sectionId);
+  }
+
+  /// Saves a new next action in this project (in [sectionId], if given).
+  Future<void> _createAction(
+    String title, {
+    String? sectionId,
+    bool reconcileReminders = true,
+  }) async {
     final now = ref.read(clockProvider).now();
     final id = ref.read(idGeneratorProvider).newId();
-    await ref
-        .read(saveItemProvider)
-        .call(
-          Item(
-            id: id,
-            title: title,
-            status: ItemStatus.nextAction,
-            projectId: widget.projectId,
-            sectionId: sectionId,
-            createdAt: now,
-            updatedAt: now,
-          ),
-        );
+    final item = Item(
+      id: id,
+      title: title,
+      status: ItemStatus.nextAction,
+      projectId: widget.projectId,
+      sectionId: sectionId,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final save = ref.read(saveItemProvider);
+    if (reconcileReminders) {
+      await save(item);
+    } else {
+      // A title-only action has no reminders. Report the result of the write
+      // itself so an error after the insert can't lead to a duplicate retry.
+      await save.write(item);
+    }
     if (widget.inboxSetup &&
         mounted &&
         ModalRoute.of(context)?.isCurrent == true) {
@@ -583,153 +611,71 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
     }
   }
 
-  Future<void> _editProject(List<Area> areas) async {
-    if (_project == null) return;
-    final l10n = AppLocalizations.of(context);
-    final p = _project!;
-    final titleCtrl = TextEditingController(text: p.title);
-    String? areaId = p.areaId;
-    DateTime? dueAt = p.dueAt;
-    String? titleError;
+  Future<void> _pickDue(Project p) async {
+    final now = ref.read(clockProvider).now();
+    final range = projectDueDatePickerRange(now, p.dueAt);
+    final picked = await showCalendarAwareDatePicker(
+      context: context,
+      firstDate: range.first,
+      lastDate: range.last,
+      initialDate: range.initial,
+      excludeId: p.id,
+    );
+    if (picked == null || !mounted) return;
+    await _setDue(picked);
+  }
 
-    final ok = await showAdaptiveSheet<bool>(
+  Future<void> _setDue(DateTime? dueAt) async {
+    final p = _project;
+    if (p == null) return;
+    final now = ref.read(clockProvider).now();
+    await ref
+        .read(projectRepositoryProvider)
+        .updateDetails(
+          p.id,
+          title: p.title,
+          areaId: p.areaId,
+          dueAt: dueAt,
+          now: now,
+        );
+    if (!mounted || _project == null) return;
+    setState(() {
+      _project = _project!.copyWith(
+        dueAt: dueAt,
+        clearDueAt: dueAt == null,
+        updatedAt: now,
+      );
+    });
+  }
+
+  Future<void> _editProject(List<Area> areas) async {
+    final p = _project;
+    if (p == null) return;
+    final edit = await showAdaptiveSheet<_ProjectEdit>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => StatefulBuilder(
-        builder: (context, setSheetState) => Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.editProject,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: titleCtrl,
-                  autofocus: true,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    labelText: l10n.projectName,
-                    hintText: l10n.projectNameHint,
-                    errorText: titleError,
-                  ),
-                  onChanged: titleError == null
-                      ? null
-                      : (_) => setSheetState(() => titleError = null),
-                ),
-                if (areas.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String?>(
-                    initialValue: areaId,
-                    decoration: InputDecoration(
-                      labelText: l10n.areaOfFocusOptional,
-                    ),
-                    items: [
-                      DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text(l10n.unfiledOption),
-                      ),
-                      for (final a in areas)
-                        DropdownMenuItem<String?>(
-                          value: a.id,
-                          child: Text(a.name),
-                        ),
-                    ],
-                    onChanged: (v) => setSheetState(() => areaId = v),
-                  ),
-                ],
-                const SizedBox(height: 4),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    Icons.event_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: Text(l10n.dueDate),
-                  subtitle: Text(
-                    dueAt == null
-                        ? l10n.notSet
-                        : DateFormat.yMMMd().format(dueAt!),
-                  ),
-                  trailing: dueAt == null
-                      ? const Icon(Icons.add)
-                      : IconButton(
-                          tooltip: l10n.clearDate,
-                          icon: const Icon(Icons.close),
-                          onPressed: () => setSheetState(() => dueAt = null),
-                        ),
-                  onTap: () async {
-                    final now = ref.read(clockProvider).now();
-                    final range = projectDueDatePickerRange(now, dueAt);
-                    final picked = await showDatePicker(
-                      context: context,
-                      firstDate: range.first,
-                      lastDate: range.last,
-                      initialDate: range.initial,
-                    );
-                    if (picked == null) return;
-                    setSheetState(() => dueAt = picked);
-                  },
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: Text(l10n.cancel),
-                    ),
-                    const Spacer(),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.check),
-                      label: Text(l10n.save),
-                      onPressed: () {
-                        if (titleCtrl.text.trim().isEmpty) {
-                          setSheetState(
-                            () => titleError = l10n.projectNameRequired,
-                          );
-                          return;
-                        }
-                        Navigator.pop(context, true);
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      builder: (_) => _EditProjectSheet(project: p, areas: areas),
     );
-    final title = titleCtrl.text.trim();
-    titleCtrl.dispose();
-    if (ok != true || title.isEmpty) return;
+    if (edit == null || !mounted) return;
     final now = ref.read(clockProvider).now();
-    await ref.read(projectRepositoryProvider).updateDetails(
-      widget.projectId,
-      title: title,
-      areaId: areaId,
-      dueAt: dueAt,
-      now: now,
-    );
+    await ref
+        .read(projectRepositoryProvider)
+        .updateDetails(
+          widget.projectId,
+          title: edit.title,
+          areaId: edit.areaId,
+          dueAt: edit.dueAt,
+          now: now,
+        );
     if (mounted) {
       setState(() {
         _project = _project!.copyWith(
-          title: title,
-          areaId: areaId,
-          clearArea: areaId == null,
-          dueAt: dueAt,
-          clearDueAt: dueAt == null,
+          title: edit.title,
+          areaId: edit.areaId,
+          clearArea: edit.areaId == null,
+          dueAt: edit.dueAt,
+          clearDueAt: edit.dueAt == null,
           updatedAt: now,
         );
       });
@@ -895,44 +841,53 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
-          PopupMenuButton<_ProjectMenuAction>(
-            key: const Key('project-menu'),
-            onSelected: (a) => _onMenu(a, areas, originalCapture),
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: _ProjectMenuAction.addExisting,
-                child: Text(l10n.addExistingActions),
-              ),
-              PopupMenuItem(
-                value: _ProjectMenuAction.addSection,
-                child: Text(l10n.projectAddSection),
-              ),
-              if (originalCapture != null)
-                PopupMenuItem(
-                  value: _ProjectMenuAction.originalCapture,
-                  child: Text(l10n.projectOriginalCapture),
+          // The desktop outline's header has these, with its own menu.
+          ValueListenableBuilder<bool>(
+            valueListenable: _outlineFits,
+            builder: (_, outline, menu) =>
+                outline ? const SizedBox.shrink() : menu!,
+            child: PopupMenuButton<_ProjectMenuAction>(
+              key: const Key('project-menu'),
+              onSelected: (a) => _onMenu(a, areas, originalCapture),
+              itemBuilder: (_) => [
+                AppMenuItem(
+                  value: _ProjectMenuAction.addExisting,
+                  child: Text(l10n.addExistingActions),
                 ),
-              PopupMenuItem(
-                value: _ProjectMenuAction.edit,
-                child: Text(l10n.editProject),
-              ),
-              PopupMenuItem(
-                value: _ProjectMenuAction.status,
-                child: Text(l10n.projectChangeStatus),
-              ),
-              PopupMenuItem(
-                key: const Key('project-menu-share'),
-                value: _ProjectMenuAction.share,
-                child: Text(l10n.projectShare),
-              ),
-              PopupMenuItem(
-                value: _ProjectMenuAction.delete,
-                child: Text(l10n.delete, style: TextStyle(color: scheme.error)),
-              ),
-            ],
+                AppMenuItem(
+                  value: _ProjectMenuAction.addSection,
+                  child: Text(l10n.projectAddSection),
+                ),
+                if (originalCapture != null)
+                  AppMenuItem(
+                    value: _ProjectMenuAction.originalCapture,
+                    child: Text(l10n.projectOriginalCapture),
+                  ),
+                AppMenuItem(
+                  value: _ProjectMenuAction.edit,
+                  child: Text(l10n.editProject),
+                ),
+                AppMenuItem(
+                  value: _ProjectMenuAction.status,
+                  child: Text(l10n.projectChangeStatus),
+                ),
+                AppMenuItem(
+                  key: const Key('project-menu-share'),
+                  value: _ProjectMenuAction.share,
+                  child: Text(l10n.projectShare),
+                ),
+                AppMenuItem(
+                  value: _ProjectMenuAction.delete,
+                  child: Text(
+                    l10n.delete,
+                    style: TextStyle(color: scheme.error),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
-      ),
+      ).inShell(context),
       bottomNavigationBar: widget.inboxSetup
           ? SafeArea(
               top: false,
@@ -949,12 +904,45 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
               ),
             )
           : null,
-      floatingActionButton: AdaptiveExtendedFab(
-        onPressed: () => _addAction(),
-        icon: const Icon(Icons.add_task),
-        label: l10n.addActionFab,
-      ),
-      body: SafeArea(
+      floatingActionButton: isDesktop
+          ? ValueListenableBuilder<bool>(
+              valueListenable: _outlineFits,
+              // The outline's header has its own Add action.
+              builder: (_, outline, _) => outline
+                  ? const SizedBox.shrink()
+                  : AdaptiveExtendedFab(
+                      onPressed: () => _addAction(),
+                      icon: const Icon(Icons.add_task),
+                      label: l10n.addActionFab,
+                    ),
+            )
+          : AdaptiveExtendedFab(
+              onPressed: () => _addAction(),
+              icon: const Icon(Icons.add_task),
+              label: l10n.addActionFab,
+            ),
+      body: ProjectOutlineSwitch(
+        enabled: isDesktop,
+        fits: _outlineFits,
+        outline: (_) => _outline(
+          p: p,
+          rows: rows,
+          sections: sections,
+          stepStates: stepStates,
+          nextActions: nextActions,
+          unsequenced: unsequenced,
+          waiting: waiting,
+          scheduled: scheduled,
+          needsClarifying: needsClarifying,
+          someday: someday,
+          completed: completed,
+          references: references,
+          qualifiers: qualifiers,
+          movement: movement,
+          areas: areas,
+          originalCapture: originalCapture,
+        ),
+        fallback: SafeArea(
         top: false,
         child: ListView(
           padding: EdgeInsets.fromLTRB(16, 8, 16, fabClearance(context)),
@@ -968,7 +956,13 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            if (showBanner) _MovementBanner(movement: movement),
+            // Fresh from the inbox, a project with no actions yet is being
+            // set up, not stalled: offer a calm hint instead of the warning.
+            if (showBanner)
+              _MovementBanner(
+                movement: movement,
+                settingUp: widget.inboxSetup,
+              ),
             if (showBanner) const SizedBox(height: 12),
             _SectionHeader(l10n.outcomeSection),
             TextField(
@@ -977,6 +971,12 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
               maxLines: 4,
               decoration: InputDecoration(hintText: l10n.projectOutcomeHint),
               onChanged: _saveOutcome,
+            ),
+            const SizedBox(height: 8),
+            _ProjectDueTile(
+              dueAt: p.dueAt,
+              onPick: () => _pickDue(p),
+              onClear: () => _setDue(null),
             ),
             const SizedBox(height: 20),
             _SectionHeader(
@@ -1174,10 +1174,145 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
-  void _openItem(String id, {bool reference = false}) => context.push(
+  /// The desktop outline of the project (see [ProjectOutline]).
+  Widget _outline({
+    required Project p,
+    required List<StepListRow> rows,
+    required List<Section> sections,
+    required Map<String, ProjectStepState> stepStates,
+    required List<Item> nextActions,
+    required List<Item> unsequenced,
+    required List<Item> waiting,
+    required List<Item> scheduled,
+    required List<Item> needsClarifying,
+    required List<Item> someday,
+    required List<Item> completed,
+    required List<Item> references,
+    required Map<String, String?> qualifiers,
+    required ProjectMovement movement,
+    required List<Area> areas,
+    required Item? originalCapture,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final stalled =
+        p.status == ProjectStatus.active && movement == ProjectMovement.stalled;
+    final awaiting =
+        p.status == ProjectStatus.active &&
+        movement == ProjectMovement.awaiting;
+    final hasNextAction =
+        unsequenced.isNotEmpty ||
+        nextActions.any((i) => i.status == ItemStatus.nextAction);
+    final done = completed.length;
+    final total =
+        done +
+        nextActions.length +
+        unsequenced.length +
+        waiting.length +
+        scheduled.length;
+    return ProjectOutline(
+      actionDraft: _outlineActionDraft!,
+      project: p,
+      selectedItemId: widget.selectedItemId,
+      rows: rows,
+      sections: sections,
+      stepStates: stepStates,
+      unsequenced: unsequenced,
+      waiting: waiting,
+      scheduled: scheduled,
+      needsClarifying: needsClarifying,
+      someday: someday,
+      completed: completed,
+      references: references,
+      showAllReferences: _showAllReferences,
+      qualifiers: qualifiers,
+      hasNextAction: hasNextAction,
+      stalled: stalled && !widget.inboxSetup,
+      bottomPadding: 24,
+      banners: [
+        if (p.status != ProjectStatus.active)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: _InactiveStatusBanner(
+              status: p.status,
+              onMakeActive: () => _changeStatus(ProjectStatus.active),
+            ),
+          ),
+        if (awaiting)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: _MovementBanner(
+              movement: movement,
+              settingUp: widget.inboxSetup,
+            ),
+          ),
+      ],
+      header: (addAction, addActionFocus) => ProjectOutlineHeader(
+        project: p,
+        areaName: areas.where((a) => a.id == p.areaId).firstOrNull?.name,
+        outcome: _outcome,
+        onOutcomeChanged: _saveOutcome,
+        done: done,
+        total: total,
+        onPickStatus: _pickStatus,
+        onSetSequential: _setSequential,
+        onPickDue: () => _pickDue(p),
+        onClearDue: () => _setDue(null),
+        onEdit: () => _editProject(areas),
+        onAddAction: addAction,
+        addActionFocus: addActionFocus,
+        onAddSection: _addSection,
+        onShare: () => showShareProjectSheet(context, project: p),
+        overflow: PopupMenuButton<_ProjectMenuAction>(
+          key: const Key('project-outline-menu'),
+          iconSize: 20,
+          onSelected: (a) => _onMenu(a, areas, originalCapture),
+          itemBuilder: (_) => [
+            AppMenuItem(
+              value: _ProjectMenuAction.addExisting,
+              child: Text(l10n.addExistingActions),
+            ),
+            if (originalCapture != null)
+              AppMenuItem(
+                value: _ProjectMenuAction.originalCapture,
+                child: Text(l10n.projectOriginalCapture),
+              ),
+            AppMenuItem(
+              value: _ProjectMenuAction.edit,
+              child: Text(l10n.editProject),
+            ),
+            AppMenuItem(
+              value: _ProjectMenuAction.delete,
+              child: Text(l10n.delete, style: TextStyle(color: scheme.error)),
+            ),
+          ],
+        ),
+      ),
+      onOpen: _openItem,
+      onReorder: (oldIndex, newIndex) =>
+          _onReorderSteps(rows, oldIndex, newIndex),
+      onAddAction: (title, sectionId) => _createAction(
+        title,
+        sectionId: sectionId,
+        reconcileReminders: false,
+      ),
+      onSectionMenu: (action, section) =>
+          _onSectionMenu(action, section, sections),
+      onAddReference: () => _addReference(p),
+      onToggleReferences: () =>
+          setState(() => _showAllReferences = !_showAllReferences),
+      onAddFirstAction: _createAction,
+    );
+  }
+
+  void _openItem(String id, {bool reference = false}) =>
+      widget.onOpenItem != null
+      ? widget.onOpenItem!(id)
+      : context.push(
     Uri(
       path: '/item/$id',
       queryParameters: widget.inboxSetup
@@ -1299,7 +1434,7 @@ class _ProjectSectionHeader extends StatelessWidget {
   final bool canMoveUp;
   final bool canMoveDown;
   final VoidCallback onAdd;
-  final ValueChanged<_SectionMenuAction> onMenu;
+  final ValueChanged<ProjectSectionAction> onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -1331,29 +1466,29 @@ class _ProjectSectionHeader extends StatelessWidget {
             onPressed: onAdd,
             icon: const Icon(Icons.add),
           ),
-          PopupMenuButton<_SectionMenuAction>(
+          PopupMenuButton<ProjectSectionAction>(
             tooltip: l10n.projectSectionOptions,
             style: const ButtonStyle(visualDensity: VisualDensity.compact),
             iconSize: 20,
             iconColor: scheme.onSurfaceVariant,
             onSelected: onMenu,
             itemBuilder: (_) => [
-              PopupMenuItem(
-                value: _SectionMenuAction.rename,
+              AppMenuItem(
+                value: ProjectSectionAction.rename,
                 child: Text(l10n.projectSectionRename),
               ),
               if (canMoveUp)
-                PopupMenuItem(
-                  value: _SectionMenuAction.moveUp,
+                AppMenuItem(
+                  value: ProjectSectionAction.moveUp,
                   child: Text(l10n.projectSectionMoveUp),
                 ),
               if (canMoveDown)
-                PopupMenuItem(
-                  value: _SectionMenuAction.moveDown,
+                AppMenuItem(
+                  value: ProjectSectionAction.moveDown,
                   child: Text(l10n.projectSectionMoveDown),
                 ),
-              PopupMenuItem(
-                value: _SectionMenuAction.delete,
+              AppMenuItem(
+                value: ProjectSectionAction.delete,
                 child: Text(
                   l10n.projectSectionDelete,
                   style: TextStyle(color: scheme.error),
@@ -1443,13 +1578,22 @@ class _InactiveStatusBanner extends StatelessWidget {
 }
 
 class _MovementBanner extends StatelessWidget {
-  const _MovementBanner({required this.movement});
+  const _MovementBanner({required this.movement, this.settingUp = false});
   final ProjectMovement movement;
+
+  /// Opened from inbox processing to set the project up.
+  final bool settingUp;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final (bg, fg, icon, message) = switch (movement) {
+      ProjectMovement.stalled when settingUp => (
+        scheme.surfaceContainerHigh,
+        scheme.onSurface,
+        Icons.lightbulb_outline,
+        AppLocalizations.of(context).projectSetupFirstActionHint,
+      ),
       ProjectMovement.stalled => (
         scheme.errorContainer,
         scheme.onErrorContainer,
@@ -1480,6 +1624,191 @@ class _MovementBanner extends StatelessWidget {
             child: Text(message, style: TextStyle(color: fg)),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The project's due date, always visible under the outcome: tap to pick
+/// (in the Calendar-aware picker), ✕ to clear.
+class _ProjectDueTile extends StatelessWidget {
+  const _ProjectDueTile({
+    required this.dueAt,
+    required this.onPick,
+    required this.onClear,
+  });
+
+  final DateTime? dueAt;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final due = dueAt;
+    return Card.filled(
+      key: const Key('project-due-tile'),
+      margin: EdgeInsets.zero,
+      color: scheme.surfaceContainerHigh,
+      child: ListTile(
+        leading: Icon(Icons.event_outlined, color: scheme.primary),
+        title: Text(l10n.dueDate),
+        subtitle: Text(
+          due == null ? l10n.notSet : DateFormat.yMMMEd().format(due),
+        ),
+        trailing: due == null
+            ? Icon(Icons.add, color: scheme.onSurfaceVariant)
+            : IconButton(
+                tooltip: l10n.clearDate,
+                icon: const Icon(Icons.close),
+                onPressed: onClear,
+              ),
+        onTap: onPick,
+      ),
+    );
+  }
+}
+
+typedef _ProjectEdit = ({String title, String? areaId, DateTime? dueAt});
+
+/// Rename, Area and due date. The sheet owns its text controller so it lives
+/// until the sheet has finished animating away.
+class _EditProjectSheet extends ConsumerStatefulWidget {
+  const _EditProjectSheet({required this.project, required this.areas});
+
+  final Project project;
+  final List<Area> areas;
+
+  @override
+  ConsumerState<_EditProjectSheet> createState() => _EditProjectSheetState();
+}
+
+class _EditProjectSheetState extends ConsumerState<_EditProjectSheet> {
+  late final _title = TextEditingController(text: widget.project.title);
+  late String? _areaId = widget.project.areaId;
+  late DateTime? _dueAt = widget.project.dueAt;
+  String? _titleError;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDue() async {
+    final now = ref.read(clockProvider).now();
+    final range = projectDueDatePickerRange(now, _dueAt);
+    final picked = await showCalendarAwareDatePicker(
+      context: context,
+      firstDate: range.first,
+      lastDate: range.last,
+      initialDate: range.initial,
+      excludeId: widget.project.id,
+    );
+    if (picked != null && mounted) setState(() => _dueAt = picked);
+  }
+
+  void _save() {
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(
+        () => _titleError = AppLocalizations.of(context).projectNameRequired,
+      );
+      return;
+    }
+    Navigator.pop<_ProjectEdit>(context, (
+      title: title,
+      areaId: _areaId,
+      dueAt: _dueAt,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final due = _dueAt;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.editProject,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _title,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: l10n.projectName,
+                hintText: l10n.projectNameHint,
+                errorText: _titleError,
+              ),
+              onChanged: _titleError == null
+                  ? null
+                  : (_) => setState(() => _titleError = null),
+            ),
+            if (widget.areas.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                initialValue: _areaId,
+                decoration: InputDecoration(
+                  labelText: l10n.areaOfFocusOptional,
+                ),
+                items: [
+                  DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(l10n.unfiledOption),
+                  ),
+                  for (final a in widget.areas)
+                    DropdownMenuItem<String?>(value: a.id, child: Text(a.name)),
+                ],
+                onChanged: (v) => setState(() => _areaId = v),
+              ),
+            ],
+            const SizedBox(height: 4),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                Icons.event_outlined,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              title: Text(l10n.dueDate),
+              subtitle: Text(
+                due == null ? l10n.notSet : DateFormat.yMMMd().format(due),
+              ),
+              trailing: due == null
+                  ? const Icon(Icons.add)
+                  : IconButton(
+                      tooltip: l10n.clearDate,
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() => _dueAt = null),
+                    ),
+              onTap: _pickDue,
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(l10n.cancel),
+                ),
+                const Spacer(),
+                FilledButton.icon(
+                  icon: const Icon(Icons.check),
+                  label: Text(l10n.save),
+                  onPressed: _save,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

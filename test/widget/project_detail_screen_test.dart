@@ -628,6 +628,12 @@ void main() {
 
     await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'), env: env);
     await _settle(tester);
+    // The references sit below the outcome, due date and actions.
+    await tester.scrollUntilVisible(
+      find.text('Reference 2'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
 
     expect(find.text('Reference 1'), findsNothing);
     expect(find.text('Reference 2'), findsOneWidget);

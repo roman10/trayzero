@@ -1,5 +1,6 @@
 import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/application/process_inbox_decision.dart';
+import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/process/process_inbox_controller.dart';
 import 'package:cleartray/features/settings/settings_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -137,5 +138,77 @@ void main() {
     state = container.read(processInboxControllerProvider);
     expect(state.selectedContextId, isNull);
     expect(state.selectedProjectId, isNull);
+  });
+
+  group('choosing from the queue (desktop one-screen Clarify)', () {
+    late ProviderContainer container;
+    late ProcessInboxController notifier;
+
+    ProcessInboxState state() => container.read(processInboxControllerProvider);
+    List<Item> inbox() => container.read(inboxItemsProvider).valueOrNull!;
+    Item item(String id) => inbox().singleWhere((i) => i.id == id);
+
+    setUp(() async {
+      container = env.container();
+      final repo = container.read(itemRepositoryProvider);
+      for (final (index, id) in ['a', 'b', 'c'].indexed) {
+        await repo.upsert(anItem(id: id, title: id).copyWith(sortOrder: index));
+      }
+      notifier = container.read(processInboxControllerProvider.notifier);
+      container.listen(inboxItemsProvider, (_, _) {});
+      await pumpEventQueue();
+    });
+
+    test('follows the head until an item is chosen', () async {
+      expect(state().itemId, 'a');
+      notifier.choose(item('b'));
+      expect(state().itemId, 'b');
+      expect(state().step, ProcessStep.actionable);
+    });
+
+    test('choosing the item on screen keeps its choices', () async {
+      notifier.advance();
+      notifier.choose(item('a'));
+      expect(state().step, ProcessStep.twoMin);
+    });
+
+    test('keeps to the chosen item while a new capture becomes the head',
+        () async {
+      notifier.choose(item('b'));
+      notifier.advance();
+      await container
+          .read(itemRepositoryProvider)
+          .upsert(anItem(id: 'new', title: 'new').copyWith(sortOrder: -1));
+      await pumpEventQueue();
+      expect(inbox().first.id, 'new');
+      expect(state().itemId, 'b');
+      expect(state().step, ProcessStep.twoMin);
+    });
+
+    test('filing moves to the next item in the queue, else the previous',
+        () async {
+      notifier.choose(item('b'));
+      await notifier.decide(item('b'), const SomedayDecision());
+      await pumpEventQueue();
+      expect(state().itemId, 'c');
+      expect(state().filed, 1);
+
+      await notifier.decide(item('c'), const SomedayDecision());
+      await pumpEventQueue();
+      expect(state().itemId, 'a');
+    });
+
+    test('Undo returns to the restored item', () async {
+      notifier.choose(item('b'));
+      final original = item('b');
+      await notifier.decide(original, const TrashDecision());
+      await pumpEventQueue();
+      expect(state().itemId, 'c');
+
+      await notifier.undoDecision(original, const TrashDecision());
+      await pumpEventQueue();
+      expect(state().itemId, 'b');
+      expect(state().trashed, 0);
+    });
   });
 }

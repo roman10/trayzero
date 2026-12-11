@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RemoteViews
+import android.widget.TextClock
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -36,6 +37,31 @@ class TodayWidgetProviderTest {
     }
     private val rows = List(8) { index ->
         TodayWidgetProvider.Row("item-$index", "Task $index", pending = index == 0)
+    }
+
+    @Test
+    fun clockDropsTheDateInANarrowHeaderAndPreservesTheRows() = onMain {
+        val localized = context.createConfigurationContext(
+            android.content.res.Configuration(context.resources.configuration).apply {
+                setLocale(java.util.Locale.US)
+                fontScale = 1f
+            }
+        )
+        val snapshot = TodayWidgetProvider.Snapshot(rows.drop(1), 0, 0)
+        fun render(width: Float?) = TodayWidgetProvider.viewsAtHeight(
+            localized, snapshot, 210f, compact = true, clockWidth = width,
+        ).apply(localized, FrameLayout(localized))
+        val off = render(null)
+        assertEquals(View.GONE, off.findViewById<View>(R.id.widget_clock).visibility)
+        for (width in listOf(190f, 320f)) {
+            val widget = render(width)
+            val clock = widget.findViewById<TextClock>(R.id.widget_clock)
+            assertEquals(View.VISIBLE, clock.visibility)
+            assertEquals(width == 320f, clock.format12Hour.contains(" · "))
+            assertEquals(width == 320f, clock.format24Hour.contains(" · "))
+            assertEquals(off.findViewById<LinearLayout>(R.id.today_rows).childCount,
+                widget.findViewById<LinearLayout>(R.id.today_rows).childCount)
+        }
     }
 
     @Test
@@ -79,6 +105,18 @@ class TodayWidgetProviderTest {
         assertEquals(pixels(48), checkbox.height)
         assertTrue(widget.visibleHeightContains(overflow))
         assertTrue(widget.visibleHeightContains(checkbox))
+    }
+
+    @Test
+    fun unknownHeightListsEveryPublishedTask() = onMain {
+        // Lawnchair on Android 11 reports no size at all (issue #17).
+        val widget = TodayWidgetProvider.viewsAtHeight(context, TodayWidgetProvider.Snapshot(rows, 2, 1), null)
+            .apply(context, FrameLayout(context))
+            .also { it.measureAndLayout(420) }
+        assertEquals(rows.size, widget.findViewById<LinearLayout>(R.id.today_rows).childCount)
+        val overflow = widget.findViewById<TextView>(R.id.today_more)
+        assertEquals(context.getString(R.string.today_widget_more, 2), overflow.text)
+        assertTrue(widget.visibleHeightContains(overflow))
     }
 
     @Test
@@ -218,7 +256,7 @@ class TodayWidgetProviderTest {
         try {
             SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
                 db.execSQL("CREATE TABLE items (id TEXT PRIMARY KEY, title TEXT, status TEXT, " +
-                    "focused_at INT, created_at INT, completed_at INT, priority TEXT)")
+                    "focused_at INT, created_at INT, completed_at INT, priority TEXT, focus_rank INT)")
                 for (index in 22 downTo 1) {
                     val priority = when (index) {
                         in 1..3 -> "high"
@@ -228,14 +266,14 @@ class TodayWidgetProviderTest {
                     }
                     // The high-priority rows were added last. Both modes keep tie order.
                     val created = if (priorityFirst && index <= 9) index + 22 else index
-                    db.execSQL("INSERT INTO items VALUES (?, ?, ?, ?, ?, NULL, ?)",
+                    db.execSQL("INSERT INTO items VALUES (?, ?, ?, ?, ?, NULL, ?, NULL)",
                         arrayOf("id-$index", "Task $index", statuses[index % 3], focus, created, priority))
                 }
-                db.execSQL("INSERT INTO items VALUES ('carry', 'Carry over', 'nextAction', ?, 0, NULL, NULL)",
+                db.execSQL("INSERT INTO items VALUES ('carry', 'Carry over', 'nextAction', ?, 0, NULL, NULL, NULL)",
                     arrayOf(focus - 86400 * 2))
-                db.execSQL("INSERT INTO items VALUES ('trash', 'Trash', 'trashed', ?, 0, NULL, NULL)", arrayOf(focus))
+                db.execSQL("INSERT INTO items VALUES ('trash', 'Trash', 'trashed', ?, 0, NULL, NULL, NULL)", arrayOf(focus))
                 // A carry-over completed today contributes to the done count.
-                db.execSQL("INSERT INTO items VALUES ('done', 'Already done', 'done', ?, 0, ?, NULL)",
+                db.execSQL("INSERT INTO items VALUES ('done', 'Already done', 'done', ?, 0, ?, NULL, NULL)",
                     arrayOf(focus - 86400 * 2, focus))
             }
             prefs.edit().clear().putString("today_snapshot",

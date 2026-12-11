@@ -254,4 +254,58 @@ void main() {
     expect(scheduler.cancelled, [notificationIdFor('p2', 2)]);
     expect(scheduler.pending, isEmpty);
   });
+
+  group('forItems, after a sync', () {
+    final due = DateTime(2026, 5, 20, 8);
+    Item dated(String id) => mk(id, status: ItemStatus.nextAction, dueAt: due);
+
+    test('leaves an item alone when only fields reminders ignore changed',
+        () async {
+      final before = dated('s1');
+      await items.upsert(
+        before.copyWith(priority: ActionPriority.high, sortOrder: 7),
+      );
+      await rearm().forItems(['s1'], before: {'s1': before});
+      expect(scheduler.scheduled, isEmpty);
+      expect(scheduler.cancelled, isEmpty);
+    });
+
+    test('re-arms an item whose due date changed', () async {
+      final later = due.add(const Duration(days: 1));
+      await items.upsert(dated('s1').copyWith(dueAt: later));
+      await rearm().forItems(['s1'], before: {'s1': dated('s1')});
+      expect(scheduler.scheduled.single.id, notificationIdFor('s1', 1));
+      expect(scheduler.scheduled.single.at, later);
+    });
+
+    test('re-arms an item it has no earlier copy of', () async {
+      await items.upsert(dated('s1'));
+      await rearm().forItems(['s1']);
+      expect(scheduler.scheduled.single.id, notificationIdFor('s1', 1));
+    });
+
+    test('schedules a new dated item, and does nothing for a new undated one',
+        () async {
+      await items.upsert(dated('s1'));
+      await items.upsert(mk('s2', status: ItemStatus.nextAction));
+      await rearm().forItems(['s1', 's2'], before: {'s1': null, 's2': null});
+      expect(scheduler.scheduled.single.id, notificationIdFor('s1', 1));
+      expect(scheduler.cancelled, isEmpty);
+    });
+
+    test('cancels only the reminders a removed item has', () async {
+      final dueId = notificationIdFor('gone', 1);
+      scheduler.pending[dueId] = null;
+      await rearm().forItems(['gone'], before: {'gone': dated('gone')});
+      expect(scheduler.cancelled, [dueId]);
+      expect(scheduler.pending, isEmpty);
+    });
+
+    test('clears a removed item\'s reminder that is showing', () async {
+      final readyId = notificationIdFor('gone', 2);
+      scheduler.active = [(id: readyId, payload: null)];
+      await rearm().forItems(['gone']);
+      expect(scheduler.cancelled, [readyId]);
+    });
+  });
 }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/appearance_controller.dart';
+import '../features/assistant/assistant_approval.dart';
+import '../features/capture/menu_bar_capture.dart';
 import '../features/capture/share_intent_listener.dart';
 import '../features/common/notification_permission_refresher.dart';
 import '../features/common/time_sensitive_items_refresher.dart';
@@ -33,7 +35,7 @@ class TrayzeroApp extends ConsumerWidget {
       // resolution in localeListResolutionCallback below.
       locale: localeOverride,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
+      supportedLocales: appSupportedLocales,
       localeListResolutionCallback: (deviceLocales, supportedLocales) =>
           resolveAppLocale(deviceLocales ?? const <Locale>[]),
       builder: (context, child) {
@@ -47,7 +49,12 @@ class TrayzeroApp extends ConsumerWidget {
                 child: AppUndoShortcuts(
                   child: ReviewPromptHost(
                     router: router,
-                    child: child ?? const SizedBox.shrink(),
+                    child: AssistantApprovalHost(
+                      router: router,
+                      child: MenuBarCaptureBridge(
+                        child: child ?? const SizedBox.shrink(),
+                      ),
+                    ),
                   ),
                 ),
               ),

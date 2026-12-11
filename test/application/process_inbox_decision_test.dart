@@ -33,7 +33,6 @@ void main() {
       items: items,
       scheduler: scheduler,
       clock: clock,
-      ids: ids,
       saveItem: saveItem,
     );
     final trashItem =
@@ -98,6 +97,31 @@ void main() {
     final item = await seed();
     await decide(item, const SomedayDecision());
     expect((await items.getById('inbox-1'))?.status, ItemStatus.someday);
+    expect(await db.select(db.somedayFilings).get(), isEmpty);
+  });
+
+  test('Someday files into a Someday section, created if new', () async {
+    final item = await seed();
+    await decide(item, const SomedayDecision(newSection: 'Travel'));
+    expect((await db.select(db.somedaySections).getSingle()).name, 'Travel');
+    expect(
+      (await db.select(db.somedayFilings).getSingle()).sectionId,
+      'travel',
+    );
+    expect(await db.select(db.referenceSections).get(), isEmpty);
+    expect((await items.getById(item.id))?.status, ItemStatus.someday);
+  });
+
+  test('Someday files into an existing Someday section', () async {
+    final item = await seed();
+    await db
+        .into(db.somedaySections)
+        .insert(const SomedaySectionRow(id: 'travel', name: 'Travel'));
+    await decide(item, const SomedayDecision(sectionId: 'travel'));
+    expect(
+      (await db.select(db.somedayFilings).getSingle()).itemId,
+      item.id,
+    );
   });
 
   test('DoItNow marks the item done', () async {

@@ -48,17 +48,20 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * Route external widget and share links through home_widget (ADRs 0009
-     * and 0018). Keep the original URI so Dart receives the share fragment.
+     * Route external links through home_widget. Keep the original URI so
+     * Dart receives the share or pairing fragment.
      */
     private fun normalizeLink(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
-        val isShareLink = uri.scheme.equals("https", ignoreCase = true) &&
-            (uri.host.equals("trayzero.app", ignoreCase = true) ||
-                uri.host.equals("www.trayzero.app", ignoreCase = true)) &&
-            uri.path == "/s"
-        if (uri.scheme == "cleartray" || isShareLink) {
+        val isTrayzeroHost = uri.host.equals("trayzero.app", ignoreCase = true)
+        val isWebLink = uri.scheme.equals("https", ignoreCase = true) &&
+            when (uri.path) {
+                "/s" -> isTrayzeroHost || uri.host.equals("www.trayzero.app", ignoreCase = true)
+                "/pair" -> isTrayzeroHost
+                else -> false
+            }
+        if (uri.scheme == "cleartray" || isWebLink) {
             intent.action = HomeWidgetLaunchIntent.HOME_WIDGET_LAUNCH_ACTION
         }
     }
@@ -70,12 +73,18 @@ class MainActivity : FlutterActivity() {
 
     private var playBilling: PlayBillingChannel? = null
     private var folderBackup: FolderBackupChannel? = null
+    private var syncFolder: SyncFolderChannel? = null
+    private var lanDiscovery: LanDiscoveryChannel? = null
+    private var bluetoothSync: BluetoothSyncChannel? = null
     private var hapticsChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         playBilling = PlayBillingChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         folderBackup = FolderBackupChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        syncFolder = SyncFolderChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        lanDiscovery = LanDiscoveryChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        bluetoothSync = BluetoothSyncChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         hapticsChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "app.cleartray/haptics"
@@ -118,6 +127,10 @@ class MainActivity : FlutterActivity() {
                     when (call.method) {
                         "takePending" -> result.success(null)
                         "refreshShortcuts" -> result.success(AppShortcuts.publish(this@MainActivity))
+                        "setWidgetClock" -> {
+                            WidgetClock.setEnabled(this@MainActivity, call.arguments as Boolean)
+                            result.success(null)
+                        }
                         "pinInboxWidget" -> result.success(
                             CleartrayInboxWidgetProvider.requestPin(this@MainActivity)
                         )
@@ -167,6 +180,12 @@ class MainActivity : FlutterActivity() {
                 }
             }
     }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (bluetoothSync?.onRequestPermissionsResult(requestCode) == true) return
+        if (lanDiscovery?.onRequestPermissionsResult(requestCode) == true) return
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (folderBackup?.onActivityResult(requestCode, resultCode, data) == true) return
         super.onActivityResult(requestCode, resultCode, data)
@@ -177,6 +196,12 @@ class MainActivity : FlutterActivity() {
         playBilling = null
         folderBackup?.dispose()
         folderBackup = null
+        syncFolder?.dispose()
+        syncFolder = null
+        lanDiscovery?.dispose()
+        lanDiscovery = null
+        bluetoothSync?.dispose()
+        bluetoothSync = null
         hapticsChannel?.setMethodCallHandler(null)
         hapticsChannel = null
         LaunchLinks.channel = null

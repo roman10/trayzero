@@ -10,6 +10,7 @@ import 'package:cleartray/data/db/merge_duplicate_contexts.dart';
 import 'package:cleartray/data/mappers.dart';
 import 'package:cleartray/data/repositories/import_history.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/domain/import/import_choice.dart';
 import 'package:cleartray/domain/import/import_plan.dart';
 import 'package:cleartray/features/engage/engage_controller.dart';
 import 'package:cleartray/features/settings/settings_controller.dart';
@@ -60,8 +61,10 @@ void main() {
       final second = await import(plan);
       final items = await allItems();
       expect(items, hasLength(4));
-      expect(items.firstWhere((i) => i.status == ItemStatus.inbox).dueAt,
-          DateTime(2026, 11, 5, 9));
+      expect(
+        items.firstWhere((i) => i.status == ItemStatus.inbox).dueAt,
+        DateTime(2026, 11, 5, 9),
+      );
       final done = items.firstWhere((i) => i.status == ItemStatus.done);
       expect(done.completedAt!.toUtc(), DateTime.utc(2026, 10, 21, 12, 30));
       expect(done.notes, contains('Subtask of: Buy groceries'));
@@ -269,6 +272,34 @@ void main() {
   });
 
   test(
+    'Mindwtr tasks left out in the checklist stay out when the file is re-read',
+    () async {
+      final csv = utf8.decode(_fixture('mindwtr_gtd.csv'));
+      final plan = await import.withoutImported(
+        import.parseText(ImportSourceApp.mindwtr, csv),
+      );
+      final water = plan.items.indexWhere((i) => i.title == 'Water plants');
+      final draft = plan.items.indexWhere(
+        (i) => i.title == 'Draft launch email',
+      );
+      final chosen = ImportChoice(plan).toggleItem(water).chosenPlan;
+      expect((await import.preview(chosen)).total, plan.items.length - 1);
+      // Another import adds one chosen task first, so the write re-reads the
+      // file; the unticked task must not come back.
+      await import(
+        ImportChoice(plan).chooseAll(false).toggleItem(draft).chosenPlan,
+      );
+      final receipt = await import(chosen);
+      final titles = (await allItems()).map((i) => i.title).toList();
+      expect(titles, isNot(contains('Water plants')));
+      expect(titles.where((t) => t == 'Draft launch email'), hasLength(1));
+      expect(receipt.itemIds, hasLength(plan.items.length - 2));
+      expect(plan.fingerprint, isNotNull);
+      expect(await import.wasImported(plan), isTrue);
+    },
+  );
+
+  test(
     'revised Mindwtr export adds only new IDs and undoes in reverse order',
     () async {
       final csv = utf8.decode(_fixture('mindwtr_gtd.csv'));
@@ -338,10 +369,9 @@ void main() {
       );
       final receipt = await import(plan);
       expect(receipt.lastReminderAt, DateTime(2026, 12, 1, 9));
-      expect(
-        env.scheduler.scheduled.map((notification) => notification.at),
-        [receipt.lastReminderAt],
-      );
+      expect(env.scheduler.scheduled.map((notification) => notification.at), [
+        receipt.lastReminderAt,
+      ]);
     },
   );
 
@@ -357,8 +387,9 @@ void main() {
       final container = env.container();
       final reopened = container.read(importFromAppProvider);
       final items = container.read(itemRepositoryProvider);
-      Future<DateTime?> savedReminder() async =>
-          (await reopened.latestImport(ImportSourceApp.mindwtr))!.lastReminderAt;
+      Future<DateTime?> savedReminder() async => (await reopened.latestImport(
+        ImportSourceApp.mindwtr,
+      ))!.lastReminderAt;
 
       // A task outside the batch must never cause a warning on this receipt.
       await items.upsert(anItem(dueAt: DateTime(2027, 1, 1)));
@@ -416,8 +447,10 @@ void main() {
         "UPDATE items SET title = 'Local name' WHERE title = 'Water plants'",
       );
       expect(await reopened.undo(history), 3);
-      expect((await allItems()).map((i) => i.title),
-          unorderedEquals(['Draft launch email', 'Sent receipt', 'Local name']));
+      expect(
+        (await allItems()).map((i) => i.title),
+        unorderedEquals(['Draft launch email', 'Sent receipt', 'Local name']),
+      );
       expect((await db.select(db.attachments).get()).single.id, 'a');
       expect((await db.select(db.tags).get()).single.name, 'Personal label');
       expect(await reopened.latestImport(ImportSourceApp.mindwtr), isNull);
@@ -426,7 +459,10 @@ void main() {
       expect(newBatch.titlesByStatus.values.single, ['Replace filter']);
       // A retained receipt can't delete a later import with the same IDs.
       await expectLater(reopened.undo(history), throwsStateError);
-      expect((await reopened.latestImport(ImportSourceApp.mindwtr))!.batchId, newBatch.batchId);
+      expect(
+        (await reopened.latestImport(ImportSourceApp.mindwtr))!.batchId,
+        newBatch.batchId,
+      );
       expect((await allItems()).length, 4);
     },
   );
@@ -481,7 +517,10 @@ void main() {
     const plan = ImportPlan(
       source: ImportSourceApp.appleReminders,
       projects: [],
-      items: [ImportedItem(title: 'Buy milk'), ImportedItem(title: 'Call Bo')],
+      items: [
+        ImportedItem(title: 'Buy milk'),
+        ImportedItem(title: 'Call Bo'),
+      ],
       warnings: {},
     );
     final receipt = await import(plan);
@@ -497,30 +536,33 @@ void main() {
     expect(await import.latestImport(ImportSourceApp.appleReminders), isNull);
   });
 
-  test('receipts saved before every source kept one reopen as Mindwtr', () async {
-    final first = await import(
-      import.parseFile(
-        ImportSourceApp.mindwtr,
-        fileName: 'Mindwtr.csv',
-        bytes: _fixture('mindwtr_gtd.csv'),
-      ),
-    );
-    // The installed version wrote Mindwtr receipts without a source.
-    await env.db.customStatement(
-      'UPDATE import_batches SET mindwtr_receipt = '
-      "replace(mindwtr_receipt, '\"source\":\"mindwtr\",', '')",
-    );
-    final head = (await env.db.select(env.db.importBatches).getSingle())
-        .receipt!;
-    expect(head, startsWith('{"at":'));
-    expect(await import.latestImport(ImportSourceApp.todoist), isNull);
-    final saved = (await import.latestImport(ImportSourceApp.mindwtr))!;
-    expect(saved.batchId, first.batchId);
-    expect(saved.history!.source, ImportSourceApp.mindwtr);
-    expect(saved.titlesByStatus, first.titlesByStatus);
-    expect(await import.undo(saved), 0);
-    expect(await allItems(), isEmpty);
-  });
+  test(
+    'receipts saved before every source kept one reopen as Mindwtr',
+    () async {
+      final first = await import(
+        import.parseFile(
+          ImportSourceApp.mindwtr,
+          fileName: 'Mindwtr.csv',
+          bytes: _fixture('mindwtr_gtd.csv'),
+        ),
+      );
+      // The installed version wrote Mindwtr receipts without a source.
+      await env.db.customStatement(
+        'UPDATE import_batches SET mindwtr_receipt = '
+        "replace(mindwtr_receipt, '\"source\":\"mindwtr\",', '')",
+      );
+      final head =
+          (await env.db.select(env.db.importBatches).getSingle()).receipt!;
+      expect(head, startsWith('{"at":'));
+      expect(await import.latestImport(ImportSourceApp.todoist), isNull);
+      final saved = (await import.latestImport(ImportSourceApp.mindwtr))!;
+      expect(saved.batchId, first.batchId);
+      expect(saved.history!.source, ImportSourceApp.mindwtr);
+      expect(saved.titlesByStatus, first.titlesByStatus);
+      expect(await import.undo(saved), 0);
+      expect(await allItems(), isEmpty);
+    },
+  );
 
   test('a receipt names its source in its first characters', () {
     final encoded = ImportHistory(
@@ -530,23 +572,32 @@ void main() {
       {for (final group in ImportRowGroup.values) group: const {}},
     ).encode();
     String head(String s) => s.substring(0, ImportHistory.headLength);
-    expect(ImportHistory.sourceOf(head(encoded)), ImportSourceApp.microsoftToDo);
-    expect(ImportHistory.sourceOf('{"at":1,"titles":{}'), ImportSourceApp.mindwtr);
+    expect(
+      ImportHistory.sourceOf(head(encoded)),
+      ImportSourceApp.microsoftToDo,
+    );
+    expect(
+      ImportHistory.sourceOf('{"at":1,"titles":{}'),
+      ImportSourceApp.mindwtr,
+    );
     expect(ImportHistory.sourceOf('{"source":"futureApp","at":1}'), isNull);
     expect(ImportHistory.decode(encoded).source, ImportSourceApp.microsoftToDo);
   });
 
-  test('a skipped Mindwtr file can be reviewed without creating a batch', () async {
-    final plan = import.parseText(
-      ImportSourceApp.mindwtr,
-      'Title,Status,Contexts,Energy,ID\nRetired plan,archived,,,1',
-    );
-    expect((await import.preview(plan)).total, 0);
-    expect(plan.mindwtrDetails!.archived, ['Retired plan']);
-    await expectLater(import(plan), throwsA(isA<ImportFormatException>()));
-    expect(await import.wasImported(plan), isFalse);
-    expect(await allItems(), isEmpty);
-  });
+  test(
+    'a skipped Mindwtr file can be reviewed without creating a batch',
+    () async {
+      final plan = import.parseText(
+        ImportSourceApp.mindwtr,
+        'Title,Status,Contexts,Energy,ID\nRetired plan,archived,,,1',
+      );
+      expect((await import.preview(plan)).total, 0);
+      expect(plan.mindwtrDetails!.archived, ['Retired plan']);
+      await expectLater(import(plan), throwsA(isA<ImportFormatException>()));
+      expect(await import.wasImported(plan), isFalse);
+      expect(await allItems(), isEmpty);
+    },
+  );
 
   test(
     'duplicate history survives a new use case and renaming the file',
@@ -629,63 +680,75 @@ void main() {
     },
   );
 
-  test('merges with existing Contexts and Projects instead of duplicating',
-      () async {
-    final contexts = env.container().read(contextRepositoryProvider);
-    final projects = env.container().read(projectRepositoryProvider);
-    await contexts.upsert(
-      const GtdContext(id: 'c1', name: '@Errands', icon: 'x', color: 0),
-    );
-    await projects.upsert(
-      Project(
-        id: 'p1',
-        title: 'Write A Blogpost About TaskPaper',
-        status: ProjectStatus.active,
-        createdAt: env.clock.now(),
-        updatedAt: env.clock.now(),
-      ),
-    );
+  test(
+    'merges with existing Contexts and Projects instead of duplicating',
+    () async {
+      final contexts = env.container().read(contextRepositoryProvider);
+      final projects = env.container().read(projectRepositoryProvider);
+      await contexts.upsert(
+        const GtdContext(id: 'c1', name: '@Errands', icon: 'x', color: 0),
+      );
+      await projects.upsert(
+        Project(
+          id: 'p1',
+          title: 'Write A Blogpost About TaskPaper',
+          status: ProjectStatus.active,
+          createdAt: env.clock.now(),
+          updatedAt: env.clock.now(),
+        ),
+      );
 
-    final plan = import.parseFile(
-      ImportSourceApp.omniFocus,
-      fileName: 'omnifocus.taskpaper',
-      bytes: _fixture('omnifocus.taskpaper'),
-    );
-    final preview = await import.preview(plan);
-    expect(preview.existingContexts, contains('@Errands'));
-    expect(preview.newContexts, isNot(contains('@errands')));
-    expect(
-      preview.projects.where((p) => !p.isNew).map((p) => p.title),
-      contains('Write A Blogpost About TaskPaper'),
-    );
+      final plan = import.parseFile(
+        ImportSourceApp.omniFocus,
+        fileName: 'omnifocus.taskpaper',
+        bytes: _fixture('omnifocus.taskpaper'),
+      );
+      final preview = await import.preview(plan);
+      expect(preview.existingContexts, contains('@Errands'));
+      expect(preview.newContexts, isNot(contains('@errands')));
+      expect(
+        preview.projects.where((p) => !p.isNew).map((p) => p.title),
+        contains('Write A Blogpost About TaskPaper'),
+      );
 
-    final receipt = await import(plan);
-    expect(receipt.projectIds, isNot(contains('p1')));
-    expect(receipt.contextIds, isNot(contains('c1')));
-    expect(await contexts.all(), hasLength(1 + receipt.contextIds.length));
-    final names = (await contexts.all()).map((c) => c.name.toLowerCase());
-    expect(names.toSet().length, names.length);
+      final receipt = await import(plan);
+      expect(receipt.projectIds, isNot(contains('p1')));
+      expect(receipt.contextIds, isNot(contains('c1')));
+      expect(await contexts.all(), hasLength(1 + receipt.contextIds.length));
+      final names = (await contexts.all()).map((c) => c.name.toLowerCase());
+      expect(names.toSet().length, names.length);
 
-    final stamps = (await allItems()).singleWhere(
-      (i) => i.title == 'Buy stamps',
-    );
-    expect(stamps.contextId, 'c1');
-    expect(stamps.status, ItemStatus.inbox);
-  });
+      final stamps = (await allItems()).singleWhere(
+        (i) => i.title == 'Buy stamps',
+      );
+      expect(stamps.contextId, 'c1');
+      expect(stamps.status, ItemStatus.inbox);
+    },
+  );
 
-  test('a second import of the same file reuses what the first created',
-      () async {
-    final bytes = _fixture('nirvana_export.csv');
-    final first = await import(
-      import.parseFile(ImportSourceApp.nirvana, fileName: 'n.csv', bytes: bytes),
-    );
-    final second = await import(
-      import.parseFile(ImportSourceApp.nirvana, fileName: 'n.csv', bytes: bytes),
-    );
-    expect(first.projectIds, isNotEmpty);
-    expect(second.projectIds, isEmpty);
-    expect(second.contextIds, isEmpty);
-  });
+  test(
+    'a second import of the same file reuses what the first created',
+    () async {
+      final bytes = _fixture('nirvana_export.csv');
+      final first = await import(
+        import.parseFile(
+          ImportSourceApp.nirvana,
+          fileName: 'n.csv',
+          bytes: bytes,
+        ),
+      );
+      final second = await import(
+        import.parseFile(
+          ImportSourceApp.nirvana,
+          fileName: 'n.csv',
+          bytes: bytes,
+        ),
+      );
+      expect(first.projectIds, isNotEmpty);
+      expect(second.projectIds, isEmpty);
+      expect(second.contextIds, isEmpty);
+    },
+  );
 
   test('schedules reminders for dated items after the commit', () async {
     final plan = import.parseFile(
@@ -702,31 +765,33 @@ void main() {
     final plan = import.parseFile(
       ImportSourceApp.googleTasks,
       fileName: 'Tasks.json',
-      bytes: utf8.encode(jsonEncode({
-        'kind': 'tasks#taskLists',
-        'items': [
-          {
-            'kind': 'tasks#tasks',
-            'id': 'l',
-            'title': 'Home',
-            'items': [
-              {
-                'id': 'open',
-                'title': 'Open',
-                'status': 'needsAction',
-                'due': '2026-11-05T00:00:00Z',
-              },
-              {
-                'id': 'finished',
-                'title': 'Finished',
-                'status': 'completed',
-                'due': '2026-11-05T00:00:00Z',
-                'completed': '2026-10-21T12:30:00Z',
-              },
-            ],
-          },
-        ],
-      })),
+      bytes: utf8.encode(
+        jsonEncode({
+          'kind': 'tasks#taskLists',
+          'items': [
+            {
+              'kind': 'tasks#tasks',
+              'id': 'l',
+              'title': 'Home',
+              'items': [
+                {
+                  'id': 'open',
+                  'title': 'Open',
+                  'status': 'needsAction',
+                  'due': '2026-11-05T00:00:00Z',
+                },
+                {
+                  'id': 'finished',
+                  'title': 'Finished',
+                  'status': 'completed',
+                  'due': '2026-11-05T00:00:00Z',
+                  'completed': '2026-10-21T12:30:00Z',
+                },
+              ],
+            },
+          ],
+        }),
+      ),
     );
     await import(plan);
     final items = await allItems();
@@ -854,9 +919,14 @@ void main() {
     );
 
     await import.undo(receipt);
-    expect((await allItems()).map((i) => i.id), unorderedEquals(['mine', 'later']));
-    expect(await env.container().read(projectRepositoryProvider).watchAll().first,
-        isEmpty);
+    expect(
+      (await allItems()).map((i) => i.id),
+      unorderedEquals(['mine', 'later']),
+    );
+    expect(
+      await env.container().read(projectRepositoryProvider).watchAll().first,
+      isEmpty,
+    );
     expect((await contexts.all()).map((c) => c.id), [kept]);
   });
 
@@ -864,51 +934,63 @@ void main() {
     // The import creates @phone. A 1.0.10 restore then added a second
     // @phone holding [calls] tasks, and the v23 upgrade merged the two.
     Future<(ImportReceipt, String)> importThenMergePhone(int calls) async {
-      final first = await import(import.parseFile(
-        ImportSourceApp.mindwtr,
-        fileName: 'Mindwtr.csv',
-        bytes: _fixture('mindwtr_gtd.csv'),
-      ));
+      final first = await import(
+        import.parseFile(
+          ImportSourceApp.mindwtr,
+          fileName: 'Mindwtr.csv',
+          bytes: _fixture('mindwtr_gtd.csv'),
+        ),
+      );
       final contexts = env.container().read(contextRepositoryProvider);
       final imported = (await contexts.getById(first.contextIds.single))!;
       expect(imported.name, '@phone');
-      await contexts.upsert(GtdContext(
-        id: 'restored-phone',
-        name: '@phone',
-        icon: 'phone',
-        color: 0,
-        sortOrder: imported.sortOrder + 1,
-      ));
+      await contexts.upsert(
+        GtdContext(
+          id: 'restored-phone',
+          name: '@phone',
+          icon: 'phone',
+          color: 0,
+          sortOrder: imported.sortOrder + 1,
+        ),
+      );
       final items = env.container().read(itemRepositoryProvider);
       for (var i = 0; i < calls; i++) {
-        await items.upsert(Item(
-          id: 'call-$i',
-          title: 'Call $i',
-          status: ItemStatus.nextAction,
-          contextId: 'restored-phone',
-          createdAt: env.clock.now(),
-          updatedAt: env.clock.now(),
-        ));
+        await items.upsert(
+          Item(
+            id: 'call-$i',
+            title: 'Call $i',
+            status: ItemStatus.nextAction,
+            contextId: 'restored-phone',
+            createdAt: env.clock.now(),
+            updatedAt: env.clock.now(),
+          ),
+        );
       }
       await mergeDuplicateContexts(env.db);
       final reopened = env.container().read(importFromAppProvider);
-      return ((await reopened.latestImport(ImportSourceApp.mindwtr))!, imported.id);
+      return (
+        (await reopened.latestImport(ImportSourceApp.mindwtr))!,
+        imported.id,
+      );
     }
 
     test('keeps the imported context while merged tasks use it', () async {
       final (receipt, phone) = await importThenMergePhone(1);
       expect(
-        (await env.container().read(contextRepositoryProvider).all())
-            .map((c) => c.id),
+        (await env.container().read(contextRepositoryProvider).all()).map(
+          (c) => c.id,
+        ),
         [phone],
       );
 
       expect(await import.undo(receipt), 0);
-      expect((await allItems()).map((i) => (i.id, i.contextId)),
-          [('call-0', phone)]);
+      expect((await allItems()).map((i) => (i.id, i.contextId)), [
+        ('call-0', phone),
+      ]);
       expect(
-        (await env.container().read(contextRepositoryProvider).all())
-            .map((c) => c.id),
+        (await env.container().read(contextRepositoryProvider).all()).map(
+          (c) => c.id,
+        ),
         [phone],
       );
     });
@@ -924,8 +1006,9 @@ void main() {
         'Draft launch email': 'restored-phone',
       });
       expect(
-        (await env.container().read(contextRepositoryProvider).all())
-            .map((c) => c.id),
+        (await env.container().read(contextRepositoryProvider).all()).map(
+          (c) => c.id,
+        ),
         ['restored-phone'],
       );
     });
@@ -992,7 +1075,8 @@ void main() {
     expect(byTitle['Call Ana']!.status, ItemStatus.inbox);
     expect(byTitle['Kayak']!.status, ItemStatus.someday);
     expect(byTitle['Sweep']!.projectId, isNotNull);
-    final project = await env.container()
+    final project = await env
+        .container()
         .read(projectRepositoryProvider)
         .getById(byTitle['Sweep']!.projectId!);
     expect(project!.title, 'Garage');

@@ -6,6 +6,7 @@ import '../../application/calendar_connection_controller.dart';
 import '../../application/calendar_sync_service.dart';
 import '../../core/calendar_gateway.dart';
 import '../../core/system_settings.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_sheet.dart';
 
@@ -165,21 +166,29 @@ class _CalendarSyncScreenState extends ConsumerState<CalendarSyncScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
+                dense: isDesktop,
+                minTileHeight: isDesktop ? 40 : null,
                 title: Text(l10n.calendarManage),
                 titleTextStyle: Theme.of(context).textTheme.titleMedium,
               ),
               if (!ref.read(calendarConnectionProvider).settings.removing)
                 ListTile(
+                  dense: isDesktop,
+                  minTileHeight: isDesktop ? 40 : null,
                   leading: const Icon(Icons.calendar_month_outlined),
                   title: Text(l10n.calendarChangeDestination),
                   onTap: () => Navigator.pop(context, 'change'),
                 ),
               ListTile(
+                dense: isDesktop,
+                minTileHeight: isDesktop ? 40 : null,
                 leading: const Icon(Icons.info_outline),
                 title: Text(l10n.calendarHowItWorks),
                 onTap: () => Navigator.pop(context, 'rules'),
               ),
               ListTile(
+                dense: isDesktop,
+                minTileHeight: isDesktop ? 40 : null,
                 leading: const Icon(Icons.link_off),
                 title: Text(l10n.calendarDisconnect),
                 onTap: () => Navigator.pop(context, 'disconnect'),
@@ -408,6 +417,7 @@ class _CalendarSyncScreenState extends ConsumerState<CalendarSyncScreen>
                       ),
                       if (!settings.removing)
                         SwitchListTile.adaptive(
+                          dense: isDesktop,
                           contentPadding: EdgeInsets.zero,
                           title: Text(l10n.calendarAutomatic),
                           subtitle: Text(l10n.calendarAutomaticHelp),
@@ -729,12 +739,14 @@ class _DisconnectDialogState extends State<_DisconnectDialog> {
             child: Column(
               children: [
                 RadioListTile<bool>(
+                  dense: isDesktop,
                   contentPadding: EdgeInsets.zero,
                   value: false,
                   title: Text(l10n.calendarKeepEvents),
                   subtitle: Text(l10n.calendarKeepHelp),
                 ),
                 RadioListTile<bool>(
+                  dense: isDesktop,
                   contentPadding: EdgeInsets.zero,
                   value: true,
                   title: Text(l10n.calendarRemoveEvents(widget.count)),
@@ -788,6 +800,7 @@ class _ImportPickerState extends State<_ImportPicker> {
             Text(l10n.calendarImportCopies),
             for (final e in widget.events)
               CheckboxListTile(
+                dense: isDesktop,
                 contentPadding: EdgeInsets.zero,
                 title: Text(e.title),
                 subtitle: e.start == null

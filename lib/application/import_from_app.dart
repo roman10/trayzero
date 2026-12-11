@@ -18,6 +18,7 @@ import '../data/repositories/project_repository.dart';
 import '../data/repositories/project_section_repository.dart';
 import '../data/repositories/tag_repository.dart';
 import '../domain/entities/entities.dart';
+import '../domain/import/import_choice.dart';
 import '../domain/import/import_plan.dart';
 import '../domain/import/google_tasks_parser.dart';
 import '../domain/import/import_resolution.dart';
@@ -205,7 +206,7 @@ final class ImportFromApp {
     projects: plan.projects,
     items: plan.items,
     areas: plan.areas,
-    warnings: plan.warnings,
+    warnings: plan.fileWarnings,
     mindwtrDetails: plan.mindwtrDetails,
     fingerprint: sha256.convert(utf8.encode(input)).toString(),
   );
@@ -435,14 +436,21 @@ final class ImportFromApp {
     });
   }
 
+  /// [plan] without the tasks a previous import already added: Mindwtr
+  /// re-reads its file with those IDs, keeping only what [plan] holds, so
+  /// tasks left out in the preview checklist stay out. Other sources are
+  /// returned unchanged.
+  Future<ImportPlan> withoutImported(ImportPlan plan) async {
+    final text = plan.mindwtrDetails?.text;
+    if (text == null) return plan;
+    final ids = [for (final item in plan.items) ?item.stableId];
+    final existing = await _items.existingIds(ids);
+    if (existing.isEmpty) return plan;
+    return limitToChosen(parseMindwtr(text, existingIds: existing), plan);
+  }
+
   Future<ResolvedImport> _resolve(ImportPlan plan) async {
-    // Either Mindwtr format re-parses with the IDs already imported.
-    final csv = plan.mindwtrDetails?.text;
-    if (csv != null) {
-      final ids = [for (final item in plan.items) ?item.stableId];
-      final existing = await _items.existingIds(ids);
-      if (existing.isNotEmpty) plan = parseMindwtr(csv, existingIds: existing);
-    }
+    plan = await withoutImported(plan);
     return resolveImport(
       plan,
       existingContexts: await _contexts.all(),

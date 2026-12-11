@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../application/sync/sync_providers.dart';
 import '../domain/share/share_link.dart';
+import '../domain/sync/lan_pairing_code.dart';
 import '../features/engage/today_controller.dart';
 import '../features/settings/settings_controller.dart';
 import 'open_shared_list.dart';
@@ -77,9 +80,30 @@ AppLinkTarget resolveAppLink(Uri uri, {bool todayEnabled = true}) {
   return const AppLinkTarget('/inbox');
 }
 
-/// Opens [uri] through the shared deep-link funnel. A share link
-/// (`cleartray://share#v1.…`) opens the shared list's import preview.
+/// Opens [uri] through the shared deep-link funnel. Pairing invitations
+/// open sync setup on Android, and share links open the import preview.
 void openAppLink(ProviderContainer container, Uri uri) {
+  if (LanPairingCode.isAppLink(uri)) {
+    if (!syncPreviewEnabled ||
+        defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    LanPairingCode? invitation;
+    try {
+      invitation = LanPairingCode.fromAppLink(uri);
+    } on FormatException {
+      // Land on sync settings so the person can scan a fresh code.
+    }
+    unawaited(
+      openDeepLink(
+        container.read(routerProvider),
+        '/settings/sync',
+        // Keep the short-lived credential out of the router URL.
+        extra: invitation,
+      ),
+    );
+    return;
+  }
   if (isShareLink(uri)) {
     unawaited(openShareLink(container, uri));
     return;
@@ -91,9 +115,11 @@ void openAppLink(ProviderContainer container, Uri uri) {
   if (target.showToday) {
     unawaited(container.read(doViewProvider.notifier).set(DoView.today));
   }
-  openDeepLink(
-    container.read(routerProvider),
-    target.location,
-    anchor: target.anchor,
+  unawaited(
+    openDeepLink(
+      container.read(routerProvider),
+      target.location,
+      anchor: target.anchor,
+    ),
   );
 }

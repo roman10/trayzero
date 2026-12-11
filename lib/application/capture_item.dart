@@ -13,6 +13,8 @@ import 'manage_tags.dart';
 /// and those fields pre-fill Process Inbox. A dated capture reconciles its
 /// reminders immediately (best effort), as the launch re-arm would.
 ///
+/// [addedBy] names the AI assistant that captured the text (ADR 0023 §7).
+///
 /// `+tag` names (ADR 0010) attach existing tags or create missing ones in the
 /// same transaction as the Item, so a failed save leaves nothing behind.
 final class CaptureItem {
@@ -53,6 +55,7 @@ final class CaptureItem {
     List<String> tagNames = const [],
     String? queuedCaptureId,
     DateTime? capturedAt,
+    String? addedBy,
   }) async {
     // A queued capture can be replayed if the app exits before acknowledging it.
     if (queuedCaptureId != null) {
@@ -79,6 +82,7 @@ final class CaptureItem {
             ),
       createdAt: capturedAt ?? now,
       updatedAt: now,
+      addedBy: addedBy,
     );
     final database = _database;
     final tags = _tags;

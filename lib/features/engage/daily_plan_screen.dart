@@ -19,7 +19,9 @@ import '../common/localized_dates.dart';
 import '../common/localized_due_label.dart';
 import '../common/localized_duration.dart';
 import '../common/localized_entity_labels.dart';
+import '../common/priority_selector.dart';
 import '../settings/settings_controller.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
 import 'today_controller.dart';
 
 /// The short daily plan (ADR 0007): one scrolling screen of suggestions the
@@ -122,7 +124,7 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
     final focusedItems = focusedSource.valueOrNull;
     if (focusedItems == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(l.todayPlanCardTitle)),
+        appBar: AppBar(title: Text(l.todayPlanCardTitle)).inShell(context),
         body: focusedSource.hasError
             ? ErrorView(
                 error: focusedSource.error,
@@ -183,7 +185,7 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(l.todayPlanCardTitle)),
+      appBar: AppBar(title: Text(l.todayPlanCardTitle)).inShell(context),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
         children: [
@@ -451,7 +453,11 @@ class _PlanRow extends ConsumerWidget {
     }
     final priority = item.priority;
     if (showPriority && priority != null) {
-      meta(l.priorityLabel(priority.localizedLabel(l)), null);
+      meta(
+        l.priorityLabel(priority.localizedLabel(l)),
+        priority.icon,
+        scheme.primary,
+      );
     }
     if (gtdContext != null) {
       meta(

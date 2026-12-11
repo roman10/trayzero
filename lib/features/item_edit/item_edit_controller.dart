@@ -5,6 +5,7 @@ import '../../application/providers.dart';
 import '../../application/save_item.dart';
 import '../../data/repositories/item_repository.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/item_invariants.dart';
 
 /// State container for the Item Edit screen.
 ///
@@ -17,7 +18,12 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
   bool _dirty = false;
   int _revision = 0;
   Future<bool>? _pendingCommit;
+  int _holds = 0;
+  bool _gone = false;
   bool get hasUnsavedDraft => _dirty;
+
+  /// A save is being written (see [commit]).
+  bool get isSaving => _pendingCommit != null;
 
   @override
   Future<Item> build(String id) async {
@@ -45,6 +51,9 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
   Future<bool> commit() {
     final pending = _pendingCommit;
     if (pending != null) return pending;
+    // A write from beside the editor is in flight (see [writeBeside]), or the
+    // row is gone: keep the draft, which [writeBeside] rebases when it ends.
+    if (_holds > 0 || _gone) return Future.value(false);
     // Back navigation flushes the draft while the screen is leaving. Keep
     // this visit alive until all revisions finish, including reminder IO;
     // the next visit must then load current database state.
@@ -79,6 +88,75 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
     _dirty = true;
     _revision++;
     return commit();
+  }
+
+  /// Runs [write], a change to this item made outside the editor (a list
+  /// row's star, move, reschedule, completion or delete while the item is
+  /// open beside its list), so the two cannot overwrite each other.
+  ///
+  /// The draft is saved first and [write] receives that saved row, so a
+  /// write built from an item snapshot cannot drop the typed text. While
+  /// [write] runs, the draft is held: [commit] keeps edits instead of saving
+  /// a stale row over the write. Afterwards the editor reloads the row from
+  /// the database and saves any text typed meanwhile on top of it.
+  ///
+  /// Throws, without running [write], when the draft cannot be saved.
+  Future<T> writeBeside<T>(Future<T> Function(Item latest) write) async {
+    final keepAlive = ref.keepAlive();
+    try {
+      await commit();
+      final latest = state.requireValue;
+      _holds++;
+      try {
+        return await write(latest);
+      } finally {
+        _holds--;
+        if (_holds == 0) await _settleAfterHold();
+      }
+    } finally {
+      keepAlive.close();
+    }
+  }
+
+  /// Reloads the row a held write left, then saves text typed meanwhile:
+  /// a save the debounce asked for during the hold did not run, and the
+  /// editor may already have closed. A failure keeps the draft dirty for
+  /// the editor's next save, which reports it.
+  Future<void> _settleAfterHold() async {
+    await _reload();
+    if (!_dirty) return;
+    try {
+      await commit();
+    } on Object {
+      // Reported by the editor's next save.
+    }
+  }
+
+  Future<void> _reload() async {
+    final fresh = await ref.read(itemRepositoryProvider).getById(arg);
+    if (fresh == null) {
+      // Deleted for good: a later save must not bring the row back.
+      _gone = true;
+      _dirty = false;
+      return;
+    }
+    final draft = state.valueOrNull;
+    if (!_dirty || draft == null) {
+      state = AsyncData(fresh);
+      return;
+    }
+    // Text typed while the write ran stays; everything else is the row the
+    // write left behind.
+    _revision++;
+    state = AsyncData(
+      fresh.copyWith(
+        title: draft.title,
+        notes: draft.notes,
+        clearNotes: draft.notes == null,
+        waitingOn: draft.waitingOn,
+        clearWaitingOn: draft.waitingOn == null,
+      ),
+    );
   }
 
   Future<ReferenceDetach?> detachReference(String projectId) async {
@@ -129,3 +207,23 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
 
 final itemEditControllerProvider = AsyncNotifierProvider.autoDispose
     .family<ItemEditController, Item, String>(ItemEditController.new);
+
+/// Undo for taking a Calendar item off the calendar (issue #18). Restores the
+/// schedule through the item's edit controller, so an editor that is still
+/// open shows it and its draft cannot later save over it; a closed editor's
+/// controller is rebuilt from the database for the duration of the write.
+/// Does nothing if the item has gone meanwhile.
+Future<void> undoUnschedule(ProviderContainer container, Item before) async {
+  final provider = itemEditControllerProvider(before.id);
+  final keepAlive = container.listen(provider, (previous, next) {});
+  try {
+    await container.read(provider.future);
+    final controller = container.read(provider.notifier);
+    controller.updateDraft((current) => restoreSchedule(current, before));
+    await controller.commitNow();
+  } on StateError {
+    // Deleted since: nothing to restore.
+  } finally {
+    keepAlive.close();
+  }
+}

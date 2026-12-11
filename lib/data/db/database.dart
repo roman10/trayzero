@@ -10,6 +10,8 @@ import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
 import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../app_data_directory.dart';
+import '../sync/capture_triggers.dart';
+import '../sync/sync_tables.dart';
 import 'backfill_search_text.dart';
 import 'merge_duplicate_contexts.dart';
 import 'migrate_next_action_due_dates.dart';
@@ -21,19 +23,27 @@ part 'database.g.dart';
   Items, Projects, Contexts, Areas, Attachments, Reviews, CalendarMirrors,
   Tags, ItemTags, ImportBatches, InboxWidgetReceipts,
   ReferenceSections, ReferenceFilings, ProjectSections,
+  SomedaySections, SomedayFilings,
+  // Sync engine (ADR 0020).
+  SyncState, SyncOutbox, SyncRows, SyncLog, SyncPeers, SyncParked, IdAliases,
+  AttachmentFileRemovals, SyncBlobCandidates,
+  // AI assistant connector (ADR 0023).
+  AssistantClients, AssistantHiddenAreas, AssistantSettings,
+  AssistantActivities, AssistantUndoSteps,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 25;
+  int get schemaVersion => 33;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
           await m.createAll();
           await _createInboxWidgetTriggers();
+          await _createAssistantTriggers();
         },
         onUpgrade: (m, from, to) => transaction(() async {
           // v20 → v21: per-project sequential mode. Pure additive column
@@ -75,6 +85,39 @@ class AppDatabase extends _$AppDatabase {
           // Calendar item keeps its time.
           if (from < 25) {
             await _addColumnIfMissing(m, items, items.isAllDay);
+          }
+          // v29 → v30: manual Today order (ADR 0021). A nullable column, so
+          // Today keeps its starred order until the user drags. Hoisted with
+          // the other Item column adds and kept last, matching a fresh
+          // install's column order.
+          if (from < 30) {
+            await _addColumnIfMissing(m, items, items.focusRank);
+          }
+          // v30 → v31: AI assistants (ADR 0023). Which app captured an Item
+          // or created a Project: nullable, so every existing row reads as
+          // added by the person. Kept after focusRank, as on a fresh
+          // install.
+          if (from < 31) {
+            await _addColumnIfMissing(m, items, items.addedBy);
+            await _addColumnIfMissing(m, projects, projects.addedBy);
+          }
+          // v25 → v26: sync engine bookkeeping (ADR 0020). New tables only;
+          // nothing is recorded until sync is turned on.
+          // v26 → v27: sync_state gained the space, device name and
+          // location before sync could be turned on, so a v26 sync_state is
+          // always empty: recreate it with the new columns.
+          if (from == 26) {
+            await dropCaptureTriggers(this);
+            await m.deleteTable(syncState.actualTableName);
+            await m.createTable(syncState);
+          }
+          if (from < 26) {
+            for (final TableInfo table in [
+              syncState, syncOutbox, syncRows, syncLog, syncPeers, syncParked,
+              idAliases,
+            ]) {
+              await m.createTable(table);
+            }
           }
           if (from < 16) {
             await m.createTable(inboxWidgetReceipts);
@@ -188,12 +231,60 @@ class AppDatabase extends _$AppDatabase {
           if (from < 23) {
             await mergeDuplicateContexts(this);
           }
+          // v27 → v28: attachment files travel with device sync (ADR 0020
+          // §5). Nullable; sync hashes existing files when it next runs.
+          if (from < 28) {
+            await m.createTable(attachmentFileRemovals);
+            await _addColumnIfMissing(m, attachments, attachments.contentHash);
+            await _addColumnIfMissing(
+              m,
+              attachments,
+              attachments.fileExtension,
+            );
+            await _addColumnIfMissing(m, attachments, attachments.localHash);
+          }
+          // v28 → v29: housekeeping of the sync bookkeeping (ADR 0020 §11).
+          if (from < 29) {
+            await _addColumnIfMissing(m, syncPeers, syncPeers.appliedHlc);
+            await _addColumnIfMissing(m, syncState, syncState.forgotten);
+            await m.createTable(syncBlobCandidates);
+          }
+          // v30 → v31: approved AI assistant apps, device-local.
+          if (from < 31) {
+            await m.createTable(assistantClients);
+          }
+          // v31 → v32: hidden Areas, limits and the activity log of AI
+          // assistants, all device-local. Nothing is hidden and every
+          // approved app keeps asking.
+          if (from < 32) {
+            await _addColumnIfMissing(
+              m,
+              assistantClients,
+              assistantClients.asksFirst,
+            );
+            for (final TableInfo table in [
+              assistantHiddenAreas, assistantSettings, assistantActivities,
+              assistantUndoSteps,
+            ]) {
+              await m.createTable(table);
+            }
+            await _createIndexIfMissing(assistantUndoStepsActivity);
+            await _createAssistantTriggers();
+          }
+          // v32 → v33: sections in Someday / Maybe (ADR 0025). New tables
+          // only, so every existing Someday item is in no section.
+          if (from < 33) {
+            await m.createTable(somedaySections);
+            await m.createTable(somedayFilings);
+          }
           // Commit the version with the schema and backfills. Drift also
           // writes it after onUpgrade returns.
           await customStatement('PRAGMA user_version = $to');
         }),
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
+          // Derived from the schema, so kept current on every open.
+          await installCaptureTriggers(this);
         },
       );
 
@@ -214,6 +305,15 @@ class AppDatabase extends _$AppDatabase {
         UPDATE inbox_widget_receipts SET successor_id = NULL WHERE successor_id = NEW.id;
       END''');
   }
+
+  /// Hidden Areas are also matched by name (ADR 0023 §6), so the name follows
+  /// a rename, from this device or from sync.
+  Future<void> _createAssistantTriggers() =>
+      customStatement('''CREATE TRIGGER IF NOT EXISTS assistant_hidden_area_renamed
+      AFTER UPDATE OF name ON areas
+      BEGIN
+        UPDATE assistant_hidden_areas SET name = NEW.name WHERE area_id = NEW.id;
+      END''');
 
   // Resume upgrades interrupted before schema changes were transactional.
   Future<void> _addColumnIfMissing(

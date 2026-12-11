@@ -13,6 +13,9 @@ analyzer:
 
 linter:
   rules:
+    # Dart 3.12 flags every `{required X x}) : _x = x` as convertible to a
+    # private named parameter. The repo's constructors predate that; keep them.
+    prefer_initializing_formals: false
     prefer_single_quotes: true
     prefer_const_constructors: true
     prefer_const_constructors_in_immutables: true

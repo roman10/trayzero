@@ -30,7 +30,7 @@ final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
 
 /// In-app language override. `null` means follow the system locale (the
 /// default and the behaviour before this setting existed). A non-null value is
-/// one of [AppLocalizations.supportedLocales]; [main] reads the same pref at
+/// one of [appSupportedLocales]. [main] reads the same pref at
 /// bootstrap so first-run seed data lands in the chosen language.
 class LocaleController extends StateNotifier<Locale?> {
   LocaleController(this._prefs) : super(localeFromTag(_prefs.getString(_kAppLocale)));
@@ -256,6 +256,32 @@ class WidgetTextSizeController extends StateNotifier<WidgetTextSize> {
     return saved;
   }
 }
+
+class WidgetClockController extends StateNotifier<bool> {
+  WidgetClockController(this._prefs) : super(_prefs.get(_key) == true);
+
+  static const _key = 'widget_clock_enabled';
+  final SharedPreferences _prefs;
+  bool _saving = false;
+
+  Future<bool> set(bool enabled) async {
+    if (_saving || enabled == state) return true;
+    _saving = true;
+    try {
+      final saved = await _prefs.setBool(_key, enabled);
+      if (saved && mounted) state = enabled;
+      return saved;
+    } on Object {
+      return false;
+    } finally {
+      _saving = false;
+    }
+  }
+}
+
+final widgetClockProvider = StateNotifierProvider<WidgetClockController, bool>(
+  (ref) => WidgetClockController(ref.watch(sharedPreferencesProvider)),
+);
 
 final widgetTextSizeProvider =
     StateNotifierProvider<WidgetTextSizeController, WidgetTextSize>((ref) {

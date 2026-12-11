@@ -14,6 +14,9 @@ class CompleteCircle extends StatefulWidget {
   const CompleteCircle({
     required this.title,
     required this.onComplete,
+    this.ringDiameter = diameter,
+    this.tapTarget = targetSize,
+    this.color,
     super.key,
   });
 
@@ -24,6 +27,14 @@ class CompleteCircle extends StatefulWidget {
   /// Title of the item being completed, for the accessibility label.
   final String title;
   final VoidCallback onComplete;
+
+  /// The ring and its tap target. Dense desktop rows use a smaller pair.
+  final double ringDiameter;
+  final double tapTarget;
+
+  /// The ring's colour before it is tapped; the theme's outline when null
+  /// (a Calendar item's ring is the Calendar colour).
+  final Color? color;
 
   @override
   State<CompleteCircle> createState() => _CompleteCircleState();
@@ -45,21 +56,27 @@ class _CompleteCircleState extends State<CompleteCircle> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final ringColor = _completing ? scheme.primary : scheme.outline;
+    final ringColor = _completing
+        ? scheme.primary
+        : widget.color ?? scheme.outline;
     final ring = SizedBox.square(
-      dimension: CompleteCircle.targetSize,
+      dimension: widget.tapTarget,
       child: Center(
         child: AnimatedContainer(
           duration: CompleteCircle.feedbackDuration,
-          width: CompleteCircle.diameter,
-          height: CompleteCircle.diameter,
+          width: widget.ringDiameter,
+          height: widget.ringDiameter,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: _completing ? scheme.primary : Colors.transparent,
             border: Border.all(color: ringColor, width: 1.5),
           ),
           child: _completing
-              ? Icon(Icons.check, size: 16, color: scheme.onPrimary)
+              ? Icon(
+                  Icons.check,
+                  size: widget.ringDiameter * 2 / 3,
+                  color: scheme.onPrimary,
+                )
               : null,
         ),
       ),

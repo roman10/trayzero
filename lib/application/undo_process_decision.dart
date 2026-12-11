@@ -1,5 +1,6 @@
-import '../data/repositories/reference_section_repository.dart';
+import '../data/repositories/list_section_repository.dart';
 import '../domain/entities/entities.dart';
+import '../domain/sectioned_list.dart';
 import 'complete_item.dart';
 import 'process_inbox_decision.dart';
 import 'restore_trashed_item.dart';
@@ -16,15 +17,18 @@ final class UndoProcessDecision {
     required RestoreTrashedItem restoreTrashedItem,
     required UndoComplete undoComplete,
     required ReferenceSectionRepository referenceSections,
+    required SomedaySectionRepository somedaySections,
   })  : _saveItem = saveItem,
         _restoreTrashedItem = restoreTrashedItem,
         _undoComplete = undoComplete,
-        _referenceSections = referenceSections;
+        _referenceSections = referenceSections,
+        _somedaySections = somedaySections;
 
   final SaveItem _saveItem;
   final RestoreTrashedItem _restoreTrashedItem;
   final UndoComplete _undoComplete;
   final ReferenceSectionRepository _referenceSections;
+  final SomedaySectionRepository _somedaySections;
 
   /// [spawnedRecurrenceId] comes from the [ProcessingResult] returned for
   /// [DoItNowDecision].
@@ -47,14 +51,23 @@ final class UndoProcessDecision {
       case ToProjectDecision():
         break;
       case ReferenceDecision(:final newSection):
-        await _saveItem.saveReferenceFiling(original, null);
+        await _saveItem.saveSectionFiling(
+          original,
+          SectionedList.reference,
+          null,
+        );
         // Clarify may have created the section just for this item; take it
         // back unless something else has been filed there since.
         if (newSection != null) {
           await _referenceSections.removeIfEmpty(newSection);
         }
-      case SomedayDecision() ||
-          WaitingDecision() ||
+      case SomedayDecision(:final newSection):
+        // Back in the Inbox, the item leaves its Someday section.
+        await _saveItem(original);
+        if (newSection != null) {
+          await _somedaySections.removeIfEmpty(newSection);
+        }
+      case WaitingDecision() ||
           ToCalendarDecision() ||
           ToNextActionDecision():
         await _saveItem(original);

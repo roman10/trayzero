@@ -99,7 +99,8 @@ Future<RestoreSource?> chooseRestoreSource(BuildContext context) {
             ),
             ListTile(
               key: const ValueKey('restore_source_folder'),
-              minTileHeight: 56,
+              dense: isDesktop,
+              minTileHeight: isDesktop ? 40 : 56,
               leading: const SettingsIconBadge(icon: Icons.folder_zip_outlined),
               title: Text(l10n.backupRestoreFromFolder),
               subtitle: Text(l10n.backupRestoreFromFolderHint),
@@ -107,7 +108,8 @@ Future<RestoreSource?> chooseRestoreSource(BuildContext context) {
             ),
             ListTile(
               key: const ValueKey('restore_source_file'),
-              minTileHeight: 56,
+              dense: isDesktop,
+              minTileHeight: isDesktop ? 40 : 56,
               leading: const SettingsIconBadge(
                 icon: Icons.insert_drive_file_outlined,
               ),
@@ -117,7 +119,8 @@ Future<RestoreSource?> chooseRestoreSource(BuildContext context) {
             ),
             ListTile(
               key: const ValueKey('restore_source_paste'),
-              minTileHeight: 56,
+              dense: isDesktop,
+              minTileHeight: isDesktop ? 40 : 56,
               leading: const SettingsIconBadge(
                 icon: Icons.content_paste_outlined,
               ),
@@ -151,7 +154,11 @@ Future<String?> readBackupFile() async {
 /// Desktop "Save backup…": asks where to save, writes the export, and records
 /// the time so the Backup screen and the nudge know how fresh the copy is.
 /// Returns whether a file was saved; cancelling the dialog is quiet.
-Future<bool> saveDesktopBackup(BuildContext context, WidgetRef ref) async {
+Future<bool> saveDesktopBackup(
+  BuildContext context,
+  WidgetRef ref, {
+  bool includeTrash = false,
+}) async {
   final l10n = AppLocalizations.of(context);
   final backup = ref.read(backupServiceProvider);
   try {
@@ -163,7 +170,7 @@ Future<bool> saveDesktopBackup(BuildContext context, WidgetRef ref) async {
         );
     if (file == null || !context.mounted) return false;
     await withProgress(context, l10n.backupDesktopSaving, () async {
-      final json = await backup.exportJson();
+      final json = await backup.exportJson(includeTrash: includeTrash);
       await file.writeAsString(json, flush: true);
     });
     await ref
@@ -226,7 +233,9 @@ Future<int?> restoreBackupText(
   String raw,
 ) async {
   final l10n = AppLocalizations.of(context);
-  switch (importer.inspect(raw)) {
+  final inspected = await importer.inspect(raw);
+  if (!context.mounted) return null;
+  switch (inspected) {
     case Err(:final error):
       debugPrint('Backup import rejected: $error');
       showBackupMessage(context, backupImportErrorMessage(l10n, error));
@@ -283,6 +292,7 @@ Future<bool?> confirmImport(BuildContext context, BackupPreview p) {
     if (p.attachments > 0) l10n.backupCountAttachments(p.attachments),
     if (p.referenceSections > 0)
       l10n.backupReferenceSections(p.referenceSections),
+    if (p.somedaySections > 0) l10n.backupSomedaySections(p.somedaySections),
     if (p.reviews > 0) l10n.backupCountReviews(p.reviews),
   ];
   return showDialog<bool>(

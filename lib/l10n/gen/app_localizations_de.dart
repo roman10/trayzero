@@ -264,11 +264,14 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Aufgaben zu klären',
-      one: '1 Aufgabe zu klären',
+      one: '$count Aufgabe zu klären',
       zero: 'Keine Aufgaben zu klären',
     );
     return '$_temp0';
   }
+
+  @override
+  String get inboxEditAllDetails => 'Alle Details bearbeiten';
 
   @override
   String get processInbox => 'Posteingang leeren';
@@ -279,7 +282,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge löschen?',
-      one: '1 Eintrag löschen?',
+      one: '$count Eintrag löschen?',
     );
     return '$_temp0';
   }
@@ -294,7 +297,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge gelöscht.',
-      one: '1 Eintrag gelöscht.',
+      one: '$count Eintrag gelöscht.',
     );
     return '$_temp0';
   }
@@ -305,7 +308,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge abgeschlossen.',
-      one: '1 Eintrag abgeschlossen.',
+      one: '$count Eintrag abgeschlossen.',
     );
     return '$_temp0';
   }
@@ -316,7 +319,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge ins Projekt einsortiert.',
-      one: '1 Eintrag ins Projekt einsortiert.',
+      one: '$count Eintrag ins Projekt einsortiert.',
     );
     return '$_temp0';
   }
@@ -329,7 +332,7 @@ class AppLocalizationsDe extends AppLocalizations {
       other:
           '$count Einträge mit dem Projekt verknüpft. Sie bleiben zum Klären im Posteingang.',
       one:
-          '1 Eintrag mit dem Projekt verknüpft. Er bleibt zum Klären im Posteingang.',
+          '$count Eintrag mit dem Projekt verknüpft. Er bleibt zum Klären im Posteingang.',
     );
     return '$_temp0';
   }
@@ -340,7 +343,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge nach $destination verschoben.',
-      one: '1 Eintrag nach $destination verschoben.',
+      one: '$count Eintrag nach $destination verschoben.',
     );
     return '$_temp0';
   }
@@ -360,6 +363,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get captureHint => 'Was geht dir gerade durch den Kopf?';
+
+  @override
+  String get captureToInbox => 'In den Posteingang sammeln';
 
   @override
   String get captureNotesHint => 'Notizen (optional)';
@@ -535,6 +541,42 @@ class AppLocalizationsDe extends AppLocalizations {
   String get processEditCaptured => 'Titel und Notizen bearbeiten';
 
   @override
+  String get clarifyNotActionable => 'Keine Aktion erforderlich';
+
+  @override
+  String get clarifyActionableLadder =>
+      'Aktion erforderlich: die erste Frage, die du mit Ja beantwortest';
+
+  @override
+  String get clarifyMultiStepQuestion => 'Braucht es mehr als einen Schritt?';
+
+  @override
+  String get clarifyDayQuestion => 'Gehört es zu einem bestimmten Tag?';
+
+  @override
+  String get clarifyDoItNow => 'Sofort erledigen';
+
+  @override
+  String get clarifyKeepAsReference => 'Als Referenz behalten';
+
+  @override
+  String get clarifyFileWaiting => 'Nach „Warten auf“ verschieben';
+
+  @override
+  String clarifyCapturedOn(String date) {
+    return 'Gesammelt: $date';
+  }
+
+  @override
+  String get clarifyMoveHint => 'Zu einer anderen Aufgabe springen';
+
+  @override
+  String get listKeysMoveHint => 'Navigieren';
+
+  @override
+  String get keySpace => 'Leertaste';
+
+  @override
   String get engageTitle => 'Jetzt tun';
 
   @override
@@ -543,7 +585,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count anstehende Aktionen',
-      one: '1 anstehende Aktion',
+      one: '$count anstehende Aktion',
     );
     return '$_temp0';
   }
@@ -580,7 +622,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get hardLandscape => 'Kalender';
 
   @override
-  String get hardLandscapeSubtitle => 'Heute fällig & Überfällig';
+  String get hardLandscapeSubtitle => 'Heute fällig & überfällig';
 
   @override
   String get filterAllContexts => 'Alle Kontexte';
@@ -605,6 +647,38 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get filterAnyEnergy => 'Beliebige Energie';
+
+  @override
+  String get filterTime => 'Zeit';
+
+  @override
+  String get filterTimeAny => 'Beliebig';
+
+  @override
+  String get filterEnergyAny => 'Beliebig';
+
+  @override
+  String get dayLineLabel => 'Kalender von heute';
+
+  @override
+  String dayLineFitButton(String duration, String title) {
+    return '$duration bis $title. Zeig, was passt';
+  }
+
+  @override
+  String dayLineFreeUntil(String duration, String title) {
+    return '$duration bis $title';
+  }
+
+  @override
+  String dayLineFitActive(String duration) {
+    return 'Zeigt, was in $duration passt';
+  }
+
+  @override
+  String dayLineNow(String time) {
+    return 'Jetzt, $time';
+  }
 
   @override
   String get energyLow => 'Niedrig';
@@ -650,7 +724,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count einem Projekt zuordnen',
-      one: '1 einem Projekt zuordnen',
+      one: '$count einem Projekt zuordnen',
     );
     return '$_temp0';
   }
@@ -674,7 +748,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count hinzufügen',
-      one: '1 hinzufügen',
+      one: '$count hinzufügen',
     );
     return '$_temp0';
   }
@@ -763,7 +837,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge',
-      one: '1 Eintrag',
+      one: '$count Eintrag',
     );
     return '$_temp0';
   }
@@ -772,12 +846,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get needsReDecision => 'Neu entscheiden';
 
   @override
+  String get calendarTodayAndUpcoming => 'Heute und demnächst';
+
+  @override
   String pastDueCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
       other: '$count Einträge überfällig',
-      one: '1 Eintrag überfällig',
+      one: '$count Eintrag überfällig',
     );
     return '$_temp0';
   }
@@ -815,7 +892,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get reviewStep5Body =>
-      'Prüfe jedes Ergebnis. Gib stockenden Projekten eine nächste Aktion, pausiere sie oder markiere sie als erledigt. Wartende und geplante Aufgaben zählen als Fortschritt.';
+      'Prüfe jedes Ergebnis. Gib stockenden Projekten einen nächsten Schritt, pausiere sie oder markiere sie als erledigt. Wartende und geplante Aufgaben zählen als Fortschritt.';
 
   @override
   String get reviewStep6Title => 'Zurück- und vorausblicken';
@@ -837,6 +914,11 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String reviewNextStep(String step) {
+    return 'Weiter: $step';
+  }
+
+  @override
   String get finishReview => 'Review abschließen';
 
   @override
@@ -844,6 +926,33 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get searchHint => 'Suche nach Aufgaben, Notizen';
+
+  @override
+  String get commandPaletteTitle => 'Suche und Befehle';
+
+  @override
+  String get commandPaletteHint => 'Aufgaben suchen oder Befehl eingeben';
+
+  @override
+  String get commandPaletteGoTo => 'Gehe zu';
+
+  @override
+  String get commandPaletteActions => 'Aktionen';
+
+  @override
+  String get commandPaletteItems => 'Aufgaben';
+
+  @override
+  String get commandPaletteShowAllInSearch => 'Alle in der Suche anzeigen';
+
+  @override
+  String get commandPaletteStartReview => 'Wöchentlichen Rückblick starten';
+
+  @override
+  String get commandPaletteSelectedItem => 'Ausgewählte Aufgabe';
+
+  @override
+  String get commandPaletteSetDueDate => 'Fälligkeit festlegen';
 
   @override
   String get searchMinChars => 'Mindestens zwei Zeichen';
@@ -909,6 +1018,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get homeScreenWidgetsSection => 'Widgets auf dem Home-Bildschirm';
 
   @override
+  String get widgetClockLabel => 'Uhrzeit und Datum anzeigen';
+
+  @override
   String get widgetTextLabel => 'Widget-Text';
 
   @override
@@ -932,6 +1044,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get areasOfFocusLabel => 'Fokusbereiche';
+
+  @override
+  String get sidebarActiveProjects => 'Aktive Projekte';
 
   @override
   String get calendarSyncLabel => 'Kalender-Sync';
@@ -1077,7 +1192,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsFooter =>
-      'Local-first. Deine Daten bleiben auf diesem Gerät. Inspiriert von David Allens Getting-Things-Done-Methode.';
+      'Local-first. Deine Daten sind auf diesem Gerät gespeichert. Inspiriert von David Allens Getting-Things-Done-Methode.';
 
   @override
   String get editTitle => 'Bearbeiten';
@@ -1088,6 +1203,12 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get savedIndicator => 'Gespeichert';
+
+  @override
+  String get inspectorSaving => 'Wird gespeichert…';
+
+  @override
+  String get inspectorNotSaved => 'Nicht gespeichert';
 
   @override
   String get titleLabel => 'Titel';
@@ -1175,6 +1296,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get markComplete => 'Erledigen';
 
   @override
+  String get inspectorMove => 'Verschieben…';
+
+  @override
   String get moreDetails => 'Weitere Details';
 
   @override
@@ -1241,7 +1365,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Fotos',
-      one: '1 Foto',
+      one: '$count Foto',
     );
     return '$_temp0';
   }
@@ -1252,7 +1376,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Sprachnotizen',
-      one: '1 Sprachnotiz',
+      one: '$count Sprachnotiz',
     );
     return '$_temp0';
   }
@@ -1263,7 +1387,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Dateien',
-      one: '1 Datei',
+      one: '$count Datei',
     );
     return '$_temp0';
   }
@@ -1287,7 +1411,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get areasUsage =>
-      'Weise Bereiche in den Aufgaben- und Projektdetails zu. Wechsle in den nächsten Aktionen mit dem Bereichsfilter zwischen ihnen.';
+      'Weise Bereiche in den Aufgaben- und Projektdetails zu. Wechsle in den nächsten Schritten mit dem Bereichsfilter zwischen ihnen.';
 
   @override
   String get areasTitle => 'Fokusbereiche';
@@ -1699,7 +1823,7 @@ class AppLocalizationsDe extends AppLocalizations {
       'Ausstehende oder geplante Arbeit bringt dieses Projekt voran.';
 
   @override
-  String get weeklyReviewProjectMoving => 'Nächste Aktion festgelegt';
+  String get weeklyReviewProjectMoving => 'Nächster Schritt festgelegt';
 
   @override
   String get weeklyReviewOpenProject => 'Projekt öffnen';
@@ -1765,6 +1889,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String minutesShort(int minutes) {
+    return '$minutes Min.';
+  }
+
+  @override
+  String minutesCompact(int minutes) {
     return '$minutes Min.';
   }
 
@@ -1903,6 +2032,25 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get itemRowToday => 'Heute';
+
+  @override
+  String get itemRowTomorrow => 'Morgen';
+
+  @override
+  String itemRowDayTime(String day, String time) {
+    return '$day $time';
+  }
+
+  @override
+  String itemRowAllDay(String day) {
+    return '$day, ganztägig';
+  }
+
+  @override
+  String get itemRowOpenProject => 'Projekt öffnen';
+
+  @override
   String selectItem(String title) {
     return '$title auswählen';
   }
@@ -1923,7 +2071,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: 'Nach $count Wiederholungen',
-      one: 'Nach 1 Wiederholung',
+      one: 'Nach $count Wiederholung',
     );
     return '$_temp0';
   }
@@ -1939,7 +2087,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$pattern · $count Wiederholungen',
-      one: '$pattern · 1 Wiederholung',
+      one: '$pattern · $count Wiederholung',
     );
     return '$_temp0';
   }
@@ -2019,7 +2167,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge zum Posteingang hinzugefügt',
-      one: '1 Eintrag zum Posteingang hinzugefügt',
+      one: '$count Eintrag zum Posteingang hinzugefügt',
     );
     return '$_temp0';
   }
@@ -2074,7 +2222,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge von früher brauchen eine Entscheidung',
-      one: '1 Eintrag von früher braucht eine Entscheidung',
+      one: '$count Eintrag von früher braucht eine Entscheidung',
     );
     return '$_temp0';
   }
@@ -2088,7 +2236,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count heute erledigt',
-      one: '1 heute erledigt',
+      one: '$count heute erledigt',
     );
     return '$_temp0';
   }
@@ -2104,7 +2252,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count ohne Schätzung',
-      one: '1 ohne Schätzung',
+      one: '$count ohne Schätzung',
     );
     return '$_temp0';
   }
@@ -2120,12 +2268,22 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String durationHoursCompact(int hours) {
+    return '$hours Std.';
+  }
+
+  @override
+  String durationHoursMinutesCompact(int hours, int minutes) {
+    return '$hours Std. $minutes Min.';
+  }
+
+  @override
   String durationHoursLong(int hours) {
     String _temp0 = intl.Intl.pluralLogic(
       hours,
       locale: localeName,
       other: '$hours Stunden',
-      one: '1 Stunde',
+      one: '$hours Stunde',
     );
     return '$_temp0';
   }
@@ -2136,7 +2294,7 @@ class AppLocalizationsDe extends AppLocalizations {
       minutes,
       locale: localeName,
       other: '$minutes Minuten',
-      one: '1 Minute',
+      one: '$minutes Minute',
     );
     return '$_temp0';
   }
@@ -2204,7 +2362,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count für heute im Fokus',
-      one: '1 für heute im Fokus',
+      one: '$count für heute im Fokus',
       zero: 'Noch nichts im Fokus',
     );
     return '$_temp0';
@@ -2222,7 +2380,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: 'Tag geplant · $count Einträge zurück auf ihren Listen',
-      one: 'Tag geplant · 1 Eintrag zurück auf seiner Liste',
+      one: 'Tag geplant · $count Eintrag zurück auf seiner Liste',
     );
     return '$_temp0';
   }
@@ -2266,11 +2424,6 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String deferUseDueDate(String date) {
-    return 'Im Kalender am $date';
-  }
-
-  @override
   String weeklyReviewProjectInactive(int days) {
     return 'Seit $days+ Tagen keine Aktivität';
   }
@@ -2288,6 +2441,24 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get weeklyReviewNeverReviewed => 'Noch nicht geprüft';
+
+  @override
+  String get weeklyReviewLastFinishedToday => 'Zuletzt heute abgeschlossen';
+
+  @override
+  String get weeklyReviewLastFinishedYesterday =>
+      'Zuletzt gestern abgeschlossen';
+
+  @override
+  String weeklyReviewLastFinishedDaysAgo(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days Tagen',
+      one: '$days Tag',
+    );
+    return 'Zuletzt vor $_temp0 abgeschlossen';
+  }
 
   @override
   String weeklyReviewReviewedProgress(int done, int total) {
@@ -2354,7 +2525,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Aktionen',
-      one: '1 Aktion',
+      one: '$count Aktion',
     );
     return '$_temp0';
   }
@@ -2378,7 +2549,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count erledigte oder verworfene Aufgaben übersprungen',
-      one: '1 erledigte oder verworfene Aufgabe übersprungen',
+      one: '$count erledigte oder verworfene Aufgabe übersprungen',
     );
     return '$_temp0';
   }
@@ -2389,7 +2560,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Aktionen mit Fälligkeitsdatum kommen in den Kalender',
-      one: '1 Aktion mit Fälligkeitsdatum kommt in den Kalender',
+      one: '$count Aktion mit Fälligkeitsdatum kommt in den Kalender',
     );
     return '$_temp0';
   }
@@ -2400,7 +2571,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Daten waren unlesbar und stehen in den Notizen',
-      one: '1 Datum war unlesbar und steht in den Notizen',
+      one: '$count Datum war unlesbar und steht in den Notizen',
     );
     return '$_temp0';
   }
@@ -2411,7 +2582,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Wiederholungsregeln stehen in den Notizen',
-      one: '1 Wiederholungsregel steht in den Notizen',
+      one: '$count Wiederholungsregel steht in den Notizen',
     );
     return '$_temp0';
   }
@@ -2422,7 +2593,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Unteraufgaben werden eigene Aktionen',
-      one: '1 Unteraufgabe wird eine eigene Aktion',
+      one: '$count Unteraufgabe wird eine eigene Aktion',
     );
     return '$_temp0';
   }
@@ -2433,7 +2604,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Aufgaben vermerken ihren Abschnitt in den Notizen',
-      one: '1 Aufgabe vermerkt ihren Abschnitt in den Notizen',
+      one: '$count Aufgabe vermerkt ihren Abschnitt in den Notizen',
     );
     return '$_temp0';
   }
@@ -2446,7 +2617,7 @@ class AppLocalizationsDe extends AppLocalizations {
       other:
           '$count Aufgaben hatten Priorität, Markierung oder Zuständige, die nicht übernommen werden',
       one:
-          '1 Aufgabe hatte Priorität, Markierung oder Zuständige, die nicht übernommen werden',
+          '$count Aufgabe hatte Priorität, Markierung oder Zuständige, die nicht übernommen werden',
     );
     return '$_temp0';
   }
@@ -2457,7 +2628,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Zeilen ohne Titel übersprungen',
-      one: '1 Zeile ohne Titel übersprungen',
+      one: '$count Zeile ohne Titel übersprungen',
     );
     return '$_temp0';
   }
@@ -2470,7 +2641,7 @@ class AppLocalizationsDe extends AppLocalizations {
       other:
           'In $count Projekten mit sequenziellen und parallelen Abschnitten laufen jetzt alle Abschnitte der Reihe nach',
       one:
-          'In 1 Projekt mit sequenziellen und parallelen Abschnitten laufen jetzt alle Abschnitte der Reihe nach',
+          'In $count Projekt mit sequenziellen und parallelen Abschnitten laufen jetzt alle Abschnitte der Reihe nach',
     );
     return '$_temp0';
   }
@@ -2481,7 +2652,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Aufgaben hinzugefügt',
-      one: '1 Aufgabe hinzugefügt',
+      one: '$count Aufgabe hinzugefügt',
     );
     return '$_temp0';
   }
@@ -2502,7 +2673,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count bearbeitete Aufgaben wurden beibehalten.',
-      one: '1 bearbeitete Aufgabe wurde beibehalten.',
+      one: '$count bearbeitete Aufgabe wurde beibehalten.',
     );
     return '$_temp0';
   }
@@ -2590,7 +2761,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count offene Aufgaben',
-      one: '1 offene Aufgabe',
+      one: '$count offene Aufgabe',
       zero: 'Keine offenen Aufgaben',
     );
     return '$_temp0';
@@ -2608,7 +2779,8 @@ class AppLocalizationsDe extends AppLocalizations {
       locale: localeName,
       other:
           '$count offene Aufgaben nutzen ihn. Sie bleiben; nur der Tag wird entfernt.',
-      one: '1 offene Aufgabe nutzt ihn. Sie bleibt; nur der Tag wird entfernt.',
+      one:
+          '$count offene Aufgabe nutzt ihn. Sie bleibt; nur der Tag wird entfernt.',
       zero: 'Keine offene Aufgabe nutzt ihn.',
     );
     return '$_temp0';
@@ -2665,7 +2837,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count weitere Tags',
-      one: '1 weiterer Tag',
+      one: '$count weiterer Tag',
     );
     return '$_temp0';
   }
@@ -2685,7 +2857,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Personen',
-      one: '1 Person',
+      one: '$count Person',
     );
     return '$_temp0';
   }
@@ -2795,7 +2967,7 @@ class AppLocalizationsDe extends AppLocalizations {
       other:
           '$count Aufgaben haben Anhänge, Erinnerungseinstellungen oder einen Status, die nicht importiert werden',
       one:
-          '1 Aufgabe hat Anhänge, Erinnerungseinstellungen oder einen Status, die nicht importiert werden',
+          '$count Aufgabe hat Anhänge, Erinnerungseinstellungen oder einen Status, die nicht importiert werden',
     );
     return '$_temp0';
   }
@@ -2832,7 +3004,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Erinnerungen an',
-      one: '1 Erinnerung an',
+      one: '$count Erinnerung an',
       zero: 'Alle aus',
     );
     return '$_temp0';
@@ -2922,7 +3094,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge',
-      one: '1 Eintrag',
+      one: '$count Eintrag',
     );
     return '$_temp0 wiederhergestellt.';
   }
@@ -2983,7 +3155,7 @@ class AppLocalizationsDe extends AppLocalizations {
       total,
       locale: localeName,
       other: '$total Aufgaben',
-      one: '1 Aufgabe',
+      one: '$total Aufgabe',
     );
     return 'Zum Import: $imported von $_temp0';
   }
@@ -3214,7 +3386,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Aufgaben',
-      one: '1 Aufgabe',
+      one: '$count Aufgabe',
     );
     return '$_temp0';
   }
@@ -3225,7 +3397,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Aufgaben importieren',
-      one: '1 Aufgabe importieren',
+      one: '$count Aufgabe importieren',
     );
     return '$_temp0';
   }
@@ -3241,6 +3413,56 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get importChooseTitle => 'Auswählen, was importiert wird';
+
+  @override
+  String importChooseAllTicked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Alle $count Aufgaben ausgewählt',
+      one: '$count Aufgabe ausgewählt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String importChooseLeftOut(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Aufgaben ausgelassen',
+      one: '$count Aufgabe ausgelassen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importSelectAll => 'Alle auswählen';
+
+  @override
+  String get importClearAll => 'Keine auswählen';
+
+  @override
+  String importGroupCount(int chosen, int total) {
+    return '$chosen von $total';
+  }
+
+  @override
+  String importActionCountOf(int count, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$count von $total Aufgaben importieren',
+      one: '$count von $total Aufgabe importieren',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importNothingChosen => 'Nichts ausgewählt';
+
+  @override
   String get importContextsAndTags => 'Kontexte & Tags';
 
   @override
@@ -3249,7 +3471,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Hinweise',
-      one: '1 Hinweis',
+      one: '$count Hinweis',
     );
     return '$_temp0';
   }
@@ -3364,7 +3586,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge zum Eingang hinzugefügt',
-      one: '1 Eintrag zum Eingang hinzugefügt',
+      one: '$count Eintrag zum Eingang hinzugefügt',
     );
     return '$_temp0';
   }
@@ -3402,7 +3624,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count offene Aktionen',
-      one: '1 offene Aktion',
+      one: '$count offene Aktion',
     );
     return '$_temp0';
   }
@@ -3413,7 +3635,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Abschnitte',
-      one: '1 Abschnitt',
+      one: '$count Abschnitt',
     );
     return '$_temp0';
   }
@@ -3494,6 +3716,26 @@ class AppLocalizationsDe extends AppLocalizations {
   String get projectStepsSection => 'Schritte';
 
   @override
+  String projectProgressDone(int done, int total) {
+    return '$done von $total erledigt';
+  }
+
+  @override
+  String projectDueOn(String date) {
+    return 'Fällig $date';
+  }
+
+  @override
+  String get projectStepWaiting => 'Wartet';
+
+  @override
+  String get projectNextActionPrompt =>
+      'Was ist der allernächste konkrete Schritt?';
+
+  @override
+  String get projectReferenceNote => 'Notiz';
+
+  @override
   String get projectAddSection => 'Abschnitt hinzufügen';
 
   @override
@@ -3546,11 +3788,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get projectStalledTooltip =>
-      'Festgefahren – keine nächste Aktion, kein Wartend- oder geplanter Eintrag';
+      'Festgefahren – kein nächster Schritt, kein Wartend- oder geplanter Eintrag';
 
   @override
   String get projectStalledBanner =>
-      'Festgefahren – keine nächste Aktion, kein Wartend- oder geplanter Eintrag vorhanden. Füge eine nächste Aktion hinzu, um das Projekt in Gang zu bringen.';
+      'Festgefahren – kein nächster Schritt, kein Wartend- oder geplanter Eintrag vorhanden. Füge einen nächsten Schritt hinzu, um das Projekt in Gang zu bringen.';
 
   @override
   String get projectAwaitingBanner =>
@@ -3561,8 +3803,8 @@ class AppLocalizationsDe extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count nächste Aktionen',
-      one: '1 nächste Aktion',
+      other: '$count nächste Schritte',
+      one: '$count nächster Schritt',
     );
     return '$_temp0';
   }
@@ -3573,20 +3815,92 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count wartend',
-      one: '1 wartend',
+      one: '$count wartend',
     );
     return '$_temp0';
   }
+
+  @override
+  String projectsActiveCount(int count) {
+    return '$count aktiv';
+  }
+
+  @override
+  String get projectsFilterLabel => 'Projekte filtern';
+
+  @override
+  String get projectsFilterAll => 'Alle';
+
+  @override
+  String get projectsFilterNoNextAction => 'Ohne nächsten Schritt';
+
+  @override
+  String get projectsAllMovingTitle => 'Jedes aktive Projekt kommt voran';
+
+  @override
+  String get projectsAllMovingMessage =>
+      'Jedes hat einen nächsten Schritt oder wartet auf etwas.';
+
+  @override
+  String get projectsShowAll => 'Alle Projekte anzeigen';
+
+  @override
+  String get projectRowNextActionHint => 'Was ist der nächste Schritt?';
+
+  @override
+  String projectAddNextActionFor(String project) {
+    return 'Nächsten Schritt zu „$project“ hinzufügen';
+  }
+
+  @override
+  String get projectEditorOr => 'Oder';
+
+  @override
+  String get projectPutOnHold => 'Pausieren';
+
+  @override
+  String get projectMarkDone => 'Als erledigt markieren';
+
+  @override
+  String get projectNextActionSaveHint =>
+      'Speichern und zum nächsten Projekt ohne nächsten Schritt';
+
+  @override
+  String projectWaitingOnItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Wartet auf $count Einträge',
+      one: 'Wartet auf $count Eintrag',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get projectScheduledStep => 'Ein Schritt ist im Kalender eingeplant';
+
+  @override
+  String projectMoreSteps(int count) {
+    return '$count weitere';
+  }
+
+  @override
+  String get projectNextActionLater => 'Nächster Schritt beginnt später';
 
   @override
   String engageHiddenByFilters(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count nächste Aktionen werden durch deine Filter ausgeblendet',
-      one: '1 nächste Aktion wird durch deine Filter ausgeblendet',
+      other: '$count nächste Schritte werden durch deine Filter ausgeblendet',
+      one: '$count nächster Schritt wird durch deine Filter ausgeblendet',
     );
     return '$_temp0';
+  }
+
+  @override
+  String statusBarHiddenByFilters(int count) {
+    return '$count durch Filter ausgeblendet';
   }
 
   @override
@@ -3595,7 +3909,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count eingereihte Projektschritte ausgeblendet',
-      one: '1 eingereihter Projektschritt ausgeblendet',
+      one: '$count eingereihter Projektschritt ausgeblendet',
     );
     return '$_temp0';
   }
@@ -3614,7 +3928,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: 'Du hast bereits $count Projekte.',
-      one: 'Du hast bereits 1 Projekt.',
+      one: 'Du hast bereits $count Projekt.',
     );
     return '$_temp0';
   }
@@ -3689,7 +4003,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge',
-      one: '1 Eintrag',
+      one: '$count Eintrag',
     );
     return '$_temp0';
   }
@@ -3700,7 +4014,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Projekte',
-      one: '1 Projekt',
+      one: '$count Projekt',
     );
     return '$_temp0';
   }
@@ -3711,7 +4025,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Kontexte',
-      one: '1 Kontext',
+      one: '$count Kontext',
     );
     return '$_temp0';
   }
@@ -3722,7 +4036,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Bereiche',
-      one: '1 Bereich',
+      one: '$count Bereich',
     );
     return '$_temp0';
   }
@@ -3733,7 +4047,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Anhänge',
-      one: '1 Anhang',
+      one: '$count Anhang',
     );
     return '$_temp0';
   }
@@ -3744,7 +4058,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Wochenübersichten',
-      one: '1 Wochenübersicht',
+      one: '$count Wochenübersicht',
     );
     return '$_temp0';
   }
@@ -3781,7 +4095,7 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count Einträge',
-      one: '1 Eintrag',
+      one: '$count Eintrag',
     );
     return '$_temp0';
   }
@@ -3801,7 +4115,7 @@ class AppLocalizationsDe extends AppLocalizations {
       days,
       locale: localeName,
       other: '$days Tagen',
-      one: '1 Tag',
+      one: '$days Tag',
     );
     return 'Seit $_temp0 keine neue Sicherung.';
   }
@@ -3816,7 +4130,7 @@ class AppLocalizationsDe extends AppLocalizations {
       days,
       locale: localeName,
       other: '$days Tagen',
-      one: '1 Tag',
+      one: '$days Tag',
     );
     return 'Seit $_temp0 keine neue Sicherung · zum Reparieren tippen';
   }
@@ -3913,7 +4227,7 @@ class AppLocalizationsDe extends AppLocalizations {
       days,
       locale: localeName,
       other: '$days Tagen',
-      one: '1 Tag',
+      one: '$days Tag',
     );
     return 'Zuletzt vor $_temp0 gesichert';
   }
@@ -3973,7 +4287,7 @@ class AppLocalizationsDe extends AppLocalizations {
       minutes,
       locale: localeName,
       other: '$minutes Minuten',
-      one: '1 Minute',
+      one: '$minutes Minute',
     );
     return 'Vor $_temp0 gesichert';
   }
@@ -3984,7 +4298,7 @@ class AppLocalizationsDe extends AppLocalizations {
       hours,
       locale: localeName,
       other: '$hours Stunden',
-      one: '1 Stunde',
+      one: '$hours Stunde',
     );
     return 'Vor $_temp0 gesichert';
   }
@@ -4022,6 +4336,10 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get reorderHandle => 'Zum Sortieren ziehen';
+
+  @override
+  String get todayReorderPriorityOff =>
+      '„Höchste Priorität zuerst“ ist jetzt aus, damit deine Reihenfolge bleibt.';
 
   @override
   String get calendarConnectionTitle => 'Kalenderverbindung';
@@ -4241,6 +4559,42 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get somedayNoSection => 'Kein Abschnitt';
+
+  @override
+  String get somedayMoveToSection => 'In Abschnitt verschieben';
+
+  @override
+  String get somedayMoveToSectionAction => 'In Abschnitt verschieben…';
+
+  @override
+  String get somedayOpenList => '„Irgendwann / Vielleicht“ öffnen';
+
+  @override
+  String somedaySectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Abschnitte',
+      one: '$count Abschnitt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String somedayRemoveSectionBody(int count) {
+    return 'Einträge, die danach in keinem Abschnitt sind: $count.';
+  }
+
+  @override
+  String get somedaySectionLabel => 'Irgendwann-Abschnitt';
+
+  @override
+  String backupSomedaySections(int count) {
+    return 'Irgendwann-Abschnitte ($count)';
+  }
+
+  @override
   String get prioritySection => 'Priorität';
 
   @override
@@ -4334,6 +4688,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get allDaySwitchHelp => 'Für einen Tag, nicht eine Uhrzeit';
 
   @override
+  String get unscheduleTooltip => 'Aus dem Kalender nehmen';
+
+  @override
+  String get unscheduledSnackbar =>
+      'Aus dem Kalender genommen. Jetzt unter Nächste Schritte.';
+
+  @override
   String get calendarLengthHint =>
       'Legt auch die Dauer fest. Ohne Angabe 1 Stunde.';
 
@@ -4346,4 +4707,1883 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get shareLinkBroken =>
       'Dieser Link zur geteilten Liste ist unvollständig oder erfordert eine neuere Version von Trayzero.';
+
+  @override
+  String datePickerDayItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Einträge geplant oder fällig',
+      one: '$count Eintrag geplant oder fällig',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String datePickerShowMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count weitere anzeigen',
+      one: '$count weiteren anzeigen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get datePickerShowLess => 'Weniger anzeigen';
+
+  @override
+  String get projectSetupFirstActionHint =>
+      'Füge den ersten nächsten Schritt hinzu. Jeder Schritt kann sein eigenes „Fällig bis“ haben.';
+
+  @override
+  String get syncTitle => 'Geräte synchronisieren';
+
+  @override
+  String get syncRowOn => 'An';
+
+  @override
+  String get syncNeedsAttention => 'Braucht Aufmerksamkeit';
+
+  @override
+  String get syncIntro =>
+      'Halte Trayzero auf Handy, Tablet und Computer auf demselben Stand. Änderungen wandern über einen Ordner deiner Wahl, etwa einen, den Syncthing abgleicht, verschlüsselt, sodass nur deine Geräte sie lesen können. Nichts läuft über die Server von Trayzero.';
+
+  @override
+  String get syncDeviceNameLabel => 'Name dieses Geräts';
+
+  @override
+  String get syncChooseFolder => 'Sync-Ordner auswählen';
+
+  @override
+  String get syncChooseFolderHelp =>
+      'Wähle zum Start einen leeren Ordner oder den Ordner, mit dem deine anderen Geräte bereits synchronisieren.';
+
+  @override
+  String get syncCreateTitle => 'Hier mit dem Sync starten?';
+
+  @override
+  String syncCreateBody(String folder) {
+    return 'Trayzero richtet „$folder“ für die Synchronisierung ein und legt die Listen dieses Geräts darin ab. Füge deine anderen Geräte hinzu, indem du dort denselben Ordner auswählst.';
+  }
+
+  @override
+  String get syncCreateAction => 'Sync starten';
+
+  @override
+  String get syncKeySavePrompt =>
+      'Der Sync ist aktiv. Bewahre deinen Sync-Schlüssel sicher auf: Damit kann ein Gerät beitreten, wenn kein anderes zur Hand ist.';
+
+  @override
+  String get syncJoinTitle => 'Deinen Geräten beitreten';
+
+  @override
+  String get syncJoinWaiting =>
+      'Öffne Trayzero auf einem deiner anderen Geräte und gehe zu Mehr → Geräte synchronisieren. Dort wirst du gefragt, ob dieses Gerät hinein darf.';
+
+  @override
+  String get syncJoinCompareCode =>
+      'Prüfe, ob dein anderes Gerät denselben Code zeigt, und bestätige dort.';
+
+  @override
+  String get syncJoinDeclined =>
+      'Dein anderes Gerät hat abgelehnt. Du kannst es erneut versuchen.';
+
+  @override
+  String get syncJoined =>
+      'Dieses Gerät synchronisiert jetzt mit deinen anderen.';
+
+  @override
+  String get syncJoinWithKey => 'Stattdessen Sync-Schlüssel verwenden';
+
+  @override
+  String get syncKeyFieldLabel => 'Sync-Schlüssel';
+
+  @override
+  String get syncKeyInvalid =>
+      'Das ist kein Trayzero-Sync-Schlüssel. Prüfe ihn auf Tippfehler.';
+
+  @override
+  String get syncKeyWrong =>
+      'Dieser Schlüssel öffnet den Sync in diesem Ordner nicht.';
+
+  @override
+  String get syncJoinAction => 'Beitreten';
+
+  @override
+  String get syncNewerFormat =>
+      'Ein anderes Gerät nutzt ein neueres Trayzero. Aktualisiere zuerst Trayzero auf diesem Gerät.';
+
+  @override
+  String get syncSyncing => 'Synchronisiere…';
+
+  @override
+  String syncLastSynced(String time) {
+    return 'Zuletzt synchronisiert: $time';
+  }
+
+  @override
+  String get syncNotYet => 'Noch nicht synchronisiert';
+
+  @override
+  String get syncSyncedJustNow => 'Gerade eben synchronisiert';
+
+  @override
+  String syncSyncedMinutesAgo(int minutes) {
+    return 'Vor $minutes Min. synchronisiert';
+  }
+
+  @override
+  String syncSyncedHoursAgo(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours Stunden',
+      one: '$hours Stunde',
+    );
+    return 'Vor $_temp0 synchronisiert';
+  }
+
+  @override
+  String get syncSidebarNeedsAttention => 'Sync braucht Aufmerksamkeit';
+
+  @override
+  String get syncNow => 'Jetzt synchronisieren';
+
+  @override
+  String get syncFolderLabel => 'Ordner';
+
+  @override
+  String get syncChooseFolderAgain => 'Ordner erneut auswählen';
+
+  @override
+  String get syncDevices => 'Geräte';
+
+  @override
+  String get syncThisDevice => 'Dieses Gerät';
+
+  @override
+  String syncLastSeen(String time) {
+    return 'Zuletzt gesehen: $time';
+  }
+
+  @override
+  String syncRequestTitle(String name) {
+    return '„$name“ möchte beitreten';
+  }
+
+  @override
+  String get syncRequestReview => 'Prüfen';
+
+  @override
+  String syncApproveTitle(String name) {
+    return '„$name“ hereinlassen?';
+  }
+
+  @override
+  String syncApproveWaiting(String name) {
+    return 'Warte darauf, dass „$name“ seinen Code anzeigt…';
+  }
+
+  @override
+  String syncApproveCompare(String name) {
+    return 'Bestätige nur, wenn „$name“ denselben Code zeigt.';
+  }
+
+  @override
+  String get syncApprove => 'Bestätigen';
+
+  @override
+  String get syncDecline => 'Ablehnen';
+
+  @override
+  String get syncApproveElsewhere =>
+      'Eines deiner anderen Geräte hat bereits geantwortet.';
+
+  @override
+  String syncApproveWithdrawn(String name) {
+    return '„$name“ hat die Anfrage zurückgezogen.';
+  }
+
+  @override
+  String syncApproved(String name) {
+    return '„$name“ kann jetzt synchronisieren.';
+  }
+
+  @override
+  String get syncShowKey => 'Sync-Schlüssel anzeigen';
+
+  @override
+  String get syncKeyExplain =>
+      'Mit diesem Schlüssel kann ein Gerät auch beitreten, wenn kein anderes zur Hand ist. Halte ihn privat: Wer ihn und den Ordner hat, kann deine Listen lesen.';
+
+  @override
+  String get syncCopyKey => 'Schlüssel kopieren';
+
+  @override
+  String get syncKeyCopied => 'Sync-Schlüssel kopiert';
+
+  @override
+  String get syncLeave => 'Sync auf diesem Gerät beenden';
+
+  @override
+  String get syncLeaveBody =>
+      'Deine Listen bleiben auf diesem Gerät, und deine anderen Geräte synchronisieren weiter ohne es. Um wieder zu synchronisieren, tritt erneut bei.';
+
+  @override
+  String get syncLeaveAction => 'Sync beenden';
+
+  @override
+  String get syncReidentified =>
+      'Dieses Gerät wurde aus einer Kopie wiederhergestellt und synchronisiert deshalb jetzt als neues Gerät.';
+
+  @override
+  String get syncIssueLocation =>
+      'Trayzero erreicht den Sync-Ordner nicht. Er wurde möglicherweise verschoben oder der Zugriff wurde entfernt.';
+
+  @override
+  String get syncIssueMissingKey =>
+      'Auf diesem Gerät fehlt der Sync-Schlüssel, zum Beispiel nach einer Wiederherstellung. Beende hier den Sync und tritt dann erneut bei.';
+
+  @override
+  String get syncIssueDifferentSpace =>
+      'Der Ordner enthält jetzt einen anderen Sync. Wähle deinen Sync-Ordner erneut aus.';
+
+  @override
+  String get syncIssueDamaged =>
+      'Eine Datei im Sync-Ordner kann noch nicht gelesen werden. Wird der Ordner gerade noch kopiert, löst sich das von selbst.';
+
+  @override
+  String get syncIssueFailed =>
+      'Der letzte Sync wurde nicht abgeschlossen. Trayzero versucht es erneut.';
+
+  @override
+  String get syncActionFailed => 'Das hat nicht geklappt. Versuche es erneut.';
+
+  @override
+  String get syncWrongFolder => 'Dieser Ordner enthält einen anderen Sync.';
+
+  @override
+  String get syncDeviceNameAndroid => 'Android-Smartphone';
+
+  @override
+  String get syncDeviceNameIos => 'iPhone';
+
+  @override
+  String get syncDeviceNameMac => 'Mac';
+
+  @override
+  String get syncDeviceNameWindows => 'Windows-PC';
+
+  @override
+  String get syncDeviceNameLinux => 'Linux-Computer';
+
+  @override
+  String get syncRenameTitle => 'Dieses Gerät umbenennen';
+
+  @override
+  String get syncKeyQrHint =>
+      'Ein Gerät, das beitritt, kann diesen Code scannen, statt den Schlüssel einzutippen.';
+
+  @override
+  String get syncKeyQrLabel => 'QR-Code deines Sync-Schlüssels';
+
+  @override
+  String get syncScanKey => 'QR-Code scannen';
+
+  @override
+  String get syncScanTitle => 'Sync-Schlüssel scannen';
+
+  @override
+  String get syncScanHint =>
+      'Richte die Kamera auf den QR-Code, den „Sync-Schlüssel anzeigen“ auf einem Gerät zeigt, das bereits synchronisiert.';
+
+  @override
+  String get syncScanNotKey =>
+      'Dieser QR-Code ist kein Trayzero-Sync-Schlüssel.';
+
+  @override
+  String get syncScanDenied =>
+      'Trayzero braucht Zugriff auf die Kamera, um den Code zu scannen. Erlaube ihn in den Einstellungen deines Geräts oder tippe den Schlüssel stattdessen ein.';
+
+  @override
+  String get syncScanUnavailable =>
+      'Die Kamera ist nicht verfügbar. Tippe den Schlüssel stattdessen ein.';
+
+  @override
+  String get syncScanType => 'Schlüssel stattdessen eintippen';
+
+  @override
+  String get syncJoinHasData =>
+      'Dieses Gerät hat bereits eigene Listen. Was soll mit ihnen geschehen, wenn es deinen anderen Geräten beitritt?';
+
+  @override
+  String get syncJoinMerge => 'Zusammenführen';
+
+  @override
+  String get syncJoinMergeHelp =>
+      'Alles hier behalten und mit den Listen deiner anderen Geräte kombinieren. Einträge, die du auf den Geräten getrennt angelegt hast, bleiben getrennt.';
+
+  @override
+  String get syncJoinReplace => 'Daten dieses Geräts ersetzen';
+
+  @override
+  String get syncJoinReplaceHelp =>
+      'Löscht, was auf diesem Gerät ist, und verwendet stattdessen die Listen deiner anderen Geräte. Zuvor wird eine Sicherung gespeichert.';
+
+  @override
+  String get syncReplaceTitle => 'Daten dieses Geräts ersetzen?';
+
+  @override
+  String get syncReplaceBody =>
+      'Alles in Trayzero auf diesem Gerät (Einträge, Projekte, Kontexte, Tags und Anhänge) wird gelöscht und durch die Listen deiner anderen Geräte ersetzt. Einstellungen, Erinnerungsvorgaben und Kalenderauswahl auf diesem Gerät bleiben erhalten.';
+
+  @override
+  String syncReplaceBackupFolder(String folder) {
+    return 'Bevor etwas gelöscht wird, speichert Trayzero eine Sicherung dieses Geräts in deinem Sicherungsordner „$folder“.';
+  }
+
+  @override
+  String get syncReplaceBackupShare =>
+      'Bevor etwas gelöscht wird, öffnet Trayzero das Teilen-Menü, damit du eine Sicherung dieses Geräts an einem sicheren Ort speichern kannst. Wenn du es schließt, ohne zu speichern, bleibt alles unverändert.';
+
+  @override
+  String get syncReplaceBackupFile =>
+      'Bevor etwas gelöscht wird, fragt Trayzero, wo die Sicherung dieses Geräts gespeichert werden soll. Wenn du abbrichst, bleibt alles unverändert.';
+
+  @override
+  String get syncReplaceAction => 'Sichern und ersetzen';
+
+  @override
+  String syncReplacedInFolder(String folder) {
+    return 'Dieses Gerät hat jetzt die Listen deiner anderen Geräte. Die früheren Daten sind in deinem Sicherungsordner „$folder“ gesichert. Unter Mehr → Sichern & Wiederherstellen kannst du sie zurückholen.';
+  }
+
+  @override
+  String get syncReplacedSaved =>
+      'Dieses Gerät hat jetzt die Listen deiner anderen Geräte. Bewahre die soeben gespeicherte Sicherung auf: Unter Mehr → Sichern & Wiederherstellen holst du die früheren Daten zurück.';
+
+  @override
+  String get syncReplaceNothing =>
+      'Deine anderen Geräte haben noch keine Listen synchronisiert, daher gibt es nichts, womit die Daten dieses Geräts ersetzt werden könnten. Lass zuerst eines davon synchronisieren oder wähle „Zusammenführen“.';
+
+  @override
+  String get syncReplaceNotReady =>
+      'Deine anderen Geräte bereiten ihre Daten noch vor. Es wurde nichts geändert. Versuche es in ein paar Minuten erneut.';
+
+  @override
+  String get syncReplaceNoBackup =>
+      'Die Sicherung wurde nicht gespeichert, daher wurde nichts geändert.';
+
+  @override
+  String get syncReplaceSavedTitle => 'Ist das Backup gesichert?';
+
+  @override
+  String get syncReplaceSavedBody =>
+      'Das Teilen-Menü kann nicht sagen, ob die Datei behalten wurde. Beim Ersetzen werden die Daten dieses Geräts entfernt. Fahre nur fort, wenn du das Backup gesichert hast und es wieder öffnen kannst.';
+
+  @override
+  String get syncReplaceSavedNo => 'Nicht gesichert';
+
+  @override
+  String get syncReplaceSavedYes => 'Ja, es ist gesichert';
+
+  @override
+  String get syncReplaceChanged =>
+      'Auf diesem Gerät hat sich nach dem Backup etwas geändert, deshalb wurde nichts ersetzt. Versuche es erneut, um ein neues Backup zu erstellen.';
+
+  @override
+  String get syncSetupIntro =>
+      'Halte deine Trayzero-Listen auf mehreren Geräten aktuell. Wähle, wie sich deine Geräte verbinden.';
+
+  @override
+  String get syncSharedFolder => 'Freigegebener Ordner';
+
+  @override
+  String get syncLanTitle => 'Lokales WLAN';
+
+  @override
+  String get syncBluetoothFallback => 'Bluetooth als Ausweichweg';
+
+  @override
+  String get syncBluetoothHostHelp =>
+      'Bluetooth verwenden, wenn Geräte in der Nähe diesen Mac nicht über WLAN erreichen.';
+
+  @override
+  String get syncBluetoothHostFailed =>
+      'Schalte Bluetooth ein und erlaube Trayzero in den Systemeinstellungen des Mac, dann versuche es erneut.';
+
+  @override
+  String get syncBluetoothPermissionHelp =>
+      'Erlaube Trayzero den Bluetooth-Zugriff, um mit deinem Mac zu synchronisieren, oder verbinde beide Geräte mit demselben WLAN.';
+
+  @override
+  String get syncBluetoothAllow => '„Geräte in der Nähe“ erlauben';
+
+  @override
+  String get syncBluetoothOffHelp =>
+      'Schalte Bluetooth auf beiden Geräten ein oder verbinde sie wieder mit demselben WLAN.';
+
+  @override
+  String get syncBluetoothIdentityMismatch =>
+      'Trayzero konnte die Identität dieses Mac nicht prüfen. Stelle sicher, dass du dich mit dem gekoppelten Mac verbindest.';
+
+  @override
+  String get syncBluetoothQrHelp =>
+      'WLAN ist nicht verfügbar. Halte das Mobilgerät mit eingeschaltetem Bluetooth in der Nähe dieses Mac.';
+
+  @override
+  String get syncBluetoothRunning => 'Synchronisiere über Bluetooth';
+
+  @override
+  String get syncBluetoothSynced => 'Über Bluetooth synchronisiert';
+
+  @override
+  String get syncLanHost => 'Synchronisierung auf diesem Mac hosten';
+
+  @override
+  String get syncLanHostHelp => 'Kopple ein Mobilgerät im selben WLAN.';
+
+  @override
+  String get syncLanScan => 'Kopplungs-QR-Code scannen';
+
+  @override
+  String get syncLanScanHint =>
+      'Scanne im selben WLAN den Kopplungscode, den Trayzero auf deinem Mac anzeigt.';
+
+  @override
+  String get syncLanScanInvalid =>
+      'Dieser QR-Code ist kein WLAN-Kopplungscode für Trayzero.';
+
+  @override
+  String get syncLanCameraDenied =>
+      'Erlaube Trayzero in den Systemeinstellungen den Kamerazugriff, um den Kopplungscode zu scannen.';
+
+  @override
+  String get syncLanCameraUnavailable =>
+      'Trayzero konnte die Kamera nicht öffnen. Schließe andere Apps, die sie verwenden, und versuche es erneut.';
+
+  @override
+  String get syncLanPairDevice => 'Mobilgerät koppeln';
+
+  @override
+  String get syncLanQrHint =>
+      'Scanne den Code mit der Android-Kamera oder WeChat. Du kannst auch in Trayzero „Geräte synchronisieren“ öffnen und auf „Mit einem Mac verbinden“ tippen.';
+
+  @override
+  String get syncLanQrLegacy => 'Code für ältere Trayzero-Versionen anzeigen';
+
+  @override
+  String get syncLanQrLegacyHint =>
+      'Öffne auf iOS / Android in Trayzero „Geräte synchronisieren“ und tippe zum Scannen auf „Mit einem Mac verbinden“.';
+
+  @override
+  String get syncLanQrLabel => 'Trayzero-QR-Code für die WLAN-Kopplung';
+
+  @override
+  String get syncLanNewCode => 'Neuer Code';
+
+  @override
+  String get syncLanJoinTitle =>
+      'Dem Synchronisierungsbereich des Macs beitreten?';
+
+  @override
+  String get syncLanJoinFailed =>
+      'Die Verbindung zum Mac ist fehlgeschlagen. Lass Trayzero auf dem Mac geöffnet, prüfe, ob beide Geräte im selben WLAN sind, und versuche es mit einem neuen Kopplungscode.';
+
+  @override
+  String get syncLanHostStatus =>
+      'Lass diesen Mac eingeschaltet und Trayzero geöffnet, während deine Geräte synchronisieren.';
+
+  @override
+  String get syncLanHostUnavailable =>
+      'Die WLAN-Synchronisierung konnte auf diesem Mac nicht gestartet werden. Prüfe die Netzwerkverbindung und erlaube Trayzero in den Systemeinstellungen den Zugriff auf das lokale Netzwerk.';
+
+  @override
+  String get syncLanUnavailable =>
+      'Der Mac ist über WLAN nicht erreichbar. Stelle sicher, dass er wach ist, Trayzero geöffnet ist und beide Geräte im selben WLAN sind. Wenn sich die Adresse des Macs geändert hat, scanne einen neuen Kopplungscode.';
+
+  @override
+  String get syncLanAccessRevoked =>
+      'Dieses Android-Gerät hat keinen Zugriff mehr. Beende hier die Synchronisierung und scanne einen neuen Kopplungscode auf deinem Mac.';
+
+  @override
+  String get syncLanRetryWifi => 'WLAN erneut versuchen';
+
+  @override
+  String get syncLanReconnect => 'Per QR-Code erneut verbinden';
+
+  @override
+  String get syncLanReconnectFailed =>
+      'Die Verbindung konnte nicht wiederhergestellt werden. Verwende einen neuen Kopplungscode vom ursprünglich gekoppelten Mac und prüfe, ob beide Geräte im selben WLAN sind.';
+
+  @override
+  String get syncLanNoPeers => 'Noch keine Mobilgeräte gekoppelt';
+
+  @override
+  String syncLanRemove(String device) {
+    return '„$device“ entfernen';
+  }
+
+  @override
+  String get syncLanRemoveHelp =>
+      'Dieses Gerät verliert den Zugriff auf die WLAN-Synchronisierung dieses Macs. Seine vorhandenen Listen bleiben erhalten.';
+
+  @override
+  String get syncLanStopHostingHelp =>
+      'Mobilgeräte werden nicht mehr mit diesem Mac synchronisiert. Jedes Gerät behält seine vorhandenen Listen.';
+
+  @override
+  String get syncLanDevicesHeading => 'Mit deinen Mobilgeräten synchronisieren';
+
+  @override
+  String get syncLanMacHeading => 'Mit deinem Mac synchronisieren';
+
+  @override
+  String get syncLanConnectMac => 'Mit einem Mac verbinden';
+
+  @override
+  String get syncLanRequirements =>
+      'Lass deinen Mac wach und Trayzero geöffnet. Nutze dasselbe WLAN oder bleib mit eingeschaltetem Bluetooth in der Nähe.';
+
+  @override
+  String get syncLanPhoneSetupHint =>
+      'Öffne auf deinem Mac Trayzero → Einstellungen → Daten → Geräte synchronisieren und wähle dann „Mobilgerät koppeln“ oder „Gerät hinzufügen“.';
+
+  @override
+  String get syncLanScanMac => 'Scanne den Code auf deinem Mac';
+
+  @override
+  String get syncLanScanWithDevice => 'Mit deinem Mobilgerät scannen';
+
+  @override
+  String get syncLanConnecting => 'Verbinde mit deinem Mac …';
+
+  @override
+  String get syncLanFirstSync => 'Erste Synchronisierung';
+
+  @override
+  String get syncLanFirstSyncHelp =>
+      'Lass Trayzero geöffnet, während dein Mobilgerät und dein Mac ihre Listen austauschen.';
+
+  @override
+  String get syncLanMergeHelp =>
+      'Die Listen beider Geräte bleiben erhalten und werden zusammen synchronisiert. Getrennt erstellte Einträge bleiben getrennt.';
+
+  @override
+  String get syncLanPairAndSync => 'Koppeln und synchronisieren';
+
+  @override
+  String get syncLanPairIssue => 'Keine Verbindung zum Mac möglich';
+
+  @override
+  String get syncLanScanAgain => 'Neuen Code scannen';
+
+  @override
+  String get syncLanOpenSettings => 'App-Einstellungen öffnen';
+
+  @override
+  String get syncLanCodeExpired => 'Kopplungscode abgelaufen';
+
+  @override
+  String get syncLanCodeExpiredHelp =>
+      'Erneuere den Kopplungscode auf dem Mac und scanne dann hier den neuen.';
+
+  @override
+  String get syncLanHostExpiredHelp =>
+      'Erneuere den Code, um deinem Mobilgerät eine neue Einladung zu geben.';
+
+  @override
+  String syncLanCodeCountdown(String time) {
+    return 'Code läuft ab in $time';
+  }
+
+  @override
+  String syncLanPeerPaired(String device) {
+    return '„$device“ gekoppelt';
+  }
+
+  @override
+  String syncLanPeerSynced(String device) {
+    return '„$device“ hat die erste Synchronisierung abgeschlossen';
+  }
+
+  @override
+  String get syncLanPairMoreHelp =>
+      'Du kannst dieses Fenster schließen oder ein weiteres Gerät hinzufügen.';
+
+  @override
+  String get syncProgressConnected => 'Verbunden';
+
+  @override
+  String get syncProgressSending => 'Deine Listen werden gesendet';
+
+  @override
+  String get syncProgressReceiving => 'Änderungen werden empfangen';
+
+  @override
+  String get syncProgressFiles => 'Anhänge';
+
+  @override
+  String syncProgressUpdates(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Aktualisierungen',
+      one: '$count Aktualisierung',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncProgressFileCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Dateien',
+      one: '$count Datei',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get syncProgressStalled =>
+      'Vom anderen Gerät kommt seit einer Weile nichts. Prüfe, ob Trayzero dort noch geöffnet und der Bildschirm an ist.';
+
+  @override
+  String syncProgressTook(String duration) {
+    return 'Dauer: $duration';
+  }
+
+  @override
+  String get syncProgressDoneTitle => 'Deine Listen sind synchron';
+
+  @override
+  String get syncLanAddDevice => 'Gerät hinzufügen';
+
+  @override
+  String get syncLanReady => 'Bereit zum Synchronisieren';
+
+  @override
+  String syncLanWaitingForMac(String device) {
+    return 'Warten auf „$device“';
+  }
+
+  @override
+  String syncLanSyncedWith(String device) {
+    return 'Listen synchronisiert mit „$device“';
+  }
+
+  @override
+  String get syncLanWaitingHelp =>
+      'Lass deinen Mac wach und Trayzero geöffnet. Verbinde dich mit demselben WLAN oder bring beide Geräte mit eingeschaltetem Bluetooth näher zusammen.';
+
+  @override
+  String get syncLanChangesSaved =>
+      'Deine Änderungen sind auf diesem Gerät gespeichert.';
+
+  @override
+  String get syncLanDisconnected => 'Verbindung zum Mac getrennt';
+
+  @override
+  String get syncLanPairAgain => 'Erneut koppeln';
+
+  @override
+  String get syncLanPairAgainHelp =>
+      'Deine Listen bleiben auf diesem Gerät. Öffne die Einrichtung, um einen neuen Code von deinem Mac zu scannen.';
+
+  @override
+  String get syncLanReturnToSetup => 'Einrichtung öffnen';
+
+  @override
+  String syncLanManagePeer(String device) {
+    return '„$device“ verwalten';
+  }
+
+  @override
+  String get syncLanNoPeerReport => 'Noch keine Synchronisierungsbestätigung';
+
+  @override
+  String get syncSetUp => 'Einrichten';
+
+  @override
+  String get assistantsTitle => 'KI-Assistenten';
+
+  @override
+  String get assistantsRowOn => 'An';
+
+  @override
+  String get assistantsIntro =>
+      'Lass Claude Code, Codex, Claude Desktop und andere KI-Apps auf diesem Computer deine Listen lesen, in deinen Eingang erfassen und, wenn du es erlaubst, Einträge ändern.';
+
+  @override
+  String get assistantsSwitch => 'KI-Assistenten verwenden';
+
+  @override
+  String get assistantsCardLocalTitle => 'Läuft auf diesem Computer';
+
+  @override
+  String get assistantsCardLocalBody =>
+      'Assistenten verbinden sich hier mit Trayzero, nicht mit einem Server. Kein Trayzero-Konto, nichts wird an Trayzero gesendet.';
+
+  @override
+  String get assistantsCardProviderTitle =>
+      'Der Anbieter deines Assistenten sieht, was er liest';
+
+  @override
+  String get assistantsCardProviderBody =>
+      'Aufgaben, die ein Assistent liest, gehen an seinen KI-Dienst, etwa Anthropic oder OpenAI.';
+
+  @override
+  String get assistantsCardApproveTitle => 'Du gibst jede App frei';
+
+  @override
+  String get assistantsCardApproveBody =>
+      'Jede App fragt einmal und bekommt ihre eigene Zugriffsstufe. Du kannst sie jederzeit trennen.';
+
+  @override
+  String get assistantsCanDoHeading => 'Was ein Assistent tun kann';
+
+  @override
+  String get assistantsCanRead => 'Lesen';
+
+  @override
+  String get assistantsCanReadBody =>
+      'Eingang, nächste Schritte, Heute, Projekte, Warten auf, Irgendwann, Suche und eine Rückblick-Übersicht.';
+
+  @override
+  String get assistantsCanCapture => 'Erfassen';
+
+  @override
+  String get assistantsCanCaptureBody =>
+      'Einträge in deinen Eingang legen, nirgendwo sonst hin. Klären tust du sie weiterhin selbst.';
+
+  @override
+  String get assistantsNever =>
+      'Assistenten löschen nie etwas und sehen nie deine Sicherungen oder deinen Sync-Schlüssel.';
+
+  @override
+  String get assistantsUnavailable =>
+      'KI-Assistenten lassen sich in diesem Build von Trayzero nicht einschalten.';
+
+  @override
+  String get assistantsReasonNotOfficial =>
+      'Diese Kopie von Trayzero ist kein offizieller Build. Installiere den offiziellen, um KI-Assistenten zu verwenden.';
+
+  @override
+  String get assistantsReasonIncomplete =>
+      'Ein Teil von Trayzero fehlt. Installiere Trayzero neu, um KI-Assistenten zu verwenden.';
+
+  @override
+  String get assistantsReasonMoveApp =>
+      'Bewege Trayzero in den Ordner Programme und öffne es erneut, um KI-Assistenten zu verwenden.';
+
+  @override
+  String get assistantsReasonPathTooLong =>
+      'Der Pfad zu deinem Benutzerordner ist zu lang für die lokale Verbindung, die KI-Assistenten nutzen.';
+
+  @override
+  String get assistantsReasonPackage =>
+      'Andere Apps erreichen Trayzero nicht, wenn es als Flatpak, Snap oder AppImage installiert ist. Installiere das .deb-Paket, um KI-Assistenten zu verwenden.';
+
+  @override
+  String get assistantsNotOnThisDesktop =>
+      'KI-Assistenten gibt es auf diesem Computer noch nicht.';
+
+  @override
+  String get assistantsStartFailed =>
+      'Trayzero konnte nicht auf Assistenten warten. Schalte KI-Assistenten aus und wieder ein.';
+
+  @override
+  String get assistantsConnectHeading => 'Eine App verbinden';
+
+  @override
+  String get assistantsConnectIntro =>
+      'Wähle die App, die du nutzt. Sie fragt Trayzero beim ersten Verbinden um Zugriff.';
+
+  @override
+  String get assistantsOtherApp => 'Andere App';
+
+  @override
+  String get assistantsStepRunInTerminal => 'Führe das im Terminal aus';
+
+  @override
+  String get assistantsStepAddConfig =>
+      'Füge das zu den MCP-Einstellungen der App hinzu';
+
+  @override
+  String get assistantsHintClaudeCode =>
+      '--scope user macht Trayzero in jedem Projekt verfügbar.';
+
+  @override
+  String get assistantsHintCodex =>
+      'Funktioniert in der Codex CLI, der Codex-IDE-Erweiterung und der ChatGPT-Desktop-App, die diese Einstellungen gemeinsam nutzen.';
+
+  @override
+  String get assistantsHintClaudeDesktop =>
+      'Öffne in Claude Desktop Einstellungen, Entwickler, Konfiguration bearbeiten. Füge das zu claude_desktop_config.json hinzu und starte Claude Desktop neu.';
+
+  @override
+  String get assistantsHintCursor => 'Füge das zu ~/.cursor/mcp.json hinzu.';
+
+  @override
+  String get assistantsHintOther =>
+      'Jede App, die lokale MCP-Server ausführt. ChatGPT und Claude im Web und auf dem Handy können das nicht.';
+
+  @override
+  String get assistantsCopy => 'Kopieren';
+
+  @override
+  String get assistantsCopied => 'Kopiert';
+
+  @override
+  String get assistantsStepAsk => 'Frag ihn etwas';
+
+  @override
+  String get assistantsStepAskBody =>
+      'Zum Beispiel: \"Was ist in meinem Trayzero-Eingang?\" oder \"Leg \'Reisepass verlängern\' in meinen Eingang.\"';
+
+  @override
+  String get assistantsStepApprove => 'Hier freigeben';
+
+  @override
+  String get assistantsStepApproveBody =>
+      'Trayzero zeigt, welche App fragt, und lässt dich ihren Zugriff wählen.';
+
+  @override
+  String get assistantsNoHelper =>
+      'Der Helfer trayzero-mcp fehlt in diesem Build, daher gibt es noch nichts zu kopieren.';
+
+  @override
+  String assistantsSetupAdd(String app) {
+    return 'Trayzero zu $app hinzufügen';
+  }
+
+  @override
+  String get assistantsInstallClaudeDesktop => 'In Claude Desktop installieren';
+
+  @override
+  String get assistantsInstallClaudeDesktopHint =>
+      'Wähle, wo die Einrichtungsdatei gespeichert wird. Claude Desktop öffnet sie dann und fragt, ob du sie installieren möchtest.';
+
+  @override
+  String get assistantsAddToCursor => 'Zu Cursor hinzufügen';
+
+  @override
+  String get assistantsAddToCursorHint =>
+      'Cursor öffnet sich und bittet dich um Bestätigung. Neuere Versionen von Cursor heißen Grok Build.';
+
+  @override
+  String assistantsSetupFinish(String app) {
+    return '$app wird geöffnet. Bestätige dort, um abzuschließen.';
+  }
+
+  @override
+  String assistantsSetupNotFound(String app) {
+    return '$app wurde auf diesem Computer nicht gefunden. Installiere die App und versuche es erneut oder richte sie von Hand ein.';
+  }
+
+  @override
+  String get assistantsSetupNotSaved =>
+      'Die Einrichtungsdatei konnte nicht gespeichert werden. Versuche einen anderen Ordner oder richte die App von Hand ein.';
+
+  @override
+  String get assistantsSetupNotOpened =>
+      'Die Einrichtungsdatei ist gespeichert, aber Claude Desktop konnte sie nicht öffnen. Ziehe sie in den Einstellungen von Claude Desktop auf die Seite „Erweiterungen“ oder richte die App von Hand ein.';
+
+  @override
+  String get assistantsSetupByHand => 'Von Hand einrichten';
+
+  @override
+  String get assistantsSetupMoved =>
+      'Wenn du Trayzero in einen anderen Ordner bewegst, richte deine Apps neu ein.';
+
+  @override
+  String get assistantsSetupHelp => 'Hilfe zur Einrichtung und Fehlerbehebung';
+
+  @override
+  String get assistantsConnectedHeading => 'Verbundene Apps';
+
+  @override
+  String get assistantsNoApps =>
+      'Noch keine Apps. Jede App erscheint hier, sobald du sie erlaubst.';
+
+  @override
+  String get assistantsAccessRead => 'Nur lesen';
+
+  @override
+  String get assistantsAccessReadBody => 'Deine Listen sehen und durchsuchen.';
+
+  @override
+  String get assistantsAccessCapture => 'Lesen und erfassen';
+
+  @override
+  String get assistantsAccessCaptureBody =>
+      'Außerdem Einträge in deinen Eingang legen. Empfohlen.';
+
+  @override
+  String get assistantsConnectedNow => 'Jetzt verbunden';
+
+  @override
+  String assistantsLastUsed(String when) {
+    return 'Zuletzt genutzt: $when';
+  }
+
+  @override
+  String get assistantsNeverUsed => 'Noch nicht genutzt';
+
+  @override
+  String get assistantsDisconnect => 'Trennen';
+
+  @override
+  String assistantsDisconnected(String app) {
+    return '$app ist getrennt. Beim nächsten Verbinden fragt sie erneut.';
+  }
+
+  @override
+  String assistantsAccessFor(String app) {
+    return 'Zugriff für $app';
+  }
+
+  @override
+  String assistantsApproveTitle(String app) {
+    return '$app möchte Trayzero nutzen';
+  }
+
+  @override
+  String assistantsApproveFrom(String path) {
+    return 'Gestartet von $path';
+  }
+
+  @override
+  String get assistantsApproveQuestion => 'Was darf sie tun?';
+
+  @override
+  String get assistantsApproveWarning =>
+      'Erlaube nur Apps, die du gerade eingerichtet hast. Eine unerwartete Anfrage kann von einem anderen Programm auf diesem Computer kommen.';
+
+  @override
+  String get assistantsAllow => 'Erlauben';
+
+  @override
+  String get assistantsDontAllow => 'Nicht erlauben';
+
+  @override
+  String get assistantsPhoneHeadline =>
+      'Sprich mit Claude oder Codex über deine Listen';
+
+  @override
+  String get assistantsPhoneLead =>
+      'Frag, was ansteht, oder erfasse Aufgaben aus einem Chat. KI-Apps verbinden sich auf deinem Computer mit Trayzero, und was sie hinzufügen, wird mit diesem Telefon synchronisiert.';
+
+  @override
+  String get assistantsPhoneStepsHeading => 'In drei Schritten eingerichtet';
+
+  @override
+  String get assistantsPhoneStepInstall =>
+      'Installiere Trayzero auf deinem Computer';
+
+  @override
+  String get assistantsPhoneStepInstallBody => 'Mac, Windows oder Linux.';
+
+  @override
+  String get assistantsPhoneStepTurnOn => 'Schalte dort KI-Assistenten ein';
+
+  @override
+  String get assistantsPhoneStepTurnOnBody =>
+      'Öffne die Einstellungen, dann KI-Assistenten. Trayzero zeigt die Schritte für deine App.';
+
+  @override
+  String get assistantsPhoneStepSync => 'Mit diesem Telefon synchronisieren';
+
+  @override
+  String get assistantsPhoneStepSyncBody =>
+      'Damit hier ankommt, was ein Assistent hinzufügt.';
+
+  @override
+  String assistantsPhoneSyncingWith(String device) {
+    return 'Synchronisiert mit $device';
+  }
+
+  @override
+  String get assistantsPhoneSyncOn => 'Gerätesync ist an';
+
+  @override
+  String get assistantsPhoneSetUpSync => 'Sync einrichten';
+
+  @override
+  String get assistantsPhoneSendLink =>
+      'Einrichtungslink an meinen Computer senden';
+
+  @override
+  String assistantsPhoneShareText(String url) {
+    return 'KI-Assistenten für Trayzero einrichten: $url';
+  }
+
+  @override
+  String get assistantsPhoneShareSubject =>
+      'Trayzero: KI-Assistenten einrichten';
+
+  @override
+  String get assistantsPhoneOpenGuide => 'Anleitung öffnen';
+
+  @override
+  String get assistantsPhoneShareFailed =>
+      'Der Link konnte nicht geteilt werden. Öffne stattdessen die Anleitung.';
+
+  @override
+  String get assistantsPhoneLabel =>
+      'Einträge, die ein Assistent hinzugefügt hat, zeigen seinen Namen, bis du sie klärst.';
+
+  @override
+  String addedByLabel(String app) {
+    return 'Hinzugefügt von $app';
+  }
+
+  @override
+  String get assistantsAccessChange => 'Lesen und ändern';
+
+  @override
+  String get assistantsAccessChangeBody =>
+      'Außerdem Einträge ändern und Projekte anlegen. Du prüfst jede Änderung vorher.';
+
+  @override
+  String get assistantsCanChange => 'Ändern';
+
+  @override
+  String get assistantsCanChangeBody =>
+      'Einträge abschließen, verschieben, datieren und bearbeiten sowie Projekte anlegen, wenn du es erlaubst. Du prüfst jede Änderung vorher, solange du das nicht ausschaltest.';
+
+  @override
+  String assistantsReviewTitle(String app, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$app möchte $count Änderungen vornehmen',
+      one: '$app möchte $count Änderung vornehmen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsReviewSays(String app) {
+    return '$app sagt';
+  }
+
+  @override
+  String get assistantsReviewHint =>
+      'Nichts ändert sich, bis du es anwendest. Ohne Antwort werden die Änderungen nach 2 Minuten abgelehnt.';
+
+  @override
+  String assistantsReviewApply(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Änderungen anwenden',
+      one: '$count Änderung anwenden',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get assistantsReviewDecline => 'Alle ablehnen';
+
+  @override
+  String assistantsReviewFromTo(String field, String from, String to) {
+    return '$field: von $from zu $to';
+  }
+
+  @override
+  String get assistantsReviewShowAll => 'Alles anzeigen';
+
+  @override
+  String get assistantsReviewShowLess => 'Weniger anzeigen';
+
+  @override
+  String assistantsChangesApplied(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Änderungen angewendet.',
+      one: '$count Änderung angewendet.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsChangesNotApplied(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Änderungen konnten nicht angewendet werden.',
+      one: '$count Änderung konnte nicht angewendet werden.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsChangesKept(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count Änderungen blieben bestehen: Du hast sie inzwischen bearbeitet.',
+      one: '$count Änderung blieb bestehen: Du hast sie inzwischen bearbeitet.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsMenuInUse(String apps) {
+    return 'Trayzero · genutzt von $apps';
+  }
+
+  @override
+  String get assistantsMenuOpen => 'Trayzero öffnen';
+
+  @override
+  String get assistantsMenuQuit => 'Trayzero beenden';
+
+  @override
+  String get quickCaptureSettingsGroup => 'Von überall sammeln';
+
+  @override
+  String get showInMenuBar => 'In der Menüleiste anzeigen';
+
+  @override
+  String get showInMenuBarDescription =>
+      'Über das Symbol in der Menüleiste sammeln. Nach dem Schließen des Fensters läuft Trayzero dort weiter.';
+
+  @override
+  String get captureShortcut => 'Kurzbefehl zum Sammeln';
+
+  @override
+  String captureShortcutDescription(String shortcut) {
+    return '$shortcut öffnet das Sammelfeld in jeder App';
+  }
+
+  @override
+  String captureShortcutUnavailable(String shortcut) {
+    return '$shortcut wird von einer anderen App verwendet. Wähle einen anderen Kurzbefehl.';
+  }
+
+  @override
+  String get changeCaptureShortcut => 'Kurzbefehl ändern …';
+
+  @override
+  String get recordShortcutTitle => 'Neuer Kurzbefehl zum Sammeln';
+
+  @override
+  String get recordShortcutBody =>
+      'Drücke den neuen Kurzbefehl mit ⌘, ⌥ oder ⌃. Esc bricht ab.';
+
+  @override
+  String get useDefaultShortcut => 'Standard verwenden';
+
+  @override
+  String get quickCaptureAdded => 'Zum Posteingang hinzugefügt';
+
+  @override
+  String get openTrayzero => 'Trayzero öffnen';
+
+  @override
+  String get quitTrayzero => 'Trayzero beenden';
+
+  @override
+  String get batchSetContext => 'Kontext festlegen …';
+
+  @override
+  String get batchMoveToSomeday => 'Nach „Irgendwann / Vielleicht“ verschieben';
+
+  @override
+  String get batchMoveToNextActions => 'Zu „Nächste Schritte“ verschieben';
+
+  @override
+  String get batchClearSelection => 'Auswahl aufheben';
+
+  @override
+  String get batchDeleteConfirmBody =>
+      'Sie kommen in den Papierkorb. Direkt danach kannst du das rückgängig machen.';
+
+  @override
+  String batchDetachedSnackbar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Einträge aus ihren Projekten genommen.',
+      one: '$count Eintrag aus dem Projekt genommen.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String batchContextSetSnackbar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Kontext für $count Einträge festgelegt.',
+      one: 'Kontext für $count Eintrag festgelegt.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String batchDeferredSnackbar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Einträge aufgeschoben.',
+      one: '$count Eintrag aufgeschoben.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String batchRescheduledSnackbar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Einträge neu geplant.',
+      one: '$count Eintrag neu geplant.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String batchActionsLabel(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Aktionen für $count ausgewählte Einträge',
+      one: 'Aktionen für $count ausgewählten Eintrag',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get menuCheckForUpdates => 'Nach Updates suchen …';
+
+  @override
+  String get menuFile => 'Ablage';
+
+  @override
+  String get menuEdit => 'Bearbeiten';
+
+  @override
+  String get menuView => 'Darstellung';
+
+  @override
+  String get menuGo => 'Gehe zu';
+
+  @override
+  String get menuWindow => 'Fenster';
+
+  @override
+  String get menuHelp => 'Hilfe';
+
+  @override
+  String get menuSpeech => 'Sprachausgabe';
+
+  @override
+  String get menuCloseWindow => 'Fenster schließen';
+
+  @override
+  String get menuRedo => 'Wiederholen';
+
+  @override
+  String get menuCut => 'Ausschneiden';
+
+  @override
+  String get menuCopy => 'Kopieren';
+
+  @override
+  String get menuPaste => 'Einsetzen';
+
+  @override
+  String get menuSelectAll => 'Alles auswählen';
+
+  @override
+  String get syncLanNearby => 'In der Nähe synchronisieren';
+
+  @override
+  String get syncLanNearbyHelp =>
+      'Verbinde deine Handys oder einen Mac im selben WLAN. Lass Trayzero auf beiden Geräten geöffnet, während sie synchronisieren.';
+
+  @override
+  String get syncLanShowQr => 'QR-Code anzeigen';
+
+  @override
+  String get syncLanShowQrHelp =>
+      'Beginne auf dem Handy, das du für die Synchronisierung geöffnet lässt.';
+
+  @override
+  String get syncLanScanQr => 'QR-Code scannen';
+
+  @override
+  String get syncLanUseSharedFolder => 'Geteilten Ordner verwenden';
+
+  @override
+  String get syncLanNearbyScanHint =>
+      'Richte deine Kamera auf den Kopplungscode, den Trayzero auf dem anderen Gerät anzeigt.';
+
+  @override
+  String get syncLanNearbyConnecting => 'Verbinde mit dem anderen Gerät …';
+
+  @override
+  String get syncLanNearbyConnectHelp =>
+      'Lass Trayzero auf dem Gerät mit dem Code geöffnet.';
+
+  @override
+  String get syncLanNearbyFirstSyncHelp =>
+      'Lass Trayzero auf beiden Geräten geöffnet, während sie ihre Listen austauschen.';
+
+  @override
+  String get syncLanNearbyExpiredHelp =>
+      'Erneuere den Code auf dem Gerät, das ihn anzeigt, und scanne dann den neuen Code.';
+
+  @override
+  String get syncLanNearbyJoinFailed =>
+      'Lass Trayzero auf dem Gerät mit dem Code geöffnet und prüfe, ob beide Geräte im selben WLAN sind. Erlaube bei Nachfrage den Zugriff auf das lokale Netzwerk und versuche es dann mit einem neuen Code.';
+
+  @override
+  String get syncLanNearbyPairIssue =>
+      'Keine Verbindung zum anderen Gerät möglich';
+
+  @override
+  String get syncLanPhoneQrHint =>
+      'Öffne auf dem anderen Handy Trayzero → Geräte synchronisieren und tippe auf „QR-Code scannen“. Lass Trayzero hier geöffnet, wann immer deine Geräte synchronisieren sollen.';
+
+  @override
+  String get syncLanMacQrHint =>
+      'Öffne auf dem anderen Gerät Trayzero → Geräte synchronisieren und tippe dann auf „QR-Code scannen“ oder „Mit einem Mac verbinden“. Unter Android kannst du auch mit der Kamera scannen.';
+
+  @override
+  String get syncLanPhoneHostUnavailable =>
+      'WLAN-Synchronisierung konnte auf diesem Handy nicht starten. Verbinde dich mit einem WLAN und erlaube Trayzero in den App-Einstellungen den Zugriff auf das lokale Netzwerk.';
+
+  @override
+  String get syncLanPhoneHostStatus =>
+      'Lass Trayzero auf diesem Handy geöffnet, wann immer deine Geräte synchronisieren sollen.';
+
+  @override
+  String get syncLanOtherPhone => 'Handy mit dem Kopplungscode';
+
+  @override
+  String syncLanPhoneWaitingHelp(String device) {
+    return 'Öffne Trayzero auf „$device“ und verbinde beide Handys mit demselben WLAN, um aufzuholen.';
+  }
+
+  @override
+  String get syncLanNearbyDisconnected =>
+      'Verbindung zum anderen Gerät getrennt';
+
+  @override
+  String get syncLanPhoneRemoveHelp =>
+      'Dieses Gerät synchronisiert nicht mehr über dieses Handy. Es behält die Listen, die es schon hat.';
+
+  @override
+  String get syncLanNearbyAccessRevoked =>
+      'Dieses Gerät hat keinen Zugriff mehr. Kopple es erneut, um weiter zu synchronisieren.';
+
+  @override
+  String get syncLanNearbyPairAgainHelp =>
+      'Deine Listen bleiben auf diesem Gerät. Öffne die Einrichtung, um einen neuen Code von dem Gerät zu scannen, mit dem du synchronisieren willst.';
+
+  @override
+  String get syncLanNearbyStopHostingHelp =>
+      'Andere Geräte synchronisieren nicht mehr über dieses Gerät. Jedes Gerät behält seine Listen.';
+
+  @override
+  String get syncLanNearbyReconnectFailed =>
+      'Nutze einen neuen Kopplungscode von dem Gerät, mit dem du ursprünglich gekoppelt hast, und prüfe, ob beide Geräte im selben WLAN sind.';
+
+  @override
+  String get assistantsLimitsHeading => 'Grenzen für alle Apps';
+
+  @override
+  String get assistantsHiddenAreas => 'Verborgene Bereiche';
+
+  @override
+  String get assistantsHiddenAreasNone => 'Keine. KI-Apps sehen alle Bereiche.';
+
+  @override
+  String assistantsHiddenAreasSome(String areas) {
+    return 'Für KI-Apps verborgen: $areas';
+  }
+
+  @override
+  String get assistantsHiddenAreasNoAreas => 'Du hast noch keine Bereiche.';
+
+  @override
+  String get assistantsHiddenAreasBody =>
+      'In einem Bereich, den du hier ankreuzt, sehen KI-Apps nichts: keine Einträge, Projekte, Notizen oder Referenzen. Einträge und Projekte ohne Bereich bleiben sichtbar.';
+
+  @override
+  String assistantsHiddenAreaLost(String area) {
+    return 'Der verborgene Bereich „$area“ wurde gelöscht oder ersetzt, daher hat sein Inhalt jetzt womöglich keinen Bereich. Damit er privat bleibt, sehen KI-Apps nichts, was keinen eigenen Bereich hat.';
+  }
+
+  @override
+  String get assistantsHiddenAreaLostShow => 'Zeigen, was keinen Bereich hat';
+
+  @override
+  String get assistantsHiddenAreaDelete =>
+      'Dieser Bereich ist für KI-Apps verborgen. Nach dem Löschen sehen sie nichts ohne eigenen Bereich, bis du das unter KI-Assistenten änderst.';
+
+  @override
+  String get assistantsAskFirst => 'Vor Änderungen fragen';
+
+  @override
+  String get assistantsAskFirstOn =>
+      'Du prüfst Änderungen, bevor sie vorgenommen werden.';
+
+  @override
+  String assistantsAskFirstSome(String apps) {
+    return 'Du prüfst Änderungen, bevor sie vorgenommen werden, außer die von $apps.';
+  }
+
+  @override
+  String get assistantsAskFirstOff =>
+      'Änderungen werden sofort vorgenommen. Unter „Letzte Aktivität“ kannst du sie rückgängig machen.';
+
+  @override
+  String get assistantsAskFirstNoApps =>
+      'Du prüfst Änderungen, bevor sie vorgenommen werden. Zurzeit darf keine verbundene App Einträge ändern.';
+
+  @override
+  String assistantsAskFirstApp(String app) {
+    return 'Vor Änderungen von $app fragen';
+  }
+
+  @override
+  String get assistantsAskOffTitle => 'Änderungen ohne Nachfrage vornehmen?';
+
+  @override
+  String assistantsAskOffTitleApp(String app) {
+    return '$app Änderungen ohne Nachfrage erlauben?';
+  }
+
+  @override
+  String get assistantsAskOffBody =>
+      'Einträge werden sofort geändert und Projekte sofort angelegt, ohne dass du es vorher siehst. Wenn der Assistent etwas falsch macht oder Anweisungen folgt, die in gelesenem Text versteckt sind, merkst du es erst danach. Alles steht unter „Letzte Aktivität“, wo du es 30 Tage lang rückgängig machen kannst. Löschen können KI-Apps weiterhin nichts, und eine App, die du später verbindest, fragt zuerst.';
+
+  @override
+  String get assistantsAskOffConfirm => 'Nicht fragen';
+
+  @override
+  String assistantsDontAskAgain(String app) {
+    return 'Bei $app nicht mehr fragen';
+  }
+
+  @override
+  String get assistantsDontAskAgainBody =>
+      'Ab jetzt werden ihre Änderungen sofort vorgenommen, ohne dass du sie vorher siehst. Du kannst sie unter „Letzte Aktivität“ rückgängig machen und das Fragen unter KI-Assistenten wieder einschalten.';
+
+  @override
+  String get assistantsIncludeNotes => 'Notizen einbeziehen';
+
+  @override
+  String get assistantsIncludeNotesOn =>
+      'KI-Apps können Notizen, Projektergebnisse und Namen von Anhängen lesen und durchsuchen.';
+
+  @override
+  String get assistantsIncludeNotesOff =>
+      'KI-Apps bekommen Titel, Daten, Kontexte und Projekte, aber keine Notizen, Projektergebnisse oder Namen von Anhängen.';
+
+  @override
+  String assistantsApproveHidden(String areas) {
+    return 'Diese verborgenen Bereiche sieht sie nicht: $areas.';
+  }
+
+  @override
+  String get assistantsApproveNoneHidden =>
+      'Es sind keine Bereiche verborgen. In den Einstellungen unter KI-Assistenten kannst du welche verbergen.';
+
+  @override
+  String assistantsNotice(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$app hat $count Änderungen vorgenommen.',
+      one: '$app hat $count Änderung vorgenommen.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get assistantsActivity => 'Letzte Aktivität';
+
+  @override
+  String get assistantsActivityBody =>
+      'Was KI-Apps gelesen und geändert haben. Wird 30 Tage aufbewahrt, nur auf diesem Computer.';
+
+  @override
+  String get assistantsActivityEmpty => 'Noch nichts.';
+
+  @override
+  String get assistantsActivityAll => 'Gesamte Aktivität anzeigen';
+
+  @override
+  String get assistantsActivityClear => 'Aktivität löschen';
+
+  @override
+  String get assistantsActivityClearTitle => 'Aktivität löschen?';
+
+  @override
+  String get assistantsActivityClearBody =>
+      'Damit wird die Liste geleert. Deine Einträge bleiben, wie sie sind, und Änderungen von KI-Apps lassen sich hier nicht mehr rückgängig machen.';
+
+  @override
+  String assistantsActivityRead(String list) {
+    return 'Gelesen: $list';
+  }
+
+  @override
+  String get assistantsActivityReviewSummary => 'Rückblick-Übersicht';
+
+  @override
+  String assistantsActivitySearch(String query) {
+    return 'Gesucht nach „$query“';
+  }
+
+  @override
+  String assistantsActivitySearches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Suchen',
+      one: '$count Suche',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsActivityReadItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Einträge',
+      one: '$count Eintrag',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsActivityReadProjects(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Projekte',
+      one: '$count Projekt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsActivityCaptured(String title) {
+    return '„$title“ erfasst';
+  }
+
+  @override
+  String assistantsActivityCapturedMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Einträge erfasst',
+      one: '$count Eintrag erfasst',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsActivityChanged(String title) {
+    return '„$title“ geändert';
+  }
+
+  @override
+  String assistantsActivityChangedMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Änderungen vorgenommen',
+      one: '$count Änderung vorgenommen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsActivityProject(String title) {
+    return 'Projekt „$title“ angelegt';
+  }
+
+  @override
+  String assistantsActivityWanted(String title) {
+    return 'Wollte „$title“ ändern';
+  }
+
+  @override
+  String assistantsActivityWantedMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Wollte $count Änderungen vornehmen',
+      one: 'Wollte $count Änderung vornehmen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsActivityWantedProject(String title) {
+    return 'Wollte das Projekt „$title“ anlegen';
+  }
+
+  @override
+  String get assistantsActivityDeclined => 'Von dir abgelehnt';
+
+  @override
+  String get assistantsActivityTimedOut =>
+      'Keine Antwort in der Zeit, nichts geändert';
+
+  @override
+  String get assistantsActivityWithdrawn =>
+      'Vor deiner Antwort zurückgezogen, nichts geändert';
+
+  @override
+  String get assistantsActivityNotApplied => 'Konnte nicht angewendet werden';
+
+  @override
+  String assistantsActivityApplied(int applied, int total) {
+    return '$applied von $total angewendet';
+  }
+
+  @override
+  String get assistantsActivityUndone => 'Rückgängig gemacht';
+
+  @override
+  String assistantsActivityPartlyUndone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Teilweise rückgängig: $count blieben, inzwischen bearbeitet',
+      one: 'Teilweise rückgängig: $count blieb, inzwischen bearbeitet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsActivityTimes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count-mal',
+      one: '$count-mal',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String assistantsActivityUndoFor(String what) {
+    return 'Rückgängig: $what';
+  }
+
+  @override
+  String get assistantsActivityCantUndo =>
+      'Das lässt sich nicht mehr rückgängig machen.';
+
+  @override
+  String get projectsFindHint => 'Projekt finden';
+
+  @override
+  String projectNextShort(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Schritte',
+      one: '$count Schritt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get projectPickerRecent => 'Zuletzt verwendet';
+
+  @override
+  String projectPickerCreateNamed(String name) {
+    return 'Projekt „$name“ erstellen';
+  }
+
+  @override
+  String dayLineMoreChip(int count, String start, String end) {
+    return '+$count · $start–$end';
+  }
+
+  @override
+  String dayLineMoreLabel(int count, String start, String end) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count weitere Einträge, $start bis $end',
+      one: '$count weiterer Eintrag, $start bis $end',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String dayLineClusterTitle(int count, String start, String end) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Einträge · $start–$end',
+      one: '$count Eintrag · $start–$end',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get dayLineOpenCalendar => 'Im Kalender öffnen';
+
+  @override
+  String dayLineNotDone(String time) {
+    return '$time · nicht erledigt';
+  }
+
+  @override
+  String get doDueGroupTitle => 'Fällig';
+
+  @override
+  String doDueGroupLate(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count überfällig',
+      one: '$count überfällig',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String dueDaysLate(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Tage überfällig',
+      one: '$count Tag überfällig',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get dueSinceYesterday => 'seit gestern';
+
+  @override
+  String dueSinceTime(String time) {
+    return 'seit $time';
+  }
+
+  @override
+  String get doPinnedNow => 'Jetzt';
+
+  @override
+  String doPinnedNowUntil(String time) {
+    return 'Jetzt, bis $time';
+  }
+
+  @override
+  String doPinnedNextIn(String duration) {
+    return 'in $duration';
+  }
+
+  @override
+  String doHeaderActions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Schritte',
+      one: '$count Schritt',
+      zero: 'Keine Schritte',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String doHeaderDue(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fällig',
+      one: '$count fällig',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get updatesAutomaticTitle => 'Automatisch nach Updates suchen';
+
+  @override
+  String get updatesAutomaticSubtitle =>
+      'Einmal am Tag fragt Trayzero bei trayzero.app nach der neuesten Version. Dabei wird nichts über dich oder deine Listen gesendet.';
+
+  @override
+  String get updatesCheckNow => 'Nach Updates suchen';
+
+  @override
+  String get updatesChecking => 'Wird geprüft …';
+
+  @override
+  String get updatesUpToDate => 'Trayzero ist auf dem neuesten Stand';
+
+  @override
+  String get updatesCheckFailed =>
+      'Updates konnten nicht geprüft werden. Versuche es später erneut.';
+
+  @override
+  String updateAvailableTitle(String version) {
+    return 'Trayzero $version ist verfügbar';
+  }
+
+  @override
+  String get updateAvailableBody =>
+      'Lade die neue Version herunter und öffne sie zum Installieren.';
+
+  @override
+  String get updateCriticalBody =>
+      'Dieses Update behebt ein wichtiges Problem. Bitte installiere es bald.';
+
+  @override
+  String get updateDownload => 'Herunterladen';
+
+  @override
+  String get updateSkipVersion => 'Diese Version überspringen';
+
+  @override
+  String get updateLater => 'Später';
+
+  @override
+  String get updateReleaseNotes => 'Versionshinweise';
+
+  @override
+  String get filterContextAll => 'Alle';
+
+  @override
+  String get filterClearContext => 'Kontextfilter entfernen';
+
+  @override
+  String get filterArea => 'Bereich';
+
+  @override
+  String get filterAreaAll => 'Alle';
+
+  @override
+  String filterShownOfTotal(int shown, int total) {
+    return '$shown von $total angezeigt';
+  }
+
+  @override
+  String engageUpcomingStarts(String date) {
+    return 'ab $date';
+  }
+
+  @override
+  String get itemRowNoEstimate => 'Keine Zeitschätzung';
 }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../core/platform_capabilities.dart';
+
 /// A labelled group of rows in a rounded container. Shared by the More hub and
 /// its subpages so they read as one family.
 class SettingsGroup extends StatelessWidget {
@@ -14,7 +16,9 @@ class SettingsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: isDesktop
+          ? const EdgeInsets.fromLTRB(20, 6, 20, 6)
+          : const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -35,7 +39,7 @@ class SettingsGroup extends StatelessWidget {
             ),
           Material(
             color: scheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(isDesktop ? 10 : 20),
             clipBehavior: Clip.antiAlias,
             child: Column(children: children),
           ),
@@ -57,13 +61,13 @@ class SettingsIconBadge extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final tint = color ?? scheme.primary;
     return Container(
-      width: 36,
-      height: 36,
+      width: isDesktop ? 28 : 36,
+      height: isDesktop ? 28 : 36,
       decoration: BoxDecoration(
         color: tint.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(isDesktop ? 8 : 10),
       ),
-      child: Icon(icon, size: 20, color: tint),
+      child: Icon(icon, size: isDesktop ? 16 : 20, color: tint),
     );
   }
 }
@@ -100,7 +104,9 @@ class SettingsRow extends StatelessWidget {
     return Semantics(
       container: true,
       child: ListTile(
-        minTileHeight: 56,
+        // Desktop rows are compact, 13px lists rather than phone tiles.
+        minTileHeight: isDesktop ? 40 : 56,
+        dense: isDesktop,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
         leading: SettingsIconBadge(icon: icon, color: iconColor),
         title: Text(title),
@@ -150,6 +156,7 @@ class SettingsSwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SwitchListTile(
+      dense: isDesktop,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       secondary: SettingsIconBadge(icon: icon),
       title: Text(title),

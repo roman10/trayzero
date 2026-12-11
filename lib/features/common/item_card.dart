@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:go_router/go_router.dart';
@@ -15,7 +14,10 @@ import '../../domain/today_focus.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../settings/settings_controller.dart';
+import 'added_by_label.dart';
 import 'complete_circle.dart';
+import 'desktop_item_actions.dart';
+import 'desktop_menu.dart';
 import 'focus_star.dart';
 import 'item_card_appearance.dart';
 import 'item_metadata_label.dart';
@@ -25,6 +27,7 @@ import 'localized_due_label.dart';
 import 'localized_entity_labels.dart';
 import 'localized_recurrence.dart';
 import 'notes_text.dart';
+import 'priority_selector.dart';
 import 'project_display_labels.dart';
 
 const _cardPadding = ItemCardAppearance.padding;
@@ -120,16 +123,43 @@ class ItemCard extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     final now = ref.watch(currentTimeProvider);
-    final contexts = ref.watch(contextsProvider).valueOrNull ?? const [];
-    final GtdContext? ctx = item.contextId == null
+    // Select only this card's values (with value equality) so another
+    // item's change doesn't rebuild every card.
+    final ctxLook = item.contextId == null
         ? null
-        : contexts.cast<GtdContext?>().firstWhere(
-            (c) => c?.id == item.contextId,
-            orElse: () => null,
+        : ref.watch(
+            contextsProvider.select((contexts) {
+              final c = contexts.valueOrNull
+                  ?.where((c) => c.id == item.contextId)
+                  .firstOrNull;
+              return c == null
+                  ? null
+                  : (id: c.id, name: c.name, icon: c.icon, color: c.color);
+            }),
           );
-    final summary = ref
-        .watch(attachmentSummariesProvider)
-        .valueOrNull?[item.id];
+    final GtdContext? ctx = ctxLook == null
+        ? null
+        : GtdContext(
+            id: ctxLook.id,
+            name: ctxLook.name,
+            icon: ctxLook.icon,
+            color: ctxLook.color,
+          );
+    final summaryCounts = ref.watch(
+      attachmentSummariesProvider.select((m) {
+        final a = m.valueOrNull?[item.id];
+        return a == null
+            ? null
+            : (images: a.images, audio: a.audio, files: a.files);
+      }),
+    );
+    final summary = summaryCounts == null
+        ? null
+        : AttachmentSummary(
+            images: summaryCounts.images,
+            audio: summaryCounts.audio,
+            files: summaryCounts.files,
+          );
     final projectId = item.projectId;
     final projectLabel = projectId == null || projectId.isEmpty || !showProject
         ? null
@@ -156,7 +186,13 @@ class ItemCard extends ConsumerWidget {
       ?areaQualifier,
     ].join(' · ');
     final tags = _tagsOf(
-      ref.watch(itemTagIdsProvider).valueOrNull?[item.id],
+      ref
+          .watch(
+            itemTagIdsProvider.select(
+              (map) => map.valueOrNull?[item.id]?.join('\u0000'),
+            ),
+          )
+          ?.split('\u0000'),
       ref.watch(tagsProvider).valueOrNull ?? const [],
     );
 
@@ -179,26 +215,26 @@ class ItemCard extends ConsumerWidget {
     final platform = Theme.of(context).platform;
     List<PopupMenuEntry<VoidCallback>> menuItems() => [
       if (onTap != null)
-        PopupMenuItem(value: onTap, child: Text(l10n.editTitle)),
+        AppMenuItem(value: onTap, child: Text(l10n.editTitle)),
       if (onComplete != null)
-        PopupMenuItem(
+        AppMenuItem(
           value: onComplete,
-          child: _MenuLabel(
+          child: ItemMenuLabel(
             l10n.markComplete,
             shortcut: completeItemShortcut(platform),
           ),
         ),
       if (onMoveToProject != null)
-        PopupMenuItem(
+        AppMenuItem(
           value: onMoveToProject,
           child: Text(l10n.projectPickerTitle),
         ),
       if (onStartSelection != null)
-        PopupMenuItem(value: onStartSelection, child: Text(l10n.select)),
+        AppMenuItem(value: onStartSelection, child: Text(l10n.select)),
       if (onDelete != null)
-        PopupMenuItem(
+        AppMenuItem(
           value: onDelete,
-          child: _MenuLabel(
+          child: ItemMenuLabel(
             l10n.trash,
             shortcut: trashItemShortcuts(platform).first,
           ),
@@ -394,7 +430,7 @@ class ItemCard extends ConsumerWidget {
 
     if (desktop) {
       final actions = hasMenu
-          ? _DesktopItemActions(
+          ? DesktopItemActions(
               menuItems: menuItems,
               onComplete: onComplete,
               onDelete: onDelete,
@@ -537,11 +573,12 @@ class ItemCard extends ConsumerWidget {
     }
     if (showPriority && item.priority != null) {
       out.add(
-        Text(
+        _chip(
+          context,
           l10n.priorityLabel(item.priority!.localizedLabel(l10n)),
-          style: Theme.of(
-            context,
-          ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+          scheme.primary,
+          icon: item.priority!.icon,
+          maxWidth: maxWidth,
         ),
       );
     }
@@ -684,6 +721,17 @@ class ItemCard extends ConsumerWidget {
         ),
       );
     }
+    if (showsAddedBy(item)) {
+      out.add(
+        _chip(
+          context,
+          l10n.addedByLabel(item.addedBy!),
+          scheme.tertiary,
+          icon: addedByIcon,
+          maxWidth: maxWidth,
+        ),
+      );
+    }
     if (attachments != null && !attachments.isEmpty) {
       void add(int count, IconData icon, String semantic) {
         if (count == 0) return;
@@ -787,88 +835,6 @@ class ItemCard extends ConsumerWidget {
       child: Tooltip(
         message: ItemMetadataLabel.joined(text, suffix),
         child: GestureDetector(onTap: onTap, child: chip),
-      ),
-    );
-  }
-}
-
-/// A desktop menu entry with its keyboard shortcut trailing the label.
-class _MenuLabel extends StatelessWidget {
-  const _MenuLabel(this.label, {required this.shortcut});
-
-  final String label;
-  final SingleActivator shortcut;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Expanded(child: Text(label)),
-        const SizedBox(width: 24),
-        Text(
-          shortcutLabel(shortcut),
-          textDirection: TextDirection.ltr,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _DesktopItemActions extends StatelessWidget {
-  const _DesktopItemActions({
-    required this.menuItems,
-    required this.onComplete,
-    required this.onDelete,
-    required this.child,
-  });
-
-  final List<PopupMenuEntry<VoidCallback>> Function() menuItems;
-
-  /// The same handlers the menu offers, bound to ⌘↩ and ⌘⌫ while the card
-  /// (or a control inside it) has focus.
-  final VoidCallback? onComplete;
-  final VoidCallback? onDelete;
-  final Widget child;
-
-  Future<void> _open(BuildContext context, Offset? pointer) async {
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final card = context.findRenderObject()! as RenderBox;
-    final target = pointer == null
-        ? card.localToGlobal(card.size.topRight(Offset.zero), ancestor: overlay)
-        : overlay.globalToLocal(pointer);
-    final action = await showMenu<VoidCallback>(
-      context: context,
-      requestFocus: true,
-      position: RelativeRect.fromSize(target & Size.zero, overlay.size),
-      items: menuItems(),
-    );
-    if (context.mounted) action?.call();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final platform = Theme.of(context).platform;
-    final complete = onComplete;
-    final delete = onDelete;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.contextMenu): () =>
-            _open(context, null),
-        const SingleActivator(LogicalKeyboardKey.f10, shift: true): () =>
-            _open(context, null),
-        completeItemShortcut(platform): ?complete,
-        if (delete != null)
-          for (final shortcut in trashItemShortcuts(platform)) shortcut: delete,
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onSecondaryTapUp: (event) => _open(context, event.globalPosition),
-        child: child,
       ),
     );
   }

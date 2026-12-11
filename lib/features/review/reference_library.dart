@@ -3,12 +3,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../application/providers.dart';
+import '../../core/platform_capabilities.dart';
 import '../../core/search_text.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/desktop_menu.dart';
 import '../common/empty_state.dart';
+import '../common/item_list_keys.dart';
+import '../common/item_list_selection.dart';
+import '../common/item_list_status_bar.dart';
+import '../common/item_list_tile.dart';
 import '../common/notes_text.dart';
 import '../common/reference_section_picker.dart';
+import '../common/section_name_dialog.dart';
+import '../common/workspace_scroll_controller.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
 
 const referenceReviewPath = '/review/reference';
 const referenceTabPath = '/reference';
@@ -47,13 +56,24 @@ class ReferenceLibrary extends ConsumerStatefulWidget {
 class _ReferenceLibraryState extends ConsumerState<ReferenceLibrary> {
   String _query = '';
 
-  late final _scroll = ScrollController(
+  late final _scroll = WorkspaceScrollController(
     initialScrollOffset: widget.initialScrollOffset,
   );
+
+  /// The desktop Reference tab's own selection while no item is open; beside
+  /// an open item the workspace's is found through [ItemListSelectionScope].
+  late final ItemListSelection? _ownSelection =
+      isDesktop && widget.inTab && widget.onOpenItem == null
+      ? ItemListSelection(
+          list: 'reference',
+          onOpen: (id) async => _openItem(id),
+        )
+      : null;
 
   @override
   void dispose() {
     _scroll.dispose();
+    _ownSelection?.dispose();
     super.dispose();
   }
 
@@ -110,46 +130,12 @@ class _ReferenceLibraryState extends ConsumerState<ReferenceLibrary> {
     String title, {
     String initial = '',
     Set<String> taken = const {},
-  }) async {
-    final l = AppLocalizations.of(context);
-    var name = initial;
-    return showDialog<String>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: Text(title),
-          content: TextFormField(
-            initialValue: initial,
-            autofocus: true,
-            decoration: InputDecoration(
-              labelText: l.nameLabel,
-              errorText: taken.contains(name.toLowerCase())
-                  ? l.referenceNameTaken
-                  : null,
-            ),
-            onChanged: (value) => update(() => name = value.trim()),
-            onFieldSubmitted: (_) {
-              if (name.isNotEmpty && !taken.contains(name.toLowerCase())) {
-                Navigator.pop(dialog, name);
-              }
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(l.cancel),
-            ),
-            TextButton(
-              onPressed: name.isEmpty || taken.contains(name.toLowerCase())
-                  ? null
-                  : () => Navigator.pop(dialog, name),
-              child: Text(l.save),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  }) => showSectionNameDialog(
+    context,
+    title: title,
+    initial: initial,
+    taken: taken,
+  );
 
   Future<void> _create() async {
     final l = AppLocalizations.of(context);
@@ -343,68 +329,82 @@ class _ReferenceLibraryState extends ConsumerState<ReferenceLibrary> {
         if (!didPop) _selectionHistory?.remove();
       },
       child: Scaffold(
-        appBar: AppBar(
-          leading: selected == null
-              ? null
-              : IconButton(
-                  tooltip: l.cancel,
-                  icon: const Icon(Icons.close),
-                  onPressed: () => _selectionHistory?.remove(),
-                ),
-          title: Text(
-            selected == null ? title : l.selectionCountTitle(selected.length),
+        appBar:
+            AppBar(
+              leading: selected == null
+                  ? null
+                  : IconButton(
+                      tooltip: l.cancel,
+                      icon: const Icon(Icons.close),
+                      onPressed: () => _selectionHistory?.remove(),
+                    ),
+              title: Text(
+                selected == null
+                    ? title
+                    : l.selectionCountTitle(selected.length),
+              ),
+              actions: [
+                if (selected != null) ...[
+                  TextButton(
+                    onPressed: matchingIds.isEmpty
+                        ? null
+                        : () => setState(
+                            () => _selected = allSelected
+                                ? <String>{}
+                                : matchingIds.toSet(),
+                          ),
+                    child: Text(allSelected ? l.selectNone : l.selectAll),
+                  ),
+                  IconButton(
+                    tooltip: l.referenceFile,
+                    icon: const Icon(Icons.drive_file_move_outlined),
+                    onPressed: selected.isEmpty || !sections.hasValue
+                        ? null
+                        : () => _file(
+                            selected.toList(),
+                            l.selectionCountTitle(selected.length),
+                            sections.requireValue,
+                          ),
+                  ),
+                ] else if (matchingIds.isNotEmpty)
+                  TextButton(onPressed: _startSelection, child: Text(l.select)),
+                if (selected == null &&
+                    sectionId != null &&
+                    sections.valueOrNull?.containsKey(sectionId) == true)
+                  PopupMenuButton<_SectionAction>(
+                    onSelected: (action) =>
+                        _manage(action, sectionId, sections.requireValue),
+                    itemBuilder: (_) => [
+                      AppMenuItem(
+                        value: _SectionAction.rename,
+                        child: Text(l.referenceRename),
+                      ),
+                      AppMenuItem(
+                        value: _SectionAction.remove,
+                        child: Text(l.referenceRemove),
+                      ),
+                    ],
+                  ),
+                if (!widget.browseItems && selected == null)
+                  TextButton.icon(
+                    icon: const Icon(Icons.create_new_folder_outlined),
+                    label: Text(l.referenceNewSection),
+                    onPressed: _create,
+                  ),
+              ],
+            ).inShell(
+              context,
+              subtitle: selected == null && matchingIds.isNotEmpty
+                  ? Text(l.bucketCount(matchingIds.length))
+                  : null,
+            ),
+        body: switch (_ownSelection) {
+          final own? => ItemListKeys(
+            selection: own,
+            child: SafeArea(child: body),
           ),
-          actions: [
-            if (selected != null) ...[
-              TextButton(
-                onPressed: matchingIds.isEmpty
-                    ? null
-                    : () => setState(
-                        () => _selected = allSelected
-                            ? <String>{}
-                            : matchingIds.toSet(),
-                      ),
-                child: Text(allSelected ? l.selectNone : l.selectAll),
-              ),
-              IconButton(
-                tooltip: l.referenceFile,
-                icon: const Icon(Icons.drive_file_move_outlined),
-                onPressed: selected.isEmpty || !sections.hasValue
-                    ? null
-                    : () => _file(
-                        selected.toList(),
-                        l.selectionCountTitle(selected.length),
-                        sections.requireValue,
-                      ),
-              ),
-            ] else if (matchingIds.isNotEmpty)
-              TextButton(onPressed: _startSelection, child: Text(l.select)),
-            if (selected == null &&
-                sectionId != null &&
-                sections.valueOrNull?.containsKey(sectionId) == true)
-              PopupMenuButton<_SectionAction>(
-                onSelected: (action) =>
-                    _manage(action, sectionId, sections.requireValue),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: _SectionAction.rename,
-                    child: Text(l.referenceRename),
-                  ),
-                  PopupMenuItem(
-                    value: _SectionAction.remove,
-                    child: Text(l.referenceRemove),
-                  ),
-                ],
-              ),
-            if (!widget.browseItems && selected == null)
-              TextButton.icon(
-                icon: const Icon(Icons.create_new_folder_outlined),
-                label: Text(l.referenceNewSection),
-                onPressed: _create,
-              ),
-          ],
-        ),
-        body: SafeArea(child: body),
+          null => SafeArea(child: body),
+        },
       ),
     );
   }
@@ -440,15 +440,43 @@ class _ReferenceLibraryState extends ConsumerState<ReferenceLibrary> {
         )
         .toList();
     final itemCount = showSections ? 0 : visible.length;
+    final ids = [
+      if (!showSections)
+        for (final item in visible) item.id,
+    ];
+    // Reference rows have no circle or project move: only J, K and E.
+    (ItemListSelectionScope.maybeOf(context) ?? _ownSelection)?.publishRows(
+      ids,
+    );
+    // Beside an open Item, keep the open row in view as it changes.
+    final inWorkspace = widget.onOpenItem != null;
+    if (inWorkspace) _scroll.prepare(widget.selectedItemId, ids);
+    final dense = ItemListTile.dense;
+    final statusBar =
+        dense && !showSections && (inWorkspace || _ownSelection != null);
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: isDesktop
+              ? const EdgeInsets.fromLTRB(16, 10, 16, 6)
+              : const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: TextField(
             canRequestFocus: _selected == null,
             readOnly: _selected != null,
+            style: isDesktop ? const TextStyle(fontSize: 13) : null,
             decoration: InputDecoration(
+              // A compact field on desktop, like the bar's, not a tall pill.
+              isDense: isDesktop,
+              contentPadding: isDesktop
+                  ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
+                  : null,
+              border: isDesktop
+                  ? OutlineInputBorder(borderRadius: BorderRadius.circular(8))
+                  : null,
               prefixIcon: const Icon(Icons.search),
+              prefixIconConstraints: isDesktop
+                  ? const BoxConstraints(minWidth: 34, minHeight: 30)
+                  : null,
               hintText: !widget.browseItems && sections.isNotEmpty
                   ? l.referenceSearchHint
                   : l.searchHint,
@@ -465,99 +493,165 @@ class _ReferenceLibraryState extends ConsumerState<ReferenceLibrary> {
                         message: l.referenceEmptyMessage,
                       )
                     : Center(child: Text(l.searchNoResults(_query)))
-              : ListView.builder(
+              : WorkspaceListViewport(
                   controller: _scroll,
-                  itemCount: folders.length + itemCount,
-                  itemBuilder: (_, i) {
-                    if (i < folders.length) {
-                      final entry = folders[i];
-                      return ListTile(
-                        leading: Icon(
-                          entry.key == null
-                              ? Icons.bookmarks_outlined
-                              : Icons.folder_outlined,
-                        ),
-                        title: Text(entry.value),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '${entry.key == null ? items.length : counts[entry.key] ?? 0}',
-                            ),
-                            const Icon(Icons.chevron_right),
-                          ],
-                        ),
-                        onTap: () => context.push(
-                          Uri(
-                            path: '${widget.basePath}/list',
-                            queryParameters: entry.key == null
-                                ? null
-                                : {'section': entry.key!},
-                          ).toString(),
-                        ),
-                      );
-                    }
-                    final item = visible[i - folders.length];
-                    final section =
-                        widget.sectionId == null && sections.isNotEmpty
-                        ? sections[filings[item.id]] ?? l.referenceUnfiled
-                        : null;
-                    final hasNotes = item.notes?.trim().isNotEmpty == true;
-                    return ListTile(
-                      title: ReferenceTitle(
-                        item.title,
-                        enableLinks: _selected == null,
-                      ),
-                      subtitle: section == null && !hasNotes
-                          ? null
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (section != null)
-                                  Text(
-                                    section,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.labelMedium,
-                                  ),
-                                if (hasNotes)
-                                  NotesText(
-                                    text: item.notes!,
-                                    enableLinks: _selected == null,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                              ],
-                            ),
-                      selected: widget.selectedItemId == item.id,
-                      onTap: _selected == null
-                          ? widget.selectedItemId == item.id
-                                ? null
-                                : () => _openItem(item.id)
-                          : () => _toggle(item.id),
-                      onLongPress: () => _toggle(item.id),
-                      leading: _selected == null
-                          ? null
-                          : Checkbox(
-                              value: _selected!.contains(item.id),
-                              onChanged: (_) => _toggle(item.id),
-                            ),
-                      trailing: sections.isEmpty || _selected != null
-                          ? null
-                          : IconButton(
-                              icon: const Icon(Icons.drive_file_move_outlined),
-                              tooltip: l.referenceFile,
-                              onPressed: () => _file(
-                                [item.id],
-                                item.title,
-                                sections,
-                                current: filings[item.id] ?? '',
+                  child: ListView.builder(
+                    controller: _scroll,
+                    padding: dense
+                        ? const EdgeInsets.symmetric(horizontal: 8)
+                        : null,
+                    itemCount: folders.length + itemCount,
+                    itemBuilder: (_, i) {
+                      if (i < folders.length) {
+                        final entry = folders[i];
+                        // Desktop: a compact row like the lists beside it.
+                        return ListTile(
+                          dense: dense,
+                          minTileHeight: dense ? 34 : null,
+                          minLeadingWidth: dense ? 20 : null,
+                          contentPadding: dense
+                              ? const EdgeInsetsDirectional.only(
+                                  start: 12,
+                                  end: 8,
+                                )
+                              : null,
+                          leading: Icon(
+                            entry.key == null
+                                ? Icons.bookmarks_outlined
+                                : Icons.folder_outlined,
+                            size: dense ? 18 : null,
+                          ),
+                          title: Text(
+                            entry.value,
+                            style: dense
+                                ? const TextStyle(fontSize: 13.5)
+                                : null,
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${entry.key == null ? items.length : counts[entry.key] ?? 0}',
                               ),
-                            ),
-                    );
-                  },
+                              Icon(
+                                Icons.chevron_right,
+                                size: dense ? 18 : null,
+                              ),
+                            ],
+                          ),
+                          onTap: () => context.push(
+                            Uri(
+                              path: '${widget.basePath}/list',
+                              queryParameters: entry.key == null
+                                  ? null
+                                  : {'section': entry.key!},
+                            ).toString(),
+                          ),
+                        );
+                      }
+                      final item = visible[i - folders.length];
+                      final section =
+                          widget.sectionId == null && sections.isNotEmpty
+                          ? sections[filings[item.id]] ?? l.referenceUnfiled
+                          : null;
+                      final hasNotes = item.notes?.trim().isNotEmpty == true;
+                      final selecting = _selected != null;
+                      if (dense) {
+                        // Desktop's dense row: the section is its secondary
+                        // text, filing is in its menu, and a ⌘-click, the
+                        // menu's Select or a secondary click starts selecting.
+                        return ItemListTile(
+                          key: inWorkspace
+                              ? _scroll.itemKey(item.id)
+                              : ValueKey(item.id),
+                          item: item,
+                          showContext: false,
+                          referenceSection: section,
+                          highlighted: widget.selectedItemId == item.id,
+                          selectionMode: selecting,
+                          selected: _selected?.contains(item.id) ?? false,
+                          onToggleSelected: () => _toggle(item.id),
+                          onStartSelection: () => _toggle(item.id),
+                          onTap: widget.selectedItemId == item.id
+                              ? null
+                              : () => _openItem(item.id),
+                          actions: [
+                            if (sections.isNotEmpty)
+                              (
+                                label: l.referenceFile,
+                                onSelected: () => _file(
+                                  [item.id],
+                                  item.title,
+                                  sections,
+                                  current: filings[item.id] ?? '',
+                                ),
+                              ),
+                          ],
+                        );
+                      }
+                      return ListTile(
+                        title: ReferenceTitle(
+                          item.title,
+                          enableLinks: _selected == null,
+                        ),
+                        subtitle: section == null && !hasNotes
+                            ? null
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (section != null)
+                                    Text(
+                                      section,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.labelMedium,
+                                    ),
+                                  if (hasNotes)
+                                    NotesText(
+                                      text: item.notes!,
+                                      enableLinks: _selected == null,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                ],
+                              ),
+                        selected: widget.selectedItemId == item.id,
+                        onTap: _selected == null
+                            ? widget.selectedItemId == item.id
+                                  ? null
+                                  : () => _openItem(item.id)
+                            : () => _toggle(item.id),
+                        onLongPress: () => _toggle(item.id),
+                        leading: _selected == null
+                            ? null
+                            : Checkbox(
+                                value: _selected!.contains(item.id),
+                                onChanged: (_) => _toggle(item.id),
+                              ),
+                        trailing: sections.isEmpty || _selected != null
+                            ? null
+                            : IconButton(
+                                icon: const Icon(
+                                  Icons.drive_file_move_outlined,
+                                ),
+                                tooltip: l.referenceFile,
+                                onPressed: () => _file(
+                                  [item.id],
+                                  item.title,
+                                  sections,
+                                  current: filings[item.id] ?? '',
+                                ),
+                              ),
+                      );
+                    },
+                  ),
                 ),
         ),
+        if (statusBar)
+          ItemListStatusBar(
+            summary: l.bucketCount(itemCount),
+            keys: const [ItemListKeyHint.move, ItemListKeyHint.edit],
+          ),
       ],
     );
   }

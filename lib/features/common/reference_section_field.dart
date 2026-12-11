@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'reference_section_picker.dart';
+import 'section_name_dialog.dart';
 
 /// The Reference section of an Item, shown while its status is Reference.
 /// Changes save immediately to the filing and never touch the Item's other
@@ -17,73 +18,6 @@ class ItemReferenceSectionField extends ConsumerWidget {
 
   final String itemId;
   final String title;
-
-  Future<String?> _askName(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    var name = '';
-    return showDialog<String>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: Text(l.referenceNewSection),
-          content: TextField(
-            autofocus: true,
-            decoration: InputDecoration(labelText: l.nameLabel),
-            onChanged: (value) => update(() => name = value.trim()),
-            onSubmitted: (_) {
-              if (name.isNotEmpty) Navigator.pop(dialog, name);
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(l.cancel),
-            ),
-            TextButton(
-              onPressed: name.isEmpty
-                  ? null
-                  : () => Navigator.pop(dialog, name),
-              child: Text(l.save),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _choose(
-    BuildContext context,
-    WidgetRef ref,
-    Map<String, String> sections,
-    String current,
-  ) async {
-    final l = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final choice = await showReferenceSectionPicker(
-      context,
-      sections: sections,
-      subtitle: title,
-      includeUnfiled: true,
-      current: current,
-    );
-    if (choice == null || !context.mounted) return;
-    var name = choice.newName;
-    if (choice.id == null && name == null) {
-      name = await _askName(context);
-      if (name == null) return;
-    }
-    try {
-      await ref
-          .read(referenceSectionRepositoryProvider)
-          .moveWithUndo(
-            [itemId],
-            sectionId: choice.id == '' ? null : choice.id,
-            newName: name,
-          );
-    } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(l.saveError)));
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -100,7 +34,58 @@ class ItemReferenceSectionField extends ConsumerWidget {
       subtitle: Text(label),
       trailing: const Icon(Icons.chevron_right),
       enabled: ready,
-      onTap: ready ? () => _choose(context, ref, sections, current) : null,
+      onTap: ready
+          ? () => chooseItemReferenceSection(
+              context,
+              ref,
+              itemId: itemId,
+              title: title,
+              sections: sections,
+              current: current,
+            )
+          : null,
     );
+  }
+}
+
+/// Files Reference item [itemId] in another of [sections] (or a new one, or
+/// Unfiled), as [ItemReferenceSectionField] does. [current] is its section
+/// id, '' when unfiled.
+Future<void> chooseItemReferenceSection(
+  BuildContext context,
+  WidgetRef ref, {
+  required String itemId,
+  required String title,
+  required Map<String, String> sections,
+  required String current,
+}) async {
+  final l = AppLocalizations.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final choice = await showReferenceSectionPicker(
+    context,
+    sections: sections,
+    subtitle: title,
+    includeUnfiled: true,
+    current: current,
+  );
+  if (choice == null || !context.mounted) return;
+  var name = choice.newName;
+  if (choice.id == null && name == null) {
+    name = await showSectionNameDialog(
+      context,
+      title: l.referenceNewSection,
+    );
+    if (name == null) return;
+  }
+  try {
+    await ref
+        .read(referenceSectionRepositoryProvider)
+        .moveWithUndo(
+          [itemId],
+          sectionId: choice.id == '' ? null : choice.id,
+          newName: name,
+        );
+  } catch (_) {
+    messenger.showSnackBar(SnackBar(content: Text(l.saveError)));
   }
 }

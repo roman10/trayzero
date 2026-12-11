@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../application/folder_restore.dart';
 import '../../core/result.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/localized_dates.dart';
 import '../common/readable_page_body.dart';
@@ -95,6 +96,8 @@ class _RestoreFromFolderScreenState
               ),
             ),
             ListTile(
+              dense: isDesktop,
+              minTileHeight: isDesktop ? 40 : null,
               key: const ValueKey('restore_choose_folder'),
               leading: const Icon(Icons.folder_open_outlined),
               title: Text(
@@ -130,6 +133,8 @@ class _RestoreFromFolderScreenState
               ),
             for (final entry in state.entries)
               ListTile(
+                dense: isDesktop,
+                minTileHeight: isDesktop ? 40 : null,
                 key: ValueKey('restore_${entry.snapshot.id}'),
                 leading: const Icon(Icons.history),
                 title: Text(

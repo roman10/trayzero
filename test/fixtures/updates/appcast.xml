@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Trayzero</title>
+    <link>https://trayzero.app</link>
+    <language>en</language>
+    <item>
+      <title>Version 1.2.0</title>
+      <pubDate>Mon, 14 Dec 2026 10:00:00 +0000</pubDate>
+      <sparkle:version>80</sparkle:version>
+      <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+      <sparkle:releaseNotesLink>https://trayzero.app/releases/1.2.0</sparkle:releaseNotesLink>
+      <sparkle:minimumSystemVersion>11.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/roman10/trayzero/releases/download/v1.2.0/Trayzero-1.2.0.zip" length="100" type="application/octet-stream" sparkle:os="macos" sparkle:edSignature="mac=="/>
+    </item>
+    <item>
+      <title>Version 1.2.0</title>
+      <pubDate>Mon, 14 Dec 2026 10:00:00 +0000</pubDate>
+      <sparkle:version>80</sparkle:version>
+      <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+      <enclosure url="https://github.com/roman10/trayzero/releases/download/v1.2.0/Trayzero-1.2.0-Setup.exe" length="200" type="application/octet-stream" sparkle:os="windows" sparkle:edSignature="win=="/>
+    </item>
+    <item>
+      <title>Version 1.1.0</title>
+      <sparkle:version>74</sparkle:version>
+      <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
+      <sparkle:criticalUpdate/>
+      <enclosure url="https://github.com/roman10/trayzero/releases/download/v1.1.0/Trayzero-1.1.0-Setup.exe" length="190" type="application/octet-stream" sparkle:os="windows" sparkle:edSignature="win=="/>
+    </item>
+    <item>
+      <title>Version 1.1.0</title>
+      <sparkle:version>74</sparkle:version>
+      <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
+      <sparkle:releaseNotesLink>javascript:alert(1)</sparkle:releaseNotesLink>
+      <sparkle:criticalUpdate/>
+      <enclosure url="https://github.com/roman10/trayzero/releases/download/v1.1.0/trayzero_1.1.0_amd64.deb" length="300" type="application/octet-stream" sparkle:os="linux" sparkle:edSignature="deb=="/>
+    </item>
+    <!-- Malformed items: each must be skipped. -->
+    <item>
+      <title>No build number</title>
+      <sparkle:shortVersionString>9.0.0</sparkle:shortVersionString>
+      <enclosure url="https://github.com/roman10/trayzero/releases/download/v9/a.exe" sparkle:os="windows"/>
+    </item>
+    <item>
+      <title>Build is not a number</title>
+      <sparkle:version>ninety</sparkle:version>
+      <sparkle:shortVersionString>9.0.0</sparkle:shortVersionString>
+      <enclosure url="https://github.com/roman10/trayzero/releases/download/v9/b.exe" sparkle:os="windows"/>
+    </item>
+    <item>
+      <title>Plain http download</title>
+      <sparkle:version>90</sparkle:version>
+      <sparkle:shortVersionString>9.0.0</sparkle:shortVersionString>
+      <enclosure url="http://example.com/c.exe" sparkle:os="windows"/>
+    </item>
+    <item>
+      <title>No enclosure</title>
+      <sparkle:version>91</sparkle:version>
+      <sparkle:shortVersionString>9.1.0</sparkle:shortVersionString>
+    </item>
+    <item>
+      <title>No short version</title>
+      <sparkle:version>92</sparkle:version>
+      <enclosure url="https://github.com/roman10/trayzero/releases/download/v9/d.exe" sparkle:os="windows"/>
+    </item>
+  </channel>
+</rss>

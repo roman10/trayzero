@@ -16,9 +16,51 @@ final _stepsWithoutDelegation = [
     if (step != ProcessStep.delegate) step,
 ];
 
+/// The item [ProcessInboxState.itemId] names, or the head of [items] when it
+/// is not among them (the inbox is still loading).
+Item clarifyingItem(List<Item> items, String? itemId) =>
+    items.where((i) => i.id == itemId).firstOrNull ?? items.first;
+
+/// The Reference filing for a section choice: [sectionId] is an existing
+/// section ('' or null for Unfiled), [newName] a section to create. A typed
+/// name that matches an existing section files into it, so the decision only
+/// claims sections it really creates; Undo removes those.
+ReferenceDecision referenceDecisionFor(
+  Map<String, String> sections, {
+  String? sectionId,
+  String? newName,
+}) {
+  final (:id, :create) = _sectionChoice(sections, sectionId, newName);
+  return ReferenceDecision(sectionId: id, newSection: create);
+}
+
+/// The Someday filing for a section choice (ADR 0025), as
+/// [referenceDecisionFor] reads it for Reference.
+SomedayDecision somedayDecisionFor(
+  Map<String, String> sections, {
+  String? sectionId,
+  String? newName,
+}) {
+  final (:id, :create) = _sectionChoice(sections, sectionId, newName);
+  return SomedayDecision(sectionId: id, newSection: create);
+}
+
+({String? id, String? create}) _sectionChoice(
+  Map<String, String> sections,
+  String? sectionId,
+  String? newName,
+) {
+  final typedId = newName?.trim().toLowerCase();
+  if (typedId != null && sections.containsKey(typedId)) {
+    return (id: typedId, create: null);
+  }
+  return (id: sectionId == '' ? null : sectionId, create: newName);
+}
+
 @immutable
 class ProcessInboxState {
   const ProcessInboxState({
+    this.itemId,
     this.step = ProcessStep.actionable,
     this.skipDelegation = false,
     this.waitingOn,
@@ -40,6 +82,10 @@ class ProcessInboxState {
     this.trashed = 0,
   });
 
+  /// The inbox item these choices belong to: the head of the inbox, or the
+  /// queue row chosen in the desktop one-screen Clarify. Null while the inbox
+  /// is empty or loading.
+  final String? itemId;
   final ProcessStep step;
   final bool skipDelegation;
   final String? waitingOn;
@@ -144,6 +190,7 @@ class ProcessInboxState {
     int? trashed,
   }) =>
       ProcessInboxState(
+        itemId: itemId,
         step: step ?? this.step,
         skipDelegation: skipDelegation ?? this.skipDelegation,
         waitingOn:
@@ -187,6 +234,17 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
   /// is on screen, and means no future code path can forget to reset.
   String? _clarifyingId;
 
+  /// The item the desktop one-screen Clarify chose from the queue ([choose]).
+  /// The flow then keeps to it while the inbox changes around it, so a new
+  /// capture no longer takes over, and moves on to its neighbour in the queue
+  /// once it leaves the inbox. Null follows the head of the inbox, as the
+  /// step-by-step flow does on phones and tablets.
+  String? _chosenId;
+
+  /// The inbox as last seen, to find a chosen item's neighbour once it has
+  /// left the inbox.
+  List<Item> _queue = const [];
+
   @override
   ProcessInboxState build() {
     ref.listen(skipDelegationProvider, (_, skip) {
@@ -199,21 +257,48 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
     });
     ref.listen(inboxItemsProvider, (_, next) {
       final list = next.valueOrNull;
-      final headId =
-          (list != null && list.isNotEmpty) ? list.first.id : null;
-      if (headId == _clarifyingId) return;
-      _clarifyingId = headId;
-      state = _fresh(list?.firstOrNull, state);
+      final item = _itemToClarify(list);
+      if (list != null) _queue = list;
+      if (item?.id == _clarifyingId) return;
+      _clarifyingId = item?.id;
+      state = _fresh(item, state);
     });
-    final head = ref.read(inboxItemsProvider).valueOrNull?.firstOrNull;
+    final list = ref.read(inboxItemsProvider).valueOrNull;
+    final head = _itemToClarify(list);
+    _queue = list ?? const [];
     _clarifyingId = head?.id;
     return _fresh(head, ProcessInboxState(skipDelegation: ref.read(skipDelegationProvider)));
+  }
+
+  /// The item to clarify in [list]: the head, or the chosen item. Once the
+  /// chosen item has left the inbox this moves the choice to the next item
+  /// after it in the queue, or else the one before it.
+  Item? _itemToClarify(List<Item>? list) {
+    if (list == null || list.isEmpty) return null;
+    final chosen = _chosenId;
+    if (chosen == null) return list.first;
+    Item? find(String? id) => list.where((i) => i.id == id).firstOrNull;
+    if (find(chosen) case final item?) return item;
+    final at = _queue.indexWhere((i) => i.id == chosen);
+    if (at < 0) {
+      // Not in the inbox yet: Undo is putting it back. Stay put meanwhile.
+      return find(_clarifyingId) ?? list.first;
+    }
+    final neighbours = [
+      ..._queue.skip(at + 1),
+      ..._queue.take(at).toList().reversed,
+    ];
+    final next =
+        neighbours.map((i) => find(i.id)).nonNulls.firstOrNull ?? list.first;
+    _chosenId = next.id;
+    return next;
   }
 
   /// A restarted flow for [head], keeping the session tally. Any captured
   /// metadata is preselected and can be changed or cleared in Add details.
   ProcessInboxState _fresh(Item? head, ProcessInboxState session) =>
       ProcessInboxState(
+        itemId: head?.id,
         skipDelegation: session.skipDelegation,
         dueAt: head?.dueAt,
         selectedContextId: head?.contextId,
@@ -226,6 +311,16 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
         filed: session.filed,
         trashed: session.trashed,
       );
+
+  /// Clarifies [item] from the queue instead of the head of the inbox, from
+  /// fresh choices, and keeps to it from now on (see [_chosenId]). Choosing
+  /// the item already being clarified keeps its choices.
+  void choose(Item item) {
+    _chosenId = item.id;
+    if (state.itemId == item.id) return;
+    _clarifyingId = item.id;
+    state = _fresh(item, state);
+  }
 
   void advance() {
     final next = (state.stepIndex + 1).clamp(0, state.stepCount - 1);
@@ -315,18 +410,27 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
   }
 
   /// Reverses [decide]: [original] returns to the inbox (the build listener
-  /// then restarts the flow on it when it becomes the head again) and the
-  /// session tally drops the decision.
+  /// then restarts the flow on it when it becomes the head again, or once it
+  /// is back when items are chosen from the queue) and the session tally
+  /// drops the decision.
   Future<void> undoDecision(
     Item original,
     ProcessingDecision decision, {
     String? spawnedRecurrenceId,
   }) async {
-    await ref.read(undoProcessDecisionProvider).call(
-          original,
-          decision,
-          spawnedRecurrenceId: spawnedRecurrenceId,
-        );
+    final choosing = _chosenId != null;
+    if (choosing) _chosenId = original.id;
+    try {
+      await ref.read(undoProcessDecisionProvider).call(
+            original,
+            decision,
+            spawnedRecurrenceId: spawnedRecurrenceId,
+          );
+    } catch (_) {
+      // Keep to the item on screen; the restored one is not coming.
+      if (choosing) _chosenId = _clarifyingId;
+      rethrow;
+    }
     int dec(int n) => n > 0 ? n - 1 : 0;
     state = switch (decision) {
       TrashDecision() => state.copyWith(trashed: dec(state.trashed)),
@@ -358,10 +462,20 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
   /// honour its intent: "abandon my progress on this one for now."
   Future<void> skip(Item current) async {
     await ref.read(skipInboxItemProvider).call(current);
+    final list = ref.read(inboxItemsProvider).valueOrNull;
+    if (_chosenId != null) {
+      // Keeping to a chosen item: move on to the first other one now, the
+      // item the head-following flow arrives at.
+      final next = list?.where((i) => i.id != current.id).firstOrNull ?? current;
+      _chosenId = next.id;
+      _clarifyingId = next.id;
+      state = _fresh(next, state);
+      return;
+    }
     // Seed from whatever is at the head now: the skipped item when it is the
     // only one, else the next item (the listener reseeds if the stream has
     // not caught up yet).
-    state = _fresh(ref.read(inboxItemsProvider).valueOrNull?.firstOrNull, state);
+    state = _fresh(list?.firstOrNull, state);
   }
 }
 

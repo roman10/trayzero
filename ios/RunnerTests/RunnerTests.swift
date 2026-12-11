@@ -128,6 +128,50 @@ class RunnerTests: XCTestCase {
     XCTAssertThrowsError(try FolderBackupStorage.read(in: root, name: "../trayzero-backup-x.json"))
   }
 
+  func testSyncFolderRejectsPathsThatCouldLeaveTheFolder() throws {
+    XCTAssertEqual(try SyncFolderStorage.segments(of: "", allowRoot: true), [])
+    XCTAssertEqual(try SyncFolderStorage.segments(of: "ops/dev-1/0001.bin", allowRoot: false),
+                   ["ops", "dev-1", "0001.bin"])
+    for bad in ["", "/a", "a/", "a//b", "..", "a/../b", ".hidden", "a/.b", "a b", "a\\b", "-x"] {
+      XCTAssertThrowsError(try SyncFolderStorage.segments(of: bad, allowRoot: false), bad)
+    }
+    let error = SyncFolderStorage.flutterError(SyncFolderError.path)
+    XCTAssertEqual(error.code, "path")
+    XCTAssertEqual(SyncFolderStorage.flutterError(SyncFolderError.unavailable).code, "unavailable")
+    XCTAssertEqual(SyncFolderStorage.flutterError(CocoaError(.fileWriteUnknown)).code, "io")
+  }
+
+  func testSyncFolderWritesReadsListsAndDeletes() throws {
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try files.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: root) }
+
+    XCTAssertEqual(try SyncFolderStorage.list(in: root, folder: "missing"), [])
+    XCTAssertNil(try SyncFolderStorage.read(in: root, path: "ops/a.bin"))
+    try SyncFolderStorage.write(in: root, path: "ops/dev/a.bin", data: Data([1, 2, 3]))
+    XCTAssertEqual(try SyncFolderStorage.read(in: root, path: "ops/dev/a.bin"), Data([1, 2, 3]))
+    try SyncFolderStorage.write(in: root, path: "ops/dev/a.bin", data: Data([9]))
+    XCTAssertEqual(try SyncFolderStorage.read(in: root, path: "ops/dev/a.bin"), Data([9]))
+    XCTAssertEqual(try files.contentsOfDirectory(atPath: root.appendingPathComponent("ops/dev").path),
+                   ["a.bin"])
+
+    try Data().write(to: root.appendingPathComponent(".DS_Store"))
+    try Data().write(to: root.appendingPathComponent(".evicted.bin.icloud"))
+    XCTAssertEqual(try SyncFolderStorage.list(in: root, folder: ""), ["evicted.bin", "ops"])
+    XCTAssertEqual(try SyncFolderStorage.list(in: root, folder: "ops"), ["dev"])
+    XCTAssertThrowsError(try SyncFolderStorage.list(in: root, folder: "../x"))
+    XCTAssertEqual(SyncFolderStorage.realName(of: ".a.json.icloud"), "a.json")
+    XCTAssertNil(SyncFolderStorage.realName(of: ".partial"))
+    XCTAssertNil(SyncFolderStorage.realName(of: ".icloud"))
+
+    try SyncFolderStorage.delete(in: root, path: "ops/dev/a.bin")
+    XCTAssertNil(try SyncFolderStorage.read(in: root, path: "ops/dev/a.bin"))
+    try SyncFolderStorage.delete(in: root, path: "ops/dev/a.bin")
+    try SyncFolderStorage.delete(in: root, path: "evicted.bin")
+    XCTAssertEqual(try SyncFolderStorage.list(in: root, folder: ""), ["ops"])
+  }
+
   func testAppleRemindersDatesKeepDateOnlyAndTimedMidnightDistinct() {
     let zone = TimeZone(secondsFromGMT: 8 * 3600)!
     var allDay = DateComponents()

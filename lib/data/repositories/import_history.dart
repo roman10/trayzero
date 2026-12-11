@@ -86,11 +86,13 @@ enum ImportRowGroup {
 
 /// Hash the persisted representation rather than the input: e.g. SQLite
 /// timestamp precision can differ from a CSV's timestamps. Include edits
-/// outside the item row (labels, attachments, and reference filing).
+/// outside the item row (labels, attachments, and section filings).
+/// Columns in [ignoring] are left out.
 Future<Map<ImportRowGroup, Map<String, String>>> importRowHashes(
   AppDatabase db,
-  Map<ImportRowGroup, List<String>> ids,
-) async {
+  Map<ImportRowGroup, List<String>> ids, {
+  Set<String> ignoring = const {},
+}) async {
   final result = <ImportRowGroup, Map<String, String>>{};
   for (final group in ImportRowGroup.values) {
     final hashes = result[group] = {};
@@ -105,6 +107,7 @@ Future<Map<ImportRowGroup, Map<String, String>>> importRowHashes(
           ('item_tags', 'tag_id'),
           ('attachments', 'id'),
           ('reference_filings', 'section_id'),
+          ('someday_filings', 'section_id'),
         ]) {
           final rows = await db
               .customSelect(
@@ -131,7 +134,8 @@ Future<Map<ImportRowGroup, Map<String, String>>> importRowHashes(
         // Calendar sync and search indexing are device bookkeeping.
         final fields = Map.of(row.data)
           ..remove('calendar_event_id')
-          ..remove('search_text');
+          ..remove('search_text')
+          ..removeWhere((column, _) => ignoring.contains(column));
         // Rows imported before sections existed hash without the column.
         if (fields['section_id'] == null) fields.remove('section_id');
         final encoded = jsonEncode([fields, links[id]]);

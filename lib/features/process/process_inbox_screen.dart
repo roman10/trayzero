@@ -5,11 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../common/calendar_aware_date_picker.dart';
+import 'new_project_dialog.dart';
+import '../../application/backup_prompt.dart';
 import '../../application/maybe_request_app_review.dart';
 import '../../application/providers.dart';
 import '../../application/review_prompt_scheduler.dart';
 import '../../application/process_inbox_decision.dart';
 import '../../core/clock.dart';
+import '../../core/platform_capabilities.dart';
 import '../../domain/calendar_slot.dart' show startOfDay;
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -17,6 +21,7 @@ import '../common/adaptive_sheet.dart';
 import '../common/adaptive_workspace.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
+import '../common/leave_guard.dart';
 import '../common/localized_dates.dart';
 import '../common/localized_recurrence.dart';
 import '../common/priority_selector.dart';
@@ -29,10 +34,17 @@ import '../common/reminder_delivery_recovery.dart';
 import '../common/tag_picker.dart';
 import '../common/reference_section_picker.dart';
 import '../common/undo_snack_bar.dart';
+import '../capture/capture_sheet.dart';
 import '../item_edit/sections.dart' show DateTile, nextFullHour, pickTimeOn;
 import '../contexts/new_context_sheet.dart';
+import '../inbox/inbox_selection.dart';
 import '../projects/project_picker.dart';
+import '../review/someday_sections.dart' show somedaySectionCounts;
+import '../settings/backup_prompt_card.dart';
 import '../settings/settings_controller.dart';
+import '../shell/app_shell.dart' show focusDesktopCaptureField;
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
+import 'clarify_one_screen.dart';
 import 'edit_captured_sheet.dart';
 import 'process_inbox_controller.dart';
 import 'step_cards.dart';
@@ -41,8 +53,22 @@ import 'step_cards.dart';
 /// GTD's clarify decision tree. State lives in [ProcessInboxController];
 /// terminal decisions go through the [ProcessInboxDecisionUseCase] so the
 /// "save → schedule reminders" wiring lives in one place.
+///
+/// On desktop, with room for the inbox beside every outcome, it is the
+/// one-screen Clarify workbench ([ClarifyOneScreen]) instead: at `/process`,
+/// and as the Inbox page itself ([inboxPage]).
 class ProcessInboxScreen extends ConsumerStatefulWidget {
-  const ProcessInboxScreen({super.key});
+  const ProcessInboxScreen({this.inboxPage = false, this.selection, super.key});
+
+  /// The desktop Inbox page shows the workbench (see `InboxScreen`, which
+  /// has checked the room for it): the Inbox's own bar and a calm Inbox zero
+  /// rather than Clarify's.
+  final bool inboxPage;
+
+  /// The Inbox rows picked for a bulk action. The Inbox page passes its own,
+  /// so picking survives the page changing layout; otherwise Clarify keeps
+  /// one.
+  final InboxSelection? selection;
 
   @override
   ConsumerState<ProcessInboxScreen> createState() => _ProcessInboxScreenState();
@@ -53,6 +79,15 @@ class ProcessInboxScreen extends ConsumerStatefulWidget {
 const _reviewPromptMinProcessed = 5;
 
 class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
+  InboxSelection? _ownSelection;
+
+  InboxSelection get _selection =>
+      widget.selection ?? (_ownSelection ??= InboxSelection());
+
+  /// Whether this page filed an item, so its Inbox zero can tell how the
+  /// session went.
+  bool _decidedHere = false;
+
   bool _askedForReview = false;
   bool _reviewSuppressedForDecision = false;
   Future<void> _reviewSettled = Future.value();
@@ -77,12 +112,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     ProcessInboxController controller,
   ) async {
     final project = await showNewProjectSheet(context, ref);
-    if (project == null ||
-        !mounted ||
-        ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id !=
-            current.id) {
-      return;
-    }
+    if (project == null || !mounted || !_isClarifying(current)) return;
     controller.setSelectedProject(project.id);
   }
 
@@ -91,18 +121,37 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     ProcessInboxController controller,
   ) async {
     final created = await showNewContextSheet(context, ref);
-    if (created == null ||
-        !mounted ||
-        ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id !=
-            current.id) {
-      return;
-    }
+    if (created == null || !mounted || !_isClarifying(current)) return;
     controller.setSelectedContext(created.id);
   }
+
+  /// Whether [item] is still the one being clarified. While a dialog is
+  /// open a new capture can take over the head of the inbox, or the item
+  /// can leave it.
+  bool _isClarifying(Item item) =>
+      ref.read(processInboxControllerProvider).itemId == item.id;
 
   /// True while a decision is being saved: the step buttons ignore taps so a
   /// double tap can't file (or trash) the same item twice.
   bool _busy = false;
+
+  /// Opening another place waits for a decision being written, so the item
+  /// is filed before Clarify goes.
+  final _leaveGuard = BusyLeaveGuard();
+
+  @override
+  void initState() {
+    super.initState();
+    addLeaveGuard(_leaveGuard.call);
+  }
+
+  @override
+  void dispose() {
+    removeLeaveGuard(_leaveGuard.call);
+    _leaveGuard.dispose();
+    _ownSelection?.dispose();
+    super.dispose();
+  }
 
   /// With no sections yet the picker could only offer "New section", so this
   /// goes straight to naming one. Otherwise the picker leads with Unfiled.
@@ -127,21 +176,56 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
       );
       if (newSection == null || !mounted) return;
     }
-    // A typed name that matches an existing section files into it, so the
-    // decision only claims sections it really creates; Undo removes those.
-    var sectionId = choice.id == '' ? null : choice.id;
-    final typedId = newSection?.trim().toLowerCase();
-    if (typedId != null && sections.containsKey(typedId)) {
-      sectionId = typedId;
-      newSection = null;
-    }
-    if (ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id !=
-        current.id) {
-      return;
-    }
+    if (!_isClarifying(current)) return;
     await _decide(
       current,
-      ReferenceDecision(sectionId: sectionId, newSection: newSection),
+      referenceDecisionFor(
+        sections,
+        sectionId: choice.id,
+        newName: newSection,
+      ),
+    );
+  }
+
+  /// Someday / Maybe in a section (ADR 0025). With no Someday sections it
+  /// files at once, as it always has; with some, the picker leads with No
+  /// section and can name a new one. Clarify never makes the first Someday
+  /// section: that starts in the Someday list.
+  Future<void> _chooseSomedaySection(Item current) async {
+    final l = AppLocalizations.of(context);
+    // Read at tap time: the step may have been built before sections loaded.
+    final sections = ref.read(somedaySectionsProvider).valueOrNull ?? {};
+    if (sections.isEmpty) return _decide(current, const SomedayDecision());
+    // The counts need every Someday item: wait for the list rather than
+    // count a list that has not loaded yet as empty.
+    final someday = await ref.read(somedayProvider.future);
+    if (!mounted) return;
+    final choice = await showReferenceSectionPicker(
+      context,
+      sections: sections,
+      subtitle: current.title,
+      includeUnfiled: true,
+      title: l.somedayMaybe,
+      unfiledLabel: l.somedayNoSection,
+      counts: somedaySectionCounts(
+        someday,
+        sections,
+        ref.read(somedayFilingsProvider).valueOrNull ?? const {},
+      ),
+    );
+    if (choice == null || !mounted) return;
+    var newSection = choice.newName;
+    if (choice.id == null && newSection == null) {
+      newSection = await _askForText(
+        title: l.referenceNewSection,
+        hint: l.nameLabel,
+      );
+      if (newSection == null || !mounted) return;
+    }
+    if (!_isClarifying(current)) return;
+    await _decide(
+      current,
+      somedayDecisionFor(sections, sectionId: choice.id, newName: newSection),
     );
   }
 
@@ -158,36 +242,17 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
   }
 
   Future<void> _chooseProjectSetup(Item current) async {
-    final l10n = AppLocalizations.of(context);
-    final setUp = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
-        title: Text(l10n.newProject),
-        content: Text(current.title),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.processCreateProjectAndContinue),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.processCreateAndSetUpProject),
-          ),
-        ],
-      ),
+    final choice = await showNewProjectDialog(
+      context,
+      title: current.title,
+      dueAt: current.dueAt,
     );
-    if (!mounted ||
-        setUp == null ||
-        ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id !=
-            current.id) {
-      return;
-    }
-    await _decide(current, const ToProjectDecision(), setUpProject: setUp);
+    if (!mounted || choice == null || !_isClarifying(current)) return;
+    await _decide(
+      current,
+      ToProjectDecision(draft: choice.draft),
+      setUpProject: choice.setUp,
+    );
   }
 
   Future<void> _decide(
@@ -203,6 +268,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     setState(() => _busy = true);
     _reviewSuppressedForDecision = false;
     final ProcessingResult result;
+    _leaveGuard.busy = true;
     try {
       result = await controller.decide(current, d);
     } catch (_) {
@@ -213,12 +279,15 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
         setState(() => _busy = false);
       }
       return;
+    } finally {
+      _leaveGuard.busy = false;
     }
     if (!mounted) {
       // Left the screen mid-save: no Undo to offer, so finish a trash now.
       if (d is TrashDecision) await purge(ids: [current.id]);
       return;
     }
+    _decidedHere = true;
     // Every decision but Convert-to-Project can be taken back: the item goes
     // back to the inbox exactly as it was. (Undoing a Project conversion
     // would also have to unwind the Project row it created.)
@@ -299,6 +368,8 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
   /// policy decides whether to actually ask for a store rating (ADR 0007).
   void _maybeAskForReview() {
     if (_askedForReview ||
+        // Visiting an empty Inbox page is no processing session.
+        (widget.inboxPage && !_decidedHere) ||
         _busy ||
         _reviewSuppressedForDecision ||
         !mounted ||
@@ -333,12 +404,13 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     final inbox = ref.watch(inboxItemsProvider);
     final items = inbox.valueOrNull;
     final state = ref.watch(processInboxControllerProvider);
-    final controller = ref.read(processInboxControllerProvider.notifier);
     final l10n = AppLocalizations.of(context);
 
     if (items == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(l10n.processTitle)),
+        appBar: widget.inboxPage
+            ? _workbenchBar(const [])
+            : AppBar(title: Text(l10n.processTitle)).inShell(context),
         body: inbox.when(
           data: (_) => const SizedBox.shrink(),
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -352,8 +424,9 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     }
 
     if (items.isEmpty) {
+      if (widget.inboxPage) return _buildInboxZero(state);
       return Scaffold(
-        appBar: AppBar(title: Text(l10n.processTitle)),
+        appBar: AppBar(title: Text(l10n.processTitle)).inShell(context),
         body: EmptyState(
           icon: Icons.celebration_outlined,
           title: l10n.processCompleteTitle,
@@ -373,7 +446,106 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
       );
     }
 
-    final current = items.first;
+    final current = clarifyingItem(items, state.itemId);
+    if (widget.inboxPage) return _buildOneScreen(items, current, state);
+    // Desktop pages with room for the queue beside the outcomes clarify on
+    // one screen; narrower ones, phones and tablets keep the step-by-step
+    // flow.
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          isDesktop && hasClarifyOneScreenRoom(context, constraints)
+          ? _buildOneScreen(items, current, state)
+          : _buildSteps(items, current, state),
+    );
+  }
+
+  /// The workbench's bar: the Inbox's on the Inbox page, Clarify's with
+  /// Back over another page; while rows are picked, their count and actions.
+  PreferredSizeWidget _workbenchBar(List<Item> items) => inboxAppBar(
+    context,
+    ref,
+    selection: _selection,
+    items: items,
+    title: widget.inboxPage ? null : AppLocalizations.of(context).processTitle,
+  );
+
+  Widget _buildOneScreen(
+    List<Item> items,
+    Item current,
+    ProcessInboxState state,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    return ListenableBuilder(
+      listenable: _selection,
+      builder: (context, _) => ClarifyOneScreen(
+        items: items,
+        current: current,
+        busy: _busy,
+        appBar: _workbenchBar(items),
+        selection: _selection,
+        showBackupPrompt: widget.inboxPage,
+        onOpenItem: (id) => context.push(
+          Uri(
+            path: '/item/$id',
+            queryParameters: {'workspace': 'inbox'},
+          ).toString(),
+        ),
+        assignment: _capturedAssignment(current, l10n),
+        details: state.step == ProcessStep.detail
+            ? _buildStep(state, current, inline: true)
+            : null,
+        onDecide: (item, decision, {setUpProject = false}) =>
+            _decide(item, decision, setUpProject: setUpProject),
+        onEditCaptured: _editCaptured,
+        onScheduleOnCalendar: (item) => _scheduleOnCalendar(item, step: null),
+      ),
+    );
+  }
+
+  /// The desktop Inbox page with nothing to clarify: a calm Inbox zero, with
+  /// the session's tally once this page has filed something.
+  Widget _buildInboxZero(ProcessInboxState state) {
+    final l10n = AppLocalizations.of(context);
+    final tally =
+        _decidedHere && state.filed + state.doneNow + state.trashed > 0;
+    return ListenableBuilder(
+      listenable: _selection,
+      builder: (context, _) => Scaffold(
+        appBar: _workbenchBar(const []),
+        body: CustomScrollView(
+          slivers: [
+            if (ref.watch(backupPromptVisibleProvider))
+              const SliverToBoxAdapter(child: BackupPromptCard()),
+            SliverFillRemaining(
+              child: EmptyState(
+                icon: Icons.inbox_outlined,
+                title: tally ? l10n.processCompleteTitle : l10n.inboxEmptyTitle,
+                message: tally
+                    ? l10n.processCompleteStats(
+                        state.filed,
+                        state.doneNow,
+                        state.trashed,
+                      )
+                    : l10n.inboxEmptyMessageDesktop,
+                action: FilledButton.icon(
+                  // The bar's capture field, where the window shows one.
+                  onPressed: () {
+                    if (!focusDesktopCaptureField()) showCaptureSheet(context);
+                  },
+                  icon: const Icon(Icons.add),
+                  label: Text(l10n.inboxEmptyAction),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSteps(List<Item> items, Item current, ProcessInboxState state) {
+    final controller = ref.read(processInboxControllerProvider.notifier);
+    final l10n = AppLocalizations.of(context);
     final stepNumber = state.stepIndex + 1;
     final pinFileButton = MediaQuery.sizeOf(context).width < 600;
     final fileButton = state.step == ProcessStep.detail
@@ -417,7 +589,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
             minHeight: 3,
           ),
         ),
-      ),
+      ).inShell(context),
       bottomNavigationBar: pinFileButton && fileButton != null
           ? SafeArea(
               top: false,
@@ -507,17 +679,26 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     return labels.isEmpty ? null : labels.join(' · ');
   }
 
-  Widget _buildStep(ProcessInboxState state, Item current, {Widget? actions}) {
+  Widget _buildStep(
+    ProcessInboxState state,
+    Item current, {
+    Widget? actions,
+    bool inline = false,
+  }) {
     final controller = ref.read(processInboxControllerProvider.notifier);
     switch (state.step) {
       case ProcessStep.actionable:
         final sections = ref.watch(referenceSectionsProvider).valueOrNull;
+        // Kept loaded for the Someday button, which reads it at tap time.
+        ref.watch(somedaySectionsProvider);
+        ref.watch(somedayFilingsProvider);
+        ref.watch(somedayProvider);
         return StepActionable(
           hasSections: sections?.isNotEmpty ?? false,
           onFileIn: () => _chooseReferenceSection(current),
           onYes: controller.advance,
           onReference: () => _decide(current, const ReferenceDecision()),
-          onSomeday: () => _decide(current, const SomedayDecision()),
+          onSomeday: () => _chooseSomedaySection(current),
           onTrash: () => _decide(current, const TrashDecision()),
         );
       case ProcessStep.twoMin:
@@ -553,24 +734,9 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
           onUseCapturedStart: captured == null
               ? null
               : () => controller.advanceToDetails(deferUntil: captured),
-          onUseCapturedDue: capturedDue == null
-              ? null
-              : () => controller.advanceToDetails(
-                  calendarDate: (date: capturedDue, fromCapture: true),
-                  allDay: current.isAllDay,
-                ),
-          onCalendar: () async {
-            final when = await _pickDateTime(current);
-            if (when == null || !_stillChoosingDate(current)) return;
-            final repeat = await _pickRecurrence();
-            if (!_stillChoosingDate(current)) return;
-            controller.advanceToDetails(
-              calendarDate: (date: when, fromCapture: false),
-              recurrence: repeat,
-            );
-          },
+          onCalendar: () => _scheduleOnCalendar(current),
           onSetDefer: () async {
-            final when = await _pickDate();
+            final when = await _pickDate(notAfter: state.dueAt);
             if (when == null || !_stillChoosingDate(current)) return;
             final repeat = await _pickRecurrence();
             if (!_stillChoosingDate(current)) return;
@@ -591,6 +757,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
                 .valueOrNull ??
             const <Project>[];
         return StepDetail(
+          inline: inline,
           contexts: ref.watch(contextsProvider).valueOrNull ?? const [],
           projects: projects,
           selectedContextId: state.selectedContextId,
@@ -691,7 +858,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
               ? null
               : () async {
                   const step = ProcessStep.detail;
-                  final when = await _pickDate();
+                  final when = await _pickDate(notAfter: state.dueAt);
                   if (when == null || !_stillChoosingDate(current, step)) {
                     return;
                   }
@@ -723,12 +890,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
               context,
               currentId: state.selectedProjectId,
             );
-            if (pick == null ||
-                !mounted ||
-                ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id !=
-                    current.id) {
-              return;
-            }
+            if (pick == null || !mounted || !_isClarifying(current)) return;
             controller.setSelectedProject(switch (pick) {
               ProjectPickNone() => null,
               ProjectPickId(:final id) => id,
@@ -758,11 +920,45 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     }
   }
 
-  // A new capture can jump to the head while a picker is open.
-  bool _stillChoosingDate(Item item, [ProcessStep step = ProcessStep.defer]) =>
+  // A new capture can jump to the head while a picker is open. A null [step]
+  // is the one-screen Clarify, which has no steps to leave.
+  bool _stillChoosingDate(Item item, [ProcessStep? step = ProcessStep.defer]) =>
       mounted &&
-      ref.read(processInboxControllerProvider).step == step &&
-      ref.read(inboxItemsProvider).valueOrNull?.firstOrNull?.id == item.id;
+      (step == null || ref.read(processInboxControllerProvider).step == step) &&
+      _isClarifying(item);
+
+  /// Asks for the Calendar day: opens on the date the item arrived with
+  /// (issue #16), and asks for a time unless that date is all day. Keeping
+  /// that date keeps its repeat rule and All day; another date asks for a
+  /// repeat. Then the details of the Calendar filing follow.
+  Future<void> _scheduleOnCalendar(
+    Item current, {
+    ProcessStep? step = ProcessStep.defer,
+  }) async {
+    final controller = ref.read(processInboxControllerProvider.notifier);
+    final capturedDue = current.dueAt;
+    final when = await _pickDateTime(
+      current,
+      step: step,
+      initial: capturedDue,
+      dateOnly: capturedDue != null && current.isAllDay,
+    );
+    if (when == null || !_stillChoosingDate(current, step)) return;
+    if (when == capturedDue) {
+      controller.advanceToDetails(
+        calendarDate: (date: when, fromCapture: true),
+        allDay: current.isAllDay,
+      );
+      return;
+    }
+    final repeat = await _pickRecurrence();
+    if (!_stillChoosingDate(current, step)) return;
+    controller.advanceToDetails(
+      calendarDate: (date: when, fromCapture: false),
+      allDay: capturedDue != null && current.isAllDay,
+      recurrence: repeat,
+    );
+  }
 
   Future<String?> _askForText({required String title, required String hint}) =>
       showDialog<String>(
@@ -774,12 +970,16 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
   /// is visible in Next Actions for the whole target day; the "Ready:"
   /// reminder hour is decided separately at save time
   /// (see `deferReminderAt` / `deferSurfaceMinutesProvider`).
-  Future<DateTime?> _pickDate() async {
+  /// [notAfter] is the deadline: a start date past it can't be picked.
+  Future<DateTime?> _pickDate({DateTime? notAfter}) async {
     final now = ref.read(clockProvider).now();
-    final date = await showDatePicker(
+    final deadline = notAfter != null && !notAfter.isBefore(startOfDay(now))
+        ? notAfter
+        : null;
+    final date = await showCalendarAwareDatePicker(
       context: context,
       firstDate: now,
-      lastDate: now.add(const Duration(days: 365 * 5)),
+      lastDate: deadline ?? now.add(const Duration(days: 365 * 5)),
       initialDate: now,
     );
     if (date == null) return null;
@@ -838,13 +1038,13 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
   /// [initial] seeds both pickers when changing a date already chosen.
   Future<DateTime?> _pickDateTime(
     Item item, {
-    ProcessStep step = ProcessStep.defer,
+    ProcessStep? step = ProcessStep.defer,
     DateTime? initial,
     bool dateOnly = false,
   }) async {
     final now = ref.read(clockProvider).now();
     final seed = initial != null && initial.isAfter(now) ? initial : null;
-    final date = await showDatePicker(
+    final date = await showCalendarAwareDatePicker(
       context: context,
       firstDate: now,
       lastDate: now.add(const Duration(days: 365 * 5)),

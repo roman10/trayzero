@@ -10,6 +10,7 @@ import '../../domain/entities/entities.dart';
 import '../../domain/today_focus.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../settings/settings_controller.dart';
+import 'item_list_selection.dart';
 
 /// The Today star on an item card (ADR 0007). The visible icon is [iconSize]
 /// but the tap target is a [targetSize] square, like [CompleteCircle].
@@ -18,6 +19,8 @@ class FocusStar extends ConsumerWidget {
     required this.title,
     required this.focused,
     required this.onToggle,
+    this.starSize = iconSize,
+    this.tapTarget = targetSize,
     super.key,
   });
 
@@ -27,6 +30,10 @@ class FocusStar extends ConsumerWidget {
   final String title;
   final bool focused;
   final VoidCallback onToggle;
+
+  /// The star and its tap target. Dense desktop rows use a smaller pair.
+  final double starSize;
+  final double tapTarget;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -52,13 +59,13 @@ class FocusStar extends ConsumerWidget {
         excludeSemantics: true,
         onTap: toggle,
         child: InkResponse(
-          radius: targetSize / 2,
+          radius: tapTarget / 2,
           onTap: toggle,
           child: SizedBox.square(
-            dimension: targetSize,
+            dimension: tapTarget,
             child: Icon(
               focused ? Icons.star_rounded : Icons.star_outline_rounded,
-              size: iconSize,
+              size: starSize,
               color: focused ? scheme.primary : scheme.outline,
             ),
           ),
@@ -78,9 +85,17 @@ Future<void> toggleTodayFocus(
 ) async {
   final messenger = ScaffoldMessenger.of(context);
   final error = AppLocalizations.of(context).focusError;
-  final focused = !isFocusedToday(item, ref.read(clockProvider).now());
+  final setFocus = ref.read(setTodayFocusProvider);
+  final clock = ref.read(clockProvider);
   try {
-    await ref.read(setTodayFocusProvider).call([item], focused: focused);
+    // Beside the desktop inspector, the star on the open item goes through
+    // its editor, so the draft cannot later save the old star back.
+    await runItemListAction(context, ref, item.id, (latest) {
+      final current = latest ?? item;
+      return setFocus.call([
+        current,
+      ], focused: !isFocusedToday(current, clock.now()));
+    });
   } catch (_) {
     messenger
       ..hideCurrentSnackBar()

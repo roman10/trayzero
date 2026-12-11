@@ -9,6 +9,7 @@ import '../../application/providers.dart';
 import '../../core/microsoft_todo_gateway.dart';
 import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/import/import_choice.dart';
 import '../../domain/import/import_plan.dart';
 import '../../domain/import/import_resolution.dart';
 import '../../domain/import/shared_project_text.dart';
@@ -17,6 +18,7 @@ import '../common/adaptive_sheet.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/readable_page_body.dart';
 import '../settings/settings_controller.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
 import 'app_import_controller.dart';
 import 'import_reminder_warning.dart';
 import 'import_source_catalog.dart';
@@ -126,7 +128,7 @@ class AppImportSourceScreen extends ConsumerWidget {
         }
       },
       child: Scaffold(
-        appBar: inPreview
+        appBar: (inPreview
             ? AppBar(
                 leading: IconButton(
                   icon: const Icon(Icons.close),
@@ -145,7 +147,7 @@ class AppImportSourceScreen extends ConsumerWidget {
                       ? l10n.importReviewTitle
                       : importSpec(source).name(l10n),
                 ),
-              ),
+              )).inShell(context),
         body: ReadablePageBody(
           child: switch (state.step) {
             AppImportStep.appleLists => _AppleLists(state: state),
@@ -726,56 +728,6 @@ class _PasteDialogState extends State<_PasteDialog> {
 }
 
 /// A label and its value, wrapping instead of truncating at large text.
-class _CountRow extends StatelessWidget {
-  const _CountRow({required this.label, required this.value, this.badge});
-  final String label;
-  final String value;
-  final String? badge;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(label, style: theme.textTheme.bodyLarge),
-            Text(
-              value,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (badge != null)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  child: Text(
-                    badge!,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onSecondaryContainer,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _Preview extends ConsumerWidget {
   const _Preview({required this.state, this.shared});
   final AppImportState state;
@@ -821,7 +773,17 @@ class _Preview extends ConsumerWidget {
       onPressed: importing ? null : shared?.cancel ?? controller.reset,
       child: Text(l10n.cancel),
     );
-    final primary = details != null && p.writesNothing
+    final choice = state.choice;
+    final skipsAny = choice?.skipsAny ?? false;
+    final nothingChosen =
+        !(choice?.chosenPlan ?? state.plan!).hasImportableData;
+    // Only a file with nothing left to add offers another file; the counts
+    // can lag a tap behind, so this never rests on the preview alone.
+    final primary =
+        details != null &&
+            p.writesNothing &&
+            !skipsAny &&
+            (choice?.plan.items.isEmpty ?? true)
         ? FilledButton.icon(
             style: _tallButton,
             onPressed: () => controller.chooseFile(ImportSourceApp.mindwtr),
@@ -830,10 +792,17 @@ class _Preview extends ConsumerWidget {
           )
         : FilledButton.icon(
             style: _tallButton,
-            onPressed: importing ? null : controller.confirm,
+            onPressed: importing || nothingChosen ? null : controller.confirm,
             icon: const Icon(Icons.download_done),
             label: Text(
-              l10n.importActionCount(p.total),
+              nothingChosen
+                  ? l10n.importNothingChosen
+                  : skipsAny
+                  ? l10n.importActionCountOf(
+                      choice!.chosenTasks,
+                      choice.totalTasks,
+                    )
+                  : l10n.importActionCount(p.total),
               textAlign: TextAlign.center,
             ),
           );
@@ -959,19 +928,16 @@ class _Preview extends ConsumerWidget {
                 const SizedBox(height: 16),
                 _StatusGrid(tiles: statusTiles),
               ],
-              if (p.projects.isNotEmpty) ...[
+              if (choice != null && choice.groups.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                _PreviewCard(
-                  title: l10n.importPreviewProjects,
-                  summary: l10n.importNewExistingSummary(
-                    p.projects.where((x) => x.isNew).length,
-                    p.projects.where((x) => !x.isNew).length,
-                  ),
-                  initiallyExpanded: true,
-                  child: _ProjectList(
-                    projects: p.projects,
-                    showAreas: details != null,
-                  ),
+                _ChoiceCard(
+                  // Keyed so Show all survives rows above it coming and
+                  // going (the status tiles vanish when nothing is ticked).
+                  key: const ValueKey('import-choice'),
+                  choice: choice,
+                  preview: p,
+                  showAreas: details != null,
+                  enabled: !importing,
                 ),
               ],
               if (hasAreas) ...[
@@ -1174,12 +1140,10 @@ class _PreviewCard extends StatelessWidget {
     required this.title,
     required this.summary,
     required this.child,
-    this.initiallyExpanded = false,
   });
   final String title;
   final String summary;
   final Widget child;
-  final bool initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -1190,7 +1154,6 @@ class _PreviewCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
-        initiallyExpanded: initiallyExpanded,
         shape: const Border(),
         collapsedShape: const Border(),
         title: Semantics(
@@ -1211,47 +1174,290 @@ class _PreviewCard extends StatelessWidget {
   }
 }
 
-/// The first three projects, then a button revealing the rest.
-class _ProjectList extends StatefulWidget {
-  const _ProjectList({required this.projects, required this.showAreas});
+/// The checklist of what to import (issue #10): each Project, then the
+/// loose tasks by status. The first three Projects show until Show all.
+/// A group's row opens a sheet for ticking single tasks.
+class _ChoiceCard extends ConsumerStatefulWidget {
+  const _ChoiceCard({
+    super.key,
+    required this.choice,
+    required this.preview,
+    required this.showAreas,
+    required this.enabled,
+  });
+  final ImportChoice choice;
+  final ImportPreview preview;
   final bool showAreas;
-  final List<PreviewProject> projects;
+  final bool enabled;
 
   @override
-  State<_ProjectList> createState() => _ProjectListState();
+  ConsumerState<_ChoiceCard> createState() => _ChoiceCardState();
 }
 
-class _ProjectListState extends State<_ProjectList> {
+class _ChoiceCardState extends ConsumerState<_ChoiceCard> {
   static const _collapsedCount = 3;
   bool _all = false;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final projects = widget.projects;
-    final shown = _all ? projects : projects.take(_collapsedCount).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final choice = widget.choice;
+    final controller = ref.read(appImportControllerProvider.notifier);
+    final projects = choice.groups.where((g) => g.project != null).toList();
+    final loose = choice.groups.where((g) => g.project == null);
+    final shown = [
+      ...(_all ? projects : projects.take(_collapsedCount)),
+      ...loose,
+    ];
+    final left = choice.totalTasks - choice.chosenTasks;
+    final scoped = choice.plan.source == ImportSourceApp.mindwtr;
+    (String, String) key(String title, String? area) =>
+        (normalizeName(title), scoped ? normalizeName(area ?? '') : '');
+    final isNew = {
+      for (final p in widget.preview.projects) key(p.title, p.area): p.isNew,
+    };
+    final everything = !choice.skipsAny;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 12),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          l10n.importChooseTitle,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                      Text(
+                        everything
+                            ? l10n.importChooseAllTicked(choice.totalTasks)
+                            : l10n.importChooseLeftOut(left),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  TextButton(
+                    style: _tallButton,
+                    onPressed: widget.enabled
+                        ? () => controller.chooseAll(!everything)
+                        : null,
+                    child: Text(
+                      everything ? l10n.importClearAll : l10n.importSelectAll,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            for (final group in shown)
+              _ChoiceRow(
+                choice: choice,
+                group: group,
+                label: _groupLabel(choice, group, l10n, widget.showAreas),
+                badge: switch (group.project) {
+                  final index? => switch (isNew[key(
+                    choice.plan.projects[index].title,
+                    choice.plan.projects[index].area,
+                  )]) {
+                    true => l10n.importProjectNew,
+                    false => l10n.importProjectExisting,
+                    null => null,
+                  },
+                  null => null,
+                },
+                enabled: widget.enabled,
+              ),
+            if (!_all && projects.length > _collapsedCount)
+              TextButton(
+                style: _tallButton,
+                onPressed: () => setState(() => _all = true),
+                child: Text(l10n.importShowAll(projects.length)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _groupLabel(
+  ImportChoice choice,
+  ImportChoiceGroup group,
+  AppLocalizations l10n,
+  bool showAreas,
+) {
+  final index = group.project;
+  if (index == null) return group.status!.localizedLabel(l10n);
+  final project = choice.plan.projects[index];
+  return showAreas
+      ? '${project.area ?? l10n.filterNoArea} › ${project.title}'
+      : project.title;
+}
+
+bool? _tick(ImportChoiceState state) => switch (state) {
+  ImportChoiceState.all => true,
+  ImportChoiceState.some => null,
+  ImportChoiceState.none => false,
+};
+
+class _ChoiceRow extends ConsumerWidget {
+  const _ChoiceRow({
+    required this.choice,
+    required this.group,
+    required this.label,
+    required this.badge,
+    required this.enabled,
+  });
+  final ImportChoice choice;
+  final ImportChoiceGroup group;
+  final String label;
+  final String? badge;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final controller = ref.read(appImportControllerProvider.notifier);
+    final count = group.items.isEmpty
+        ? l10n.importProjectActions(0)
+        : l10n.importGroupCount(choice.chosenIn(group), group.items.length);
+    return Row(
       children: [
-        for (final project in shown)
-          _CountRow(
-            label: widget.showAreas
-                ? '${project.area ?? l10n.filterNoArea} › ${project.title}'
-                : project.title,
-            value: l10n.importProjectActions(project.actions),
-            badge: project.isNew
-                ? l10n.importProjectNew
-                : l10n.importProjectExisting,
+        Checkbox(
+          tristate: true,
+          value: _tick(choice.stateOf(group)),
+          semanticLabel: label,
+          onChanged: enabled ? (_) => controller.toggleGroup(group) : null,
+        ),
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: group.items.isEmpty
+                ? null
+                : () => _showGroupTasks(context, group, label),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 4, end: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(label, style: theme.textTheme.bodyLarge),
+                            Text(
+                              badge == null ? count : '$count · $badge',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (group.items.isNotEmpty)
+                      const ExcludeSemantics(child: Icon(Icons.chevron_right)),
+                  ],
+                ),
+              ),
+            ),
           ),
-        if (!_all && projects.length > _collapsedCount)
-          TextButton(
-            style: _tallButton,
-            onPressed: () => setState(() => _all = true),
-            child: Text(l10n.importShowAll(projects.length)),
-          ),
+        ),
       ],
     );
   }
+}
+
+/// Every task of one group, each with its own tick; built lazily so a
+/// large Inbox stays quick.
+void _showGroupTasks(
+  BuildContext context,
+  ImportChoiceGroup group,
+  String label,
+) {
+  showAdaptiveSheet<void>(
+    context: context,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      top: false,
+      child: Consumer(
+        builder: (context, ref, _) {
+          final state = ref.watch(appImportControllerProvider);
+          final choice = state.choice;
+          if (choice == null || !choice.groups.contains(group)) {
+            return const SizedBox.shrink();
+          }
+          final enabled = state.step == AppImportStep.preview;
+          final controller = ref.read(appImportControllerProvider.notifier);
+          final items = choice.plan.items;
+          return Column(
+            children: [
+              CheckboxListTile(
+                tristate: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _tick(choice.stateOf(group)),
+                onChanged: enabled
+                    ? (_) => controller.toggleGroup(group)
+                    : null,
+                title: Semantics(
+                  header: true,
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                subtitle: Text(
+                  AppLocalizations.of(context).importGroupCount(
+                    choice.chosenIn(group),
+                    group.items.length,
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: group.items.length,
+                  itemBuilder: (context, index) {
+                    final item = group.items[index];
+                    return CheckboxListTile(
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: choice.isItemChosen(item),
+                      onChanged: enabled
+                          ? (_) => controller.toggleItem(item)
+                          : null,
+                      title: Text(items[item].title),
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
 /// "New: …" and "Already yours: …" lines, optionally under a small heading.

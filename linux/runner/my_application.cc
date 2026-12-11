@@ -5,6 +5,7 @@
 #include <gdk/gdkx.h>
 #endif
 
+#include "assistant_host.h"
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
@@ -16,6 +17,8 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
+  // A background start for an AI assistant (ADR 0023) shows no window.
+  if (assistant_host_in_background()) return;
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
@@ -25,7 +28,11 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* existing =
       gtk_application_get_active_window(GTK_APPLICATION(application));
   if (existing != nullptr) {
-    gtk_window_present(existing);
+    if (assistant_host_in_background()) {
+      assistant_host_show_window();
+    } else {
+      gtk_window_present(existing);
+    }
     return;
   }
   GtkWindow* window =
@@ -83,6 +90,7 @@ static void my_application_activate(GApplication* application) {
   g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb),
                            self);
   gtk_widget_realize(GTK_WIDGET(view));
+  assistant_host_attach(application, window, view);
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
@@ -104,6 +112,14 @@ static gboolean my_application_local_command_line(GApplication* application,
     return TRUE;
   }
 
+  // Before the engine opens the database.
+  if (g_application_get_is_remote(application)) {
+    assistant_host_leave_if_background();
+  } else if (!assistant_host_claim_data()) {
+    *exit_status = 0;
+    return TRUE;
+  }
+
   g_application_activate(application);
   *exit_status = 0;
 
@@ -121,9 +137,8 @@ static void my_application_startup(GApplication* application) {
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
   // Perform any actions required at application shutdown.
+  assistant_host_shutdown();
 
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }

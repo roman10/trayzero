@@ -14,7 +14,7 @@ import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
-import 'package:cleartray/data/repositories/reference_section_repository.dart';
+import 'package:cleartray/data/repositories/list_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,7 +54,6 @@ void main() {
       items: items,
       scheduler: scheduler,
       clock: clock,
-      ids: ids,
       saveItem: saveItem,
     );
   });
@@ -218,6 +217,7 @@ void main() {
           saveItem: saveItem,
         ),
         referenceSections: ReferenceSectionRepository(db),
+        somedaySections: SomedaySectionRepository(db),
       );
     });
 
@@ -310,6 +310,50 @@ void main() {
       await undo(item, d);
 
       expect(await sections.watchSections().first, {'songs': 'Songs'});
+    });
+
+    test('undoing Someday into a new section removes that section',
+        () async {
+      final item = await seedInbox();
+      const d = SomedayDecision(newSection: 'Travel');
+      await decide(item, d);
+      final sections = SomedaySectionRepository(db);
+      expect(await sections.watchSections().first, {'travel': 'Travel'});
+      expect(await sections.watchFilings().first, {'i': 'travel'});
+
+      await undo(item, d);
+
+      expect((await items.getById('i'))!.status, ItemStatus.inbox);
+      expect(await sections.watchFilings().first, isEmpty);
+      expect(await sections.watchSections().first, isEmpty);
+    });
+
+    test('undoing Someday keeps a section that has since gained an item',
+        () async {
+      final item = await seedInbox();
+      const d = SomedayDecision(newSection: 'Travel');
+      await decide(item, d);
+      await items.upsert(make('o', status: ItemStatus.someday));
+      await SomedaySectionRepository(db).file('o', 'travel');
+
+      await undo(item, d);
+
+      expect(await SomedaySectionRepository(db).watchSections().first,
+          {'travel': 'Travel'});
+    });
+
+    test('undoing Someday into an existing section keeps it', () async {
+      final sections = SomedaySectionRepository(db);
+      await sections.create('Travel');
+      final item = await seedInbox();
+      const d = SomedayDecision(sectionId: 'travel');
+      await decide(item, d);
+      expect(await sections.watchFilings().first, {'i': 'travel'});
+
+      await undo(item, d);
+
+      expect(await sections.watchFilings().first, isEmpty);
+      expect(await sections.watchSections().first, {'travel': 'Travel'});
     });
 
     test('only Convert-to-Project is not undoable', () {

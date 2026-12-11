@@ -1074,6 +1074,120 @@ void main() {
     expect(find.text('Scheduled'), findsOneWidget);
   });
 
+  testWidgets('clearing a calendar date moves the item to Next actions, '
+      'and Undo puts the schedule back (issue #18)', (tester) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Weekly call',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 20, 9),
+        recurrence: Recurrence.weekly,
+      ),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+    await tester.pumpAndSettle();
+    await revealDates(tester);
+
+    final unschedule = find.byTooltip('Unschedule');
+    await tester.ensureVisible(unschedule);
+    await tester.tap(unschedule);
+    await tester.pumpAndSettle();
+
+    final next = (await items.getById('a'))!;
+    expect(next.status, ItemStatus.nextAction);
+    expect(next.dueAt, isNull);
+    expect(next.recurrence, isNull);
+    expect(find.text('Unscheduled. Moved to Next actions.'), findsOneWidget);
+    expect(find.text('Due by'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+
+    final restored = (await items.getById('a'))!;
+    expect(restored.status, ItemStatus.calendar);
+    expect(restored.dueAt, DateTime(2026, 5, 20, 9));
+    expect(restored.recurrence, Recurrence.weekly);
+    expect(find.text('Scheduled'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Undo restores the schedule after the editor has closed', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'Dentist',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 20, 9),
+      ),
+    );
+    await pumpApp(
+      tester,
+      Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ItemEditScreen(itemId: 'a'),
+              ),
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+      env: env,
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await revealDates(tester);
+    final unschedule = find.byTooltip('Unschedule');
+    await tester.ensureVisible(unschedule);
+    await tester.tap(unschedule);
+    await tester.pump();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Open'), findsOneWidget);
+    expect((await items.getById('a'))!.status, ItemStatus.nextAction);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+
+    final restored = (await items.getById('a'))!;
+    expect(restored.status, ItemStatus.calendar);
+    expect(restored.dueAt, DateTime(2026, 5, 20, 9));
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a next action clears its deadline without changing status', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        title: 'File taxes',
+        status: ItemStatus.nextAction,
+        dueAt: DateTime(2026, 5, 20, 9),
+      ),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+    await tester.pumpAndSettle();
+    await revealDates(tester);
+
+    expect(find.byTooltip('Unschedule'), findsNothing);
+    final clear = find.byTooltip('Clear date');
+    await tester.ensureVisible(clear.first);
+    await tester.tap(clear.first);
+    await tester.pumpAndSettle();
+
+    final item = (await items.getById('a'))!;
+    expect(item.status, ItemStatus.nextAction);
+    expect(item.dueAt, isNull);
+    expect(find.text('Unscheduled. Moved to Next actions.'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('a done appointment still reads as scheduled', (tester) async {
     await items.upsert(
       anItem(

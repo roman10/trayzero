@@ -21,6 +21,19 @@ bool isContextNameTaken(
   return others.any((c) => normalizeContextName(c.name) == key);
 }
 
+/// How [planDuplicateContextMerge] picks the context that survives.
+enum DuplicateSurvivor {
+  /// The context on the most Items, then the lowest sort order, then the
+  /// lowest id: keeps the context the user evidently uses. For a merge that
+  /// one device decides alone (an upgrade, a restore).
+  mostUsed,
+
+  /// The lowest id. Depends on nothing but the ids, so every synced device
+  /// picks the same survivor even before it has seen every change
+  /// (ADR 0020).
+  lowestId,
+}
+
 /// Which [contexts] to merge away, mapped to the id of the context each one
 /// merges into.
 ///
@@ -31,13 +44,13 @@ bool isContextNameTaken(
 /// meant is lost. Names that differ only in case or a leading `@` stay
 /// separate, because the user could have meant them as different contexts.
 ///
-/// In each group the context on the most Items ([itemCounts] by context id)
-/// survives, then the lowest sort order, then the lowest id. The survivor
+/// Which context in each group survives is set by [survivor]. The survivor
 /// keeps its own name, icon and color.
 Map<String, String> planDuplicateContextMerge(
   Iterable<GtdContext> contexts,
-  Map<String, int> itemCounts,
-) {
+  Map<String, int> itemCounts, {
+  DuplicateSurvivor survivor = DuplicateSurvivor.mostUsed,
+}) {
   final groups = <String, List<GtdContext>>{};
   for (final c in contexts) {
     (groups[c.name.trim()] ??= []).add(c);
@@ -47,6 +60,7 @@ Map<String, String> planDuplicateContextMerge(
   for (final group in groups.values) {
     if (group.length < 2) continue;
     group.sort((a, b) {
+      if (survivor == DuplicateSurvivor.lowestId) return a.id.compareTo(b.id);
       final byUse = uses(b).compareTo(uses(a));
       if (byUse != 0) return byUse;
       final bySort = a.sortOrder.compareTo(b.sortOrder);

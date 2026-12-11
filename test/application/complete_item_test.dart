@@ -1,11 +1,11 @@
 import 'package:cleartray/application/complete_item.dart';
 import 'package:cleartray/application/save_item.dart';
 import 'package:cleartray/core/clock.dart';
-import 'package:cleartray/core/id_generator.dart';
 import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/domain/recurrence/successor_id.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,14 +16,12 @@ void main() {
   late ItemRepository items;
   late FakeNotificationScheduler scheduler;
   late FakeClock clock;
-  late FixedIdGenerator ids;
   late SaveItem saveItem;
   late CompleteItem completeItem;
 
   setUp(() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     clock = FakeClock(DateTime(2026, 5, 14, 12));
-    ids = FixedIdGenerator(['next-1']);
     items = ItemRepository(db, clock);
     scheduler = FakeNotificationScheduler();
     saveItem = SaveItem(items: items, scheduler: scheduler, clock: clock);
@@ -31,7 +29,6 @@ void main() {
       items: items,
       scheduler: scheduler,
       clock: clock,
-      ids: ids,
       saveItem: saveItem,
     );
   });
@@ -267,7 +264,6 @@ void main() {
         items: otherItems,
         scheduler: scheduler,
         clock: clock,
-        ids: ids,
         saveItem: SaveItem(
           items: otherItems,
           scheduler: scheduler,
@@ -430,4 +426,39 @@ void main() {
     expect(readyReminder.at, DateTime(2026, 5, 20, 9));
     expect(readyReminder.title, 'Ready: Call Alice');
   });
+
+  test(
+    'successor id is derived from the completed item, and completing again '
+    'after a reopen keeps the existing successor',
+    () async {
+      final reopen = ReopenItem(items: items, saveItem: saveItem);
+      await items.upsert(
+        Item(
+          id: 'rec',
+          title: 'Water plants',
+          status: ItemStatus.nextAction,
+          recurrence: Recurrence.weekly,
+          deferUntil: DateTime(2026, 5, 14),
+          createdAt: DateTime(2026, 5, 14),
+          updatedAt: DateTime(2026, 5, 14),
+        ),
+      );
+      final spawned = await completeItem('rec');
+      expect(spawned, recurrenceSuccessorId('rec'));
+      final edited = (await items.getById(spawned!))!.copyWith(
+        title: 'Water plants (balcony too)',
+      );
+      await items.upsert(edited);
+
+      await reopen('rec');
+      final again = await completeItem('rec');
+
+      expect(again, isNull, reason: 'nothing new to undo');
+      expect(await items.allActive(), hasLength(1));
+      expect(
+        (await items.getById(spawned))!.title,
+        'Water plants (balcony too)',
+      );
+    },
+  );
 }

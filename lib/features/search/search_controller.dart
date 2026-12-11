@@ -5,6 +5,7 @@ import '../../application/providers.dart';
 import '../../core/search_text.dart';
 import '../../domain/effective_area.dart';
 import '../../domain/entities/entities.dart';
+import '../projects/project_search.dart';
 
 /// The status chips offered in the filter bar, in display order.
 /// `done` is deliberately absent: completed items
@@ -320,22 +321,6 @@ List<String> tagIdsMatchingQuery(List<Tag> tags, String query) {
   ];
 }
 
-/// Projects whose title contains [query], folded like item search text
-/// (case- and accent-insensitive). Active Projects come first, then on hold,
-/// someday, done and dropped, each kept in [projects] order.
-List<Project> projectsMatchingQuery(List<Project> projects, String query) {
-  final needle = normalizeForSearch(query.trim());
-  if (needle.isEmpty) return const [];
-  final matches = [
-    for (final p in projects)
-      if (normalizeForSearch(p.title).contains(needle)) p,
-  ];
-  return [
-    for (final status in ProjectStatus.values)
-      ...matches.where((p) => p.status == status),
-  ];
-}
-
 /// Projects named by the text query, listed above the item results so a
 /// Project can be found and opened from Search. Browsing by filters alone
 /// lists none, nor does a search scoped to one Project. Of the other filters
@@ -350,7 +335,11 @@ final searchProjectResultsProvider = Provider.autoDispose<List<Project>>((
   if (filter.projectId != null) return const [];
   final projects = ref.watch(projectsProvider).valueOrNull ?? const <Project>[];
   return [
-    for (final p in projectsMatchingQuery(projects, query))
+    for (final p in projectsMatchingQuery(
+      projects,
+      query,
+      areas: ref.watch(areasProvider).valueOrNull ?? const [],
+    ))
       if (filter.area.matches(p.areaId)) p,
   ];
 });

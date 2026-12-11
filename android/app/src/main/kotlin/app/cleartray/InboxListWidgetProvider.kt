@@ -212,9 +212,10 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
             // Feedback is persisted in tap order, independent of Inbox sort order and timeout length.
             val lastUndo = feedback.lastOrNull { !it.undoing && it.expires > now }
             val compact = WidgetTextSize.compact(data)
+            val clock = WidgetClock.enabled(data)
             ids.forEach { id ->
                 val options = manager.getAppWidgetOptions(id)
-                fun atSize(size: SizeF) = views(context, rows, count, size, lastUndo, compact)
+                fun atSize(size: SizeF) = views(context, rows, count, size, lastUndo, compact, clock)
                 val remoteViews = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val sizes = BundleCompat.getParcelableArrayList(
                         options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
@@ -266,7 +267,7 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
 
         internal fun views(
             context: Context, rows: List<Row>, count: Int?, size: SizeF,
-            lastUndo: InboxListActions.Feedback? = null, compact: Boolean = false,
+            lastUndo: InboxListActions.Feedback? = null, compact: Boolean = false, clock: Boolean = false,
         ): RemoteViews {
             val inbox = LaunchLinks.pendingIntent(context, "cleartray://inbox")
             val header = buildString {
@@ -304,7 +305,17 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
                 setContentDescription(R.id.inbox_list_open, header)
                 setOnClickPendingIntent(R.id.inbox_list_open, inbox)
                 val captureLabel = context.getString(R.string.inbox_widget_capture)
-                setTextViewText(R.id.inbox_list_capture, if (compactCapture) "+" else captureLabel)
+                val visibleCaptureLabel = if (compactCapture) "+" else captureLabel
+                setTextViewText(R.id.inbox_list_capture, visibleCaptureLabel)
+                if (clock) {
+                    val available = headerSpace(
+                        context, header, size.width, visibleCaptureLabel, processInHeader,
+                        withUndo = true, compact = compact,
+                    )
+                    WidgetClock.bind(context, this, available)
+                } else {
+                    setViewVisibility(R.id.widget_clock, View.GONE)
+                }
                 setViewVisibility(R.id.inbox_list_header_undo, if (lastUndo != null) View.VISIBLE else View.INVISIBLE)
                 if (lastUndo != null) {
                     setContentDescription(R.id.inbox_list_header_undo,
@@ -331,28 +342,34 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
         // Inbox count. Controls must retain a full label and 48dp tap target.
         private fun compactHeaderFits(
             context: Context, title: String, widthDp: Float, withUndo: Boolean = false, compact: Boolean = false,
-        ): Boolean {
+        ): Boolean = headerSpace(context, title, widthDp, "+", true, withUndo, compact) >= 0
+
+        private fun headerSpace(
+            context: Context, title: String, widthDp: Float, capture: String, showProcess: Boolean,
+            withUndo: Boolean, compact: Boolean,
+        ): Int {
             val header = LayoutInflater.from(context).inflate(R.layout.trayzero_inbox_list_header, null)
             val titleView = header.findViewById<TextView>(R.id.inbox_list_header)
             if (compact) titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, WidgetTextSize.INBOX_HEADER_SP)
             val processView = header.findViewById<TextView>(R.id.inbox_list_header_process)
             val captureView = header.findViewById<TextView>(R.id.inbox_list_capture)
             titleView.text = title
-            captureView.text = "+"
-            processView.visibility = View.VISIBLE
+            captureView.text = capture
+            if (showProcess) processView.visibility = View.VISIBLE
+            val labels = if (showProcess) listOf(titleView, processView, captureView) else listOf(titleView, captureView)
 
             val density = context.resources.displayMetrics.density
             val target = (48 * density).roundToInt()
             val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             var required = 2 * context.resources.getDimensionPixelSize(R.dimen.inbox_list_horizontal_padding)
-            for (label in listOf(titleView, processView, captureView)) {
+            for (label in labels) {
                 label.measure(unspecified, unspecified)
-                if (label.measuredHeight > target) return false
+                if (label.measuredHeight > target) return -1
                 required += if (label == titleView) {
                     (label.measuredWidth + if (withUndo) target else 0).coerceAtLeast(2 * target)
                 } else label.measuredWidth.coerceAtLeast(target)
             }
-            return required <= (widthDp * density).roundToInt()
+            return (widthDp * density).roundToInt() - required
         }
 
         private fun rowViews(context: Context, row: Row, compact: Boolean): RemoteViews =

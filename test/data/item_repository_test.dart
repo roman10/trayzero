@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
-import 'package:cleartray/data/repositories/reference_section_repository.dart';
+import 'package:cleartray/data/repositories/list_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 
 void main() {
@@ -171,6 +171,55 @@ void main() {
     await pumpEventQueue();
     expect(emissions.last, isEmpty);
     await sub.cancel();
+  });
+
+  test('watchSearchPreview ranks and filters matches before applying the limit',
+      () async {
+    final now = DateTime(2026, 5, 14);
+    Future<void> seed(
+      String id,
+      String title, {
+      ItemStatus status = ItemStatus.nextAction,
+      String? projectId,
+    }) =>
+        repo.upsert(Item(
+          id: id,
+          title: title,
+          status: status,
+          projectId: projectId,
+          createdAt: now,
+          updatedAt: now,
+        ));
+
+    await seed('a-other', 'Visit the café');
+    await seed('b-prefix', 'Café booking');
+    await seed('c-exact', 'Café');
+    await seed('d-done', 'Café', status: ItemStatus.done);
+    await seed('e-trash', 'Café', status: ItemStatus.trashed);
+    await seed(
+      'f-capture',
+      'Café',
+      status: ItemStatus.project,
+      projectId: 'project',
+    );
+
+    final preview = await repo.watchSearchPreview(
+      'cafe',
+      limit: 2,
+      matchingProjectIds: {'project'},
+    ).first;
+    expect(preview.map((i) => i.id), ['c-exact', 'b-prefix']);
+    expect(await repo.watchSearch('cafe').first, hasLength(5));
+
+    await seed('a-lookalike', 'Café!AB');
+    await seed('z-literal', 'Café!_%');
+    final literal = await repo.watchSearchPreview(
+      'cafe!_%',
+      limit: 1,
+      matchingProjectIds: {},
+    ).first;
+    expect(literal.single.id, 'z-literal');
+    expect((await repo.watchSearch('cafe!_%').first).single.id, 'z-literal');
   });
 
   test('watchSearch re-emits when a matched item is edited', () async {
@@ -631,5 +680,56 @@ void main() {
 
     await repo.upsert(item(ItemStatus.reference));
     expect(await sections.watchFilings().first, isEmpty);
+  });
+
+  test('leaving Someday drops its Someday section filing', () async {
+    final now = DateTime(2026, 12, 9);
+    Item item(ItemStatus status) => Item(
+      id: 's',
+      title: 'Learn the cello',
+      status: status,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final sections = SomedaySectionRepository(db);
+    final music = await sections.create('Music');
+    await repo.upsert(item(ItemStatus.someday));
+    await sections.file('s', music);
+
+    await repo.upsert(item(ItemStatus.someday));
+    expect(await sections.watchFilings().first, {'s': music});
+
+    // Trash keeps it, so Undo puts the item back in its section.
+    await repo.upsert(item(ItemStatus.trashed));
+    expect(await sections.watchFilings().first, {'s': music});
+
+    await repo.upsert(item(ItemStatus.nextAction));
+    expect(await sections.watchFilings().first, isEmpty);
+
+    await repo.upsert(item(ItemStatus.someday));
+    expect(await sections.watchFilings().first, isEmpty);
+    expect(await sections.watchSections().first, {'music': 'Music'});
+  });
+
+  test('Someday and Reference sections are apart', () async {
+    final now = DateTime(2026, 12, 9);
+    final someday = SomedaySectionRepository(db);
+    final reference = ReferenceSectionRepository(db);
+    await someday.create('Books');
+    await reference.create('Books');
+    await repo.upsert(Item(
+      id: 'r',
+      title: 'Reading list',
+      status: ItemStatus.reference,
+      createdAt: now,
+      updatedAt: now,
+    ));
+    await reference.file('r', 'books');
+
+    await someday.remove('books');
+
+    expect(await someday.watchSections().first, isEmpty);
+    expect(await reference.watchSections().first, {'books': 'Books'});
+    expect(await reference.watchFilings().first, {'r': 'books'});
   });
 }

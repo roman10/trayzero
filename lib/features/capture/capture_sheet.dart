@@ -149,7 +149,7 @@ class CaptureSheet extends ConsumerStatefulWidget {
 }
 
 class _CaptureSheetState extends ConsumerState<CaptureSheet> {
-  late final _HighlightingController _title;
+  late final CaptureTextController _title;
 
   /// Recognitions the user turned back into text ("Keep as text"), by
   /// [CaptureToken.key], so they stay unrecognized while typing continues.
@@ -192,7 +192,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   @override
   void initState() {
     super.initState();
-    _title = _HighlightingController(text: widget.initialText ?? '');
+    _title = CaptureTextController(text: widget.initialText ?? '');
     // Rebuild on every edit so the parse, highlights, and chips stay live.
     _title.addListener(_onTitleChanged);
     _notes = TextEditingController()..addListener(_onTitleChanged);
@@ -902,12 +902,13 @@ class _InlineNotice extends StatelessWidget {
   }
 }
 
-/// The title field's controller: draws recognized quick-capture tokens in
+/// A capture field's controller: draws recognized quick-capture tokens in
 /// the accent color so the user sees exactly which words became a date,
 /// context, or project. Falls back to plain text while an IME is composing,
-/// where span offsets would fight the composing underline.
-class _HighlightingController extends TextEditingController {
-  _HighlightingController({super.text});
+/// where span offsets would fight the composing underline. Shared by this
+/// sheet's title and the desktop toolbar's capture field.
+class CaptureTextController extends TextEditingController {
+  CaptureTextController({super.text});
 
   List<CaptureToken> _tokens = const [];
   Color _color = Colors.transparent;

@@ -1,5 +1,9 @@
 import 'package:cleartray/data/db/database.dart'
-    show ReferenceFilingRow, ReferenceSectionRow;
+    show
+        ReferenceFilingRow,
+        ReferenceSectionRow,
+        SomedayFilingRow,
+        SomedaySectionRow;
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
@@ -11,6 +15,7 @@ import 'package:cleartray/features/search/search_controller.dart'
 import 'package:cleartray/features/search/search_screen.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -442,10 +447,89 @@ void main() {
     expect(find.text('Chords gamma'), findsOneWidget);
   });
 
+  testWidgets('Someday results show their section when in one', (
+    tester,
+  ) async {
+    await env.db
+        .into(env.db.somedaySections)
+        .insert(const SomedaySectionRow(id: 'travel', name: 'Travel'));
+    await items.upsert(
+      anItem(id: 'a', title: 'Trip alpha', status: ItemStatus.someday),
+    );
+    await items.upsert(
+      anItem(id: 'b', title: 'Trip beta', status: ItemStatus.someday),
+    );
+    await env.db
+        .into(env.db.somedayFilings)
+        .insert(const SomedayFilingRow(itemId: 'a', sectionId: 'travel'));
+
+    await pumpApp(tester, const SearchScreen(), env: env);
+    await type(tester, 'trip');
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Travel'), findsOneWidget);
+    expect(find.text('No section'), findsNothing);
+    expect(find.text('Trip beta'), findsOneWidget);
+  });
+
+  testWidgets(
+    'long search builds a window of projects and reveals an item below them',
+    (tester) async {
+      final contexts = ContextRepository(env.db);
+      for (var i = 0; i < 200; i++) {
+        await projects.upsert(
+          _project(id: 'p$i', title: 'Matching project $i'),
+        );
+        await contexts.upsert(
+          GtdContext(id: 'c$i', name: 'Context $i', icon: 'home', color: 0),
+        );
+      }
+      await items.upsert(anItem(id: 'item', title: 'Matching task'));
+      final selected = ValueNotifier<String?>(null);
+      addTearDown(selected.dispose);
+      await pumpApp(
+        tester,
+        ValueListenableBuilder<String?>(
+          valueListenable: selected,
+          builder: (_, id, _) => SearchScreen(selectedItemId: id),
+        ),
+        env: env,
+      );
+      await type(tester, 'matching');
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Matching project ').evaluate().length,
+        inInclusiveRange(1, 40),
+      );
+      expect(
+        find.textContaining('Context ').evaluate().length,
+        inInclusiveRange(1, 40),
+      );
+      expect(find.byType(ItemCard), findsNothing);
+
+      selected.value = 'item';
+      await tester.pumpAndSettle();
+      expect(find.text('Matching task').hitTestable(), findsOneWidget);
+      expect(
+        find.textContaining('Matching project ').evaluate().length,
+        lessThan(40),
+      );
+      // The first project has been recycled. Down from the field must
+      // bring it back and transfer keyboard focus to it.
+      await tester.tap(find.byType(TextField));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      final first = tester.widget<ListTile>(
+        find.widgetWithText(ListTile, 'Matching project 0'),
+      );
+      expect(first.focusNode!.hasFocus, isTrue);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+  );
+
   group('project results', () {
     final group = find.byKey(const Key('search-project-results'));
-    Finder inGroup(String text) =>
-        find.descendant(of: group, matching: find.text(text));
+    Finder projectTile(String text) => find.widgetWithText(ListTile, text);
 
     testWidgets('a matching project is listed above items and opens', (
       tester,
@@ -480,7 +564,7 @@ void main() {
       await type(tester, 'WEBSITE');
 
       expect(find.text('PROJECTS'), findsOneWidget);
-      expect(inGroup('Launch website'), findsOneWidget);
+      expect(projectTile('Launch website'), findsOneWidget);
       expect(find.text('Website copy'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('Launch website')).dy,
@@ -509,10 +593,10 @@ void main() {
       expect(find.textContaining('No results'), findsNothing);
       // Active first; an inactive project names its status.
       expect(
-        tester.getTopLeft(inGroup('Garage shelves')).dy,
-        lessThan(tester.getTopLeft(inGroup('Old garage sale')).dy),
+        tester.getTopLeft(projectTile('Garage shelves')).dy,
+        lessThan(tester.getTopLeft(projectTile('Old garage sale')).dy),
       );
-      expect(inGroup('Dropped'), findsOneWidget);
+      expect(projectTile('Dropped'), findsOneWidget);
       expect(find.byType(ItemCard), findsNothing);
     });
 
@@ -534,7 +618,7 @@ void main() {
       expect(group, findsNothing);
 
       await type(tester, 'gard');
-      expect(inGroup('Garden'), findsOneWidget);
+      expect(projectTile('Garden'), findsOneWidget);
     });
 
     testWidgets('the Area filter applies; a project filter hides the group', (
@@ -554,15 +638,15 @@ void main() {
       await pumpApp(tester, const SearchScreen(), env: env);
       await type(tester, 'website');
       // Same-named projects are told apart by Area.
-      expect(inGroup('Website · School'), findsOneWidget);
-      expect(inGroup('Website · Home'), findsOneWidget);
+      expect(projectTile('Website · School'), findsOneWidget);
+      expect(projectTile('Website · Home'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('search-filter-area')));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, 'Home'));
       await tester.pumpAndSettle();
-      expect(inGroup('Website · Home'), findsOneWidget);
-      expect(inGroup('Website · School'), findsNothing);
+      expect(projectTile('Website · Home'), findsOneWidget);
+      expect(projectTile('Website · School'), findsNothing);
 
       await tester.tap(find.byKey(const Key('search-filter-area')));
       await tester.pumpAndSettle();

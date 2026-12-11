@@ -14,6 +14,7 @@ import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/domain/recurrence/successor_id.dart';
 import 'package:cleartray/features/engage/engage_screen.dart';
 import 'package:cleartray/features/inbox/inbox_screen.dart';
 import 'package:cleartray/features/settings/settings_controller.dart';
@@ -146,7 +147,6 @@ void main() {
         items: items,
         scheduler: scheduler,
         clock: clock,
-        ids: FixedIdGenerator(['next-1']),
         saveItem: SaveItem(items: items, scheduler: scheduler, clock: clock),
       );
       await completeItem('water-plants');
@@ -161,7 +161,7 @@ void main() {
       final next =
           active.where((i) => i.title == 'Water the plants').toList();
       expect(next.length, 1);
-      expect(next.first.id, 'next-1');
+      expect(next.first.id, recurrenceSuccessorId('water-plants'));
       expect(next.first.dueAt, isNull);
       expect(next.first.deferUntil, now.add(const Duration(days: 7)));
       expect(next.first.recurrence, Recurrence.weekly);

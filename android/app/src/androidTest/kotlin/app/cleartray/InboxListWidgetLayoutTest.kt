@@ -11,6 +11,7 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextClock
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.Locale
@@ -34,9 +35,10 @@ class InboxListWidgetLayoutTest {
     private fun render(
         context: Context, width: Int, items: List<InboxListWidgetProvider.Row> = rows,
         height: Int = 180, lastUndo: InboxListActions.Feedback? = null, compact: Boolean = false,
+        clock: Boolean = false,
     ): View {
         val views = InboxListWidgetProvider.views(context, items, items.size,
-            SizeF(width.toFloat(), height.toFloat()), lastUndo, compact)
+            SizeF(width.toFloat(), height.toFloat()), lastUndo, compact, clock)
         val widget = views.apply(context, FrameLayout(context))
         val density = context.resources.displayMetrics.density
         fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * density).roundToInt(), View.MeasureSpec.EXACTLY)
@@ -46,6 +48,44 @@ class InboxListWidgetLayoutTest {
     }
 
     private fun bounds(view: View) = android.graphics.Rect().also { assertTrue(view.getGlobalVisibleRect(it)) }
+
+    @Test fun clockFitsWideHeadersWithoutTakingRowsOrActions() = instrumentation.runOnMainSync {
+        val context = contextFor(Locale.US, 1f)
+        for (width in listOf(216, 320)) {
+            val original = render(context, width, height = 250, compact = true)
+            val enabled = render(context, width, height = 250, compact = true, clock = true)
+            val readout = enabled.findViewById<TextClock>(R.id.widget_clock)
+            if (width == 320) {
+                assertEquals(View.VISIBLE, readout.visibility)
+                assertTrue(readout.format12Hour.contains(" · "))
+                assertTrue(readout.format24Hour.contains(" · "))
+                assertFalse(android.graphics.Rect.intersects(bounds(readout),
+                    bounds(enabled.findViewById(R.id.inbox_list_capture))))
+            }
+            assertEquals(original.findViewById<LinearLayout>(R.id.inbox_list_rows).childCount,
+                enabled.findViewById<LinearLayout>(R.id.inbox_list_rows).childCount)
+            for (id in listOf(R.id.inbox_list_capture, R.id.inbox_list_header_process, R.id.inbox_list_process)) {
+                assertEquals(boundsOrHidden(original.findViewById(id)), boundsOrHidden(enabled.findViewById(id)))
+            }
+        }
+    }
+
+    private fun boundsOrHidden(view: View) = if (view.visibility == View.VISIBLE) bounds(view) else null
+
+    @Test fun countClockCanBeEnabledAndRemovedFromAnExistingView() = instrumentation.runOnMainSync {
+        val context = contextFor(Locale.US, 1f)
+        val provider = CleartrayInboxWidgetProvider()
+        val off = provider.views(context, 3, wide = false)
+        val on = provider.views(context, 3, wide = false, clockWidth = 240f)
+        val widget = off.apply(context, FrameLayout(context))
+        val clock = widget.findViewById<TextClock>(R.id.widget_clock)
+        assertEquals(View.GONE, clock.visibility)
+        on.reapply(context, widget)
+        assertEquals(View.VISIBLE, clock.visibility)
+        assertTrue(clock.format24Hour.contains(" · "))
+        off.reapply(context, widget)
+        assertEquals(View.GONE, clock.visibility)
+    }
 
     @Test fun compactTextShowsAnExtraRowAndKeepsTheFooter() = instrumentation.runOnMainSync {
         val context = contextFor(Locale.US, 1f)

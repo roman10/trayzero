@@ -35,6 +35,27 @@ Tag? findTagByName(Iterable<Tag> tags, String name) {
   return null;
 }
 
+/// Which [tags] to merge away, mapped to the id of the tag each one merges
+/// into: tags whose names are equal ignoring case ([tagKey]). Two synced
+/// devices can each create a tag offline (ADR 0020). The lowest id survives
+/// so every device picks the same one.
+Map<String, String> planDuplicateTagMerge(Iterable<Tag> tags) {
+  final groups = <String, List<Tag>>{};
+  for (final t in tags) {
+    final key = tagKey(t.name);
+    if (key.isNotEmpty) (groups[key] ??= []).add(t);
+  }
+  final merges = <String, String>{};
+  for (final group in groups.values) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => a.id.compareTo(b.id));
+    for (final t in group.skip(1)) {
+      merges[t.id] = group.first.id;
+    }
+  }
+  return merges;
+}
+
 /// Alphabetical, ignoring case; the order of every tag list and chip row.
 List<Tag> sortTags(Iterable<Tag> tags) => [...tags]
   ..sort((a, b) {

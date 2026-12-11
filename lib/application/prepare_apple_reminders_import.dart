@@ -40,12 +40,13 @@ class PrepareAppleRemindersImport {
         'List: ${list.title}',
         if (list.account.isNotEmpty) 'Account: ${list.account}',
       ];
+      final warnings = <ImportWarning, int>{};
       DateTime? date(String? raw, String label) {
         if (raw == null || raw.isEmpty) return null;
         final parsed = parseAbsoluteDate(raw);
         if (parsed == null) {
           notes.add('$label: $raw');
-          builder.warn(ImportWarning.unparsedDate);
+          warnings.tally(ImportWarning.unparsedDate);
         }
         return parsed;
       }
@@ -58,11 +59,11 @@ class PrepareAppleRemindersImport {
         repeat = rule == null ? null : _parseRepeat(rule, due ?? start);
         if (repeat == null) {
           notes.add('Repeats: ${reminder.recurrenceRules.join(' / ')}');
-          builder.warn(ImportWarning.repeatInNotes);
+          warnings.tally(ImportWarning.repeatInNotes);
         }
       }
       if (reminder.hasAlarms || reminder.priority != 0) {
-        builder.warn(ImportWarning.notImported);
+        warnings.tally(ImportWarning.notImported);
       }
       final status = specialListStatus(list.title);
       builder.add(
@@ -75,6 +76,7 @@ class PrepareAppleRemindersImport {
           dueIsDateOnly: reminder.dueIsDateOnly,
           deferUntil: start,
           repeat: repeat,
+          warnings: warnings,
         ),
       );
     }

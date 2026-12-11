@@ -4,11 +4,23 @@ import ImageIO
 import UniformTypeIdentifiers
 
 class MainFlutterWindow: NSWindow {
-  // Retained so the menu-label handler stays registered.
+  // Retained so its handler stays registered.
   private var desktopCommands: FlutterMethodChannel?
   private var imageChannel: FlutterMethodChannel?
+  private var syncFolderGrants: SyncFolderGrants?
+  private var lanDiscovery: LanDiscoveryChannel?
+  private var bluetoothSync: BluetoothSyncChannel?
+  private var assistantSetup: AssistantSetupChannel?
+  /// The menu-bar icon and global capture shortcut (ADR 0024).
+  private(set) var quickCapture: QuickCaptureController?
 
   override func awakeFromNib() {
+    // Before the engine opens the database: may hand off to a running copy
+    // and exit, or mark this as a windowless launch for an AI assistant.
+    let assistant = AssistantHost.shared
+    assistant.prepareLaunch()
+    if assistant.isBackgroundLaunch { alphaValue = 0 }
+
     // Single-window app: drop the View menu's "Show Tab Bar"/"Show All Tabs".
     NSWindow.allowsAutomaticWindowTabbing = false
     tabbingMode = .disallowed
@@ -24,12 +36,16 @@ class MainFlutterWindow: NSWindow {
       name: "app.trayzero/desktop_commands",
       binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
-      guard call.method == "setLabels", let labels = call.arguments as? [String: String] else {
+      switch call.method {
+      case "closeWindow":
+        self?.performClose(nil)
+        result(nil)
+      case "showWindow":
+        self?.showIfHidden()
+        result(nil)
+      default:
         result(FlutterMethodNotImplemented)
-        return
       }
-      self?.updateMenuLabels(labels, in: NSApp.mainMenu)
-      result(nil)
     }
     desktopCommands = channel
 
@@ -52,18 +68,34 @@ class MainFlutterWindow: NSWindow {
     }
     imageChannel = images
 
+    syncFolderGrants = SyncFolderGrants(
+      messenger: flutterViewController.engine.binaryMessenger)
+
+    lanDiscovery = LanDiscoveryChannel(messenger: flutterViewController.engine.binaryMessenger)
+    bluetoothSync = BluetoothSyncChannel(messenger: flutterViewController.engine.binaryMessenger)
+    assistantSetup = AssistantSetupChannel(messenger: flutterViewController.engine.binaryMessenger)
+    quickCapture = QuickCaptureController(messenger: flutterViewController.engine.binaryMessenger)
+    assistant.attach(messenger: flutterViewController.engine.binaryMessenger, window: self)
+    AppUpdater.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
+
     super.awakeFromNib()
     contentMinSize = NSSize(width: 480, height: 430)
     center()
     setFrameAutosaveName("TrayzeroMainWindow")
+    // The engine starts when its view first appears, which a hidden launch
+    // never does; start it here.
+    if assistant.isBackgroundLaunch {
+      flutterViewController.engine.run(withEntrypoint: nil)
+    }
   }
 
-  private func updateMenuLabels(_ labels: [String: String], in menu: NSMenu?) {
-    for item in menu?.items ?? [] {
-      if let label = labels[item.identifier?.rawValue ?? ""] {
-        item.title = label
-      }
-      updateMenuLabels(labels, in: item.submenu)
+  /// Brings back a window that closing it hid (ADR 0024), or that a
+  /// background launch never showed (ADR 0023).
+  func showIfHidden() {
+    if AssistantHost.shared.isInBackgroundMode {
+      AssistantHost.shared.showWindow()
+    } else if !isVisible && !isMiniaturized {
+      makeKeyAndOrderFront(nil)
     }
   }
 }

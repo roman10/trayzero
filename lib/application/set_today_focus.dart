@@ -15,12 +15,19 @@ final class SetTodayFocus {
   }) async {
     final now = clock.now();
     final previous = {for (final i in targets) i.id: i.focusedAt};
+    // A fresh star joins the end of Today (ADR 0021); removing one keeps its
+    // place unread, so Undo puts it back where it was.
     await items.setFocusedAt({
       for (final id in previous.keys) id: focused ? now : null,
-    });
+    }, resetRank: focused);
     return previous;
   }
 
   Future<void> restore(Map<String, DateTime?> previous) =>
       items.setFocusedAt(previous);
+
+  /// Saves the user's manual Today order (ADR 0021): [orderedIds] is the
+  /// whole Today list, first to last.
+  Future<void> reorder(List<String> orderedIds) =>
+      items.setFocusRanks(orderedIds);
 }

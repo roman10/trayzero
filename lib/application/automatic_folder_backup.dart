@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 
-import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +9,7 @@ import '../core/clock.dart';
 import '../core/folder_backup.dart';
 import '../data/providers.dart';
 import 'backup_service.dart';
+import 'sync/sync_providers.dart';
 
 class FolderBackupState {
   const FolderBackupState({
@@ -28,15 +28,19 @@ const _verifyInterval = Duration(hours: 12);
 
 /// Serializes configuration and writes. Only committed portable content is
 /// observed; native calendar bookkeeping and appearance never trigger exports.
+Future<bool> _heldNowhere(String handle) async => false;
+
 class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
   AutomaticFolderBackup({
     required FolderBackupPreferences preferences,
     required FolderBackupFiles files,
-    required Future<Map<String, Object?>> Function() export,
+    required Future<PendingBackup> Function() export,
     required Stream<void> changes,
     required Clock clock,
     SnapshotEncoder encode = encodeSnapshotInBackground,
+    Future<bool> Function(String handle) heldElsewhere = _heldNowhere,
   }) : _preferences = preferences,
+       _heldElsewhere = heldElsewhere,
        _files = files,
        _export = export,
        _encode = encode,
@@ -47,9 +51,13 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
 
   final FolderBackupPreferences _preferences;
   final FolderBackupFiles _files;
-  final Future<Map<String, Object?>> Function() _export;
+  final Future<PendingBackup> Function() _export;
   final SnapshotEncoder _encode;
   final Clock _clock;
+
+  /// Whether something else, device sync, still reaches the folder with
+  /// handle through the same grant, so giving up backups must keep it.
+  final Future<bool> Function(String handle) _heldElsewhere;
   late final StreamSubscription<void> _subscription;
   Future<void> _tail = Future.value();
   void Function()? _cancelDebounce;
@@ -111,6 +119,7 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
 
   Future<void> _release(BackupFolder folder) async {
     try {
+      if (await _heldElsewhere(folder.handle)) return;
       await _files.releaseFolder(folder);
     } catch (_) {
       // Retiring an obsolete grant must not undo a saved folder selection.
@@ -190,9 +199,9 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
     if (!settings.enabled || folder == null) return;
     final revision = _revision;
     // Every write to the backed-up tables bumps the revision, so an unchanged
-    // revision means the folder still matches. Skip the full export (which
-    // reads every attachment) on routine resume/pause, but still re-check at
-    // least every verification interval to keep the health record fresh.
+    // revision means the folder still matches. Skip the export on routine
+    // resume/pause, but still re-check at least every verification interval
+    // to keep the health record fresh.
     final healthy = settings.lastHealthy;
     if (!force &&
         _checkedRevision == revision &&
@@ -202,8 +211,8 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
     }
     _checkedRevision = null;
     final snapshot = await _export();
-    // Encoding and hashing a snapshot with base64 media is heavy; keep it off
-    // the UI isolate.
+    // Hashing, reading attachment files and encoding happen off the UI
+    // isolate; unchanged content reads no attachment bytes at all.
     final known = force ? null : settings.fingerprint;
     final encoded = await _encode(snapshot, known);
     final fingerprint = encoded.fingerprint;
@@ -263,38 +272,36 @@ class AutomaticFolderBackup extends StateNotifier<FolderBackupState> {
 
 typedef EncodedSnapshot = ({String fingerprint, String? json});
 typedef SnapshotEncoder =
-    Future<EncodedSnapshot> Function(
-      Map<String, Object?> snapshot,
-      String? known,
-    );
+    Future<EncodedSnapshot> Function(PendingBackup snapshot, String? known);
 
 /// [encodeSnapshot] on a background isolate. Top-level so the isolate
-/// closure captures only its arguments, never the controller.
+/// closure captures only its arguments, never the controller. Only the
+/// snapshot's metadata is copied to the isolate; attachment files are read
+/// there, so their bytes never reach the UI isolate.
 Future<EncodedSnapshot> encodeSnapshotInBackground(
-  Map<String, Object?> snapshot,
+  PendingBackup snapshot,
   String? known,
 ) => Isolate.run(() => encodeSnapshot(snapshot, known));
 
-/// Sorts [snapshot]'s lists by id in place, fingerprints its content (without
-/// the export timestamp, so timestamp churn alone is not an edit) and encodes
-/// it, unless the fingerprint equals [known].
-EncodedSnapshot encodeSnapshot(
-  Map<String, Object?> snapshot,
+/// Sorts [snapshot]'s lists by id in place and fingerprints its content
+/// without reading attachment bytes ([PendingBackup.fingerprint]). Only when
+/// the fingerprint differs from [known] are the attachment files read and
+/// the complete backup encoded.
+///
+/// The fingerprint is compared only with the one this controller stored
+/// after its last write; a fingerprint stored by an older app version (which
+/// hashed attachment bytes) mismatches once and costs one extra snapshot.
+Future<EncodedSnapshot> encodeSnapshot(
+  PendingBackup snapshot,
   String? known,
-) {
-  // Export order is immaterial; timestamp changes alone aren't user edits.
-  final content = Map<String, Object?>.of(snapshot)..remove('exportedAt');
-  for (final value in content.values.whereType<List>()) {
-    value.sort(
-      (a, b) =>
-          (a as Map)['id'].toString().compareTo((b as Map)['id'].toString()),
-    );
-  }
-  final fingerprint = sha256
-      .convert(utf8.encode(jsonEncode(content)))
-      .toString();
+) async {
+  snapshot.sortById();
+  final fingerprint = await snapshot.fingerprint();
   if (fingerprint == known) return (fingerprint: fingerprint, json: null);
-  return (fingerprint: fingerprint, json: jsonEncode(snapshot));
+  return (
+    fingerprint: fingerprint,
+    json: jsonEncode(await snapshot.complete()),
+  );
 }
 
 final automaticFolderBackupProvider =
@@ -303,7 +310,7 @@ final automaticFolderBackupProvider =
       return AutomaticFolderBackup(
         preferences: ref.watch(folderBackupPreferencesProvider),
         files: ref.watch(folderBackupFilesProvider),
-        export: () => ref.read(backupServiceProvider).export(),
+        export: () => ref.read(backupServiceProvider).exportPending(),
         changes: db
             .tableUpdates(
               TableUpdateQuery.onAllTables([
@@ -319,10 +326,13 @@ final automaticFolderBackupProvider =
                 db.itemTags,
                 db.referenceSections,
                 db.referenceFilings,
+                db.somedaySections,
+                db.somedayFilings,
               ]),
             )
             .map((_) {}),
         clock: ref.watch(clockProvider),
+        heldElsewhere: ref.watch(syncHoldsFolderProvider),
       );
     });
 

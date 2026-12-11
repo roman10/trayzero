@@ -22,6 +22,14 @@
     <!-- Speech-to-text in capture + voice-memo attachments -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <!-- Receive Bonjour packets during bounded Wi-Fi sync discovery on older Android. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <!-- Pulled in transitively (play-services-measurement, via a dependency),
          not by RevenueCat or any feature we use. Removed so Play does not
          require an Advertising ID declaration — the app shows no ads and reads
@@ -35,6 +43,11 @@
          Play rejects it for infrequent/optional photo use. CAMERA is
          still needed for the in-app "take a photo" action chip. -->
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- The camera plugin (also scanning a sync key's QR code, ADR 0020) adds
+         legacy storage write access for Android 9 and below. The app writes
+         only to its own storage, so it is removed. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        tools:node="remove"/>
     <!-- System calendar sync (opt-in feature) -->
     <uses-permission android:name="android.permission.READ_CALENDAR"/>
     <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
@@ -94,6 +107,7 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="trayzero.app" android:path="/s"/>
+                <data android:path="/pair"/>
             </intent-filter>
         </activity>
 

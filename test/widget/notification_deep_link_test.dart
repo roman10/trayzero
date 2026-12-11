@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cleartray/app/app_links.dart';
 import 'package:cleartray/app/router.dart';
 import 'package:cleartray/app/theme.dart';
@@ -60,7 +62,7 @@ void main() {
     String location,
   ) async {
     final container = await mountApp(tester);
-    openDeepLink(container.read(routerProvider), location);
+    unawaited(openDeepLink(container.read(routerProvider), location));
     await tester.pumpAndSettle();
   }
 
@@ -248,11 +250,11 @@ void main() {
       router.go('/do');
       await tester.pumpAndSettle();
 
-      openDeepLink(router, '/review/weekly');
+      unawaited(openDeepLink(router, '/review/weekly'));
       await tester.pumpAndSettle();
       expect(find.byType(WeeklyReviewScreen), findsOneWidget);
 
-      openDeepLink(router, '/review/weekly');
+      unawaited(openDeepLink(router, '/review/weekly'));
       await tester.pumpAndSettle();
       expect(find.byType(WeeklyReviewScreen), findsOneWidget);
 

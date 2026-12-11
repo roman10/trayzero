@@ -89,4 +89,33 @@ void main() {
   test('latest returns null when no reviews exist', () async {
     expect(await repo.latest(), isNull);
   });
+
+  test('watchLatestCompletedWeekly ignores open and daily reviews', () async {
+    expect(await repo.watchLatestCompletedWeekly().first, isNull);
+    await repo.insert(
+      log(
+        'older',
+        startedAt: DateTime(2026, 5, 1, 9),
+        completedAt: DateTime(2026, 5, 1, 10),
+      ),
+    );
+    await repo.insert(
+      log(
+        'finished',
+        startedAt: DateTime(2026, 5, 8, 9),
+        completedAt: DateTime(2026, 5, 8, 10),
+      ),
+    );
+    await repo.insert(log('open', startedAt: DateTime(2026, 5, 14, 9)));
+    await repo.insert(
+      log(
+        'daily',
+        type: ReviewType.daily,
+        startedAt: DateTime(2026, 5, 14, 8),
+        completedAt: DateTime(2026, 5, 14, 8, 5),
+      ),
+    );
+    expect((await repo.watchLatestCompletedWeekly().first)?.id, 'finished');
+    expect((await repo.watchLatestCompletedDaily().first)?.id, 'daily');
+  });
 }

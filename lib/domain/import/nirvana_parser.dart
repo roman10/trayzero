@@ -60,6 +60,7 @@ ImportPlan parseNirvana(String text) {
       continue;
     }
     final notes = <String?>[r['note']];
+    final warnings = <ImportWarning, int>{};
     final parentRef = (r['parentid'] ?? r['parent'] ?? r['project'] ?? '')
         .trim();
     final container = parentRef.isEmpty
@@ -71,7 +72,7 @@ ImportPlan parseNirvana(String text) {
       if (container.isReferenceList) {
         status = ItemStatus.reference;
         notes.add('List: ${container.name}');
-        builder.warn(ImportWarning.sectionsInNotes);
+        warnings.tally(ImportWarning.sectionsInNotes);
       } else if (status != ItemStatus.inbox) {
         project = builder.project(
           container.name,
@@ -93,7 +94,7 @@ ImportPlan parseNirvana(String text) {
       final d = parseAbsoluteDate(raw);
       if (d == null) {
         notes.add('$key: $raw');
-        builder.warn(ImportWarning.unparsedDate);
+        warnings.tally(ImportWarning.unparsedDate);
       }
       return d;
     }
@@ -104,9 +105,10 @@ ImportPlan parseNirvana(String text) {
     final recurring = (r['recurring'] ?? '').trim();
     if (recurring.isNotEmpty && recurring != '0') {
       final parsed = _recurring(recurring);
-      if (parsed == null || (dueAt == null && parsed.next == null && deferUntil == null)) {
+      if (parsed == null ||
+          (dueAt == null && parsed.next == null && deferUntil == null)) {
         notes.add('Repeats: $recurring');
-        builder.warn(ImportWarning.repeatInNotes);
+        warnings.tally(ImportWarning.repeatInNotes);
       } else {
         repeat = parsed.repeat;
         if (dueAt == null) deferUntil ??= parsed.next;
@@ -133,6 +135,7 @@ ImportPlan parseNirvana(String text) {
         energy: _energy(r['energy']),
         timeEstimateMinutes: parseMinutes(r['etime'] ?? ''),
         repeat: repeat,
+        warnings: warnings,
       ),
     );
   }
@@ -210,7 +213,10 @@ enum _State {
 }
 
 _State _state(String? raw) {
-  final v = (raw ?? '').trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+  final v = (raw ?? '').trim().toLowerCase().replaceAll(
+    RegExp(r'[^a-z0-9]'),
+    '',
+  );
   return switch (v) {
     '0' || 'inbox' => _State.inbox,
     '2' || 'waiting' || 'waitingfor' => _State.waiting,
@@ -226,22 +232,20 @@ _State _state(String? raw) {
 }
 
 /// Completed / cancelled / deleted carry a timestamp or flag when set.
-bool _closed(Map<String, String> r) => ['completed', 'cancelled', 'deleted']
-    .any((k) {
+bool _closed(Map<String, String> r) =>
+    ['completed', 'cancelled', 'deleted'].any((k) {
       final v = (r[k] ?? '').trim().toLowerCase();
       return v.isNotEmpty && v != '0' && v != 'false' && v != 'no';
     });
 
-Energy? _energy(String? raw) =>
-    switch ((raw ?? '').trim().toLowerCase()) {
-      '1' || 'low' => Energy.low,
-      '2' || 'med' || 'medium' => Energy.medium,
-      '3' || 'high' => Energy.high,
-      _ => null,
-    };
+Energy? _energy(String? raw) => switch ((raw ?? '').trim().toLowerCase()) {
+  '1' || 'low' => Energy.low,
+  '2' || 'med' || 'medium' => Energy.medium,
+  '3' || 'high' => Energy.high,
+  _ => null,
+};
 
-bool _looksLikeId(String s) =>
-    RegExp(r'^[0-9a-fA-F-]{16,}$').hasMatch(s);
+bool _looksLikeId(String s) => RegExp(r'^[0-9a-fA-F-]{16,}$').hasMatch(s);
 
 /// Nirvana's recurring JSON:
 /// `{"freq":"weekly","interval":1,"nextdate":"20120807",…}`.

@@ -5,13 +5,16 @@ import '../../application/manage_tags.dart';
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/tags.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
 import '../common/adaptive_sheet.dart';
+import '../common/desktop_readable_width.dart';
 import '../common/error_view.dart';
 import '../common/fab_clearance.dart';
 import '../common/tag_picker.dart';
 import '../settings/settings_tiles.dart';
+import '../shell/desktop_toolbar.dart' show DesktopShellScope, ShellAppBar;
 
 /// More → Organization → Tags & people (ADR 0010): rename, merge (by renaming
 /// onto an existing name), delete, and mark tags as people.
@@ -23,13 +26,28 @@ class TagsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final tags = ref.watch(tagsProvider);
     final counts = ref.watch(tagOpenCountsProvider).valueOrNull ?? const {};
+    // Beside the desktop sidebar, adding is in the page's bar, as on the
+    // other pages, rather than a button floating over the list.
+    final addInBar = isDesktop && DesktopShellScope.isActive(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.tagsAndPeopleLabel)),
-      floatingActionButton: AdaptiveExtendedFab(
-        onPressed: () => _editTag(context, ref),
-        icon: const Icon(Icons.add),
-        label: l10n.newTag,
-      ),
+      appBar: AppBar(
+        title: Text(l10n.tagsAndPeopleLabel),
+        actions: [
+          if (addInBar)
+            TextButton.icon(
+              onPressed: () => _editTag(context, ref),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(l10n.newTag),
+            ),
+        ],
+      ).inShell(context),
+      floatingActionButton: addInBar
+          ? null
+          : AdaptiveExtendedFab(
+              onPressed: () => _editTag(context, ref),
+              icon: const Icon(Icons.add),
+              label: l10n.newTag,
+            ),
       body: tags.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, st) => ErrorView(
@@ -46,22 +64,24 @@ class TagsScreen extends ConsumerWidget {
               ),
             );
           }
-          return ListView(
-            padding: EdgeInsets.only(top: 8, bottom: fabClearance(context)),
-            children: [
-              SettingsGroup(
-                children: [
-                  for (final t in list)
-                    SettingsRow(
-                      icon: tagIcon(t),
-                      title: t.name,
-                      subtitle: l10n.tagOpenItems(counts[t.id] ?? 0),
-                      chevron: false,
-                      onTap: () => _editTag(context, ref, existing: t),
-                    ),
-                ],
-              ),
-            ],
+          return DesktopReadableWidth(
+            child: ListView(
+              padding: EdgeInsets.only(top: 8, bottom: fabClearance(context)),
+              children: [
+                SettingsGroup(
+                  children: [
+                    for (final t in list)
+                      SettingsRow(
+                        icon: tagIcon(t),
+                        title: t.name,
+                        subtitle: l10n.tagOpenItems(counts[t.id] ?? 0),
+                        chevron: false,
+                        onTap: () => _editTag(context, ref, existing: t),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -159,6 +179,7 @@ class _TagSheetState extends State<_TagSheet> {
               onChanged: (_) => setState(() {}),
             ),
             SwitchListTile(
+              dense: isDesktop,
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.person_outline),
               title: Text(l10n.tagPersonSwitch),

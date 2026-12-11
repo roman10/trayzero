@@ -148,6 +148,38 @@ void main() {
     expect(await repo.getForItem('item-1'), isEmpty);
   });
 
+  test('delete keeps a file another attachment shares', () async {
+    final a = await repo.attach(
+        itemId: 'item-1',
+        kind: AttachmentKind.file,
+        source: makeSource('a.txt', 'data'));
+    // Device sync stores equal files once.
+    await db.customStatement(
+      'INSERT INTO attachments (id, item_id, kind, path, created_at) '
+      "VALUES ('twin', 'item-2', 'file', '${a.path}', 0)",
+    );
+    await repo.delete(a);
+    expect(File(p.join(docsDir.path, a.path)).existsSync(), isTrue);
+  });
+
+  test('upsertAll clears the hashes device sync took of the old file',
+      () async {
+    final a = await repo.attach(
+        itemId: 'item-1',
+        kind: AttachmentKind.file,
+        source: makeSource('a.txt', 'data'));
+    await db.customStatement(
+      "UPDATE attachments SET content_hash = 'h', file_extension = '.txt', "
+      "local_hash = 'h'",
+    );
+    await repo.upsertAll([a]);
+    final row = await db.select(db.attachments).getSingle();
+    expect(
+      (row.contentHash, row.fileExtension, row.localHash),
+      (null, null, null),
+    );
+  });
+
   test('delete tolerates an already-missing file', () async {
     final a = await repo.attach(
         itemId: 'item-1',

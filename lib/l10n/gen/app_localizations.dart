@@ -529,7 +529,7 @@ abstract class AppLocalizations {
   /// **'@computer'**
   String get seedContextComputer;
 
-  /// Default GTD context: errands. Keep the leading @.
+  /// Default GTD context for tasks you can do while out and about, such as buying groceries, picking up a prescription, or dropping off a parcel. Keep the leading @.
   ///
   /// In en, this message translates to:
   /// **'@errands'**
@@ -592,8 +592,14 @@ abstract class AppLocalizations {
   /// Header in the inbox list showing how many items are waiting to be clarified.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =0{No items to clarify} =1{1 item to clarify} other{{count} items to clarify}}'**
+  /// **'{count, plural, =0{No items to clarify} =1{{count} item to clarify} other{{count} items to clarify}}'**
   String inboxItemsToClarify(int count);
+
+  /// Desktop Inbox (the Clarify workbench): menu entry on an inbox row that opens the item in the full item editor, beside the inbox, for fields Clarify does not offer (attachments, tags, repeat).
+  ///
+  /// In en, this message translates to:
+  /// **'Edit all details'**
+  String get inboxEditAllDetails;
 
   /// No description provided for @processInbox.
   ///
@@ -604,7 +610,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteItemsConfirmTitle.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Delete 1 item?} other{Delete {count} items?}}'**
+  /// **'{count, plural, =1{Delete {count} item?} other{Delete {count} items?}}'**
   String deleteItemsConfirmTitle(int count);
 
   /// No description provided for @deleteItemsConfirmBody.
@@ -616,31 +622,31 @@ abstract class AppLocalizations {
   /// No description provided for @deletedItemsSnackbar.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Deleted 1 item.} other{Deleted {count} items.}}'**
+  /// **'{count, plural, =1{Deleted {count} item.} other{Deleted {count} items.}}'**
   String deletedItemsSnackbar(int count);
 
   /// No description provided for @completedItemsSnackbar.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Completed 1 item.} other{Completed {count} items.}}'**
+  /// **'{count, plural, =1{Completed {count} item.} other{Completed {count} items.}}'**
   String completedItemsSnackbar(int count);
 
   /// No description provided for @filedItemsSnackbar.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Filed 1 into the project.} other{Filed {count} into the project.}}'**
+  /// **'{count, plural, =1{Filed {count} into the project.} other{Filed {count} into the project.}}'**
   String filedItemsSnackbar(int count);
 
   /// Inbox bulk action: the selected items now belong to a project but are still inbox items awaiting clarification.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Linked 1 to the project. It stays in Inbox to clarify.} other{Linked {count} to the project. They stay in Inbox to clarify.}}'**
+  /// **'{count, plural, =1{Linked {count} to the project. It stays in Inbox to clarify.} other{Linked {count} to the project. They stay in Inbox to clarify.}}'**
   String linkedInboxItemsSnackbar(int count);
 
   /// No description provided for @movedItemsSnackbar.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Moved 1 to {destination}.} other{Moved {count} to {destination}.}}'**
+  /// **'{count, plural, =1{Moved {count} to {destination}.} other{Moved {count} to {destination}.}}'**
   String movedItemsSnackbar(int count, String destination);
 
   /// No description provided for @selectionCountTitle.
@@ -666,6 +672,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'What\'s on your mind?'**
   String get captureHint;
+
+  /// Desktop toolbar: label and placeholder of the always-visible capture field. Enter adds what is typed to the Inbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture to Inbox'**
+  String get captureToInbox;
 
   /// No description provided for @captureNotesHint.
   ///
@@ -943,6 +955,72 @@ abstract class AppLocalizations {
   /// **'Edit title and notes'**
   String get processEditCaptured;
 
+  /// Desktop one-screen Clarify: heading over the outcomes for an item that needs no action (Reference, Someday / Maybe, Trash).
+  ///
+  /// In en, this message translates to:
+  /// **'Not actionable'**
+  String get clarifyNotActionable;
+
+  /// Desktop one-screen Clarify: heading over the GTD questions, asked in order, each shown beside the outcome a yes leads to.
+  ///
+  /// In en, this message translates to:
+  /// **'Actionable: the first question you answer yes to'**
+  String get clarifyActionableLadder;
+
+  /// Desktop one-screen Clarify: question whose yes makes the item a Project.
+  ///
+  /// In en, this message translates to:
+  /// **'Does it need more than one step?'**
+  String get clarifyMultiStepQuestion;
+
+  /// Desktop one-screen Clarify: question whose yes puts the item on the Calendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Does it belong to a specific day?'**
+  String get clarifyDayQuestion;
+
+  /// Desktop one-screen Clarify: outcome for an action that takes under two minutes; it completes the item.
+  ///
+  /// In en, this message translates to:
+  /// **'Do it now'**
+  String get clarifyDoItNow;
+
+  /// Desktop one-screen Clarify: outcome and button that file the item as Reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep as reference'**
+  String get clarifyKeepAsReference;
+
+  /// Desktop one-screen Clarify: button that files the item as Waiting for once the person is named.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Waiting for'**
+  String get clarifyFileWaiting;
+
+  /// Desktop one-screen Clarify: when an inbox item was captured, with a localized date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Captured {date}'**
+  String clarifyCapturedOn(String date);
+
+  /// Desktop one-screen Clarify: label beside the J and K keys, which move to another inbox item without filing this one.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip to another item'**
+  String get clarifyMoveHint;
+
+  /// Desktop list status bar: label beside the J and K keys, which move the selection to the next or previous item and show it in the inspector.
+  ///
+  /// In en, this message translates to:
+  /// **'Move'**
+  String get listKeysMoveHint;
+
+  /// Name of the space bar, shown on a small key cap in the desktop list status bar (Space completes the selected item).
+  ///
+  /// In en, this message translates to:
+  /// **'Space'**
+  String get keySpace;
+
   /// No description provided for @engageTitle.
   ///
   /// In en, this message translates to:
@@ -952,7 +1030,7 @@ abstract class AppLocalizations {
   /// Number of next actions whose start dates are in the future.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 upcoming action} other{{count} upcoming actions}}'**
+  /// **'{count, plural, =1{{count} upcoming action} other{{count} upcoming actions}}'**
   String engageUpcomingCount(int count);
 
   /// Earliest future start date and optional time for next actions.
@@ -1063,6 +1141,54 @@ abstract class AppLocalizations {
   /// **'Any energy'**
   String get filterAnyEnergy;
 
+  /// Do tab, desktop: label of the inline time-available picker (Any, 5m, 15m, 30m, 1h).
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get filterTime;
+
+  /// Do tab, desktop filter bar: the first option of the Time picker, after the 'Time' label; no time limit. Keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'Any'**
+  String get filterTimeAny;
+
+  /// Do tab, desktop filter bar: the first option of the Energy picker, after the 'Energy' label; any energy level. Keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'Any'**
+  String get filterEnergyAny;
+
+  /// Do tab, desktop: screen-reader label of the horizontal timeline of today's timed Calendar items.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s calendar'**
+  String get dayLineLabel;
+
+  /// Do tab, desktop: button under the day line. duration is a spoken length such as '45 minutes' or '1 hour 5 minutes'; title is the next timed Calendar item. Pressing it shows only next actions whose time estimate fits.
+  ///
+  /// In en, this message translates to:
+  /// **'{duration} until {title}. Show what fits'**
+  String dayLineFitButton(String duration, String title);
+
+  /// Today page, desktop: free time shown under the day line. duration is a spoken length such as '45 minutes'; title is the next timed Calendar item.
+  ///
+  /// In en, this message translates to:
+  /// **'{duration} until {title}'**
+  String dayLineFreeUntil(String duration, String title);
+
+  /// Do tab, desktop: the pressed state of the show-what-fits button. duration is a spoken length such as '45 minutes'.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing what fits in {duration}'**
+  String dayLineFitActive(String duration);
+
+  /// Do tab, desktop: screen-reader label of the current-time marker on the day line.
+  ///
+  /// In en, this message translates to:
+  /// **'Now, {time}'**
+  String dayLineNow(String time);
+
   /// No description provided for @energyLow.
   ///
   /// In en, this message translates to:
@@ -1138,7 +1264,7 @@ abstract class AppLocalizations {
   /// No description provided for @assignToProject.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Assign 1 to project} other{Assign {count} to project}}'**
+  /// **'{count, plural, =1{Assign {count} to project} other{Assign {count} to project}}'**
   String assignToProject(int count);
 
   /// No description provided for @addNextActionTitle.
@@ -1168,7 +1294,7 @@ abstract class AppLocalizations {
   /// No description provided for @addCount.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Add 1} other{Add {count}}}'**
+  /// **'{count, plural, =1{Add {count}} other{Add {count}}}'**
   String addCount(int count);
 
   /// No description provided for @editProject.
@@ -1324,7 +1450,7 @@ abstract class AppLocalizations {
   /// No description provided for @bucketCount.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 item} other{{count} items}}'**
+  /// **'{count, plural, =1{{count} item} other{{count} items}}'**
   String bucketCount(int count);
 
   /// No description provided for @needsReDecision.
@@ -1333,10 +1459,16 @@ abstract class AppLocalizations {
   /// **'Needs re-decision'**
   String get needsReDecision;
 
+  /// Desktop Calendar list: heading over Calendar items due today or later, below the past-due ones that need re-deciding.
+  ///
+  /// In en, this message translates to:
+  /// **'Today and upcoming'**
+  String get calendarTodayAndUpcoming;
+
   /// No description provided for @pastDueCount.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 item past due} other{{count} items past due}}'**
+  /// **'{count, plural, =1{{count} item past due} other{{count} items past due}}'**
   String pastDueCount(int count);
 
   /// No description provided for @reviewStep1Title.
@@ -1429,6 +1561,12 @@ abstract class AppLocalizations {
   /// **'Step {step} of {total}'**
   String reviewStepCounter(int step, int total);
 
+  /// Desktop Weekly Review: the Next button names the step it goes to.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {step}'**
+  String reviewNextStep(String step);
+
   /// No description provided for @finishReview.
   ///
   /// In en, this message translates to:
@@ -1446,6 +1584,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search items, notes'**
   String get searchHint;
+
+  /// No description provided for @commandPaletteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search and commands'**
+  String get commandPaletteTitle;
+
+  /// No description provided for @commandPaletteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search items, or type a command'**
+  String get commandPaletteHint;
+
+  /// No description provided for @commandPaletteGoTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to'**
+  String get commandPaletteGoTo;
+
+  /// No description provided for @commandPaletteActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get commandPaletteActions;
+
+  /// No description provided for @commandPaletteItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Items'**
+  String get commandPaletteItems;
+
+  /// No description provided for @commandPaletteShowAllInSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all in Search'**
+  String get commandPaletteShowAllInSearch;
+
+  /// No description provided for @commandPaletteStartReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Start weekly review'**
+  String get commandPaletteStartReview;
+
+  /// Desktop command palette: heading of the group of actions on the item selected in the list.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected item'**
+  String get commandPaletteSelectedItem;
+
+  /// Desktop command palette: action that picks a new due date for the selected item. The app adds an ellipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Set due date'**
+  String get commandPaletteSetDueDate;
 
   /// No description provided for @searchMinChars.
   ///
@@ -1567,6 +1759,12 @@ abstract class AppLocalizations {
   /// **'Home screen widgets'**
   String get homeScreenWidgetsSection;
 
+  /// No description provided for @widgetClockLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Show time and date'**
+  String get widgetClockLabel;
+
   /// No description provided for @widgetTextLabel.
   ///
   /// In en, this message translates to:
@@ -1614,6 +1812,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Areas of focus'**
   String get areasOfFocusLabel;
+
+  /// Desktop sidebar: heading over the active projects, grouped by area of focus.
+  ///
+  /// In en, this message translates to:
+  /// **'Active projects'**
+  String get sidebarActiveProjects;
 
   /// No description provided for @calendarSyncLabel.
   ///
@@ -1858,7 +2062,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsFooter.
   ///
   /// In en, this message translates to:
-  /// **'Local-first. Your data stays on this device. Inspired by David Allen\'s Getting Things Done methodology.'**
+  /// **'Local-first. Your data is stored on this device. Inspired by David Allen\'s Getting Things Done methodology.'**
   String get settingsFooter;
 
   /// No description provided for @editTitle.
@@ -1878,6 +2082,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved'**
   String get savedIndicator;
+
+  /// Desktop item inspector, at the end of its foot: the item has changes the editor is about to save or is saving. Replaced by savedIndicator once saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get inspectorSaving;
+
+  /// Desktop item inspector, at the end of its foot: the last save failed; the editor also shows saveError with Retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Not saved'**
+  String get inspectorNotSaved;
 
   /// No description provided for @titleLabel.
   ///
@@ -2029,6 +2245,12 @@ abstract class AppLocalizations {
   /// **'Mark complete'**
   String get markComplete;
 
+  /// Desktop item inspector foot button beside Mark complete: opens a menu that files the item on another list (Next actions, Waiting for, Someday / Maybe, Reference, Calendar, Inbox) or moves it to a project.
+  ///
+  /// In en, this message translates to:
+  /// **'Move…'**
+  String get inspectorMove;
+
   /// Row that folds an item's less-used fields (energy, time, area, priority, tags) out of sight; tap to show them.
   ///
   /// In en, this message translates to:
@@ -2146,19 +2368,19 @@ abstract class AppLocalizations {
   /// Accessibility label for the photo-count chip on an item card.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 photo} other{{count} photos}}'**
+  /// **'{count, plural, =1{{count} photo} other{{count} photos}}'**
   String attachmentPhotoCount(int count);
 
   /// Accessibility label for the audio-count chip on an item card.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 voice memo} other{{count} voice memos}}'**
+  /// **'{count, plural, =1{{count} voice memo} other{{count} voice memos}}'**
   String attachmentAudioCount(int count);
 
   /// Accessibility label for the file-count chip on an item card.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 file} other{{count} files}}'**
+  /// **'{count, plural, =1{{count} file} other{{count} files}}'**
   String attachmentFileCount(int count);
 
   /// No description provided for @areaOfFocus.
@@ -3025,6 +3247,12 @@ abstract class AppLocalizations {
   /// **'{minutes} min'**
   String minutesShort(int minutes);
 
+  /// Tightest duration in minutes, for desktop list columns and the Time filter, e.g. '15m'. Use the shortest common abbreviation in your language.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes}m'**
+  String minutesCompact(int minutes);
+
   /// Clarify detail summary with a date formatted in the selected app language.
   ///
   /// In en, this message translates to:
@@ -3265,6 +3493,36 @@ abstract class AppLocalizations {
   /// **'Due today, {time}'**
   String dueTodayAt(String time);
 
+  /// Desktop list row: the date column for a due date or scheduled day that is today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get itemRowToday;
+
+  /// Desktop list row: the date column for a due date or scheduled day that is tomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow'**
+  String get itemRowTomorrow;
+
+  /// Desktop Calendar list row: when a timed item is scheduled. day is 'Today', 'Tomorrow', a weekday or a short date; time is a clock time. Keep both placeholders.
+  ///
+  /// In en, this message translates to:
+  /// **'{day} {time}'**
+  String itemRowDayTime(String day, String time);
+
+  /// Desktop Calendar list row: an item scheduled for a whole day. day is 'Today', 'Tomorrow', a weekday or a short date.
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, all day'**
+  String itemRowAllDay(String day);
+
+  /// Desktop list row menu: opens the project the item belongs to.
+  ///
+  /// In en, this message translates to:
+  /// **'Open project'**
+  String get itemRowOpenProject;
+
   /// Localized recurrence or item-card label; format dates and weekday names in the selected app language.
   ///
   /// In en, this message translates to:
@@ -3286,7 +3544,7 @@ abstract class AppLocalizations {
   /// Localized recurrence or item-card label; format dates and weekday names in the selected app language.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{After 1 occurrence} other{After {count} occurrences}}'**
+  /// **'{count, plural, =1{After {count} occurrence} other{After {count} occurrences}}'**
   String repeatAfterOccurrences(int count);
 
   /// Localized recurrence or item-card label; format dates and weekday names in the selected app language.
@@ -3298,7 +3556,7 @@ abstract class AppLocalizations {
   /// Localized recurrence or item-card label; format dates and weekday names in the selected app language.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{{pattern} · 1 occurrence} other{{pattern} · {count} occurrences}}'**
+  /// **'{count, plural, =1{{pattern} · {count} occurrence} other{{pattern} · {count} occurrences}}'**
   String recurrenceCountSummary(String pattern, int count);
 
   /// Localized recurrence or item-card label; format dates and weekday names in the selected app language.
@@ -3346,7 +3604,7 @@ abstract class AppLocalizations {
   /// Confirmation counts only Items saved during this capture sheet session, excluding the current unsaved draft.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 item added to inbox} other{{count} items added to inbox}}'**
+  /// **'{count, plural, =1{{count} item added to inbox} other{{count} items added to inbox}}'**
   String captureAddedCount(int count);
 
   /// No description provided for @folderBackupChoose.
@@ -3430,7 +3688,7 @@ abstract class AppLocalizations {
   /// Line on the Today plan card: focused items left over from an earlier day need a keep-or-clear decision.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 from earlier needs a decision} other{{count} from earlier need a decision}}'**
+  /// **'{count, plural, =1{{count} from earlier needs a decision} other{{count} from earlier need a decision}}'**
   String todayCarryOverLine(int count);
 
   /// Heading of the focused items on Today.
@@ -3442,7 +3700,7 @@ abstract class AppLocalizations {
   /// Progress line: focused items completed today.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 done today} other{{count} done today}}'**
+  /// **'{count, plural, =1{{count} done today} other{{count} done today}}'**
   String todayDoneCount(int count);
 
   /// Spoken/accessible form of the total estimated time of today's open starred tasks. {duration} is e.g. '1 hour 57 minutes'. Shown visually as '≈ 1 h 57 min'.
@@ -3454,7 +3712,7 @@ abstract class AppLocalizations {
   /// Part of the Today total line: open starred tasks that have no time estimate and are not counted in the total.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 without estimate} other{{count} without estimate}}'**
+  /// **'{count, plural, =1{{count} without estimate} other{{count} without estimate}}'**
   String todayWithoutEstimate(int count);
 
   /// Compact duration of whole hours, e.g. '2 h'.
@@ -3469,16 +3727,28 @@ abstract class AppLocalizations {
   /// **'{hours} h {minutes} min'**
   String durationHoursMinutesShort(int hours, int minutes);
 
+  /// Tightest duration of whole hours, for desktop list columns and the Time filter, e.g. '2h'.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h'**
+  String durationHoursCompact(int hours);
+
+  /// Tightest hours-and-minutes duration, for desktop list columns, e.g. '1h 30m'.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h {minutes}m'**
+  String durationHoursMinutesCompact(int hours, int minutes);
+
   /// Spoken hours part of a duration, e.g. '1 hour'.
   ///
   /// In en, this message translates to:
-  /// **'{hours, plural, =1{1 hour} other{{hours} hours}}'**
+  /// **'{hours, plural, =1{{hours} hour} other{{hours} hours}}'**
   String durationHoursLong(int hours);
 
   /// Spoken minutes part of a duration, e.g. '57 minutes'.
   ///
   /// In en, this message translates to:
-  /// **'{minutes, plural, =1{1 minute} other{{minutes} minutes}}'**
+  /// **'{minutes, plural, =1{{minutes} minute} other{{minutes} minutes}}'**
   String durationMinutesLong(int minutes);
 
   /// Empty Today list title.
@@ -3580,7 +3850,7 @@ abstract class AppLocalizations {
   /// Count of items focused for today on the plan screen.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =0{Nothing focused yet} =1{1 focused for today} other{{count} focused for today}}'**
+  /// **'{count, plural, =0{Nothing focused yet} =1{{count} focused for today} other{{count} focused for today}}'**
   String planFocusedCount(int count);
 
   /// Finishes the daily plan.
@@ -3598,7 +3868,7 @@ abstract class AppLocalizations {
   /// Snackbar: carried-over items not kept were returned to their lists.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Day planned · 1 item back on its list} other{Day planned · {count} items back on their lists}}'**
+  /// **'{count, plural, =1{Day planned · {count} item back on its list} other{Day planned · {count} items back on their lists}}'**
   String planClearedSnackbar(int count);
 
   /// Error when finishing the daily plan fails.
@@ -3655,12 +3925,6 @@ abstract class AppLocalizations {
   /// **'Start on {date}'**
   String deferUseStartDate(String date);
 
-  /// Process Inbox: put the item on the calendar on the due date typed at capture.
-  ///
-  /// In en, this message translates to:
-  /// **'On calendar {date}'**
-  String deferUseDueDate(String date);
-
   /// Weekly review: active project without action activity for N days.
   ///
   /// In en, this message translates to:
@@ -3690,6 +3954,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not reviewed yet'**
   String get weeklyReviewNeverReviewed;
+
+  /// Desktop sidebar: the last Weekly Review was finished today.
+  ///
+  /// In en, this message translates to:
+  /// **'Last finished today'**
+  String get weeklyReviewLastFinishedToday;
+
+  /// Desktop sidebar: the last Weekly Review was finished yesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Last finished yesterday'**
+  String get weeklyReviewLastFinishedYesterday;
+
+  /// Desktop sidebar: days since the last Weekly Review was finished.
+  ///
+  /// In en, this message translates to:
+  /// **'Last finished {days, plural, =1{{days} day} other{{days} days}} ago'**
+  String weeklyReviewLastFinishedDaysAgo(int days);
 
   /// Projects reviewed so far in this weekly review.
   ///
@@ -3796,7 +4078,7 @@ abstract class AppLocalizations {
   /// Number of actions going into one project.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 action} other{{count} actions}}'**
+  /// **'{count, plural, =1{{count} action} other{{count} actions}}'**
   String importProjectActions(int count);
 
   /// Comma-separated names of contexts the import creates.
@@ -3820,61 +4102,61 @@ abstract class AppLocalizations {
   /// Completed, dropped or cancelled tasks that are not imported.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 completed or dropped task skipped} other{{count} completed or dropped tasks skipped}}'**
+  /// **'{count, plural, =1{{count} completed or dropped task skipped} other{{count} completed or dropped tasks skipped}}'**
   String importWarnCompleted(int count);
 
   /// Open actions with a due date are placed in Calendar.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 action with a due date goes to Calendar} other{{count} actions with a due date go to Calendar}}'**
+  /// **'{count, plural, =1{{count} action with a due date goes to Calendar} other{{count} actions with a due date go to Calendar}}'**
   String importWarnCalendar(int count);
 
   /// Dates that could not be read are kept as text in notes.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 date could not be read and is kept in notes} other{{count} dates could not be read and are kept in notes}}'**
+  /// **'{count, plural, =1{{count} date could not be read and is kept in notes} other{{count} dates could not be read and are kept in notes}}'**
   String importWarnDates(int count);
 
   /// Repeat rules that could not be mapped are kept in notes.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 repeat rule is kept in notes} other{{count} repeat rules are kept in notes}}'**
+  /// **'{count, plural, =1{{count} repeat rule is kept in notes} other{{count} repeat rules are kept in notes}}'**
   String importWarnRepeats(int count);
 
   /// Subtasks become separate actions.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 subtask becomes a separate action} other{{count} subtasks become separate actions}}'**
+  /// **'{count, plural, =1{{count} subtask becomes a separate action} other{{count} subtasks become separate actions}}'**
   String importWarnSubtasks(int count);
 
   /// Section, heading or folder names kept in notes.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 task notes its section or heading} other{{count} tasks note their section or heading}}'**
+  /// **'{count, plural, =1{{count} task notes its section or heading} other{{count} tasks note their section or heading}}'**
   String importWarnSections(int count);
 
   /// Priority, flag or assignee have no equivalent and are dropped.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 task had a priority, flag or assignee that is not imported} other{{count} tasks had a priority, flag or assignee that is not imported}}'**
+  /// **'{count, plural, =1{{count} task had a priority, flag or assignee that is not imported} other{{count} tasks had a priority, flag or assignee that is not imported}}'**
   String importWarnNotImported(int count);
 
   /// Rows without a title are skipped.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 row without a title skipped} other{{count} rows without a title skipped}}'**
+  /// **'{count, plural, =1{{count} row without a title skipped} other{{count} rows without a title skipped}}'**
   String importWarnUnreadable(int count);
 
   /// Projects that mixed sequential and parallel sections now run every section in order.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{In 1 project that mixed sequential and parallel sections, every section now runs in order} other{In {count} projects that mixed sequential and parallel sections, every section now runs in order}}'**
+  /// **'{count, plural, =1{In {count} project that mixed sequential and parallel sections, every section now runs in order} other{In {count} projects that mixed sequential and parallel sections, every section now runs in order}}'**
   String importWarnSectionFlow(int count);
 
   /// Result after importing.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 task added} other{{count} tasks added}}'**
+  /// **'{count, plural, =1{{count} task added} other{{count} tasks added}}'**
   String importDoneTitle(int count);
 
   /// Card on an import source page that reopens the latest import from that source, where it can be reviewed or undone.
@@ -3898,7 +4180,7 @@ abstract class AppLocalizations {
   /// No description provided for @importUndoKept.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one{Kept 1 task you changed.} other{Kept {count} tasks you changed.}}'**
+  /// **'{count, plural, one{Kept {count} task you changed.} other{Kept {count} tasks you changed.}}'**
   String importUndoKept(int count);
 
   /// Result explanation of Undo.
@@ -4030,7 +4312,7 @@ abstract class AppLocalizations {
   /// Number of open items carrying a tag.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =0{No open items} =1{1 open item} other{{count} open items}}'**
+  /// **'{count, plural, =0{No open items} =1{{count} open item} other{{count} open items}}'**
   String tagOpenItems(int count);
 
   /// Confirm deleting a tag.
@@ -4042,7 +4324,7 @@ abstract class AppLocalizations {
   /// Deleting a tag keeps the items.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =0{No open item uses it.} =1{1 open item uses it. It stays; only the tag is removed.} other{{count} open items use it. They stay; only the tag is removed.}}'**
+  /// **'{count, plural, =0{No open item uses it.} =1{{count} open item uses it. It stays; only the tag is removed.} other{{count} open items use it. They stay; only the tag is removed.}}'**
   String deleteTagConfirmBody(int count);
 
   /// Dialog title when a rename collides with another tag.
@@ -4114,7 +4396,7 @@ abstract class AppLocalizations {
   /// Screen-reader label of the +N chip on a card.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 more tag} other{{count} more tags}}'**
+  /// **'{count, plural, =1{{count} more tag} other{{count} more tags}}'**
   String moreTags(int count);
 
   /// Do filter chip when no tag is selected.
@@ -4138,7 +4420,7 @@ abstract class AppLocalizations {
   /// Agendas bucket subtitle.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 person} other{{count} people}}'**
+  /// **'{count, plural, =1{{count} person} other{{count} people}}'**
   String agendasPeopleCount(int count);
 
   /// Agenda screen: add a talking point.
@@ -4192,7 +4474,7 @@ abstract class AppLocalizations {
   /// No description provided for @importWarnDetailsInNotes.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 task keeps additional details in notes} other{{count} tasks keep additional details in notes}}'**
+  /// **'{count, plural, =1{{count} task keeps additional details in notes} other{{count} tasks keep additional details in notes}}'**
   String importWarnDetailsInNotes(int count);
 
   /// No description provided for @importWarnThingsRecurrence.
@@ -4204,7 +4486,7 @@ abstract class AppLocalizations {
   /// No description provided for @importWarnSourceReminders.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 source reminder setting is not imported} other{{count} source reminder settings are not imported}}'**
+  /// **'{count, plural, =1{{count} source reminder setting is not imported} other{{count} source reminder settings are not imported}}'**
   String importWarnSourceReminders(int count);
 
   /// No description provided for @importAppleHint.
@@ -4288,7 +4570,7 @@ abstract class AppLocalizations {
   /// Tasks whose attachments, reminder settings or source statuses cannot be migrated.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 task has attachments, reminder settings or a status that are not imported} other{{count} tasks have attachments, reminder settings or statuses that are not imported}}'**
+  /// **'{count, plural, =1{{count} task has attachments, reminder settings or a status that are not imported} other{{count} tasks have attachments, reminder settings or statuses that are not imported}}'**
   String importWarnSourceDetails(int count);
 
   /// No description provided for @moreGroupOrganize.
@@ -4342,7 +4624,7 @@ abstract class AppLocalizations {
   /// No description provided for @moreRemindersSummary.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =0{All off} =1{1 reminder on} other{{count} reminders on}}'**
+  /// **'{count, plural, =0{All off} =1{{count} reminder on} other{{count} reminders on}}'**
   String moreRemindersSummary(int count);
 
   /// No description provided for @moreOn.
@@ -4492,7 +4774,7 @@ abstract class AppLocalizations {
   /// No description provided for @moreRestoredEntries.
   ///
   /// In en, this message translates to:
-  /// **'Restored {count, plural, =1{1 entry} other{{count} entries}}.'**
+  /// **'Restored {count, plural, =1{{count} entry} other{{count} entries}}.'**
   String moreRestoredEntries(int count);
 
   /// No description provided for @moreBackupEmpty.
@@ -4582,7 +4864,7 @@ abstract class AppLocalizations {
   /// No description provided for @importMindwtrTotal.
   ///
   /// In en, this message translates to:
-  /// **'{imported} of {total, plural, =1{1 task} other{{total} tasks}} will import'**
+  /// **'{imported} of {total, plural, =1{{total} task} other{{total} tasks}} will import'**
   String importMindwtrTotal(int imported, int total);
 
   /// No description provided for @importArchivedTask.
@@ -4942,13 +5224,13 @@ abstract class AppLocalizations {
   /// Preview header: total tasks to import.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 task} other{{count} tasks}}'**
+  /// **'{count, plural, =1{{count} task} other{{count} tasks}}'**
   String importTotalTasks(int count);
 
   /// Confirm button that writes the import, with the task count.
   ///
   /// In en, this message translates to:
-  /// **'Import {count, plural, =1{1 task} other{{count} tasks}}'**
+  /// **'Import {count, plural, =1{{count} task} other{{count} tasks}}'**
   String importActionCount(int count);
 
   /// Collapsed card summary: how many items are new vs already the user's.
@@ -4963,6 +5245,54 @@ abstract class AppLocalizations {
   /// **'Show all {count}'**
   String importShowAll(int count);
 
+  /// Title of the import preview checklist where the user ticks which tasks and projects to bring in.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what to import'**
+  String get importChooseTitle;
+
+  /// Checklist summary when nothing is left out.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} task ticked} other{All {count} tasks ticked}}'**
+  String importChooseAllTicked(int count);
+
+  /// Checklist summary: how many tasks the user unticked.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} task left out} other{{count} tasks left out}}'**
+  String importChooseLeftOut(int count);
+
+  /// Button ticking every task in the import checklist.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get importSelectAll;
+
+  /// Button unticking every task in the import checklist.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get importClearAll;
+
+  /// Ticked tasks in one checklist group, e.g. 3 of 4.
+  ///
+  /// In en, this message translates to:
+  /// **'{chosen} of {total}'**
+  String importGroupCount(int chosen, int total);
+
+  /// Import button when some tasks are unticked.
+  ///
+  /// In en, this message translates to:
+  /// **'{total, plural, =1{Import {count} of {total} task} other{Import {count} of {total} tasks}}'**
+  String importActionCountOf(int count, int total);
+
+  /// Disabled import button when every task is unticked.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing selected'**
+  String get importNothingChosen;
+
   /// Preview card title combining contexts and tags.
   ///
   /// In en, this message translates to:
@@ -4972,7 +5302,7 @@ abstract class AppLocalizations {
   /// Collapsed Good to know summary: number of notes.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 note} other{{count} notes}}'**
+  /// **'{count, plural, =1{{count} note} other{{count} notes}}'**
   String importNotesCount(int count);
 
   /// No description provided for @notificationStatusOnTitle.
@@ -5164,7 +5494,7 @@ abstract class AppLocalizations {
   /// Snackbar after text shared into the app was added to the Inbox.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Added 1 item to Inbox} other{Added {count} items to Inbox}}'**
+  /// **'{count, plural, =1{Added {count} item to Inbox} other{Added {count} items to Inbox}}'**
   String sharedAddedToInbox(int count);
 
   /// Title of the project filter bottom sheet in Search.
@@ -5224,13 +5554,13 @@ abstract class AppLocalizations {
   /// Share-a-copy sheet summary: number of open actions that will be included.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 open action} other{{count} open actions}}'**
+  /// **'{count, plural, =1{{count} open action} other{{count} open actions}}'**
   String projectShareActionCount(int count);
 
   /// Share-a-copy sheet summary: number of project sections that will be included.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 section} other{{count} sections}}'**
+  /// **'{count, plural, =1{{count} section} other{{count} sections}}'**
   String projectShareSectionCount(int count);
 
   /// Share-a-copy sheet switch: include the project outcome and action notes. On by default.
@@ -5347,6 +5677,36 @@ abstract class AppLocalizations {
   /// **'Steps'**
   String get projectStepsSection;
 
+  /// Project outline header: progress next to the bar, completed steps out of all steps.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} done'**
+  String projectProgressDone(int done, int total);
+
+  /// Project outline header: the project due date.
+  ///
+  /// In en, this message translates to:
+  /// **'Due {date}'**
+  String projectDueOn(String date);
+
+  /// Project outline: badge on a waiting-for step when nobody is named.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get projectStepWaiting;
+
+  /// Project outline: asks for the first next action of a project that has none.
+  ///
+  /// In en, this message translates to:
+  /// **'What is the very next physical step?'**
+  String get projectNextActionPrompt;
+
+  /// Project outline: hint on a reference item that is only a note, with no attachments.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get projectReferenceNote;
+
   /// Project screen overflow menu: adds a named section that groups the project's actions.
   ///
   /// In en, this message translates to:
@@ -5458,25 +5818,133 @@ abstract class AppLocalizations {
   /// Project tile chip: number of next actions.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 next action} other{{count} next actions}}'**
+  /// **'{count, plural, =1{{count} next action} other{{count} next actions}}'**
   String projectNextActionCount(int count);
 
   /// Project tile chip: number of waiting-for items.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 waiting} other{{count} waiting}}'**
+  /// **'{count, plural, =1{{count} waiting} other{{count} waiting}}'**
   String projectWaitingCount(int count);
+
+  /// Desktop Projects table: count of active projects, first part of the header summary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} active'**
+  String projectsActiveCount(int count);
+
+  /// Desktop Projects page: accessibility label of the two-choice filter (All / No next action).
+  ///
+  /// In en, this message translates to:
+  /// **'Filter projects'**
+  String get projectsFilterLabel;
+
+  /// Desktop Projects page filter: shows every project. The count follows it.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get projectsFilterAll;
+
+  /// Desktop Projects page filter: shows only active projects without a next action. The count follows it.
+  ///
+  /// In en, this message translates to:
+  /// **'No next action'**
+  String get projectsFilterNoNextAction;
+
+  /// Desktop Projects page: shown when the No next action filter is on and every active project has a next action or is waiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Every active project is moving'**
+  String get projectsAllMovingTitle;
+
+  /// Desktop Projects page: explains the empty filter result.
+  ///
+  /// In en, this message translates to:
+  /// **'Each one has a next action or something it is waiting for.'**
+  String get projectsAllMovingMessage;
+
+  /// Desktop Projects page: button that turns the No next action filter off.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all projects'**
+  String get projectsShowAll;
+
+  /// Placeholder of the field in a project's row where its next action is written.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s the next action?'**
+  String get projectRowNextActionHint;
+
+  /// Accessibility label of the blank and of the field for a project's next action.
+  ///
+  /// In en, this message translates to:
+  /// **'Add next action to {project}'**
+  String projectAddNextActionFor(String project);
+
+  /// Desktop Projects row: 'Or' before the choices to move the project to Someday, put it on hold or mark it done.
+  ///
+  /// In en, this message translates to:
+  /// **'Or'**
+  String get projectEditorOr;
+
+  /// Desktop Projects row: puts the project on hold.
+  ///
+  /// In en, this message translates to:
+  /// **'Put on hold'**
+  String get projectPutOnHold;
+
+  /// Desktop Projects row: marks the project done.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark done'**
+  String get projectMarkDone;
+
+  /// Tooltip of the return key shown in the field: saves the action and opens the next project without one.
+  ///
+  /// In en, this message translates to:
+  /// **'Save, then go to the next project without one'**
+  String get projectNextActionSaveHint;
+
+  /// Desktop Projects row: the project waits on items that name nobody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Waiting on {count} item} other{Waiting on {count} items}}'**
+  String projectWaitingOnItems(int count);
+
+  /// Desktop Projects row: the project's only movement is a step scheduled on the calendar.
+  ///
+  /// In en, this message translates to:
+  /// **'A step is scheduled on the calendar'**
+  String get projectScheduledStep;
+
+  /// Desktop Projects table: how many more open next actions the project has besides the one shown.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more'**
+  String projectMoreSteps(int count);
+
+  /// Desktop Projects table: the project has next actions but none has started yet (deferred).
+  ///
+  /// In en, this message translates to:
+  /// **'Next action starts later'**
+  String get projectNextActionLater;
 
   /// Do tab: shown when filters hide every next action.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 next action is hidden by your filters} other{{count} next actions are hidden by your filters}}'**
+  /// **'{count, plural, =1{{count} next action is hidden by your filters} other{{count} next actions are hidden by your filters}}'**
   String engageHiddenByFilters(int count);
+
+  /// Desktop list status bar, after the shown count ("11 next actions · 2 hidden by filters"): how many next actions the filters hide.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} hidden by filters'**
+  String statusBarHiddenByFilters(int count);
 
   /// Do tab: next actions hidden because they wait behind an earlier step of a sequential project.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 queued project step hidden} other{{count} queued project steps hidden}}'**
+  /// **'{count, plural, =1{{count} queued project step hidden} other{{count} queued project steps hidden}}'**
   String engageQueuedStepsHidden(int count);
 
   /// Snackbar after completing the current step of a sequential project; names the step that is now current.
@@ -5494,7 +5962,7 @@ abstract class AppLocalizations {
   /// Onboarding replay: shown under the sample-project switch when the user already has projects.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{You already have 1 project.} other{You already have {count} projects.}}'**
+  /// **'{count, plural, =1{You already have {count} project.} other{You already have {count} projects.}}'**
   String onboardingSeedExisting(int count);
 
   /// Purchase error: billing not configured/available.
@@ -5602,37 +6070,37 @@ abstract class AppLocalizations {
   /// Backup preview: number of items.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 item} other{{count} items}}'**
+  /// **'{count, plural, =1{{count} item} other{{count} items}}'**
   String backupCountItems(int count);
 
   /// Backup preview: number of projects.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 project} other{{count} projects}}'**
+  /// **'{count, plural, =1{{count} project} other{{count} projects}}'**
   String backupCountProjects(int count);
 
   /// Backup preview: number of contexts.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 context} other{{count} contexts}}'**
+  /// **'{count, plural, =1{{count} context} other{{count} contexts}}'**
   String backupCountContexts(int count);
 
   /// Backup preview: number of areas.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 area} other{{count} areas}}'**
+  /// **'{count, plural, =1{{count} area} other{{count} areas}}'**
   String backupCountAreas(int count);
 
   /// Backup preview: number of attachments.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 attachment} other{{count} attachments}}'**
+  /// **'{count, plural, =1{{count} attachment} other{{count} attachments}}'**
   String backupCountAttachments(int count);
 
   /// Backup preview: number of reviews.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 review} other{{count} reviews}}'**
+  /// **'{count, plural, =1{{count} review} other{{count} reviews}}'**
   String backupCountReviews(int count);
 
   /// No description provided for @restoreFolderTitle.
@@ -5680,7 +6148,7 @@ abstract class AppLocalizations {
   /// No description provided for @restoreFolderItemCount.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 item} other{{count} items}}'**
+  /// **'{count, plural, =1{{count} item} other{{count} items}}'**
   String restoreFolderItemCount(int count);
 
   /// No description provided for @restoreFolderUnreadable.
@@ -5704,7 +6172,7 @@ abstract class AppLocalizations {
   /// No description provided for @folderBackupStale.
   ///
   /// In en, this message translates to:
-  /// **'No fresh backup for {days, plural, =1{1 day} other{{days} days}}.'**
+  /// **'No fresh backup for {days, plural, =1{{days} day} other{{days} days}}.'**
   String folderBackupStale(int days);
 
   /// No description provided for @folderBackupRepairHint.
@@ -5716,7 +6184,7 @@ abstract class AppLocalizations {
   /// No description provided for @moreBackupSubtitleStale.
   ///
   /// In en, this message translates to:
-  /// **'No fresh backup for {days, plural, =1{1 day} other{{days} days}} · tap to repair'**
+  /// **'No fresh backup for {days, plural, =1{{days} day} other{{days} days}} · tap to repair'**
   String moreBackupSubtitleStale(int days);
 
   /// No description provided for @backupPromptTitle.
@@ -5878,7 +6346,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupDesktopLastSavedDaysAgo.
   ///
   /// In en, this message translates to:
-  /// **'Last saved {days, plural, =1{1 day} other{{days} days}} ago'**
+  /// **'Last saved {days, plural, =1{{days} day} other{{days} days}} ago'**
   String backupDesktopLastSavedDaysAgo(int days);
 
   /// No description provided for @backupDesktopPromptTitle.
@@ -5974,13 +6442,13 @@ abstract class AppLocalizations {
   /// No description provided for @backupCardMinutesAgo.
   ///
   /// In en, this message translates to:
-  /// **'Backed up {minutes, plural, =1{1 minute} other{{minutes} minutes}} ago'**
+  /// **'Backed up {minutes, plural, =1{{minutes} minute} other{{minutes} minutes}} ago'**
   String backupCardMinutesAgo(int minutes);
 
   /// No description provided for @backupCardHoursAgo.
   ///
   /// In en, this message translates to:
-  /// **'Backed up {hours, plural, =1{1 hour} other{{hours} hours}} ago'**
+  /// **'Backed up {hours, plural, =1{{hours} hour} other{{hours} hours}} ago'**
   String backupCardHoursAgo(int hours);
 
   /// No description provided for @backupCardYesterday.
@@ -6042,6 +6510,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Drag to reorder'**
   String get reorderHandle;
+
+  /// Snackbar after dragging an item in Today while Highest priority first was on; dragging turns that sort off so the manual order shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Highest priority first is off, so your order is kept.'**
+  String get todayReorderPriorityOff;
 
   /// No description provided for @calendarConnectionTitle.
   ///
@@ -6403,6 +6877,54 @@ abstract class AppLocalizations {
   /// **'Reference sections ({count})'**
   String backupReferenceSections(int count);
 
+  /// Someday / Maybe sections (ADR 0025): the place of items in no section, in the move-to-section picker and the Review bucket.
+  ///
+  /// In en, this message translates to:
+  /// **'No section'**
+  String get somedayNoSection;
+
+  /// Someday / Maybe: title of the section picker, and the tooltip of the selection bar's move button.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to section'**
+  String get somedayMoveToSection;
+
+  /// Someday / Maybe: menu item and batch action that open the section picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to section…'**
+  String get somedayMoveToSectionAction;
+
+  /// Review: button under the Someday / Maybe bucket's section rows that opens the whole list.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Someday / Maybe'**
+  String get somedayOpenList;
+
+  /// Review: Someday / Maybe bucket subtitle part after the item count, e.g. "12 items · 3 sections".
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} section} other{{count} sections}}'**
+  String somedaySectionCount(int count);
+
+  /// Body of the dialog confirming removal of a Someday section.
+  ///
+  /// In en, this message translates to:
+  /// **'Items that will move to No section: {count}.'**
+  String somedayRemoveSectionBody(int count);
+
+  /// Item editor: label of the Someday section field when the item's project has sections of its own.
+  ///
+  /// In en, this message translates to:
+  /// **'Someday section'**
+  String get somedaySectionLabel;
+
+  /// No description provided for @backupSomedaySections.
+  ///
+  /// In en, this message translates to:
+  /// **'Someday sections ({count})'**
+  String backupSomedaySections(int count);
+
   /// No description provided for @prioritySection.
   ///
   /// In en, this message translates to:
@@ -6565,6 +7087,18 @@ abstract class AppLocalizations {
   /// **'For a day, not a time'**
   String get allDaySwitchHelp;
 
+  /// Tooltip on the clear (x) button of a Calendar item's Scheduled date: removes the date and makes it a Next action (issue #18).
+  ///
+  /// In en, this message translates to:
+  /// **'Unschedule'**
+  String get unscheduleTooltip;
+
+  /// Snackbar after a Calendar item's date was removed; offers Undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Unscheduled. Moved to Next actions.'**
+  String get unscheduledSnackbar;
+
   /// Hint under a timed Calendar item's time estimate: it also sets the event length (ADR 0019).
   ///
   /// In en, this message translates to:
@@ -6588,6 +7122,2706 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This shared list link is incomplete or needs a newer version of Trayzero.'**
   String get shareLinkBroken;
+
+  /// Screen reader suffix on a date picker day that has Calendar items or deadlines (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} thing scheduled or due} other{{count} things scheduled or due}}'**
+  String datePickerDayItems(int count);
+
+  /// Date picker: button under the selected day's first few Calendar items and deadlines that lists the rest; count is how many are hidden (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Show {count} more} other{Show {count} more}}'**
+  String datePickerShowMore(int count);
+
+  /// Date picker: the same button once every entry for the day is listed; collapses back to the first few.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get datePickerShowLess;
+
+  /// Calm hint on a project just created from the inbox, in place of the Stalled warning.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the first next action. Each step can have its own Due by date.'**
+  String get projectSetupFirstActionHint;
+
+  /// Title of the device sync page and its row under More → Data.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync devices'**
+  String get syncTitle;
+
+  /// More hub: device sync is on and fine.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get syncRowOn;
+
+  /// More hub: device sync has a problem.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs attention'**
+  String get syncNeedsAttention;
+
+  /// Device sync intro, before setup.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Trayzero the same on your phone, tablet and computer. Changes travel through a folder you choose, such as one Syncthing keeps in step, encrypted so only your devices can read them. Nothing goes through Trayzero\'s servers.'**
+  String get syncIntro;
+
+  /// Text field label: how other devices list this one.
+  ///
+  /// In en, this message translates to:
+  /// **'This device\'s name'**
+  String get syncDeviceNameLabel;
+
+  /// Button: pick the folder sync uses.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose sync folder'**
+  String get syncChooseFolder;
+
+  /// Help under the Choose sync folder button.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick an empty folder to start, or the folder your other devices already sync to.'**
+  String get syncChooseFolderHelp;
+
+  /// Dialog title: set up sync in an empty folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Start syncing here?'**
+  String get syncCreateTitle;
+
+  /// Dialog body. folder = folder name.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero will set up “{folder}” for syncing and add this device\'s lists to it. Add your other devices by choosing the same folder on them.'**
+  String syncCreateBody(String folder);
+
+  /// Dialog button: set up sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Start syncing'**
+  String get syncCreateAction;
+
+  /// Shown once after setting up sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync is on. Save your sync key somewhere safe: it lets a device join when no other is at hand.'**
+  String get syncKeySavePrompt;
+
+  /// Title of the page where this device asks to join.
+  ///
+  /// In en, this message translates to:
+  /// **'Join your devices'**
+  String get syncJoinTitle;
+
+  /// Join page while waiting for another device.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Trayzero on one of your other devices and go to More → Sync devices. It will ask whether to let this device in.'**
+  String get syncJoinWaiting;
+
+  /// Join page: show the six-digit code.
+  ///
+  /// In en, this message translates to:
+  /// **'Check that your other device shows this same code, then approve there.'**
+  String get syncJoinCompareCode;
+
+  /// Join page: the request was declined.
+  ///
+  /// In en, this message translates to:
+  /// **'Your other device declined. You can try again.'**
+  String get syncJoinDeclined;
+
+  /// Join page: joined.
+  ///
+  /// In en, this message translates to:
+  /// **'This device now syncs with your others.'**
+  String get syncJoined;
+
+  /// Button: join by typing the sync key.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a sync key instead'**
+  String get syncJoinWithKey;
+
+  /// Text field label for the sync key.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync key'**
+  String get syncKeyFieldLabel;
+
+  /// Error: the typed key does not parse.
+  ///
+  /// In en, this message translates to:
+  /// **'That isn\'t a Trayzero sync key. Check for a typo.'**
+  String get syncKeyInvalid;
+
+  /// Error: the key belongs to another sync.
+  ///
+  /// In en, this message translates to:
+  /// **'That key doesn\'t open the sync in this folder.'**
+  String get syncKeyWrong;
+
+  /// Button: join with the typed key.
+  ///
+  /// In en, this message translates to:
+  /// **'Join'**
+  String get syncJoinAction;
+
+  /// Error: the sync folder was written by a newer version.
+  ///
+  /// In en, this message translates to:
+  /// **'Another device uses a newer Trayzero. Update Trayzero on this device first.'**
+  String get syncNewerFormat;
+
+  /// Status while a sync runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get syncSyncing;
+
+  /// Status line. time = date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Last synced {time}'**
+  String syncLastSynced(String time);
+
+  /// Status before the first sync finishes.
+  ///
+  /// In en, this message translates to:
+  /// **'Not synced yet'**
+  String get syncNotYet;
+
+  /// Desktop sidebar foot: the last sync finished less than a minute ago.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced just now'**
+  String get syncSyncedJustNow;
+
+  /// Desktop sidebar foot: when the last sync finished, short form.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced {minutes} min ago'**
+  String syncSyncedMinutesAgo(int minutes);
+
+  /// Desktop sidebar foot: when the last sync finished.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced {hours, plural, =1{{hours} hour} other{{hours} hours}} ago'**
+  String syncSyncedHoursAgo(int hours);
+
+  /// Desktop sidebar foot: sync has a problem; opens Sync devices.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync needs attention'**
+  String get syncSidebarNeedsAttention;
+
+  /// Button: sync immediately.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync now'**
+  String get syncNow;
+
+  /// Label for the sync folder's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get syncFolderLabel;
+
+  /// Button: point sync at its folder again.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folder again'**
+  String get syncChooseFolderAgain;
+
+  /// Section heading: devices in the sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get syncDevices;
+
+  /// Marks this device in the device list.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get syncThisDevice;
+
+  /// Device list subtitle. time = date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen {time}'**
+  String syncLastSeen(String time);
+
+  /// Card: another device asks to join. name = its name.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” wants to join'**
+  String syncRequestTitle(String name);
+
+  /// Button on the join request card.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get syncRequestReview;
+
+  /// Approval page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Let “{name}” in?'**
+  String syncApproveTitle(String name);
+
+  /// Approval page while waiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for “{name}” to show its code…'**
+  String syncApproveWaiting(String name);
+
+  /// Approval page: compare codes.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve only if “{name}” shows this same code.'**
+  String syncApproveCompare(String name);
+
+  /// Button: let the device join.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get syncApprove;
+
+  /// Button: refuse the device.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline'**
+  String get syncDecline;
+
+  /// Approval page: answered elsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Another of your devices already answered.'**
+  String get syncApproveElsewhere;
+
+  /// Approval page: request withdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” stopped asking.'**
+  String syncApproveWithdrawn(String name);
+
+  /// Approval page: approved.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” can now sync.'**
+  String syncApproved(String name);
+
+  /// Row: show the sync key.
+  ///
+  /// In en, this message translates to:
+  /// **'Show sync key'**
+  String get syncShowKey;
+
+  /// Sync key sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'With this key, a device can join even when no other device is at hand. Keep it private: anyone with it and the folder can read your lists.'**
+  String get syncKeyExplain;
+
+  /// Button: copy the sync key.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy key'**
+  String get syncCopyKey;
+
+  /// Snack bar after copying the key.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync key copied'**
+  String get syncKeyCopied;
+
+  /// Row: leave sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop syncing on this device'**
+  String get syncLeave;
+
+  /// Leave confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lists stay on this device, and your other devices keep syncing without it. To sync again, join again.'**
+  String get syncLeaveBody;
+
+  /// Dialog button: leave sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop syncing'**
+  String get syncLeaveAction;
+
+  /// Notice after a cloned or restored device took a new id.
+  ///
+  /// In en, this message translates to:
+  /// **'This device was restored from a copy, so it now syncs as a new device.'**
+  String get syncReidentified;
+
+  /// Sync issue.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero can\'t reach the sync folder. It may have moved, or access was removed.'**
+  String get syncIssueLocation;
+
+  /// Sync issue.
+  ///
+  /// In en, this message translates to:
+  /// **'This device no longer has the sync key, for example after a restore. Stop syncing here, then join again.'**
+  String get syncIssueMissingKey;
+
+  /// Sync issue.
+  ///
+  /// In en, this message translates to:
+  /// **'The folder now holds a different sync. Choose your sync folder again.'**
+  String get syncIssueDifferentSpace;
+
+  /// Sync issue.
+  ///
+  /// In en, this message translates to:
+  /// **'A file in the sync folder can\'t be read yet. If your folder is still copying, this clears on its own.'**
+  String get syncIssueDamaged;
+
+  /// Sync issue.
+  ///
+  /// In en, this message translates to:
+  /// **'The last sync didn\'t finish. Trayzero will try again.'**
+  String get syncIssueFailed;
+
+  /// Generic error for a sync action.
+  ///
+  /// In en, this message translates to:
+  /// **'That didn\'t work. Try again.'**
+  String get syncActionFailed;
+
+  /// Error: chose a folder of another sync when choosing again.
+  ///
+  /// In en, this message translates to:
+  /// **'That folder holds a different sync.'**
+  String get syncWrongFolder;
+
+  /// Default device name.
+  ///
+  /// In en, this message translates to:
+  /// **'Android phone'**
+  String get syncDeviceNameAndroid;
+
+  /// Default device name.
+  ///
+  /// In en, this message translates to:
+  /// **'iPhone'**
+  String get syncDeviceNameIos;
+
+  /// Default device name.
+  ///
+  /// In en, this message translates to:
+  /// **'Mac'**
+  String get syncDeviceNameMac;
+
+  /// Default device name.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows PC'**
+  String get syncDeviceNameWindows;
+
+  /// Default device name.
+  ///
+  /// In en, this message translates to:
+  /// **'Linux computer'**
+  String get syncDeviceNameLinux;
+
+  /// Dialog title: rename this device in the sync list.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename this device'**
+  String get syncRenameTitle;
+
+  /// Sync key sheet: why a joining device can scan the code.
+  ///
+  /// In en, this message translates to:
+  /// **'A device that is joining can scan this code instead of typing the key.'**
+  String get syncKeyQrHint;
+
+  /// Screen reader label for the QR code image; must not contain the key.
+  ///
+  /// In en, this message translates to:
+  /// **'QR code of your sync key'**
+  String get syncKeyQrLabel;
+
+  /// Button: open the camera to scan a sync key QR code.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan QR code'**
+  String get syncScanKey;
+
+  /// Title of the QR scanning screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan your sync key'**
+  String get syncScanTitle;
+
+  /// Instruction on the scanning screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the camera at the QR code that “Show sync key” displays on a device that already syncs.'**
+  String get syncScanHint;
+
+  /// Error: the scanned QR code is not a sync key.
+  ///
+  /// In en, this message translates to:
+  /// **'That QR code isn\'t a Trayzero sync key.'**
+  String get syncScanNotKey;
+
+  /// Error: camera permission was denied.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero needs camera access to scan the code. Allow it in your device\'s settings, or type the key instead.'**
+  String get syncScanDenied;
+
+  /// Error: no camera could be used.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera isn\'t available. Type the key instead.'**
+  String get syncScanUnavailable;
+
+  /// Button: leave the scanner and type the key.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the key instead'**
+  String get syncScanType;
+
+  /// Join screen: asks what happens to this device's existing data.
+  ///
+  /// In en, this message translates to:
+  /// **'This device already has lists of its own. What should happen to them when it joins your other devices?'**
+  String get syncJoinHasData;
+
+  /// Join choice: merge.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get syncJoinMerge;
+
+  /// Join choice help: merge.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep everything here and combine it with your other devices\' lists. Items you made separately on each device stay separate.'**
+  String get syncJoinMergeHelp;
+
+  /// Join choice: replace this device's data.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace this device\'s data'**
+  String get syncJoinReplace;
+
+  /// Join choice help: replace.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete what is on this device and use your other devices\' lists instead. A backup is saved first.'**
+  String get syncJoinReplaceHelp;
+
+  /// Confirmation dialog title: replace data.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace this device\'s data?'**
+  String get syncReplaceTitle;
+
+  /// Confirmation dialog body: what replace deletes and keeps.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything in Trayzero on this device (items, projects, contexts, tags and attachments) will be deleted and replaced with the lists from your other devices. Settings, reminder preferences and calendar choices on this device stay.'**
+  String get syncReplaceBody;
+
+  /// Dialog line: backup goes to the automatic backup folder. folder = its name.
+  ///
+  /// In en, this message translates to:
+  /// **'Before anything is deleted, Trayzero saves a backup of this device to your backup folder “{folder}”.'**
+  String syncReplaceBackupFolder(String folder);
+
+  /// Dialog line: backup via the share sheet (phones).
+  ///
+  /// In en, this message translates to:
+  /// **'Before anything is deleted, Trayzero opens the share sheet so you can save a backup of this device somewhere safe. If you close it without saving, nothing is changed.'**
+  String get syncReplaceBackupShare;
+
+  /// Dialog line: backup via a save dialog (desktop).
+  ///
+  /// In en, this message translates to:
+  /// **'Before anything is deleted, Trayzero asks where to save a backup of this device. If you cancel, nothing is changed.'**
+  String get syncReplaceBackupFile;
+
+  /// Confirm button: back up then replace (destructive).
+  ///
+  /// In en, this message translates to:
+  /// **'Back up and replace'**
+  String get syncReplaceAction;
+
+  /// After replacing: backup is in the backup folder. folder = its name.
+  ///
+  /// In en, this message translates to:
+  /// **'This device now has your other devices\' lists. Its earlier data is backed up in your backup folder “{folder}”. More → Backup & restore can bring it back.'**
+  String syncReplacedInFolder(String folder);
+
+  /// After replacing: person saved the backup themselves.
+  ///
+  /// In en, this message translates to:
+  /// **'This device now has your other devices\' lists. Keep the backup you just saved: More → Backup & restore can bring the earlier data back.'**
+  String get syncReplacedSaved;
+
+  /// Error: the space has no data yet to replace with.
+  ///
+  /// In en, this message translates to:
+  /// **'Your other devices haven\'t synced any lists yet, so there is nothing to replace this device\'s data with. Let one of them sync first, or choose Merge.'**
+  String get syncReplaceNothing;
+
+  /// Error: the space cannot be read whole yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Your other devices are still preparing their data. Nothing was changed. Try again in a few minutes.'**
+  String get syncReplaceNotReady;
+
+  /// Error: the backup was not saved so nothing changed.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup wasn\'t saved, so nothing was changed.'**
+  String get syncReplaceNoBackup;
+
+  /// Dialog title after sharing the safety backup: ask whether it was saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Is the backup saved?'**
+  String get syncReplaceSavedTitle;
+
+  /// Dialog body: the share sheet cannot confirm the backup was kept; replacing removes this device's data.
+  ///
+  /// In en, this message translates to:
+  /// **'The share sheet cannot tell whether the file was kept. Replacing removes this device\'s data, so only continue if you saved the backup and can open it again.'**
+  String get syncReplaceSavedBody;
+
+  /// Button: the backup was not saved; go back without replacing.
+  ///
+  /// In en, this message translates to:
+  /// **'Not saved'**
+  String get syncReplaceSavedNo;
+
+  /// Button: confirm the backup is saved and continue replacing.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, it\'s saved'**
+  String get syncReplaceSavedYes;
+
+  /// Error: data changed on this device after the backup, so nothing was replaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Something on this device changed after the backup was made, so nothing was replaced. Try again to make a new backup.'**
+  String get syncReplaceChanged;
+
+  /// No description provided for @syncSetupIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your Trayzero lists in sync across devices. Choose how your devices will connect.'**
+  String get syncSetupIntro;
+
+  /// No description provided for @syncSharedFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared folder'**
+  String get syncSharedFolder;
+
+  /// No description provided for @syncLanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local device sync'**
+  String get syncLanTitle;
+
+  /// No description provided for @syncBluetoothFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluetooth fallback'**
+  String get syncBluetoothFallback;
+
+  /// No description provided for @syncBluetoothHostHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Bluetooth when nearby devices can’t reach this Mac over Wi-Fi.'**
+  String get syncBluetoothHostHelp;
+
+  /// No description provided for @syncBluetoothHostFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Bluetooth and allow Trayzero in Mac System Settings, then try again.'**
+  String get syncBluetoothHostFailed;
+
+  /// No description provided for @syncBluetoothPermissionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Bluetooth access for Trayzero to sync with your Mac, or connect both devices to the same Wi-Fi.'**
+  String get syncBluetoothPermissionHelp;
+
+  /// No description provided for @syncBluetoothAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Nearby devices'**
+  String get syncBluetoothAllow;
+
+  /// No description provided for @syncBluetoothOffHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Bluetooth on both devices or reconnect them to the same Wi-Fi.'**
+  String get syncBluetoothOffHelp;
+
+  /// No description provided for @syncBluetoothIdentityMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero couldn’t verify this Mac’s identity. Check that you’re connecting to the Mac you paired.'**
+  String get syncBluetoothIdentityMismatch;
+
+  /// No description provided for @syncBluetoothQrHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi is unavailable. Keep the mobile device near this Mac with Bluetooth on.'**
+  String get syncBluetoothQrHelp;
+
+  /// No description provided for @syncBluetoothRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing over Bluetooth'**
+  String get syncBluetoothRunning;
+
+  /// No description provided for @syncBluetoothSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced over Bluetooth'**
+  String get syncBluetoothSynced;
+
+  /// No description provided for @syncLanHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Host sync on this Mac'**
+  String get syncLanHost;
+
+  /// No description provided for @syncLanHostHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a mobile device on the same Wi-Fi.'**
+  String get syncLanHostHelp;
+
+  /// No description provided for @syncLanScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan pairing QR code'**
+  String get syncLanScan;
+
+  /// No description provided for @syncLanScanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Point your camera at the code shown by Trayzero on your Mac.'**
+  String get syncLanScanHint;
+
+  /// No description provided for @syncLanScanInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'That QR code isn’t a Trayzero Wi-Fi pairing code.'**
+  String get syncLanScanInvalid;
+
+  /// No description provided for @syncLanCameraDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow camera access for Trayzero in system settings to scan the pairing code.'**
+  String get syncLanCameraDenied;
+
+  /// No description provided for @syncLanCameraUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero couldn’t open your camera. Close other apps using it and try again.'**
+  String get syncLanCameraUnavailable;
+
+  /// No description provided for @syncLanPairDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a mobile device'**
+  String get syncLanPairDevice;
+
+  /// No description provided for @syncLanQrHint.
+  ///
+  /// In en, this message translates to:
+  /// **'On iPhone or Android, open Sync devices in Trayzero and tap Connect to a Mac. On Android, you can also scan with your camera or WeChat.'**
+  String get syncLanQrHint;
+
+  /// No description provided for @syncLanQrLegacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Show code for older Trayzero versions'**
+  String get syncLanQrLegacy;
+
+  /// No description provided for @syncLanQrLegacyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Sync devices in Trayzero and tap Connect to a Mac to scan this code.'**
+  String get syncLanQrLegacyHint;
+
+  /// No description provided for @syncLanQrLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero device pairing QR code'**
+  String get syncLanQrLabel;
+
+  /// No description provided for @syncLanNewCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh code'**
+  String get syncLanNewCode;
+
+  /// No description provided for @syncLanJoinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync your lists together?'**
+  String get syncLanJoinTitle;
+
+  /// No description provided for @syncLanJoinFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Check that your Mac is awake with Trayzero open and both devices are on the same Wi-Fi, then scan a fresh code.'**
+  String get syncLanJoinFailed;
+
+  /// No description provided for @syncLanHostStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep this Mac awake and Trayzero open when your devices sync.'**
+  String get syncLanHostStatus;
+
+  /// No description provided for @syncLanHostUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t start Wi-Fi sync on this Mac. Check its network connection and allow local network access for Trayzero in System Settings.'**
+  String get syncLanHostUnavailable;
+
+  /// No description provided for @syncLanUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t connect to the Mac over Wi-Fi. Keep it awake with Trayzero open, and check that both devices are on the same Wi-Fi. If the Mac’s address changed, scan a fresh pairing code.'**
+  String get syncLanUnavailable;
+
+  /// No description provided for @syncLanAccessRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'This device no longer has access to the Mac. Pair it again to resume syncing.'**
+  String get syncLanAccessRevoked;
+
+  /// No description provided for @syncLanRetryWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry Wi-Fi'**
+  String get syncLanRetryWifi;
+
+  /// No description provided for @syncLanReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect by QR'**
+  String get syncLanReconnect;
+
+  /// No description provided for @syncLanReconnectFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t reconnect. Use a fresh pairing code from the Mac you originally paired and check that both devices are on the same Wi-Fi.'**
+  String get syncLanReconnectFailed;
+
+  /// No description provided for @syncLanNoPeers.
+  ///
+  /// In en, this message translates to:
+  /// **'No mobile devices paired yet'**
+  String get syncLanNoPeers;
+
+  /// Action and confirmation title for removing a Wi-Fi sync peer.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove “{device}”'**
+  String syncLanRemove(String device);
+
+  /// No description provided for @syncLanRemoveHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'This device will lose access to this Mac’s Wi-Fi sync. It keeps the lists it already has.'**
+  String get syncLanRemoveHelp;
+
+  /// No description provided for @syncLanStopHostingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'mobile devices will stop syncing with this Mac. Each device keeps the lists it already has.'**
+  String get syncLanStopHostingHelp;
+
+  /// No description provided for @syncLanDevicesHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync with your mobile devices'**
+  String get syncLanDevicesHeading;
+
+  /// No description provided for @syncLanMacHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync with your Mac'**
+  String get syncLanMacHeading;
+
+  /// No description provided for @syncLanConnectMac.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to a Mac'**
+  String get syncLanConnectMac;
+
+  /// No description provided for @syncLanRequirements.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your Mac awake and Trayzero open. Use the same Wi-Fi, or stay nearby with Bluetooth enabled.'**
+  String get syncLanRequirements;
+
+  /// No description provided for @syncLanPhoneSetupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'On your Mac, open Trayzero → Settings → Data → Sync devices, then choose Pair a mobile device or Add device.'**
+  String get syncLanPhoneSetupHint;
+
+  /// No description provided for @syncLanScanMac.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the code on your Mac'**
+  String get syncLanScanMac;
+
+  /// No description provided for @syncLanScanWithDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan with your mobile device'**
+  String get syncLanScanWithDevice;
+
+  /// No description provided for @syncLanConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to your Mac…'**
+  String get syncLanConnecting;
+
+  /// No description provided for @syncLanFirstSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing for the first time'**
+  String get syncLanFirstSync;
+
+  /// No description provided for @syncLanFirstSyncHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Trayzero open while your mobile device and Mac exchange their lists.'**
+  String get syncLanFirstSyncHelp;
+
+  /// No description provided for @syncLanMergeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the lists on both devices and sync them together. Items you created separately stay separate.'**
+  String get syncLanMergeHelp;
+
+  /// No description provided for @syncLanPairAndSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair and sync'**
+  String get syncLanPairAndSync;
+
+  /// No description provided for @syncLanPairIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to the Mac'**
+  String get syncLanPairIssue;
+
+  /// No description provided for @syncLanScanAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a new code'**
+  String get syncLanScanAgain;
+
+  /// No description provided for @syncLanOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open app settings'**
+  String get syncLanOpenSettings;
+
+  /// No description provided for @syncLanCodeExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing code expired'**
+  String get syncLanCodeExpired;
+
+  /// No description provided for @syncLanCodeExpiredHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'On the Mac, refresh the pairing code, then scan the new one here.'**
+  String get syncLanCodeExpiredHelp;
+
+  /// No description provided for @syncLanHostExpiredHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh the code to give your mobile device a new invitation.'**
+  String get syncLanHostExpiredHelp;
+
+  /// No description provided for @syncLanCodeCountdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Code expires in {time}'**
+  String syncLanCodeCountdown(String time);
+
+  /// No description provided for @syncLanPeerPaired.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} paired'**
+  String syncLanPeerPaired(String device);
+
+  /// No description provided for @syncLanPeerSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} finished its first sync'**
+  String syncLanPeerSynced(String device);
+
+  /// No description provided for @syncLanPairMoreHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'You can close this window or add another device.'**
+  String get syncLanPairMoreHelp;
+
+  /// Nearby sync progress step: the two devices found each other and paired.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get syncProgressConnected;
+
+  /// Nearby sync progress step: this device gives its list updates to the other device.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending your lists'**
+  String get syncProgressSending;
+
+  /// Nearby sync progress step: this device gets list updates from the other device.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiving changes'**
+  String get syncProgressReceiving;
+
+  /// Nearby sync progress step: attachment files (photos, documents) moving between the devices.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments'**
+  String get syncProgressFiles;
+
+  /// Count beside a nearby sync progress step: list update files moved so far. One update can hold many item changes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} update} other{{count} updates}}'**
+  String syncProgressUpdates(int count);
+
+  /// Count beside the Attachments step: attachment files moved so far.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} file} other{{count} files}}'**
+  String syncProgressFileCount(int count);
+
+  /// Shown during a nearby sync when the other device has been silent for 20 seconds (45 over Bluetooth).
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing heard from the other device for a while. Check that Trayzero is still open on it and its screen is on.'**
+  String get syncProgressStalled;
+
+  /// After a nearby first sync: how long it took, as minutes:seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Took {duration}'**
+  String syncProgressTook(String duration);
+
+  /// Title of the join dialog after the first nearby sync finished.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lists are in sync'**
+  String get syncProgressDoneTitle;
+
+  /// No description provided for @syncLanAddDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Add device'**
+  String get syncLanAddDevice;
+
+  /// No description provided for @syncLanReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to sync'**
+  String get syncLanReady;
+
+  /// No description provided for @syncLanWaitingForMac.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for {device}'**
+  String syncLanWaitingForMac(String device);
+
+  /// No description provided for @syncLanSyncedWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Lists synced with {device}'**
+  String syncLanSyncedWith(String device);
+
+  /// No description provided for @syncLanWaitingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your Mac awake with Trayzero open. Connect to the same Wi-Fi or move both devices closer with Bluetooth on.'**
+  String get syncLanWaitingHelp;
+
+  /// No description provided for @syncLanChangesSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes are saved on this device.'**
+  String get syncLanChangesSaved;
+
+  /// No description provided for @syncLanDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected from the Mac'**
+  String get syncLanDisconnected;
+
+  /// No description provided for @syncLanPairAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair again'**
+  String get syncLanPairAgain;
+
+  /// No description provided for @syncLanPairAgainHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lists stay on this device. Open the setup screen to scan a new code from your Mac.'**
+  String get syncLanPairAgainHelp;
+
+  /// No description provided for @syncLanReturnToSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Open setup'**
+  String get syncLanReturnToSetup;
+
+  /// No description provided for @syncLanManagePeer.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage {device}'**
+  String syncLanManagePeer(String device);
+
+  /// No description provided for @syncLanNoPeerReport.
+  ///
+  /// In en, this message translates to:
+  /// **'No sync confirmation yet'**
+  String get syncLanNoPeerReport;
+
+  /// No description provided for @syncSetUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get syncSetUp;
+
+  /// No description provided for @assistantsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistants'**
+  String get assistantsTitle;
+
+  /// No description provided for @assistantsRowOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get assistantsRowOn;
+
+  /// No description provided for @assistantsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Let Claude Code, Codex, Claude Desktop and other AI apps on this computer read your lists, capture to your Inbox and, if you allow it, change items.'**
+  String get assistantsIntro;
+
+  /// No description provided for @assistantsSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Use AI assistants'**
+  String get assistantsSwitch;
+
+  /// No description provided for @assistantsCardLocalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs on this computer'**
+  String get assistantsCardLocalTitle;
+
+  /// No description provided for @assistantsCardLocalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistants connect to Trayzero here, not to a server. No Trayzero account, nothing sent to Trayzero.'**
+  String get assistantsCardLocalBody;
+
+  /// No description provided for @assistantsCardProviderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your assistant\'s provider sees what it reads'**
+  String get assistantsCardProviderTitle;
+
+  /// No description provided for @assistantsCardProviderBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks an assistant reads go to its AI service, such as Anthropic or OpenAI.'**
+  String get assistantsCardProviderBody;
+
+  /// No description provided for @assistantsCardApproveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You approve each app'**
+  String get assistantsCardApproveTitle;
+
+  /// No description provided for @assistantsCardApproveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Each app asks once and gets its own access level. Disconnect it any time.'**
+  String get assistantsCardApproveBody;
+
+  /// No description provided for @assistantsCanDoHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'What an assistant can do'**
+  String get assistantsCanDoHeading;
+
+  /// No description provided for @assistantsCanRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get assistantsCanRead;
+
+  /// No description provided for @assistantsCanReadBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox, next actions, Today, projects, Waiting for, Someday, search and a review summary.'**
+  String get assistantsCanReadBody;
+
+  /// No description provided for @assistantsCanCapture.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture'**
+  String get assistantsCanCapture;
+
+  /// No description provided for @assistantsCanCaptureBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add items to your Inbox, never anywhere else. You still clarify them yourself.'**
+  String get assistantsCanCaptureBody;
+
+  /// No description provided for @assistantsNever.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistants never delete anything, and never see your backups or sync key.'**
+  String get assistantsNever;
+
+  /// No description provided for @assistantsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistants can\'t be turned on in this build of Trayzero.'**
+  String get assistantsUnavailable;
+
+  /// No description provided for @assistantsReasonNotOfficial.
+  ///
+  /// In en, this message translates to:
+  /// **'This copy of Trayzero isn\'t an official build. Install the official one to use AI assistants.'**
+  String get assistantsReasonNotOfficial;
+
+  /// No description provided for @assistantsReasonIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of Trayzero is missing. Reinstall Trayzero to use AI assistants.'**
+  String get assistantsReasonIncomplete;
+
+  /// No description provided for @assistantsReasonMoveApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move Trayzero to your Applications folder and open it again to use AI assistants.'**
+  String get assistantsReasonMoveApp;
+
+  /// No description provided for @assistantsReasonPathTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'The path to your home folder is too long for the local connection AI assistants use.'**
+  String get assistantsReasonPathTooLong;
+
+  /// No description provided for @assistantsReasonPackage.
+  ///
+  /// In en, this message translates to:
+  /// **'Other apps can\'t reach Trayzero when it is installed as a Flatpak, Snap or AppImage. Install the .deb package to use AI assistants.'**
+  String get assistantsReasonPackage;
+
+  /// No description provided for @assistantsNotOnThisDesktop.
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistants aren\'t available on this computer yet.'**
+  String get assistantsNotOnThisDesktop;
+
+  /// No description provided for @assistantsStartFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero couldn\'t start listening for assistants. Turn AI assistants off and on again.'**
+  String get assistantsStartFailed;
+
+  /// No description provided for @assistantsConnectHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect an app'**
+  String get assistantsConnectHeading;
+
+  /// No description provided for @assistantsConnectIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the app you use. It asks Trayzero for access the first time it connects.'**
+  String get assistantsConnectIntro;
+
+  /// No description provided for @assistantsOtherApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Other app'**
+  String get assistantsOtherApp;
+
+  /// No description provided for @assistantsStepRunInTerminal.
+  ///
+  /// In en, this message translates to:
+  /// **'Run this in your terminal'**
+  String get assistantsStepRunInTerminal;
+
+  /// No description provided for @assistantsStepAddConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Add this to the app\'s MCP settings'**
+  String get assistantsStepAddConfig;
+
+  /// No description provided for @assistantsHintClaudeCode.
+  ///
+  /// In en, this message translates to:
+  /// **'--scope user makes Trayzero available in every project.'**
+  String get assistantsHintClaudeCode;
+
+  /// No description provided for @assistantsHintCodex.
+  ///
+  /// In en, this message translates to:
+  /// **'Works in the Codex CLI, the Codex IDE extension and the ChatGPT desktop app, which share these settings.'**
+  String get assistantsHintCodex;
+
+  /// No description provided for @assistantsHintClaudeDesktop.
+  ///
+  /// In en, this message translates to:
+  /// **'In Claude Desktop, open Settings, Developer, Edit Config. Add this to claude_desktop_config.json and restart Claude Desktop.'**
+  String get assistantsHintClaudeDesktop;
+
+  /// No description provided for @assistantsHintCursor.
+  ///
+  /// In en, this message translates to:
+  /// **'Add this to ~/.cursor/mcp.json.'**
+  String get assistantsHintCursor;
+
+  /// No description provided for @assistantsHintOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Any app that runs local MCP servers. ChatGPT and Claude on the web and on phones can\'t.'**
+  String get assistantsHintOther;
+
+  /// No description provided for @assistantsCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get assistantsCopy;
+
+  /// No description provided for @assistantsCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get assistantsCopied;
+
+  /// No description provided for @assistantsStepAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask it something'**
+  String get assistantsStepAsk;
+
+  /// No description provided for @assistantsStepAskBody.
+  ///
+  /// In en, this message translates to:
+  /// **'For example: \"What\'s in my Trayzero Inbox?\" or \"Add \'renew passport\' to my Inbox.\"'**
+  String get assistantsStepAskBody;
+
+  /// No description provided for @assistantsStepApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve it here'**
+  String get assistantsStepApprove;
+
+  /// No description provided for @assistantsStepApproveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero shows which app is asking and lets you choose its access.'**
+  String get assistantsStepApproveBody;
+
+  /// No description provided for @assistantsNoHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'The trayzero-mcp helper wasn\'t found in this build, so there\'s nothing to copy yet.'**
+  String get assistantsNoHelper;
+
+  /// No description provided for @assistantsSetupAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Trayzero to {app}'**
+  String assistantsSetupAdd(String app);
+
+  /// No description provided for @assistantsInstallClaudeDesktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Install in Claude Desktop'**
+  String get assistantsInstallClaudeDesktop;
+
+  /// No description provided for @assistantsInstallClaudeDesktopHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where to save the setup file. Claude Desktop then opens it and asks you to install.'**
+  String get assistantsInstallClaudeDesktopHint;
+
+  /// No description provided for @assistantsAddToCursor.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to Cursor'**
+  String get assistantsAddToCursor;
+
+  /// No description provided for @assistantsAddToCursorHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Cursor opens and asks you to confirm. Newer versions of Cursor are called Grok Build.'**
+  String get assistantsAddToCursorHint;
+
+  /// No description provided for @assistantsSetupFinish.
+  ///
+  /// In en, this message translates to:
+  /// **'{app} is opening. Confirm there to finish.'**
+  String assistantsSetupFinish(String app);
+
+  /// No description provided for @assistantsSetupNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'{app} wasn\'t found on this computer. Install it and try again, or set it up by hand.'**
+  String assistantsSetupNotFound(String app);
+
+  /// No description provided for @assistantsSetupNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'The setup file couldn\'t be saved. Try another folder, or set it up by hand.'**
+  String get assistantsSetupNotSaved;
+
+  /// No description provided for @assistantsSetupNotOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'The setup file is saved, but Claude Desktop couldn\'t open it. Drag it onto the Extensions page in Claude Desktop\'s settings, or set it up by hand.'**
+  String get assistantsSetupNotOpened;
+
+  /// No description provided for @assistantsSetupByHand.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up by hand'**
+  String get assistantsSetupByHand;
+
+  /// No description provided for @assistantsSetupMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'If you move Trayzero to another folder, set up your apps again.'**
+  String get assistantsSetupMoved;
+
+  /// No description provided for @assistantsSetupHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup help and troubleshooting'**
+  String get assistantsSetupHelp;
+
+  /// No description provided for @assistantsConnectedHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected apps'**
+  String get assistantsConnectedHeading;
+
+  /// No description provided for @assistantsNoApps.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps yet. Each app shows here after you allow it.'**
+  String get assistantsNoApps;
+
+  /// No description provided for @assistantsAccessRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read only'**
+  String get assistantsAccessRead;
+
+  /// No description provided for @assistantsAccessReadBody.
+  ///
+  /// In en, this message translates to:
+  /// **'See your lists and search them.'**
+  String get assistantsAccessReadBody;
+
+  /// No description provided for @assistantsAccessCapture.
+  ///
+  /// In en, this message translates to:
+  /// **'Read and capture'**
+  String get assistantsAccessCapture;
+
+  /// No description provided for @assistantsAccessCaptureBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Also add items to your Inbox. Recommended.'**
+  String get assistantsAccessCaptureBody;
+
+  /// No description provided for @assistantsConnectedNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected now'**
+  String get assistantsConnectedNow;
+
+  /// No description provided for @assistantsLastUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Last used: {when}'**
+  String assistantsLastUsed(String when);
+
+  /// No description provided for @assistantsNeverUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not used yet'**
+  String get assistantsNeverUsed;
+
+  /// No description provided for @assistantsDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get assistantsDisconnect;
+
+  /// No description provided for @assistantsDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'{app} is disconnected. It asks again the next time it connects.'**
+  String assistantsDisconnected(String app);
+
+  /// No description provided for @assistantsAccessFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Access for {app}'**
+  String assistantsAccessFor(String app);
+
+  /// No description provided for @assistantsApproveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{app} wants to use Trayzero'**
+  String assistantsApproveTitle(String app);
+
+  /// No description provided for @assistantsApproveFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Started by {path}'**
+  String assistantsApproveFrom(String path);
+
+  /// No description provided for @assistantsApproveQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'What can it do?'**
+  String get assistantsApproveQuestion;
+
+  /// No description provided for @assistantsApproveWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow only apps you just set up. A request you don\'t expect may come from another program on this computer.'**
+  String get assistantsApproveWarning;
+
+  /// No description provided for @assistantsAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get assistantsAllow;
+
+  /// No description provided for @assistantsDontAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Don\'t allow'**
+  String get assistantsDontAllow;
+
+  /// No description provided for @assistantsPhoneHeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'Talk to your lists from Claude or Codex'**
+  String get assistantsPhoneHeadline;
+
+  /// No description provided for @assistantsPhoneLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask what\'s on your plate or capture tasks from a chat. AI apps connect to Trayzero on your computer, and what they add syncs to this phone.'**
+  String get assistantsPhoneLead;
+
+  /// No description provided for @assistantsPhoneStepsHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Set it up in three steps'**
+  String get assistantsPhoneStepsHeading;
+
+  /// No description provided for @assistantsPhoneStepInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Trayzero on your computer'**
+  String get assistantsPhoneStepInstall;
+
+  /// No description provided for @assistantsPhoneStepInstallBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Mac, Windows or Linux.'**
+  String get assistantsPhoneStepInstallBody;
+
+  /// No description provided for @assistantsPhoneStepTurnOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on AI assistants there'**
+  String get assistantsPhoneStepTurnOn;
+
+  /// No description provided for @assistantsPhoneStepTurnOnBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings, then AI assistants. Trayzero shows the steps for the app you use.'**
+  String get assistantsPhoneStepTurnOnBody;
+
+  /// No description provided for @assistantsPhoneStepSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync with this phone'**
+  String get assistantsPhoneStepSync;
+
+  /// No description provided for @assistantsPhoneStepSyncBody.
+  ///
+  /// In en, this message translates to:
+  /// **'So what an assistant adds reaches you here.'**
+  String get assistantsPhoneStepSyncBody;
+
+  /// No description provided for @assistantsPhoneSyncingWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing with {device}'**
+  String assistantsPhoneSyncingWith(String device);
+
+  /// No description provided for @assistantsPhoneSyncOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Device sync is on'**
+  String get assistantsPhoneSyncOn;
+
+  /// No description provided for @assistantsPhoneSetUpSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up sync'**
+  String get assistantsPhoneSetUpSync;
+
+  /// No description provided for @assistantsPhoneSendLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Send setup link to my computer'**
+  String get assistantsPhoneSendLink;
+
+  /// No description provided for @assistantsPhoneShareText.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up AI assistants for Trayzero: {url}'**
+  String assistantsPhoneShareText(String url);
+
+  /// No description provided for @assistantsPhoneShareSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero AI assistant setup'**
+  String get assistantsPhoneShareSubject;
+
+  /// No description provided for @assistantsPhoneOpenGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Open setup guide'**
+  String get assistantsPhoneOpenGuide;
+
+  /// No description provided for @assistantsPhoneShareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t share the link. Open the guide instead.'**
+  String get assistantsPhoneShareFailed;
+
+  /// No description provided for @assistantsPhoneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Items an assistant added show its name until you clarify them.'**
+  String get assistantsPhoneLabel;
+
+  /// No description provided for @addedByLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Added by {app}'**
+  String addedByLabel(String app);
+
+  /// No description provided for @assistantsAccessChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Read and change'**
+  String get assistantsAccessChange;
+
+  /// No description provided for @assistantsAccessChangeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Also change items and add projects. You review every change first.'**
+  String get assistantsAccessChangeBody;
+
+  /// No description provided for @assistantsCanChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get assistantsCanChange;
+
+  /// No description provided for @assistantsCanChangeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete, move, date and edit items, and add projects, if you allow it. You review every change first, unless you turn that off.'**
+  String get assistantsCanChangeBody;
+
+  /// Heading of the panel where the person reviews what an AI assistant wants to change.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{app} wants to make {count} change} other{{app} wants to make {count} changes}}'**
+  String assistantsReviewTitle(String app, int count);
+
+  /// Above the assistant's own reason for its changes, quoted.
+  ///
+  /// In en, this message translates to:
+  /// **'{app} says'**
+  String assistantsReviewSays(String app);
+
+  /// No description provided for @assistantsReviewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing changes until you apply it. With no answer for 2 minutes, the changes are declined.'**
+  String get assistantsReviewHint;
+
+  /// No description provided for @assistantsReviewApply.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Apply {count} change} other{Apply {count} changes}}'**
+  String assistantsReviewApply(int count);
+
+  /// No description provided for @assistantsReviewDecline.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline all'**
+  String get assistantsReviewDecline;
+
+  /// Read by screen readers for one change, e.g. "Context: from @home to @errands".
+  ///
+  /// In en, this message translates to:
+  /// **'{field}: from {from} to {to}'**
+  String assistantsReviewFromTo(String field, String from, String to);
+
+  /// No description provided for @assistantsReviewShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get assistantsReviewShowAll;
+
+  /// No description provided for @assistantsReviewShowLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get assistantsReviewShowLess;
+
+  /// No description provided for @assistantsChangesApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Applied {count} change.} other{Applied {count} changes.}}'**
+  String assistantsChangesApplied(int count);
+
+  /// No description provided for @assistantsChangesNotApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} change couldn\'t be applied.} other{{count} changes couldn\'t be applied.}}'**
+  String assistantsChangesNotApplied(int count);
+
+  /// After Undo: changes left in place because the person edited those fields since.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} change stayed: you\'ve edited it since.} other{{count} changes stayed: you\'ve edited them since.}}'**
+  String assistantsChangesKept(int count);
+
+  /// No description provided for @assistantsMenuInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero · in use by {apps}'**
+  String assistantsMenuInUse(String apps);
+
+  /// No description provided for @assistantsMenuOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Trayzero'**
+  String get assistantsMenuOpen;
+
+  /// No description provided for @assistantsMenuQuit.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit Trayzero'**
+  String get assistantsMenuQuit;
+
+  /// macOS Settings group title for the menu-bar icon and the global capture shortcut.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture from anywhere'**
+  String get quickCaptureSettingsGroup;
+
+  /// macOS setting: show a Trayzero icon in the system menu bar that opens a small capture box.
+  ///
+  /// In en, this message translates to:
+  /// **'Show in menu bar'**
+  String get showInMenuBar;
+
+  /// Subtitle of the Show in menu bar setting.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture from the menu bar icon. Closing the window keeps Trayzero running there.'**
+  String get showInMenuBarDescription;
+
+  /// macOS setting: a keyboard shortcut that works in every app and opens the capture box.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture shortcut'**
+  String get captureShortcut;
+
+  /// Subtitle of the capture shortcut setting. shortcut is the key combination, e.g. ⌃⌥⌘Space.
+  ///
+  /// In en, this message translates to:
+  /// **'{shortcut} opens the capture box from any app'**
+  String captureShortcutDescription(String shortcut);
+
+  /// Shown when macOS refused the capture shortcut because something else holds it.
+  ///
+  /// In en, this message translates to:
+  /// **'{shortcut} is in use by another app. Choose another shortcut.'**
+  String captureShortcutUnavailable(String shortcut);
+
+  /// Settings row that records a new capture shortcut.
+  ///
+  /// In en, this message translates to:
+  /// **'Change shortcut…'**
+  String get changeCaptureShortcut;
+
+  /// Title of the dialog that waits for the new capture shortcut to be pressed.
+  ///
+  /// In en, this message translates to:
+  /// **'New capture shortcut'**
+  String get recordShortcutTitle;
+
+  /// Body of the dialog that records the capture shortcut. ⌘, ⌥ and ⌃ are the Mac Command, Option and Control keys.
+  ///
+  /// In en, this message translates to:
+  /// **'Press the new shortcut, including ⌘, ⌥ or ⌃. Esc cancels.'**
+  String get recordShortcutBody;
+
+  /// Button in the record-shortcut dialog that restores the default capture shortcut.
+  ///
+  /// In en, this message translates to:
+  /// **'Use default'**
+  String get useDefaultShortcut;
+
+  /// Brief confirmation in the menu-bar capture box after saving.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to Inbox'**
+  String get quickCaptureAdded;
+
+  /// Button in the menu-bar capture box that shows the main window.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Trayzero'**
+  String get openTrayzero;
+
+  /// Button in the menu-bar capture box that quits the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit Trayzero'**
+  String get quitTrayzero;
+
+  /// No description provided for @batchSetContext.
+  ///
+  /// In en, this message translates to:
+  /// **'Set context…'**
+  String get batchSetContext;
+
+  /// No description provided for @batchMoveToSomeday.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Someday'**
+  String get batchMoveToSomeday;
+
+  /// No description provided for @batchMoveToNextActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Next actions'**
+  String get batchMoveToNextActions;
+
+  /// No description provided for @batchClearSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear selection'**
+  String get batchClearSelection;
+
+  /// No description provided for @batchDeleteConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'They move to the trash. You can undo right after.'**
+  String get batchDeleteConfirmBody;
+
+  /// No description provided for @batchDetachedSnackbar.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Took {count} item out of its project.} other{Took {count} items out of their projects.}}'**
+  String batchDetachedSnackbar(int count);
+
+  /// No description provided for @batchContextSetSnackbar.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Set the context of {count} item.} other{Set the context of {count} items.}}'**
+  String batchContextSetSnackbar(int count);
+
+  /// No description provided for @batchDeferredSnackbar.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Deferred {count} item.} other{Deferred {count} items.}}'**
+  String batchDeferredSnackbar(int count);
+
+  /// No description provided for @batchRescheduledSnackbar.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Rescheduled {count} item.} other{Rescheduled {count} items.}}'**
+  String batchRescheduledSnackbar(int count);
+
+  /// No description provided for @batchActionsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Actions for {count} selected item} other{Actions for {count} selected items}}'**
+  String batchActionsLabel(int count);
+
+  /// macOS menu bar: the app menu item that asks Sparkle to check for a new version now. Keep the ellipsis: it opens a window.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for Updates…'**
+  String get menuCheckForUpdates;
+
+  /// macOS menu bar: the File menu's title.
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get menuFile;
+
+  /// macOS menu bar: the Edit menu's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get menuEdit;
+
+  /// macOS menu bar: the View menu's title.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get menuView;
+
+  /// macOS menu bar: the Go menu's title (lists, Back, Search).
+  ///
+  /// In en, this message translates to:
+  /// **'Go'**
+  String get menuGo;
+
+  /// macOS menu bar: the Window menu's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Window'**
+  String get menuWindow;
+
+  /// macOS menu bar: the Help menu's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get menuHelp;
+
+  /// macOS menu bar: the Edit menu's Speech submenu (Start/Stop Speaking).
+  ///
+  /// In en, this message translates to:
+  /// **'Speech'**
+  String get menuSpeech;
+
+  /// macOS File menu: close the topmost dialog or page, or the window (⌘W).
+  ///
+  /// In en, this message translates to:
+  /// **'Close Window'**
+  String get menuCloseWindow;
+
+  /// macOS Edit menu: redo in a text field (⇧⌘Z).
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get menuRedo;
+
+  /// macOS Edit menu: cut the selected text (⌘X).
+  ///
+  /// In en, this message translates to:
+  /// **'Cut'**
+  String get menuCut;
+
+  /// macOS Edit menu: copy the selected text (⌘C).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get menuCopy;
+
+  /// macOS Edit menu: paste (⌘V).
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get menuPaste;
+
+  /// macOS Edit menu: select all text in the field (⌘A).
+  ///
+  /// In en, this message translates to:
+  /// **'Select All'**
+  String get menuSelectAll;
+
+  /// No description provided for @syncLanNearby.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync nearby'**
+  String get syncLanNearby;
+
+  /// No description provided for @syncLanNearbyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your phones or a Mac on the same Wi-Fi. Keep Trayzero open on both devices while they sync.'**
+  String get syncLanNearbyHelp;
+
+  /// No description provided for @syncLanShowQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a QR code'**
+  String get syncLanShowQr;
+
+  /// No description provided for @syncLanShowQrHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Start on the phone you’ll keep open for sync.'**
+  String get syncLanShowQrHelp;
+
+  /// No description provided for @syncLanScanQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a QR code'**
+  String get syncLanScanQr;
+
+  /// No description provided for @syncLanUseSharedFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a shared folder'**
+  String get syncLanUseSharedFolder;
+
+  /// No description provided for @syncLanNearbyScanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Point your camera at the pairing code shown in Trayzero on the other device.'**
+  String get syncLanNearbyScanHint;
+
+  /// No description provided for @syncLanNearbyConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to the other device…'**
+  String get syncLanNearbyConnecting;
+
+  /// No description provided for @syncLanNearbyConnectHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Trayzero open on the device showing the code.'**
+  String get syncLanNearbyConnectHelp;
+
+  /// No description provided for @syncLanNearbyFirstSyncHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Trayzero open on both devices while they exchange their lists.'**
+  String get syncLanNearbyFirstSyncHelp;
+
+  /// No description provided for @syncLanNearbyExpiredHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh the code on the device showing it, then scan the new code.'**
+  String get syncLanNearbyExpiredHelp;
+
+  /// No description provided for @syncLanNearbyJoinFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Trayzero open on the device showing the code and check that both devices are on the same Wi-Fi. Allow local network access if prompted, then try a fresh code.'**
+  String get syncLanNearbyJoinFailed;
+
+  /// No description provided for @syncLanNearbyPairIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t connect to the other device'**
+  String get syncLanNearbyPairIssue;
+
+  /// No description provided for @syncLanPhoneQrHint.
+  ///
+  /// In en, this message translates to:
+  /// **'On the other phone, open Trayzero → Sync devices and tap Scan a QR code. Keep Trayzero open here whenever your devices need to sync.'**
+  String get syncLanPhoneQrHint;
+
+  /// No description provided for @syncLanMacQrHint.
+  ///
+  /// In en, this message translates to:
+  /// **'On the other device, open Trayzero → Sync devices, then tap Scan a QR code or Connect to a Mac. On Android, you can also scan with your camera.'**
+  String get syncLanMacQrHint;
+
+  /// No description provided for @syncLanPhoneHostUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t start Wi-Fi sync on this phone. Connect to Wi-Fi and allow Trayzero to use the local network in app settings.'**
+  String get syncLanPhoneHostUnavailable;
+
+  /// No description provided for @syncLanPhoneHostStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Trayzero open on this phone whenever your devices need to sync.'**
+  String get syncLanPhoneHostStatus;
+
+  /// No description provided for @syncLanOtherPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'the phone showing the pairing code'**
+  String get syncLanOtherPhone;
+
+  /// No description provided for @syncLanPhoneWaitingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Trayzero on {device} and connect both phones to the same Wi-Fi to catch up.'**
+  String syncLanPhoneWaitingHelp(String device);
+
+  /// No description provided for @syncLanNearbyDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected from the other device'**
+  String get syncLanNearbyDisconnected;
+
+  /// No description provided for @syncLanPhoneRemoveHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'This device will stop syncing through this phone. It keeps the lists it already has.'**
+  String get syncLanPhoneRemoveHelp;
+
+  /// No description provided for @syncLanNearbyAccessRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'This device no longer has access. Pair again to resume syncing.'**
+  String get syncLanNearbyAccessRevoked;
+
+  /// No description provided for @syncLanNearbyPairAgainHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lists stay on this device. Open setup to scan a fresh code from the device you want to sync with.'**
+  String get syncLanNearbyPairAgainHelp;
+
+  /// No description provided for @syncLanNearbyStopHostingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Other devices will stop syncing through this device. Each device keeps its lists.'**
+  String get syncLanNearbyStopHostingHelp;
+
+  /// No description provided for @syncLanNearbyReconnectFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a fresh pairing code from the device you originally paired and check that both devices are on the same Wi-Fi.'**
+  String get syncLanNearbyReconnectFailed;
+
+  /// Settings › AI assistants: heading of the limits that apply to all connected AI apps.
+  ///
+  /// In en, this message translates to:
+  /// **'Limits for every app'**
+  String get assistantsLimitsHeading;
+
+  /// Row and dialog title: Areas of focus that AI apps cannot see.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden Areas'**
+  String get assistantsHiddenAreas;
+
+  /// Row value when no Area is hidden.
+  ///
+  /// In en, this message translates to:
+  /// **'None. AI apps can see every Area.'**
+  String get assistantsHiddenAreasNone;
+
+  /// Row value: the hidden Areas, joined with commas.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden from AI apps: {areas}'**
+  String assistantsHiddenAreasSome(String areas);
+
+  /// Row value when the person has no Areas at all.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no Areas yet.'**
+  String get assistantsHiddenAreasNoAreas;
+
+  /// Explains hiding an Area, above the list of Areas to check.
+  ///
+  /// In en, this message translates to:
+  /// **'AI apps see nothing in an Area you check here: no items, projects, notes or Reference. Items and projects without an Area stay visible.'**
+  String get assistantsHiddenAreasBody;
+
+  /// Shown when a hidden Area was deleted, so its former contents have no Area. Keeps everything without an Area hidden until the person decides.
+  ///
+  /// In en, this message translates to:
+  /// **'The hidden Area “{area}” was deleted or replaced, so what was in it may have no Area now. To keep that private, AI apps see nothing that has no Area of its own.'**
+  String assistantsHiddenAreaLost(String area);
+
+  /// Button below assistantsHiddenAreaLost: let AI apps see what has no Area again, including what was in the deleted Area.
+  ///
+  /// In en, this message translates to:
+  /// **'Show what has no Area'**
+  String get assistantsHiddenAreaLostShow;
+
+  /// Added to the confirmation when deleting an Area that is hidden from AI apps.
+  ///
+  /// In en, this message translates to:
+  /// **'This Area is hidden from AI apps. Once it is deleted, they see nothing without an Area of its own until you change that under AI assistants.'**
+  String get assistantsHiddenAreaDelete;
+
+  /// Switch: the person reviews an AI app's changes before they are made.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask before changes'**
+  String get assistantsAskFirst;
+
+  /// Switch subtitle, on.
+  ///
+  /// In en, this message translates to:
+  /// **'You review changes before they are made.'**
+  String get assistantsAskFirstOn;
+
+  /// Switch subtitle, on with exceptions: app names joined with commas.
+  ///
+  /// In en, this message translates to:
+  /// **'You review changes before they are made, except from {apps}.'**
+  String assistantsAskFirstSome(String apps);
+
+  /// Switch subtitle, off.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes are made at once. You can undo them under Recent activity.'**
+  String get assistantsAskFirstOff;
+
+  /// Switch subtitle while no connected app may change items; the switch is disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'You review changes before they are made. No connected app can change items now.'**
+  String get assistantsAskFirstNoApps;
+
+  /// Switch for one app, below Ask before changes.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask before changes by {app}'**
+  String assistantsAskFirstApp(String app);
+
+  /// Confirmation title when turning Ask before changes off for every connected app.
+  ///
+  /// In en, this message translates to:
+  /// **'Make changes without asking?'**
+  String get assistantsAskOffTitle;
+
+  /// Confirmation title when turning it off for one app.
+  ///
+  /// In en, this message translates to:
+  /// **'Let {app} make changes without asking?'**
+  String assistantsAskOffTitleApp(String app);
+
+  /// Confirmation body: what not asking means. Must be plain and complete.
+  ///
+  /// In en, this message translates to:
+  /// **'Items are changed and projects added at once, without you seeing it first. If the assistant gets something wrong, or follows instructions hidden in text it read, you find out afterwards. Everything is listed under Recent activity, where you can undo it for 30 days. AI apps still can’t delete anything, and an app you connect later asks first.'**
+  String get assistantsAskOffBody;
+
+  /// Button that confirms not being asked.
+  ///
+  /// In en, this message translates to:
+  /// **'Don’t ask'**
+  String get assistantsAskOffConfirm;
+
+  /// Checkbox in the review panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Don’t ask again for {app}'**
+  String assistantsDontAskAgain(String app);
+
+  /// Below the checkbox once it is checked: what applying will then mean.
+  ///
+  /// In en, this message translates to:
+  /// **'From now on its changes are made at once, without you seeing them first. You can undo them under Recent activity, and turn asking back on in AI assistants.'**
+  String get assistantsDontAskAgainBody;
+
+  /// Switch: whether AI apps get notes.
+  ///
+  /// In en, this message translates to:
+  /// **'Include notes'**
+  String get assistantsIncludeNotes;
+
+  /// Switch subtitle, on.
+  ///
+  /// In en, this message translates to:
+  /// **'AI apps can read and search notes, project outcomes and attachment names.'**
+  String get assistantsIncludeNotesOn;
+
+  /// Switch subtitle, off.
+  ///
+  /// In en, this message translates to:
+  /// **'AI apps get titles, dates, contexts and projects, but no notes, project outcomes or attachment names.'**
+  String get assistantsIncludeNotesOff;
+
+  /// Approval dialog: the Areas the app will not see, joined with commas.
+  ///
+  /// In en, this message translates to:
+  /// **'It won’t see these hidden Areas: {areas}.'**
+  String assistantsApproveHidden(String areas);
+
+  /// Approval dialog when no Area is hidden.
+  ///
+  /// In en, this message translates to:
+  /// **'No Areas are hidden. You can hide some in Settings, under AI assistants.'**
+  String get assistantsApproveNoneHidden;
+
+  /// Quiet message after an AI app changed items without asking, with Undo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{app} made {count} change.} other{{app} made {count} changes.}}'**
+  String assistantsNotice(int count, String app);
+
+  /// Heading and page title: what AI apps read and changed.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent activity'**
+  String get assistantsActivity;
+
+  /// Explains the activity list.
+  ///
+  /// In en, this message translates to:
+  /// **'What AI apps read and changed. Kept for 30 days, on this computer only.'**
+  String get assistantsActivityBody;
+
+  /// Activity list while empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet.'**
+  String get assistantsActivityEmpty;
+
+  /// Row that opens the full activity list.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all activity'**
+  String get assistantsActivityAll;
+
+  /// Button that empties the activity list.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear activity'**
+  String get assistantsActivityClear;
+
+  /// Confirmation title.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear activity?'**
+  String get assistantsActivityClearTitle;
+
+  /// Confirmation body.
+  ///
+  /// In en, this message translates to:
+  /// **'This empties the list. Your items stay as they are, and changes AI apps made can no longer be undone from here.'**
+  String get assistantsActivityClearBody;
+
+  /// Activity entry: an AI app read a list, such as Inbox or Projects.
+  ///
+  /// In en, this message translates to:
+  /// **'Read: {list}'**
+  String assistantsActivityRead(String list);
+
+  /// Activity entry, used as {list}: a summary of what needs attention.
+  ///
+  /// In en, this message translates to:
+  /// **'Review summary'**
+  String get assistantsActivityReviewSummary;
+
+  /// Activity entry: an AI app searched for these words.
+  ///
+  /// In en, this message translates to:
+  /// **'Searched for “{query}”'**
+  String assistantsActivitySearch(String query);
+
+  /// Activity entry: many different searches together.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} search} other{{count} searches}}'**
+  String assistantsActivitySearches(int count);
+
+  /// Activity entry, used as {list}: how many single items were read.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} item} other{{count} items}}'**
+  String assistantsActivityReadItems(int count);
+
+  /// Activity entry, used as {list}: how many single projects were read.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} project} other{{count} projects}}'**
+  String assistantsActivityReadProjects(int count);
+
+  /// Activity entry: one item captured into the Inbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Captured “{title}”'**
+  String assistantsActivityCaptured(String title);
+
+  /// Activity entry: several items captured into the Inbox.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Captured {count} item} other{Captured {count} items}}'**
+  String assistantsActivityCapturedMany(int count);
+
+  /// Activity entry: one change made to an item.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed “{title}”'**
+  String assistantsActivityChanged(String title);
+
+  /// Activity entry: several changes made.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Made {count} change} other{Made {count} changes}}'**
+  String assistantsActivityChangedMany(int count);
+
+  /// Activity entry: a project was created.
+  ///
+  /// In en, this message translates to:
+  /// **'Added the project “{title}”'**
+  String assistantsActivityProject(String title);
+
+  /// Activity entry: a change the app asked for that was not made.
+  ///
+  /// In en, this message translates to:
+  /// **'Wanted to change “{title}”'**
+  String assistantsActivityWanted(String title);
+
+  /// Activity entry: several changes the app asked for that were not made.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Wanted to make {count} change} other{Wanted to make {count} changes}}'**
+  String assistantsActivityWantedMany(int count);
+
+  /// Activity entry: a project the app wanted to create that was not added.
+  ///
+  /// In en, this message translates to:
+  /// **'Wanted to add the project “{title}”'**
+  String assistantsActivityWantedProject(String title);
+
+  /// Activity state: the person declined.
+  ///
+  /// In en, this message translates to:
+  /// **'You declined'**
+  String get assistantsActivityDeclined;
+
+  /// Activity state: nobody answered, so nothing was changed.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer in time, nothing changed'**
+  String get assistantsActivityTimedOut;
+
+  /// Activity state: the app disconnected or gave up before the person answered.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawn before you answered, nothing changed'**
+  String get assistantsActivityWithdrawn;
+
+  /// Activity state: accepted changes no longer fitted, so none was made.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t be applied'**
+  String get assistantsActivityNotApplied;
+
+  /// Activity detail: how many of the changes asked for were made.
+  ///
+  /// In en, this message translates to:
+  /// **'{applied} of {total} applied'**
+  String assistantsActivityApplied(int applied, int total);
+
+  /// Activity state: undone.
+  ///
+  /// In en, this message translates to:
+  /// **'Undone'**
+  String get assistantsActivityUndone;
+
+  /// Activity state: undone except for what the person had edited since.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Partly undone: {count} stayed, edited since} other{Partly undone: {count} stayed, edited since}}'**
+  String assistantsActivityPartlyUndone(int count);
+
+  /// Activity detail: how many times the same thing was read.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} time} other{{count} times}}'**
+  String assistantsActivityTimes(int count);
+
+  /// Screen reader label of an entry's Undo button; what is the entry text.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo: {what}'**
+  String assistantsActivityUndoFor(String what);
+
+  /// Message when an entry can no longer be undone.
+  ///
+  /// In en, this message translates to:
+  /// **'This can’t be undone any more.'**
+  String get assistantsActivityCantUndo;
+
+  /// Projects page and project picker: hint of the field that narrows the list to projects whose title, outcome or area matches.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a project'**
+  String get projectsFindHint;
+
+  /// Projects list (phone): quiet count of a project's open next actions at the end of its row.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} next} other{{count} next}}'**
+  String projectNextShort(int count);
+
+  /// Project picker: heading of the up to three projects most recently picked.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get projectPickerRecent;
+
+  /// Project picker: shown when the find field matches no project; opens the new-project form with this title.
+  ///
+  /// In en, this message translates to:
+  /// **'Create project \"{name}\"'**
+  String projectPickerCreateNamed(String name);
+
+  /// Do page, desktop: chip on the day line standing for timed Calendar items too crowded to label. count is how many; start and end are times such as '7:00 PM'.
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} · {start}–{end}'**
+  String dayLineMoreChip(int count, String start, String end);
+
+  /// Do page, desktop: screen-reader label and tooltip of the day line's '+N' chip. start and end are times.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} more item, {start} to {end}} other{{count} more items, {start} to {end}}}'**
+  String dayLineMoreLabel(int count, String start, String end);
+
+  /// Do page, desktop: heading of the panel the day line's '+N' chip opens. start and end are times.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} item · {start}–{end}} other{{count} items · {start}–{end}}}'**
+  String dayLineClusterTitle(int count, String start, String end);
+
+  /// Do page, desktop: link at the foot of the day line's '+N' panel that opens the Calendar list.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in Calendar'**
+  String get dayLineOpenCalendar;
+
+  /// Do page, desktop: second line of a day line label once a timed Calendar item's time has passed and it is still open. time is its start, such as '9:00 AM'.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} · not done'**
+  String dayLineNotDone(String time);
+
+  /// Do page, desktop: heading of the group of Calendar items that need attention now (past due, due today, or happening now).
+  ///
+  /// In en, this message translates to:
+  /// **'Due'**
+  String get doDueGroupTitle;
+
+  /// Do page, desktop: after the Due group's count, how many of its items are late.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} late} other{{count} late}}'**
+  String doDueGroupLate(int count);
+
+  /// Desktop list row: how late a Calendar item due two or more days ago is.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} day late} other{{count} days late}}'**
+  String dueDaysLate(int count);
+
+  /// Desktop list row: a Calendar item that was due yesterday and is still open.
+  ///
+  /// In en, this message translates to:
+  /// **'since yesterday'**
+  String get dueSinceYesterday;
+
+  /// Desktop list row: a Calendar item timed earlier today whose time has passed and that is still open. time is its start, such as '9:00 AM'.
+  ///
+  /// In en, this message translates to:
+  /// **'since {time}'**
+  String dueSinceTime(String time);
+
+  /// Do page, desktop: date column of the pinned row for the Calendar item happening right now.
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get doPinnedNow;
+
+  /// Do page, desktop: tooltip of the pinned row for the Calendar item happening right now. time is when it ends.
+  ///
+  /// In en, this message translates to:
+  /// **'Now, until {time}'**
+  String doPinnedNowUntil(String time);
+
+  /// Do page, desktop: date column of the pinned row for the Calendar item starting soon. duration is compact, such as '20m'.
+  ///
+  /// In en, this message translates to:
+  /// **'in {duration}'**
+  String doPinnedNextIn(String duration);
+
+  /// Next actions page header, desktop: how many next actions there are.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No actions} =1{{count} action} other{{count} actions}}'**
+  String doHeaderActions(int count);
+
+  /// Next actions page header, desktop: after the action count, how many Calendar items are due now (the Due group's size).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} due} other{{count} due}}'**
+  String doHeaderDue(int count);
+
+  /// Desktop Settings switch: check the update feed once a day.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates automatically'**
+  String get updatesAutomaticTitle;
+
+  /// Under the automatic update switch: what the check sends.
+  ///
+  /// In en, this message translates to:
+  /// **'Once a day, Trayzero asks trayzero.app for the latest version. Nothing about you or your lists is sent.'**
+  String get updatesAutomaticSubtitle;
+
+  /// Desktop Settings row and command palette action that checks for a new version now.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates'**
+  String get updatesCheckNow;
+
+  /// Shown while an update check runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get updatesChecking;
+
+  /// Message after a manual check finds no newer version.
+  ///
+  /// In en, this message translates to:
+  /// **'You’re up to date'**
+  String get updatesUpToDate;
+
+  /// Message when the update check could not reach the feed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t check for updates. Try again later.'**
+  String get updatesCheckFailed;
+
+  /// Desktop notice title when a newer version exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero {version} is available'**
+  String updateAvailableTitle(String version);
+
+  /// Desktop notice body for a regular update (Windows/Linux: the app opens the download).
+  ///
+  /// In en, this message translates to:
+  /// **'Download the new version, then open it to install.'**
+  String get updateAvailableBody;
+
+  /// Desktop notice body for an update marked critical.
+  ///
+  /// In en, this message translates to:
+  /// **'This update fixes an important problem. Please install it soon.'**
+  String get updateCriticalBody;
+
+  /// Notice button: open the new version's download.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get updateDownload;
+
+  /// Notice button: never show this version again.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip this version'**
+  String get updateSkipVersion;
+
+  /// Notice button: hide the notice for a day.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get updateLater;
+
+  /// Notice button: open the release notes.
+  ///
+  /// In en, this message translates to:
+  /// **'Release notes'**
+  String get updateReleaseNotes;
+
+  /// Do page, desktop filter bar: the Context chip's value while no context is chosen, after the label 'Context' (so it reads 'Context  All').
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get filterContextAll;
+
+  /// Do page, desktop filter bar: tooltip of the ✕ on the Context chip, which shows every context again.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear context filter'**
+  String get filterClearContext;
+
+  /// Do page, desktop filter bar: label of the Area chip, before its choice (so it reads 'Area  All'). Short: an Area of focus.
+  ///
+  /// In en, this message translates to:
+  /// **'Area'**
+  String get filterArea;
+
+  /// Do page, desktop filter bar: the Area chip's value while every Area is shown, after the label 'Area' (so it reads 'Area  All').
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get filterAreaAll;
+
+  /// Do page, desktop filter bar: at the end of the bar while a filter is on. shown is how many next actions the filters leave; total is how many there are.
+  ///
+  /// In en, this message translates to:
+  /// **'{shown} of {total} shown'**
+  String filterShownOfTotal(int shown, int total);
+
+  /// Do page, desktop: after '2 upcoming actions' on the link to them, when the first one starts, joined with ' · '. date is a short date such as 'Dec 12'.
+  ///
+  /// In en, this message translates to:
+  /// **'starts {date}'**
+  String engageUpcomingStarts(String date);
+
+  /// Desktop Do list row: tooltip and spoken label of the dash in the time column of an action whose time estimate is not set.
+  ///
+  /// In en, this message translates to:
+  /// **'No time estimate'**
+  String get itemRowNoEstimate;
 }
 
 class _AppLocalizationsDelegate

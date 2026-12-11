@@ -2,6 +2,7 @@ import 'package:cleartray/core/haptic_feedback.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/domain/recurrence/successor_id.dart';
 import 'package:cleartray/features/common/complete_with_undo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -162,9 +163,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Original is done; completion spawned a fresh recurring instance.
-    // The first id drawn from the FixedIdGenerator is "test-1".
     expect((await items.getById('r'))!.status, ItemStatus.done);
-    final spawned = await items.getById('test-1');
+    final spawned = await items.getById(recurrenceSuccessorId('r'));
     expect(
       spawned,
       isNotNull,
@@ -182,7 +182,7 @@ void main() {
 
     // Original restored to its list, spawned instance removed entirely.
     expect((await items.getById('r'))!.status, ItemStatus.nextAction);
-    expect(await items.getById('test-1'), isNull);
+    expect(await items.getById(recurrenceSuccessorId('r')), isNull);
 
     await drainSnackBar(tester);
   });
@@ -320,7 +320,7 @@ void main() {
       await seedProject();
       await completeLastStep(tester, recurrence: Recurrence.daily);
 
-      expect((await items.getById('test-1'))!.projectId, 'p');
+      expect((await items.getById(recurrenceSuccessorId('a')))!.projectId, 'p');
       expect(find.text(promptTitle), findsNothing);
       await drainSnackBar(tester);
     });

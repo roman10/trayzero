@@ -55,7 +55,7 @@ project migration churn (`objectVersion` 60 → 54, `LastUpgradeCheck`,
      `WidgetBundle`), `TrayzeroTodayWidget.swift` (iOS 17+), and
      `TrayzeroCaptureControl.swift` (iOS 18+).
    - `Localizable.strings` (Runner and widget) and `AppShortcuts.strings`
-     (Runner) are added as variant groups for en, de, es, fr, ja, ko, pl, pt, ru,
+     (Runner) are added as variant groups for en, de, es, fr, ja, ko, pt, ru,
      zh-Hans, and zh-Hant, and those regions are added to `knownRegions`.
 5. Adds both as target dependencies of Runner and embeds them via a new
    `Embed App Extensions` copy-files phase. The phase is inserted **before**

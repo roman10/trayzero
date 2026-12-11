@@ -8,6 +8,7 @@ import '../../core/platform_capabilities.dart';
 import '../../application/read_microsoft_todo_import.dart';
 import '../../application/import_from_app.dart';
 import '../../application/providers.dart';
+import '../../domain/import/import_choice.dart';
 import '../../domain/import/import_plan.dart';
 import '../../domain/import/import_resolution.dart';
 import '../settings/settings_controller.dart';
@@ -66,6 +67,7 @@ class AppImportState {
     this.step = AppImportStep.sources,
     this.source,
     this.plan,
+    this.choice,
     this.preview,
     this.receipt,
     this.error,
@@ -80,6 +82,11 @@ class AppImportState {
   final AppImportStep step;
   final ImportSourceApp? source;
   final ImportPlan? plan;
+
+  /// What the preview checklist leaves in; its plan is [plan].
+  final ImportChoice? choice;
+
+  /// Counts and names for what [choice] leaves in.
   final ImportPreview? preview;
   final ImportReceipt? receipt;
   final AppImportError? error;
@@ -144,6 +151,7 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
         step: AppImportStep.preview,
         source: ImportSourceApp.microsoftToDo,
         plan: plan,
+        choice: ImportChoice(plan),
         preview: preview,
       );
     } on MicrosoftTodoException catch (e) {
@@ -243,6 +251,7 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
         step: AppImportStep.preview,
         source: before.source,
         plan: plan,
+        choice: ImportChoice(plan),
         preview: preview,
         appleLists: before.appleLists,
         selectedAppleListIds: before.selectedAppleListIds,
@@ -307,7 +316,8 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
   ) async {
     state = AppImportState(step: AppImportStep.reading, source: source);
     try {
-      final plan = parse();
+      // The checklist offers only what can still import.
+      final plan = await _import.withoutImported(parse());
       final preview = await _import.preview(plan);
       if (_disposed) return;
       final previouslyImported = await _import.wasImported(plan);
@@ -316,6 +326,7 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
         step: AppImportStep.preview,
         source: source,
         plan: plan,
+        choice: ImportChoice(plan),
         preview: preview,
         previouslyImported: previouslyImported,
       );
@@ -369,21 +380,75 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
     );
   }
 
-  /// Writes the previewed plan in one transaction.
+  /// Ticks or unticks one task in the preview checklist.
+  void toggleItem(int item) => _choose((c) => c.toggleItem(item));
+
+  /// Ticks or unticks a Project or status group in the preview checklist.
+  void toggleGroup(ImportChoiceGroup group) =>
+      _choose((c) => c.toggleGroup(group));
+
+  /// Ticks or unticks everything in the preview checklist.
+  void chooseAll(bool chosen) => _choose((c) => c.chooseAll(chosen));
+
+  int _choiceSeq = 0;
+  int _recounts = 0;
+
+  /// A checklist change is still being counted (tests wait on this).
+  @visibleForTesting
+  bool get recounting => _recounts > 0;
+
+  /// Applies a checklist change at once, then recounts the preview.
+  Future<void> _choose(ImportChoice Function(ImportChoice) change) async {
+    final current = state;
+    final choice = current.choice;
+    if (choice == null || current.step != AppImportStep.preview) return;
+    final next = change(choice);
+    if (identical(next, choice)) return;
+    final seq = ++_choiceSeq;
+    AppImportState withPreview(ImportPreview? preview) => AppImportState(
+      step: AppImportStep.preview,
+      source: current.source,
+      plan: current.plan,
+      choice: next,
+      preview: preview,
+      previouslyImported: current.previouslyImported,
+      appleLists: current.appleLists,
+      selectedAppleListIds: current.selectedAppleListIds,
+    );
+    state = withPreview(current.preview);
+    _recounts++;
+    try {
+      final preview = await _import.preview(next.chosenPlan);
+      if (_disposed || seq != _choiceSeq || !identical(state.choice, next)) {
+        return;
+      }
+      state = withPreview(preview);
+    } catch (_) {
+      // The ticks stand; the counts catch up on the next change or import.
+    } finally {
+      _recounts--;
+    }
+  }
+
+  /// Writes the previewed plan, as far as the checklist leaves it, in one
+  /// transaction.
   Future<void> confirm() async {
-    final plan = state.plan;
+    final plan = state.choice?.chosenPlan ?? state.plan;
     if (plan == null ||
         state.step != AppImportStep.preview ||
         !plan.hasImportableData ||
         (plan.mindwtrDetails != null &&
+            plan.items.isEmpty &&
             (state.preview?.writesNothing ?? false))) {
       return;
     }
     final before = state;
+    _choiceSeq++;
     state = AppImportState(
       step: AppImportStep.importing,
       source: before.source,
-      plan: plan,
+      plan: before.plan,
+      choice: before.choice,
       preview: before.preview,
       previouslyImported: before.previouslyImported,
     );
@@ -395,12 +460,15 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
           receipt.itemIds.isEmpty &&
           receipt.projectIds.isEmpty &&
           receipt.areaIds.isEmpty) {
-        final preview = await _import.preview(plan);
+        // Everything chosen arrived meanwhile: offer what is left.
+        final fresh = await _import.withoutImported(before.plan ?? plan);
+        final preview = await _import.preview(fresh);
         if (!_disposed) {
           state = AppImportState(
             step: AppImportStep.preview,
             source: before.source,
-            plan: plan,
+            plan: fresh,
+            choice: ImportChoice(fresh),
             preview: preview,
           );
         }
@@ -432,7 +500,8 @@ class AppImportController extends AutoDisposeNotifier<AppImportState> {
       state = AppImportState(
         step: AppImportStep.preview,
         source: before.source,
-        plan: plan,
+        plan: before.plan,
+        choice: before.choice,
         preview: before.preview,
         previouslyImported: before.previouslyImported,
         error: AppImportError.writeFailed,

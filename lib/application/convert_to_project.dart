@@ -8,6 +8,10 @@ import '../data/repositories/project_repository.dart';
 import '../domain/entities/entities.dart';
 import 'save_item.dart';
 
+/// What the user chose for a new Project while clarifying: its name and
+/// optional due date (issue #12). Replaces the capture's title and date.
+typedef ProjectDraft = ({String title, DateTime? dueAt});
+
 /// Clarifies a capture into a Project without drafting a Next Action.
 /// The original remains linked as the Project's umbrella Item so notes,
 /// attachments, tags and action-specific metadata retain their original ID.
@@ -33,7 +37,7 @@ final class ConvertToProject {
   final Clock _clock;
   final IdGenerator _ids;
 
-  Future<Project> call(String itemId) async {
+  Future<Project> call(String itemId, {ProjectDraft? draft}) async {
     final (project, capture) = await _database.transaction(() async {
       final original = await _items.getById(itemId);
       if (original == null) throw StateError('Capture no longer exists');
@@ -52,10 +56,10 @@ final class ConvertToProject {
       final now = _clock.now();
       final project = Project(
         id: _ids.newId(),
-        title: original.title,
+        title: draft?.title ?? original.title,
         outcome: original.notes,
         areaId: original.areaId ?? source?.areaId,
-        dueAt: original.dueAt,
+        dueAt: draft == null ? original.dueAt : draft.dueAt,
         status: ProjectStatus.active,
         createdAt: now,
         updatedAt: now,

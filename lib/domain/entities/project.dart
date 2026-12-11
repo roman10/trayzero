@@ -12,6 +12,7 @@ class Project {
     this.dueAt,
     this.lastReviewedAt,
     this.sequential = false,
+    this.addedBy,
   });
 
   final String id;
@@ -30,6 +31,9 @@ class Project {
   /// later steps wait their turn (`domain/project_sequence.dart`). False =
   /// parallel: every next action is available at once.
   final bool sequential;
+
+  /// The AI assistant that created this Project, or null (ADR 0023 §7).
+  final String? addedBy;
 
   Project copyWith({
     String? title,
@@ -55,6 +59,7 @@ class Project {
       updatedAt: updatedAt ?? this.updatedAt,
       lastReviewedAt: lastReviewedAt ?? this.lastReviewedAt,
       sequential: sequential ?? this.sequential,
+      addedBy: addedBy,
     );
   }
 }

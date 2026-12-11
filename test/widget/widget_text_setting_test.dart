@@ -1,6 +1,8 @@
 import 'package:cleartray/app/app.dart';
+import 'package:cleartray/app/locale_resolution.dart';
 import 'package:cleartray/app/router.dart';
 import 'package:cleartray/core/home_widget_bridge.dart';
+import 'package:cleartray/features/settings/appearance_screen.dart';
 import 'package:cleartray/features/settings/settings_controller.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -112,10 +114,51 @@ void main() {
   );
 
   testWidgets(
+    'the Android widget clock defaults to off and persists both choices',
+    (tester) async {
+      final container = await boot(tester);
+      final label = find.text('Show time and date');
+      await reveal(tester, label);
+      final tile = find.ancestor(of: label, matching: find.byType(SwitchListTile));
+      expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+
+      for (final enabled in [true, false]) {
+        await tester.tap(label);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SwitchListTile>(tile).value, enabled);
+        expect(env.prefs.getBool('widget_clock_enabled'), enabled);
+        container.invalidate(widgetClockProvider);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SwitchListTile>(tile).value, enabled);
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'the iOS Appearance screen has widget text but no clock toggle',
+    (tester) async {
+      await boot(tester);
+      await reveal(tester, find.byType(SegmentedButton<WidgetTextSize>));
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(find.text('Show time and date'), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
     'the widget group is hidden on desktop',
     (tester) async {
       await boot(tester);
-      await tester.drag(find.byType(ListView), const Offset(0, -2000));
+      // The page's own list, beside the desktop sidebar's.
+      await tester.drag(
+        find.descendant(
+          of: find.byType(AppearanceScreen),
+          matching: find.byType(ListView),
+        ),
+        const Offset(0, -2000),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Home screen widgets'), findsNothing);
       expect(find.byType(SegmentedButton<WidgetTextSize>), findsNothing);
@@ -163,11 +206,8 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final container = await boot(tester);
-      for (final locale in AppLocalizations.supportedLocales) {
-        final tag = locale.scriptCode == 'Hant'
-            ? 'zh-Hant'
-            : locale.languageCode;
-        await env.prefs.setString('app_locale', tag);
+      for (final locale in appSupportedLocales) {
+        await env.prefs.setString('app_locale', localeToTag(locale));
         container.invalidate(localeOverrideProvider);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: '$locale');

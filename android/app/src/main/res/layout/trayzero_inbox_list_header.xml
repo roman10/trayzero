@@ -46,6 +46,8 @@
         </LinearLayout>
     </FrameLayout>
 
+    <include layout="@layout/trayzero_widget_clock" />
+
     <TextView
         android:id="@+id/inbox_list_header_process"
         android:layout_width="wrap_content"

@@ -1,0 +1,248 @@
+# Desktop builds for the public repository roman10/trayzero.
+#
+# This file lives at mobile/.github/workflows/ in the private monorepo, where
+# GitHub ignores it. docs/release-tools/sync-public-repo.sh exports mobile/ to
+# the root of the public repo, so it runs there, where Actions is free. Paths
+# below are relative to that root.
+#
+# Builds the Windows installer and the Ubuntu .deb and tests them. The Mac
+# release is built and notarized locally (tool/build_macos_release.sh); the Mac
+# job here only checks that an unsigned build compiles. No secrets are used.
+#
+# On a v* tag (pushed, or a manual run on the tag) the installers and their
+# checksums are added to the GitHub release for that tag if one exists. This
+# workflow never creates or publishes a release.
+name: desktop
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - 'lib/**'
+      - 'assets/**'
+      - 'desktop/**'
+      - 'linux/**'
+      - 'windows/**'
+      - 'macos/**'
+      - 'apple/**'
+      - 'third_party/**'
+      - 'test/infrastructure/assistant_helper_test.dart'
+      - 'tool/package_linux_desktop.sh'
+      - 'tool/check_linux_uninstall.sh'
+      - 'tool/check_windows_installer.ps1'
+      - 'tool/assistant_e2e.py'
+      - 'l10n.yaml'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'assets/**'
+      - 'desktop/**'
+      - 'linux/**'
+      - 'windows/**'
+      - 'macos/**'
+      - 'apple/**'
+      - 'third_party/**'
+      - 'test/infrastructure/assistant_helper_test.dart'
+      - 'tool/package_linux_desktop.sh'
+      - 'tool/check_linux_uninstall.sh'
+      - 'tool/check_windows_installer.ps1'
+      - 'tool/assistant_e2e.py'
+      - 'l10n.yaml'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  # A tag build feeds a release: let it finish.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  FLUTTER_VERSION: '3.44.0'
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: dart run build_runner build --delete-conflicting-outputs
+      # The shipped build: assistants off (assistantsReadyOnWindows).
+      - run: flutter build windows --release --no-pub
+      - name: Package Windows installer
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version: (.+)\+\d+$').Matches.Groups[1].Value
+          if (-not $version) { throw 'Missing app version in pubspec.yaml' }
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $compiler "/DAppVersion=$version" windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Checksum
+        shell: pwsh
+        working-directory: build/desktop
+        run: |
+          $file = 'Trayzero-Windows-x64-Setup.exe'
+          $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant()
+          "$hash  $file`n" | Out-File -NoNewline -Encoding ascii SHA256SUMS-windows.txt
+          Get-Content SHA256SUMS-windows.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trayzero-windows
+          path: |
+            build/desktop/Trayzero-Windows-x64-Setup.exe
+            build/desktop/SHA256SUMS-windows.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      # AI assistants (ADR 0023), after the upload so that a failure here
+      # still leaves the installer.
+      - name: Test the Windows installer
+        shell: pwsh
+        run: ./tool/check_windows_installer.ps1
+      # Assistants are off on Windows until these two steps and a check by
+      # hand have passed: see assistantsReadyOnWindows. This second build is a
+      # test only; it replaces build/windows after the installer was made and
+      # is never packaged or uploaded.
+      - name: Build Windows with assistants
+        run: flutter build windows --release --no-pub --dart-define=TRAYZERO_WINDOWS_ASSISTANTS=true
+      - name: Test the assistant helper (Windows)
+        env:
+          TRAYZERO_HELPER: ${{ github.workspace }}\build\windows\x64\runner\Release\trayzero-mcp.exe
+        run: flutter test --no-pub test/infrastructure/assistant_helper_test.dart
+      - name: Test assistants with the app (Windows)
+        run: python -u tool/assistant_e2e.py build/windows/x64/runner/Release
+
+  linux:
+    name: Ubuntu package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils clang cmake ninja-build pkg-config libgtk-3-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libsqlite3-dev libcurl4-openssl-dev \
+            libsecret-1-dev \
+            xvfb dbus openbox xdotool wmctrl libayatana-appindicator3-1
+      - run: flutter pub get --enforce-lockfile
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: flutter build linux --release --no-pub
+      - name: Package Ubuntu installer
+        run: bash tool/package_linux_desktop.sh
+      - name: Checksum
+        working-directory: build/desktop
+        run: |
+          sha256sum trayzero_*.deb > SHA256SUMS-linux.txt
+          cat SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trayzero-linux
+          path: |
+            build/desktop/trayzero_*.deb
+            build/desktop/SHA256SUMS-linux.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      # AI assistants (ADR 0023), after the upload so that a failure here
+      # still leaves the package.
+      - name: Test the assistant helper (Linux)
+        env:
+          TRAYZERO_HELPER: ${{ github.workspace }}/build/linux/x64/release/bundle/trayzero-mcp
+        run: flutter test --no-pub test/infrastructure/assistant_helper_test.dart
+      - name: Test assistants with the installed package (Linux)
+        run: |
+          sudo apt-get install -y ./build/desktop/trayzero_*.deb
+          xvfb-run -a dbus-run-session -- \
+            python3 tool/assistant_e2e.py /opt/trayzero --other-user nobody
+          xvfb-run -a dbus-run-session -- bash tool/check_linux_uninstall.sh
+
+  macos:
+    # Compile check only: unsigned (ad-hoc), nothing uploaded. Releases are
+    # built, signed and notarized locally with tool/build_macos_release.sh.
+    name: macOS build check (unsigned)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: flutter build macos --release --no-pub
+      - run: codesign --verify --deep --strict build/macos/Build/Products/Release/Trayzero.app
+
+  release:
+    # Adds the installers to an existing release for the tag. Runs only when
+    # both builds and their tests passed.
+    name: Attach to release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the app version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(awk '/^version:/ { sub(/\+.*/, "", $2); print $2 }' pubspec.yaml)
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG does not match pubspec.yaml version $version"
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Verify checksums
+        working-directory: dist
+        run: |
+          ls -l
+          sha256sum -c SHA256SUMS-windows.txt SHA256SUMS-linux.txt
+      - name: Upload to the release if it exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        working-directory: dist
+        run: |
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::No release for $TAG; the installers stay as workflow artifacts."
+            exit 0
+          fi
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
+            Trayzero-Windows-x64-Setup.exe trayzero_*_amd64.deb \
+            SHA256SUMS-windows.txt SHA256SUMS-linux.txt

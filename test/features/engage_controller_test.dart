@@ -104,6 +104,55 @@ void main() {
     expect(items.first.id, 'a');
   });
 
+  group('show what fits', () {
+    final items = [
+      _item(id: 'five', timeEstimateMinutes: 5),
+      _item(id: 'forty', timeEstimateMinutes: 40),
+      _item(id: 'none'),
+    ];
+    List<String> ids(EngageFilter f) =>
+        applyEngageFilter(items, f).map((i) => i.id).toList();
+
+    test('keeps items whose estimate fits the window, boundary included', () {
+      expect(ids(const EngageFilter(fitMinutes: 40)), ['five', 'forty']);
+      expect(ids(const EngageFilter(fitMinutes: 39)), ['five']);
+      expect(ids(const EngageFilter(fitMinutes: 4)), isEmpty);
+    });
+
+    test('items without an estimate are left out, like "< 15m" does', () {
+      expect(ids(const EngageFilter(maxTimeMinutes: 60)), ['five', 'forty']);
+      expect(ids(const EngageFilter(fitMinutes: 60)), ['five', 'forty']);
+    });
+
+    test('the choice alone filters nothing until a window is resolved', () {
+      expect(ids(const EngageFilter(fitNextEvent: true)), hasLength(3));
+      expect(const EngageFilter(fitNextEvent: true).isEmpty, isFalse);
+    });
+
+    test('a time choice and show-what-fits replace each other', () {
+      final c = EngageFilterController()
+        ..setMaxTime(15)
+        ..setEnergy(Energy.low)
+        ..setFitNextEvent(true);
+      expect(c.state.fitNextEvent, isTrue);
+      expect(c.state.maxTimeMinutes, isNull);
+      expect(c.state.energy, Energy.low);
+
+      c.setMaxTime(30);
+      expect(c.state.fitNextEvent, isFalse);
+      expect(c.state.maxTimeMinutes, 30);
+
+      c
+        ..setFitNextEvent(true)
+        ..setFitNextEvent(false);
+      expect(c.state.fitNextEvent, isFalse);
+
+      c.setFitNextEvent(true);
+      c.clear();
+      expect(c.state.isEmpty, isTrue);
+    });
+  });
+
   group('EngageFilterController', () {
     test('setters preserve other dimensions and clear resets', () {
       final c = EngageFilterController()

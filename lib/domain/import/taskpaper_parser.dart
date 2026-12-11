@@ -293,10 +293,11 @@ final class _Mapper {
       builder.warn(ImportWarning.unreadableRows);
       return;
     }
+    final warnings = <ImportWarning, int>{};
     if (context.any((c) => c.startsWith('Subtask of:'))) {
-      builder.warn(ImportWarning.subtasksFlattened);
+      warnings.tally(ImportWarning.subtasksFlattened);
     } else if (context.isNotEmpty) {
-      builder.warn(ImportWarning.sectionsInNotes);
+      warnings.tally(ImportWarning.sectionsInNotes);
     }
     final notes = <String?>[node.notes.join('\n'), ...context];
     final tags = <String>[];
@@ -310,7 +311,7 @@ final class _Mapper {
       final d = parseExportDate(raw, now: now);
       if (d == null) {
         notes.add('$key: $raw');
-        builder.warn(ImportWarning.unparsedDate);
+        warnings.tally(ImportWarning.unparsedDate);
       }
       return d;
     }
@@ -356,10 +357,10 @@ final class _Mapper {
       repeat = anchor == null ? null : parseRRule(rule, anchor: anchor);
       if (repeat == null) {
         notes.add('Repeats: $rule');
-        builder.warn(ImportWarning.repeatInNotes);
+        warnings.tally(ImportWarning.repeatInNotes);
       }
     }
-    if (unmapped) builder.warn(ImportWarning.notImported);
+    if (unmapped) warnings.tally(ImportWarning.notImported);
     builder.add(
       ImportedItem(
         title: node.title,
@@ -374,6 +375,7 @@ final class _Mapper {
         deferUntil: deferUntil,
         timeEstimateMinutes: minutes,
         repeat: repeat,
+        warnings: warnings,
       ),
     );
   }

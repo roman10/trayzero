@@ -29,6 +29,11 @@ android {
         java.srcDir(if (fossBuild) "src/foss/kotlin" else "src/play/kotlin")
     }
 
+    androidResources {
+        // Keep Polish drafts out of packaged widget and shortcut resources.
+        localeFilters += listOf("en", "de", "es", "fr", "ja", "ko", "pt", "ru", "zh", "zh-rHK", "zh-rTW")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/folder_backup.dart';
 import '../core/result.dart';
 import 'automatic_folder_backup.dart';
+import 'sync/sync_providers.dart';
 import 'import_backup.dart';
 import 'providers.dart';
 
@@ -58,14 +59,17 @@ class FolderRestoreController extends StateNotifier<FolderRestoreState> {
     required FolderBackupFiles files,
     required ImportBackup importer,
     required BackupFolder? Function() configuredFolder,
+    Future<bool> Function(String handle)? heldBySync,
   }) : _files = files,
        _importer = importer,
        _configuredFolder = configuredFolder,
+       _heldBySync = heldBySync ?? ((_) async => false),
        super(const FolderRestoreState());
 
   final FolderBackupFiles _files;
   final ImportBackup _importer;
   final BackupFolder? Function() _configuredFolder;
+  final Future<bool> Function(String handle) _heldBySync;
   BackupFolder? _transient;
   int _generation = 0;
 
@@ -131,7 +135,7 @@ class FolderRestoreController extends StateNotifier<FolderRestoreState> {
   ) async {
     try {
       final raw = await _files.readSnapshot(folder, snapshot);
-      return switch (_importer.inspect(raw)) {
+      return switch (await _importer.inspect(raw)) {
         Ok(:final value) => RestoreEntry(snapshot: snapshot, preview: value),
         Err() => RestoreEntry(snapshot: snapshot, unreadable: true),
       };
@@ -170,6 +174,8 @@ class FolderRestoreController extends StateNotifier<FolderRestoreState> {
     // Never drop a grant that automatic backups still depend on.
     try {
       if (_configuredFolder()?.handle == folder.handle) return;
+      // Nor one device sync reaches the same folder through.
+      if (await _heldBySync(folder.handle)) return;
     } catch (_) {
       return; // App is shutting down; keeping a grant is always safe.
     }
@@ -198,5 +204,6 @@ final folderRestoreControllerProvider =
         importer: ref.watch(importBackupProvider),
         configuredFolder: () =>
             ref.read(automaticFolderBackupProvider).settings.folder,
+        heldBySync: ref.watch(syncHoldsFolderProvider),
       ),
     );

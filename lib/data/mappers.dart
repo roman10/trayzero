@@ -39,6 +39,8 @@ extension ItemRowMapper on ItemRow {
         recurrenceMonthlyWeekday: recurrenceMonthlyWeekday,
         calendarEventId: calendarEventId,
         focusedAt: focusedAt,
+        focusRank: focusRank,
+        addedBy: addedBy,
       );
 }
 
@@ -87,6 +89,8 @@ extension ItemMapper on Item {
         recurrenceMonthlyWeekday: Value(recurrenceMonthlyWeekday),
         calendarEventId: Value(calendarEventId),
         focusedAt: Value(focusedAt),
+        focusRank: Value(focusRank),
+        addedBy: Value(addedBy),
         // Derived, persistence-only: recomputed on every upsert so it can
         // never drift from title/notes. See core/search_text.dart.
         searchText: Value(searchTextFor(title, notes)),
@@ -105,6 +109,7 @@ extension ProjectRowMapper on ProjectRow {
         updatedAt: updatedAt,
         lastReviewedAt: lastReviewedAt,
         sequential: sequential,
+        addedBy: addedBy,
       );
 }
 
@@ -120,6 +125,7 @@ extension ProjectMapper on Project {
         updatedAt: Value(updatedAt),
         lastReviewedAt: Value(lastReviewedAt),
         sequential: Value(sequential),
+        addedBy: Value(addedBy),
       );
 }
 

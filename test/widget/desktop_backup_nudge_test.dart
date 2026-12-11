@@ -186,5 +186,5 @@ class _Backup extends Fake implements BackupService {
   String get suggestedFileName => 'trayzero-backup.json';
 
   @override
-  Future<String> exportJson() async => '{"version":1,"items":[]}';
+  Future<String> exportJson({bool includeTrash = false}) async => '{"version":1,"items":[]}';
 }

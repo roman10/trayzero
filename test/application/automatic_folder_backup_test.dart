@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:cleartray/application/automatic_folder_backup.dart';
+import 'package:cleartray/application/backup_service.dart';
+import 'package:cleartray/core/backup_files.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/core/folder_backup.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,9 +19,12 @@ void main() {
   late FakeClock clock;
   late StreamController<void> changes;
   late AutomaticFolderBackup controller;
+  var syncFolders = <String>{};
   var title = 'Before';
   var exports = 0;
   bool exportFails = false;
+  late Map<String, List<int>> photos;
+  late _CountingReader reader;
 
   Future<void> settle() => Future<void>.delayed(Duration.zero);
   Future<void> enable() async {
@@ -37,25 +44,32 @@ void main() {
     title = 'Before';
     exports = 0;
     exportFails = false;
+    syncFolders = {};
+    photos = {
+      'attachments/photo.png': [0, 1],
+    };
+    reader = _CountingReader(photos);
     controller = AutomaticFolderBackup(
       preferences: prefs,
       files: files,
       clock: clock,
       changes: changes.stream,
       encode: encodeSnapshotNow,
+      heldElsewhere: (handle) async => syncFolders.contains(handle),
       export: () async {
         exports++;
         if (exportFails) throw StateError('Missing attachment');
-        return {
+        return PendingBackup({
           'version': 6,
           'exportedAt': clock.now().toIso8601String(),
           'items': [
             {'id': 'one', 'title': title},
           ],
           'attachments': [
-            {'id': 'photo', 'data': 'AAE='},
+            for (final path in photos.keys)
+              {'id': path, PendingBackup.pathKey: path},
           ],
-        };
+        }, reader);
       },
     );
   });
@@ -105,13 +119,17 @@ void main() {
           encode: encodeSnapshotNow,
           export: () async {
             exports++;
-            return {
-              ...jsonDecode(files.snapshots.first) as Map<String, dynamic>,
+            return PendingBackup({
+              'version': 6,
               'exportedAt': 'different',
               'items': [
                 {'id': 'one', 'title': title},
               ],
-            };
+              'attachments': [
+                for (final path in photos.keys)
+                  {'id': path, PendingBackup.pathKey: path},
+              ],
+            }, reader);
           },
         );
       }
@@ -273,6 +291,15 @@ void main() {
     },
   );
 
+  test('switching folders keeps the old grant device sync uses', () async {
+    await enable();
+    syncFolders = {folder.handle};
+    files.selection = const BackupFolder(handle: 'other', label: 'Other');
+    await controller.chooseFolder();
+    expect(controller.state.settings.folder!.handle, 'other');
+    expect(files.released, isEmpty);
+  });
+
   test(
     'cleanup failure keeps a successful backup and surfaces a warning',
     () async {
@@ -320,4 +347,66 @@ void main() {
     await settle();
     expect(controller.state.failed, false);
   });
+
+  test(
+    'unchanged content reads no attachment bytes; changed files are saved',
+    () async {
+      await enable();
+      expect(reader.reads, 1);
+      edit();
+      clock.advance(const Duration(seconds: 5));
+      await settle();
+      expect(files.snapshots, hasLength(1));
+      expect(reader.reads, 1);
+      expect(reader.stamps, greaterThan(1));
+
+      // The same file replaced behind the app's back is a change.
+      photos['attachments/photo.png'] = [9, 9, 9];
+      edit();
+      clock.advance(const Duration(seconds: 5));
+      await settle();
+      expect(files.snapshots, hasLength(2));
+      final media = jsonDecode(files.snapshots.last)['attachments'][0];
+      expect(media['data'], base64Encode([9, 9, 9]));
+      expect(media['sizeBytes'], 3);
+      expect(media, isNot(contains(PendingBackup.pathKey)));
+    },
+  );
+
+  test('a missing attachment file fails the backup', () async {
+    await enable();
+    photos['attachments/gone.png'] = [1];
+    reader.missing.add('attachments/gone.png');
+    edit();
+    clock.advance(const Duration(seconds: 5));
+    await settle();
+    expect(controller.state.failed, true);
+    expect(files.snapshots, hasLength(1));
+  });
+}
+
+class _CountingReader implements AttachmentReader {
+  _CountingReader(this.files);
+  final Map<String, List<int>> files;
+  final Set<String> missing = {};
+  var reads = 0;
+  var stamps = 0;
+
+  List<int> _bytes(String path) => missing.contains(path)
+      ? throw FileSystemException('Missing attachment', path)
+      : files[path]!;
+
+  @override
+  Future<List<int>> read(String path) async {
+    reads++;
+    return _bytes(path);
+  }
+
+  @override
+  Future<String> stamp(String path) async {
+    stamps++;
+    final bytes = _bytes(path);
+    // Deterministic across runs (Object.hashAll is seeded per process).
+    return '${bytes.length}:${sha256.convert(bytes)}';
+  }
 }

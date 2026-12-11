@@ -81,8 +81,18 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -5000));
-      await tester.pumpAndSettle();
+      // Jump rather than drag: at large text a drag can start on the
+      // outcome field, which scrolls itself instead of the list. The lazy
+      // list grows its extent as it builds, so jump until it stops.
+      final list = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      double? end;
+      while (end != list.position.maxScrollExtent) {
+        end = list.position.maxScrollExtent;
+        list.position.jumpTo(end);
+        await tester.pumpAndSettle();
+      }
 
       final fabTop = tester.getRect(find.byType(FloatingActionButton)).top;
       final add = find.byTooltip('Add action to “Shelves”');

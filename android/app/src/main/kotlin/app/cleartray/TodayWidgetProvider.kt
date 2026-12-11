@@ -51,7 +51,7 @@ class TodayWidgetProvider : HomeWidgetProvider() {
         val snapshot = readSnapshot(context, data)
         scheduleExpiry(context, snapshot.expiry)
         appWidgetManager.updateAppWidget(
-            appWidgetId, resize(context, snapshot, newOptions, WidgetTextSize.compact(data)))
+            appWidgetId, resize(context, snapshot, newOptions, WidgetTextSize.compact(data), WidgetClock.enabled(data)))
     }
 
     companion object {
@@ -69,10 +69,11 @@ class TodayWidgetProvider : HomeWidgetProvider() {
         ) {
             val snapshot = readSnapshot(context, data)
             val compact = WidgetTextSize.compact(data)
+            val clock = WidgetClock.enabled(data)
             scheduleExpiry(context, snapshot.expiry)
             widgetIds.forEach { widgetId ->
                 val options = manager.getAppWidgetOptions(widgetId)
-                manager.updateAppWidget(widgetId, resize(context, snapshot, options, compact))
+                manager.updateAppWidget(widgetId, resize(context, snapshot, options, compact, clock))
             }
         }
 
@@ -192,36 +193,49 @@ class TodayWidgetProvider : HomeWidgetProvider() {
             return base.copy(rows = rows, done = done.coerceAtLeast(0), expiry = expiry, latestUndoToken = latestUndo?.token)
         }
 
-        private fun resize(context: Context, snapshot: Snapshot, options: Bundle, compact: Boolean): RemoteViews {
+        private fun resize(
+            context: Context, snapshot: Snapshot, options: Bundle, compact: Boolean, clock: Boolean,
+        ): RemoteViews {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val sizes = BundleCompat.getParcelableArrayList(
                     options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java
                 )
-                if (!sizes.isNullOrEmpty()) {
-                    return RemoteViews(sizes.associateWith { viewsAtHeight(context, snapshot, it.height, compact) })
+                if (sizes != null && sizes.size in 1..16) {
+                    return RemoteViews(sizes.associateWith {
+                        viewsAtHeight(context, snapshot, it.height, compact, it.width.takeIf { clock })
+                    })
                 }
             }
             // Older hosts report a range. The shorter height is for landscape,
-            // and the taller height is for portrait.
-            val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-            val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-            val landscape = viewsAtHeight(context, snapshot, minHeight.toFloat(), compact)
-            return if (maxHeight > minHeight) {
-                RemoteViews(landscape, viewsAtHeight(context, snapshot, maxHeight.toFloat(), compact))
+            // and the taller height is for portrait. A host that reports no
+            // height leaves it unknown (see viewsAtHeight).
+            fun height(key: String) = options.getInt(key).takeIf { it > 0 }?.toFloat()
+            val minHeight = height(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+            val maxHeight = height(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: minHeight
+            val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+            val maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth)
+            val landscape = viewsAtHeight(context, snapshot, minHeight, compact, maxWidth.toFloat().takeIf { clock })
+            return if ((maxHeight ?: 0f) > (minHeight ?: 0f) || (clock && maxWidth > minWidth)) {
+                RemoteViews(landscape, viewsAtHeight(
+                    context, snapshot, maxHeight, compact, minWidth.toFloat().takeIf { clock },
+                ))
             } else {
                 landscape
             }
         }
 
+        /**
+         * Lays out the widget for [height] in dp. A null height means the host
+         * never reported one, as Lawnchair on Android 11 appears not to, even
+         * after a resize (issue #17). Assuming the minimum height there showed
+         * one task at every size, so the widget instead lists every published
+         * task and lets the host clip whatever does not fit.
+         */
         internal fun viewsAtHeight(
-            context: Context, snapshot: Snapshot, height: Float, compact: Boolean = false,
+            context: Context, snapshot: Snapshot, height: Float?, compact: Boolean = false, clockWidth: Float? = null,
         ): RemoteViews {
             val res = context.resources
-            val heightPx = if (height > 0) {
-                (height * res.displayMetrics.density).toInt()
-            } else {
-                res.getDimensionPixelSize(R.dimen.today_widget_min_height)
-            }
+            val heightPx = height?.let { (it * res.displayMetrics.density).toInt() }
             val padding = res.getDimensionPixelSize(R.dimen.today_widget_vertical_padding)
             // The header grows with the font scale (wrap_content, 26dp minimum).
             val header = (res.getDimensionPixelSize(R.dimen.today_widget_header_height) *
@@ -238,11 +252,13 @@ class TodayWidgetProvider : HomeWidgetProvider() {
             // Keep the header tall enough for Undo even after it expires. Its timer
             // must never move a checkbox onto the location of a different task.
             val headerHeight = if (total > 0 || snapshot.done > 0) target else header
-            val available = heightPx - 2 * padding
-            val capacity = ((available - headerHeight) / row).coerceAtLeast(0)
-            val slots = if (total > capacity) {
-                ((available - maxOf(headerHeight, header + overflow)) / row).coerceAtLeast(0)
-            } else capacity
+            val available = heightPx?.let { it - 2 * padding }
+            val slots = if (available == null) tasks.size else {
+                val capacity = ((available - headerHeight) / row).coerceAtLeast(0)
+                if (total > capacity) {
+                    ((available - maxOf(headerHeight, header + overflow)) / row).coerceAtLeast(0)
+                } else capacity
+            }
             val displayRows = tasks.take(slots)
             val pending = snapshot.rows.count { it.pending }
             val status = when {
@@ -257,6 +273,18 @@ class TodayWidgetProvider : HomeWidgetProvider() {
                 setOnClickPendingIntent(R.id.today_header, openToday)
                 if (compact) setSp(R.id.today_title, WidgetTextSize.TODAY_HEADER_SP)
                 setTextViewText(R.id.today_status, status)
+                if (clockWidth != null) {
+                    val density = res.displayMetrics.density
+                    val title = res.getString(R.string.today_widget_title)
+                    val titleSp = if (compact) WidgetTextSize.TODAY_HEADER_SP else 16f
+                    val reserved = WidgetClock.labelWidth(context, title, titleSp, bold = true) +
+                        WidgetClock.labelWidth(context, status, 13f).coerceAtMost((120 * density).toInt())
+                    // Reserve the Undo target when choosing the clock format.
+                    val available = ((clockWidth - 26) * density).toInt() - target - reserved
+                    WidgetClock.bind(context, this, available)
+                } else {
+                    setViewVisibility(R.id.widget_clock, View.GONE)
+                }
 
                 removeAllViews(R.id.today_rows)
                 for (item in displayRows) {
@@ -274,7 +302,8 @@ class TodayWidgetProvider : HomeWidgetProvider() {
                 setViewVisibility(R.id.today_empty, if (total == 0) View.VISIBLE else View.GONE)
                 // A compact, finished widget already shows the done count in its
                 // header. Give its remaining height to the next action.
-                val compactDone = snapshot.done > 0 && available - headerHeight < target + header
+                val compactDone = snapshot.done > 0 && available != null &&
+                    available - headerHeight < target + header
                 setViewVisibility(R.id.today_empty_title, if (compactDone) View.GONE else View.VISIBLE)
                 val action = snapshot.emptyAction
                 setTextViewText(

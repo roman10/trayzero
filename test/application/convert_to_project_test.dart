@@ -188,6 +188,20 @@ void main() {
     },
   );
 
+  test('a draft names the Project and sets or clears its due date', () async {
+    await items.upsert(captured().copyWith(dueAt: DateTime(2026, 5, 20, 9)));
+    final project = await convertToProject(
+      'i1',
+      draft: (title: 'Offsite booked', dueAt: null),
+    );
+
+    final stored = (await projects.getById(project.id))!;
+    expect(stored.title, 'Offsite booked');
+    expect(stored.dueAt, isNull);
+    // The capture keeps its own words as the project's original capture.
+    expect((await items.getById('i1'))!.title, 'Plan offsite');
+  });
+
   test('a retry reuses the Project that already owns the capture', () async {
     await items.upsert(captured());
     final first = await convertToProject('i1');

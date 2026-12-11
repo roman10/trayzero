@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:ui' show Rect;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/backup_files.dart';
@@ -36,6 +38,7 @@ class BackupService {
     required this.tags,
     required this.files,
     required this.clock,
+    this.runInBackground = runInIsolate,
   });
   final AppDatabase database;
   final ItemRepository items;
@@ -47,6 +50,10 @@ class BackupService {
   final TagRepository tags;
   final BackupFiles files;
   final Clock clock;
+
+  /// Where encoding and decoding of the whole backup runs, away from the UI
+  /// isolate; database and file access stay on the calling isolate.
+  final BackgroundRun runInBackground;
   Future<void> _importTail = Future.value();
 
   // v1–v4: tasks, projects, contexts, areas and recurrence.
@@ -58,10 +65,28 @@ class BackupService {
   // fields.
   // v9: reference sections and optional single-section filing.
   // v10: + Project sequential mode.
-  // v11: + Project sections and each Item's section id (ADR 0015).
-  static const int formatVersion = 11;
+  // v11: + Project sections and each Item's section id (ADR 0015), and each
+  //   Item's manual Today place, focusRank (ADR 0021; optional, additive).
+  // v12: + the AI assistant that added an Item or Project, addedBy
+  //   (ADR 0023 §7; optional, additive: older backups restore without it).
+  // v13: + Someday sections and each Item's somedaySectionId (ADR 0025;
+  //   optional, additive: older backups keep this device's filings).
+  static const int formatVersion = 13;
 
-  Future<Map<String, Object?>> export() async {
+  /// The backup as a map. Trashed items are left out unless [includeTrash]:
+  /// a backup made before something discards the device's data must hold
+  /// all of it (the format already carries each item's status, so older
+  /// readers restore such a file, trashed items included).
+  Future<Map<String, Object?>> export({bool includeTrash = false}) async =>
+      _completeInBackground(
+        runInBackground,
+        await exportPending(includeTrash: includeTrash),
+      );
+
+  /// The backup with its attachment files not read yet (see
+  /// [PendingBackup]): database rows are gathered here, on the calling
+  /// isolate, while the files can be read and encoded elsewhere.
+  Future<PendingBackup> exportPending({bool includeTrash = false}) async {
     late List<Item> allItems;
     late List<Attachment> allAttachments;
     late List<ReviewLog> allReviews;
@@ -71,10 +96,12 @@ class BackupService {
     late Map<String, List<String>> itemTagIds;
     late List<ReferenceSectionRow> sections;
     late Map<String, String> filings;
+    late List<SomedaySectionRow> somedaySections;
+    late Map<String, String> somedayFilings;
     late List<Section> projectSections;
     final allProjects = <Project>[];
     await database.transaction(() async {
-      allItems = await items.allRestorable();
+      allItems = await items.allRestorable(includeTrash: includeTrash);
       for (final s in ProjectStatus.values) {
         allProjects.addAll(await projects.watchByStatus(s).first);
       }
@@ -87,28 +114,34 @@ class BackupService {
         for (final f in await database.select(database.referenceFilings).get())
           f.itemId: f.sectionId,
       };
+      somedaySections = await database.select(database.somedaySections).get();
+      somedayFilings = {
+        for (final f in await database.select(database.somedayFilings).get())
+          f.itemId: f.sectionId,
+      };
       allTags = await tags.all();
       itemTagIds = await tags.allItemTagIds();
       projectSections = await ProjectSectionRepository(database).all();
     });
-    final media = <Map<String, Object?>>[];
-    for (final a in allAttachments) {
-      // Missing files fail the export instead of silently producing an
-      // apparently complete backup that cannot restore its attachments.
-      final bytes = await files.readAttachment(a.path);
-      media.add({
-        'id': a.id,
-        'itemId': a.itemId,
-        'kind': a.kind.name,
-        'name': a.name,
-        'sizeBytes': bytes.length,
-        'createdAt': a.createdAt.toIso8601String(),
-        'extension':
-            RegExp(r'\.[a-zA-Z0-9]{1,10}$').firstMatch(a.path)?.group(0) ?? '',
-        'data': base64Encode(bytes),
-      });
-    }
-    return {
+    final media = [
+      for (final a in allAttachments)
+        // A file another device attached that has not reached this one yet
+        // (device sync, ADR 0020 §5): the devices holding it back it up.
+        if (a.path.isNotEmpty)
+          {
+            'id': a.id,
+            'itemId': a.itemId,
+            'kind': a.kind.name,
+            'name': a.name,
+            'createdAt': a.createdAt.toIso8601String(),
+            'extension':
+                RegExp(r'\.[a-zA-Z0-9]{1,10}$').firstMatch(a.path)?.group(0) ??
+                '',
+            PendingBackup.pathKey: a.path,
+          },
+    ];
+    final reader = await files.attachmentReader();
+    return PendingBackup({
       'version': formatVersion,
       'exportedAt': clock.now().toIso8601String(),
       'contexts': allContexts.map(_contextToJson).toList(),
@@ -126,22 +159,31 @@ class BackupService {
       'referenceSections': [
         for (final s in sections) {'id': s.id, 'name': s.name},
       ],
+      'somedaySections': [
+        for (final s in somedaySections) {'id': s.id, 'name': s.name},
+      ],
       'tags': allTags.map(_tagToJson).toList(),
       'items': [
         for (final i in allItems)
           {
             ..._itemToJson(i),
             'referenceSectionId': filings[i.id],
+            'somedaySectionId': somedayFilings[i.id],
             'tagIds': itemTagIds[i.id] ?? const <String>[],
           },
       ],
       'attachments': media,
       'reviews': allReviews.map(_reviewToJson).toList(),
-    };
+    }, reader);
   }
 
-  Future<String> exportJson() async =>
-      const JsonEncoder.withIndent('  ').convert(await export());
+  /// The backup file's text. Attachment files are read and encoded in the
+  /// background; missing files fail the export.
+  Future<String> exportJson({bool includeTrash = false}) async =>
+      _encodeJsonInBackground(
+        runInBackground,
+        await exportPending(includeTrash: includeTrash),
+      );
 
   String get suggestedFileName {
     final stamp = clock
@@ -153,23 +195,20 @@ class BackupService {
     return 'trayzero-backup-$stamp.json';
   }
 
-  Future<File> exportToFile() async {
-    final json = await exportJson();
+  Future<File> exportToFile({bool includeTrash = false}) async {
+    final json = await exportJson(includeTrash: includeTrash);
     return files.writeBackup(suggestedFileName, json);
   }
 
-  Future<void> shareBackup({Rect? sharePositionOrigin}) async {
-    await files.shareBackup(
-      await exportToFile(),
-      sharePositionOrigin: sharePositionOrigin,
-    );
-  }
-
-  /// Validate every row and every embedded file before the confirmation UI
-  /// or restore changes anything. Versions 1–4 can omit the new sections.
-  void validate(Map<String, Object?> raw) {
-    _decode(raw);
-  }
+  /// Exports to a file and opens the share sheet for it; see
+  /// [BackupFiles.shareBackup] for the result.
+  Future<bool> shareBackup({
+    Rect? sharePositionOrigin,
+    bool includeTrash = false,
+  }) async => files.shareBackup(
+    await exportToFile(includeTrash: includeTrash),
+    sharePositionOrigin: sharePositionOrigin,
+  );
 
   Future<int> import(Map<String, Object?> raw) async {
     final previous = _importTail;
@@ -177,7 +216,9 @@ class BackupService {
     _importTail = done.future;
     try {
       await previous;
-      return await _restore(_decode(raw));
+      return await _restore(
+        await _decodeInBackground(runInBackground, raw, clock.now()),
+      );
     } finally {
       done.complete();
     }
@@ -268,6 +309,23 @@ class BackupService {
               ]);
             }
           }
+          batch.insertAllOnConflictUpdate(
+            database.somedaySections,
+            snapshot.somedaySections,
+          );
+          for (final entry in snapshot.somedayFilings.entries) {
+            final section = entry.value;
+            if (section == null) {
+              batch.deleteWhere(
+                database.somedayFilings,
+                (f) => f.itemId.equals(entry.key),
+              );
+            } else {
+              batch.insertAllOnConflictUpdate(database.somedayFilings, [
+                SomedayFilingRow(itemId: entry.key, sectionId: section),
+              ]);
+            }
+          }
         });
         // v8+ Items carry their exact tag set; older backups leave tags as
         // they are.
@@ -294,6 +352,7 @@ class BackupService {
         snapshot.projects.length +
         snapshot.tags.length +
         snapshot.sections.length +
+        snapshot.somedaySections.length +
         snapshot.projectSections.length +
         snapshot.items.length +
         staged.length +
@@ -343,124 +402,185 @@ class BackupService {
 
   Future<void> _discard(String path) async {
     try {
+      // Equal files synced from other devices are stored once.
+      if (await attachments.pathInUse(path)) return;
       await files.deleteAttachment(path);
     } catch (_) {
       // Best-effort retirement of an unreferenced file must not turn a
       // successfully committed restore into an apparent failed import.
     }
   }
-
-  _BackupSnapshot _decode(Map<String, Object?> raw) {
-    final version = raw['version'];
-    if (version != null &&
-        (version is! int || version < 1 || version > formatVersion)) {
-      throw const FormatException('Unsupported backup format version');
-    }
-    final now = clock.now();
-    final itemRows = _rows(raw, 'items');
-    final itms = itemRows.map((m) => _itemFromJson(m, now)).toList();
-    final areaRows = _rows(raw, 'areas').map(_areaFromJson).toList();
-    final areaIds = areaRows.map((a) => a.id).toSet();
-    if (itms.any((i) => i.areaId != null && !areaIds.contains(i.areaId))) {
-      throw const FormatException('An Item has an Area not in this backup');
-    }
-    final media = _rows(
-      raw,
-      'attachments',
-    ).map((m) => _AttachmentBackup.fromJson(m, now)).toList();
-    final itemIds = itms.map((i) => i.id).toSet();
-    if (media.any((a) => !itemIds.contains(a.itemId))) {
-      throw const FormatException('An attachment has no Item in this backup');
-    }
-    final tagRows = _rows(raw, 'tags').map(_tagFromJson).toList();
-    final tagIds = tagRows.map((t) => t.id).toSet();
-    final itemTagIds = <String, List<String>>{};
-    for (final m in itemRows) {
-      final ids = m['tagIds'];
-      if (ids == null) continue;
-      if (ids is! List ||
-          ids.any((id) => id is! String || !tagIds.contains(id))) {
-        throw const FormatException('An Item has a tag not in this backup');
-      }
-      itemTagIds[m['id']! as String] = ids.cast<String>();
-    }
-    final sections = _rows(raw, 'referenceSections').map((row) {
-      final name = row['name'];
-      if (name is! String ||
-          name.trim().isEmpty ||
-          name.trim().toLowerCase() != row['id']) {
-        throw const FormatException('Invalid reference section');
-      }
-      return ReferenceSectionRow(id: row['id']! as String, name: name.trim());
-    }).toList();
-    final projectRows = _rows(
-      raw,
-      'projects',
-    ).map((m) => _projectFromJson(m, now)).toList();
-    final projectIds = projectRows.map((p) => p.id).toSet();
-    final projectSections = _rows(raw, 'projectSections').map((m) {
-      final title = m['title'];
-      final projectId = m['projectId'];
-      if (title is! String ||
-          title.trim().isEmpty ||
-          !projectIds.contains(projectId)) {
-        throw const FormatException('Invalid project section');
-      }
-      return Section(
-        id: m['id']! as String,
-        projectId: projectId! as String,
-        title: title.trim(),
-        sortOrder: (m['sortOrder'] as int?) ?? 0,
-      );
-    }).toList();
-    final sectionProjects = {
-      for (final s in projectSections) s.id: s.projectId,
-    };
-    if (itms.any(
-      (i) => i.sectionId != null && sectionProjects[i.sectionId] != i.projectId,
-    )) {
-      throw const FormatException('An Item has a section of another Project');
-    }
-    final sectionIds = sections.map((s) => s.id).toSet();
-    final filings = <String, String?>{};
-    for (final row in itemRows) {
-      if (!row.containsKey('referenceSectionId')) continue;
-      final section = row['referenceSectionId'];
-      if (section != null && !sectionIds.contains(section)) {
-        throw const FormatException('Unknown reference section');
-      }
-      filings[row['id']! as String] = section as String?;
-    }
-    return _BackupSnapshot(
-      sections: sections,
-      filings: filings,
-      items: itms,
-      tags: tagRows,
-      itemTagIds: itemTagIds,
-      contexts: _rows(raw, 'contexts').map(_contextFromJson).toList(),
-      areas: areaRows,
-      itemsWithPriorityField: {
-        for (final m in itemRows)
-          if (m.containsKey('priority')) m['id']! as String,
-      },
-      itemsWithAreaField: {
-        for (final m in itemRows)
-          if (m.containsKey('areaId')) m['id']! as String,
-      },
-      itemsWithSectionField: {
-        for (final m in itemRows)
-          if (m.containsKey('sectionId')) m['id']! as String,
-      },
-      projectSections: projectSections,
-      projects: projectRows,
-      attachments: media,
-      reviews: _rows(
-        raw,
-        'reviews',
-      ).map((m) => _reviewFromJson(m, now)).toList(),
-    );
-  }
 }
+
+/// Runs [computation] away from the UI isolate. Fake-async widget tests,
+/// where an isolate never completes, inject one that runs it in place.
+typedef BackgroundRun =
+    Future<R> Function<R>(FutureOr<R> Function() computation);
+
+Future<R> runInIsolate<R>(FutureOr<R> Function() computation) =>
+    Isolate.run(computation);
+
+// Top-level so each isolate closure captures only its arguments, never the
+// service and its database.
+Future<Map<String, Object?>> _completeInBackground(
+  BackgroundRun run,
+  PendingBackup backup,
+) => run(backup.complete);
+
+Future<String> _encodeJsonInBackground(
+  BackgroundRun run,
+  PendingBackup backup,
+) => run(
+  () async =>
+      const JsonEncoder.withIndent('  ').convert(await backup.complete()),
+);
+
+Future<_BackupSnapshot> _decodeInBackground(
+  BackgroundRun run,
+  Map<String, Object?> raw,
+  DateTime now,
+) => run(() => _decode(raw, now));
+
+/// Validates every row and every embedded file before the confirmation UI
+/// or restore changes anything. Versions 1–4 can omit the new sections.
+/// Throws a [FormatException] (or a cast error) for an invalid backup.
+void validateBackup(Map<String, Object?> raw) {
+  _decode(raw, DateTime.now());
+}
+
+_BackupSnapshot _decode(Map<String, Object?> raw, DateTime now) {
+  final version = raw['version'];
+  if (version != null &&
+      (version is! int ||
+          version < 1 ||
+          version > BackupService.formatVersion)) {
+    throw const FormatException('Unsupported backup format version');
+  }
+  final itemRows = _rows(raw, 'items');
+  final itms = itemRows.map((m) => _itemFromJson(m, now)).toList();
+  final areaRows = _rows(raw, 'areas').map(_areaFromJson).toList();
+  final areaIds = areaRows.map((a) => a.id).toSet();
+  if (itms.any((i) => i.areaId != null && !areaIds.contains(i.areaId))) {
+    throw const FormatException('An Item has an Area not in this backup');
+  }
+  final media = _rows(
+    raw,
+    'attachments',
+  ).map((m) => _AttachmentBackup.fromJson(m, now)).toList();
+  final itemIds = itms.map((i) => i.id).toSet();
+  if (media.any((a) => !itemIds.contains(a.itemId))) {
+    throw const FormatException('An attachment has no Item in this backup');
+  }
+  final tagRows = _rows(raw, 'tags').map(_tagFromJson).toList();
+  final tagIds = tagRows.map((t) => t.id).toSet();
+  final itemTagIds = <String, List<String>>{};
+  for (final m in itemRows) {
+    final ids = m['tagIds'];
+    if (ids == null) continue;
+    if (ids is! List ||
+        ids.any((id) => id is! String || !tagIds.contains(id))) {
+      throw const FormatException('An Item has a tag not in this backup');
+    }
+    itemTagIds[m['id']! as String] = ids.cast<String>();
+  }
+  final sections = _rows(raw, 'referenceSections').map((row) {
+    final name = row['name'];
+    if (name is! String ||
+        name.trim().isEmpty ||
+        name.trim().toLowerCase() != row['id']) {
+      throw const FormatException('Invalid reference section');
+    }
+    return ReferenceSectionRow(id: row['id']! as String, name: name.trim());
+  }).toList();
+  final somedaySections = _rows(raw, 'somedaySections').map((row) {
+    final name = row['name'];
+    if (name is! String ||
+        name.trim().isEmpty ||
+        name.trim().toLowerCase() != row['id']) {
+      throw const FormatException('Invalid Someday section');
+    }
+    return SomedaySectionRow(id: row['id']! as String, name: name.trim());
+  }).toList();
+  final projectRows = _rows(
+    raw,
+    'projects',
+  ).map((m) => _projectFromJson(m, now)).toList();
+  final projectIds = projectRows.map((p) => p.id).toSet();
+  final projectSections = _rows(raw, 'projectSections').map((m) {
+    final title = m['title'];
+    final projectId = m['projectId'];
+    if (title is! String ||
+        title.trim().isEmpty ||
+        !projectIds.contains(projectId)) {
+      throw const FormatException('Invalid project section');
+    }
+    return Section(
+      id: m['id']! as String,
+      projectId: projectId! as String,
+      title: title.trim(),
+      sortOrder: (m['sortOrder'] as int?) ?? 0,
+    );
+  }).toList();
+  final sectionProjects = {for (final s in projectSections) s.id: s.projectId};
+  if (itms.any(
+    (i) => i.sectionId != null && sectionProjects[i.sectionId] != i.projectId,
+  )) {
+    throw const FormatException('An Item has a section of another Project');
+  }
+  final sectionIds = sections.map((s) => s.id).toSet();
+  final filings = <String, String?>{};
+  for (final row in itemRows) {
+    if (!row.containsKey('referenceSectionId')) continue;
+    final section = row['referenceSectionId'];
+    if (section != null && !sectionIds.contains(section)) {
+      throw const FormatException('Unknown reference section');
+    }
+    filings[row['id']! as String] = section as String?;
+  }
+  // v13+ rows say which Someday section an Item is in, if any.
+  final somedaySectionIds = somedaySections.map((s) => s.id).toSet();
+  final somedayFilings = <String, String?>{};
+  for (final row in itemRows) {
+    if (!row.containsKey('somedaySectionId')) continue;
+    final section = row['somedaySectionId'];
+    if (section != null && !somedaySectionIds.contains(section)) {
+      throw const FormatException('Unknown Someday section');
+    }
+    somedayFilings[row['id']! as String] = section as String?;
+  }
+  return _BackupSnapshot(
+    sections: sections,
+    filings: filings,
+    somedaySections: somedaySections,
+    somedayFilings: somedayFilings,
+    items: itms,
+    tags: tagRows,
+    itemTagIds: itemTagIds,
+    contexts: _rows(raw, 'contexts').map(_contextFromJson).toList(),
+    areas: areaRows,
+    itemsWithPriorityField: {
+      for (final m in itemRows)
+        if (m.containsKey('priority')) m['id']! as String,
+    },
+    itemsWithAreaField: {
+      for (final m in itemRows)
+        if (m.containsKey('areaId')) m['id']! as String,
+    },
+    itemsWithSectionField: {
+      for (final m in itemRows)
+        if (m.containsKey('sectionId')) m['id']! as String,
+    },
+    projectSections: projectSections,
+    projects: projectRows,
+    attachments: media,
+    reviews: _rows(raw, 'reviews').map((m) => _reviewFromJson(m, now)).toList(),
+  );
+}
+
+/// Tests under fake async override this to run backup encoding in place.
+final backupBackgroundRunProvider = Provider<BackgroundRun>(
+  (ref) => runInIsolate,
+);
 
 final backupServiceProvider = Provider<BackupService>(
   (ref) => BackupService(
@@ -474,6 +594,7 @@ final backupServiceProvider = Provider<BackupService>(
     tags: ref.watch(tagRepositoryProvider),
     files: ref.watch(backupFilesProvider),
     clock: ref.watch(clockProvider),
+    runInBackground: ref.watch(backupBackgroundRunProvider),
   ),
 );
 
@@ -491,6 +612,8 @@ class _BackupSnapshot {
     required this.itemsWithPriorityField,
     required this.sections,
     required this.filings,
+    required this.somedaySections,
+    required this.somedayFilings,
     required this.projectSections,
     required this.itemsWithSectionField,
   });
@@ -510,6 +633,10 @@ class _BackupSnapshot {
   final Set<String> itemsWithPriorityField;
   final List<ReferenceSectionRow> sections;
   final Map<String, String?> filings;
+  final List<SomedaySectionRow> somedaySections;
+
+  /// v13+: Item id → Someday section id; null takes the Item out of one.
+  final Map<String, String?> somedayFilings;
   final List<Section> projectSections;
 
   /// v11+ rows say which project section an Item is in, if any.
@@ -622,6 +749,8 @@ Map<String, Object?> _itemToJson(Item i) => {
   'recurrenceMonthlyWeek': i.recurrenceMonthlyWeek,
   'recurrenceMonthlyWeekday': i.recurrenceMonthlyWeekday,
   'focusedAt': i.focusedAt?.toIso8601String(),
+  'focusRank': i.focusRank,
+  'addedBy': i.addedBy,
 };
 
 Item _itemFromJson(Map<String, Object?> m, DateTime fallback) => Item(
@@ -671,6 +800,10 @@ Item _itemFromJson(Map<String, Object?> m, DateTime fallback) => Item(
   recurrenceMonthlyWeekday: m['recurrenceMonthlyWeekday'] as int?,
   // v7+; older backups restore without Today focus.
   focusedAt: _parseDate(m['focusedAt']),
+  // Optional; a backup without it restores Today in the order it was starred.
+  focusRank: m['focusRank'] as int?,
+  // v12+; older backups restore as added by the person.
+  addedBy: m['addedBy'] as String?,
 );
 
 Map<String, Object?> _areaToJson(Area a) => {'id': a.id, 'name': a.name};
@@ -689,6 +822,7 @@ Map<String, Object?> _projectToJson(Project p) => {
   'updatedAt': p.updatedAt.toIso8601String(),
   'lastReviewedAt': p.lastReviewedAt?.toIso8601String(),
   'sequential': p.sequential,
+  'addedBy': p.addedBy,
 };
 
 Project _projectFromJson(Map<String, Object?> m, DateTime fallback) => Project(
@@ -704,6 +838,8 @@ Project _projectFromJson(Map<String, Object?> m, DateTime fallback) => Project(
   lastReviewedAt: _parseDate(m['lastReviewedAt']),
   // v10+; older backups restore as parallel.
   sequential: (m['sequential'] as bool?) ?? false,
+  // v12+; older backups restore as added by the person.
+  addedBy: m['addedBy'] as String?,
 );
 
 Map<String, Object?> _contextToJson(GtdContext c) => {
@@ -743,4 +879,75 @@ DateTime? _parseDate(Object? v) {
   final parsed = v is String ? DateTime.tryParse(v) : null;
   if (parsed == null) throw const FormatException('Invalid backup date');
   return parsed;
+}
+
+/// A backup whose attachment files have not been read yet. [content] is the
+/// backup map, except that each `attachments` entry names its file's path
+/// ([pathKey]) instead of carrying its size and bytes. Holds only sendable
+/// data and an [AttachmentReader], so it can be sent to a background isolate:
+/// there the files are read and encoded, and their bytes never reach the UI
+/// isolate.
+class PendingBackup {
+  PendingBackup(this.content, this.files);
+
+  final Map<String, Object?> content;
+  final AttachmentReader files;
+
+  static const pathKey = 'path';
+
+  List<Map<String, Object?>> get _attachments => [
+    for (final a in (content['attachments'] as List?) ?? const <Object?>[])
+      (a as Map).cast<String, Object?>(),
+  ];
+
+  /// Sorts [content]'s lists by id, in place: export order is immaterial,
+  /// and a stable order lets [fingerprint] ignore it.
+  void sortById() {
+    for (final value in content.values.whereType<List>()) {
+      value.sort(
+        (a, b) =>
+            (a as Map)['id'].toString().compareTo((b as Map)['id'].toString()),
+      );
+    }
+  }
+
+  /// A SHA-256 of the content that reads no attachment bytes. The schema's
+  /// contentHash is filled only once device sync hashes a file, so each
+  /// attachment is instead represented by its metadata, path and file stamp
+  /// (size and modification time, [AttachmentReader.stamp]). The export time
+  /// is left out, so timestamp churn alone is not an edit. A missing
+  /// attachment file throws.
+  Future<String> fingerprint() async {
+    final identity = Map<String, Object?>.of(content)..remove('exportedAt');
+    if (content.containsKey('attachments')) {
+      identity['attachments'] = [
+        for (final a in _attachments)
+          {...a, 'file': await files.stamp(a[pathKey]! as String)},
+      ];
+    }
+    return sha256.convert(utf8.encode(jsonEncode(identity))).toString();
+  }
+
+  /// The complete backup map, each attachment's bytes read and embedded as
+  /// base64 in the backup format's field order. Missing files fail the
+  /// export instead of silently producing an apparently complete backup that
+  /// cannot restore its attachments.
+  Future<Map<String, Object?>> complete() async {
+    if (!content.containsKey('attachments')) return Map.of(content);
+    final media = <Map<String, Object?>>[];
+    for (final a in _attachments) {
+      final bytes = await files.read(a[pathKey]! as String);
+      media.add({
+        'id': a['id'],
+        'itemId': a['itemId'],
+        'kind': a['kind'],
+        'name': a['name'],
+        'sizeBytes': bytes.length,
+        'createdAt': a['createdAt'],
+        'extension': a['extension'],
+        'data': base64Encode(bytes),
+      });
+    }
+    return {...content, 'attachments': media};
+  }
 }

@@ -18,7 +18,7 @@ Future<void> openShareLink(ProviderContainer container, Uri uri) async {
   if (taskPaper != null) return openSharedTaskPaper(container, taskPaper);
 
   final router = container.read(routerProvider);
-  openDeepLink(router, '/inbox');
+  await openDeepLink(router, '/inbox');
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final context = router.routerDelegate.navigatorKey.currentContext;
     if (context == null || !context.mounted) return;

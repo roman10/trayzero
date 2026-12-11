@@ -4,6 +4,7 @@ import '../core/notification_strings.dart';
 import '../data/repositories/item_repository.dart';
 import '../domain/entities/entities.dart';
 import '../domain/item_invariants.dart';
+import '../domain/sectioned_list.dart';
 import 'reconcile_item_reminders.dart';
 import 'reminder_inputs.dart';
 
@@ -59,16 +60,21 @@ final class SaveItem {
     return stamped;
   }
 
-  Future<void> saveReferenceFiling(
+  /// Saves [item] filed in section [sectionId] of [list] (or in a new
+  /// section named [newSection]) in one step, as Clarify files a Reference
+  /// or Someday item.
+  Future<void> saveSectionFiling(
     Item item,
+    SectionedList list,
     String? sectionId, {
     String? newSection,
   }) async {
     final stamped = enforceItemInvariants(
       item,
     ).copyWith(updatedAt: _clock.now());
-    final saved = await _items.saveReferenceFiling(
+    final saved = await _items.saveSectionFiling(
       stamped,
+      list,
       sectionId,
       newSection: newSection,
     );

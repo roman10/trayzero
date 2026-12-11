@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../app/theme.dart';
 import '../../application/providers.dart';
@@ -24,19 +26,33 @@ import '../common/fab_clearance.dart';
 import '../common/focus_star.dart';
 import '../common/gtd_workflow_diagram.dart';
 import '../common/item_card.dart';
+import '../common/item_list_keys.dart';
+import '../common/item_list_selection.dart';
+import '../common/item_list_status_bar.dart';
+import '../common/item_list_tile.dart';
+import '../common/item_row.dart' show ItemRowLayout, itemRowHeight;
+import '../common/item_row_labels.dart';
+import '../../domain/day_horizon.dart';
 import '../common/localized_entity_labels.dart';
+import '../common/manual_order.dart';
 import '../common/localized_dates.dart';
 import '../common/localized_due_label.dart';
 import '../common/localized_duration.dart';
 import '../common/keyboard_shortcut_actions.dart';
+import '../common/pick_due_date.dart';
 import '../common/workspace_scroll_controller.dart';
 import '../common/redecide_actions.dart';
+import 'day_line_controller.dart';
+import 'do_desktop_layout.dart';
 import '../common/tag_picker.dart';
 import '../projects/project_picker.dart';
+import 'day_line.dart';
 import 'engage_controller.dart';
+import 'inline_time_energy.dart';
 import '../settings/settings_controller.dart';
 import 'today_controller.dart';
 import '../common/list_entrance.dart';
+import '../shell/desktop_toolbar.dart' show DesktopShellScope, ShellAppBar;
 
 /// Time-available chips (in minutes). null = any.
 List<({String label, int? minutes})> _timeChips(AppLocalizations l) => [
@@ -88,7 +104,16 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
     );
   }
 
-  bool get _readOnly => widget.onOpenItem != null;
+  /// The list beside an open Item (see `ItemWorkspace`): no help, search or
+  /// capture buttons, and the open row is kept in view.
+  bool get _inWorkspace => widget.onOpenItem != null;
+
+  /// Beside an open Item without the desktop inspector's selection, rows only
+  /// select, so no row action can fight the editor's draft. Beside the
+  /// inspector they keep their actions (see `ItemListSelection`).
+  bool _readOnly(BuildContext context) =>
+      _inWorkspace && ItemListSelectionScope.maybeOf(context) == null;
+
   // Claimed when the list is first built: Do may open on Today.
   bool? _animateNextEntrance;
 
@@ -98,6 +123,12 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
     _nextScroll.dispose();
     super.dispose();
   }
+
+  /// On desktop with no item open, the list gets its own selection and
+  /// keys; beside an open item the workspace provides them.
+  Widget _listKeys(Widget list) => isDesktop && !_inWorkspace
+      ? StandaloneItemListKeys(list: 'do', onOpen: _openItem, child: list)
+      : list;
 
   void _openItem(String id) {
     final open = widget.onOpenItem;
@@ -119,24 +150,25 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
     final view = ref.watch(effectiveDoViewProvider);
     final todayEnabled = ref.watch(todayEnabledProvider);
     final l = AppLocalizations.of(context);
+    final readOnly = _readOnly(context);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l.engageTitle),
-        automaticallyImplyLeading: !_readOnly,
+        automaticallyImplyLeading: !_inWorkspace,
         actions: [
-          if (!_readOnly)
+          if (!_inWorkspace)
             IconButton(
               tooltip: l.howGtdWorks,
               icon: const Icon(Icons.help_outline),
               onPressed: () =>
                   showGtdWorkflowSheet(context, highlight: GtdStage.engage),
             ),
-          if (!_readOnly)
+          if (!_inWorkspace)
             SearchShortcutButton(onPressed: () => context.push('/search')),
         ],
-      ),
-      floatingActionButton: _readOnly
+      ).inShell(context),
+      floatingActionButton: _inWorkspace
           ? null
           : CaptureShortcutButton(
               heroTag: 'engage-fab',
@@ -149,8 +181,9 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
           // One line per label at any text size: the switch scrolls
           // sideways rather than wrapping into a tall block that would
           // crowd out the list on small phones. With Today turned off the
-          // Do tab is just Next actions, so there is nothing to switch.
-          if (todayEnabled)
+          // Do tab is just Next actions, so there is nothing to switch; the
+          // desktop sidebar lists both views, so it switches there.
+          if (todayEnabled && !DesktopShellScope.isActive(context))
             LayoutBuilder(
               builder: (context, constraints) => SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -181,22 +214,24 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
               ),
             ),
           Expanded(
-            child: switch (view) {
+            child: _listKeys(switch (view) {
               DoView.today => _TodayView(
                 scrollController: _todayScroll,
                 onOpenItem: _openItem,
                 selectedItemId: widget.selectedItemId,
-                readOnly: _readOnly,
+                readOnly: readOnly,
+                inWorkspace: _inWorkspace,
               ),
               DoView.nextActions => _NextActionsView(
                 scrollController: _nextScroll,
                 onOpenItem: _openItem,
                 selectedItemId: widget.selectedItemId,
-                readOnly: _readOnly,
+                readOnly: readOnly,
+                inWorkspace: _inWorkspace,
                 animateEntrance: _animateNextEntrance ??=
-                    !_readOnly && ListEntrance.claim('do'),
+                    !_inWorkspace && ListEntrance.claim('do'),
               ),
-            },
+            }),
           ),
         ],
       ),
@@ -212,12 +247,14 @@ class _NextActionsView extends ConsumerWidget {
     required this.onOpenItem,
     this.selectedItemId,
     this.readOnly = false,
+    this.inWorkspace = false,
     this.animateEntrance = false,
   });
   final WorkspaceScrollController scrollController;
   final ValueChanged<String> onOpenItem;
   final String? selectedItemId;
   final bool readOnly;
+  final bool inWorkspace;
   final bool animateEntrance;
 
   Widget _actionCard(
@@ -225,12 +262,14 @@ class _NextActionsView extends ConsumerWidget {
     WidgetRef ref,
     Item item,
     bool showPriority,
-    String? areaQualifier,
-  ) => ItemCard(
-    key: readOnly ? scrollController.itemKey(item.id) : null,
+    String? areaQualifier, {
+    bool showContext = true,
+  }) => ItemListTile(
+    key: inWorkspace ? scrollController.itemKey(item.id) : null,
     item: item,
     areaQualifier: areaQualifier,
     showPriority: showPriority,
+    showContext: showContext,
     highlighted: item.id == selectedItemId,
     onTap: item.id == selectedItemId ? null : () => onOpenItem(item.id),
     onComplete: readOnly ? null : () => completeWithUndo(context, ref, item.id),
@@ -244,34 +283,47 @@ class _NextActionsView extends ConsumerWidget {
   SliverList _actionsSliver(
     BuildContext context,
     WidgetRef ref,
-    List<Item> actions,
+    List<_ActionEntry> entries,
     bool showPriority,
-  ) {
+    bool grouped, {
+    bool onContextPage = false,
+  }) {
     final qualifiers = taskAreaQualifiers(
-      actions,
+      [for (final e in entries) ?e.item],
       ref.watch(projectsProvider).valueOrNull,
       ref.watch(areasProvider).valueOrNull,
       AppLocalizations.of(context),
     );
     final indexById = {
-      for (var i = 0; i < actions.length; i++) actions[i].id: i,
+      for (var i = 0; i < entries.length; i++) entries[i].key: i,
     };
+    final gap = ItemListTile.gap;
     return SliverList.builder(
-      itemCount: actions.length,
+      itemCount: entries.length,
       findChildIndexCallback: (key) =>
           indexById[(key as ValueKey<String>).value],
       itemBuilder: (_, i) {
-        final item = actions[i];
+        final entry = entries[i];
+        final item = entry.item;
+        if (item == null) {
+          return ItemListHeader(
+            key: ValueKey(entry.key),
+            label: entry.header!,
+            count: entry.count,
+          );
+        }
         final card = _actionCard(
           context,
           ref,
           item,
           showPriority,
           qualifiers[item.id],
+          // A group's header or the context's own page names the context.
+          showContext: !grouped && !onContextPage,
         );
         return Padding(
-          key: ValueKey(item.id),
-          padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+          key: ValueKey(entry.key),
+          padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
           child: !animateEntrance
               ? card
               : AnimationConfiguration.staggeredList(
@@ -289,12 +341,373 @@ class _NextActionsView extends ConsumerWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  /// Desktop beside the sidebar (design ideas 7 and 9): the flat day line
+  /// and one filter bar over the list; the Calendar items the line cannot
+  /// hold as a group of ordinary rows at the top of the list; a readable
+  /// column on wide windows. The sidebar's context rows are the context
+  /// filter, so the context is the page: the counts and Reset stay within it.
+  Widget _besideSidebar(BuildContext context, WidgetRef ref) {
     final actions = ref.watch(filteredNextActionsProvider);
     final actionListKey = GlobalObjectKey(scrollController);
-    final showPriority =
-        ref.watch(actionPriorityModeProvider) != ActionPriorityMode.disabled;
+    final priorityMode = ref.watch(actionPriorityModeProvider);
+    final showPriority = priorityMode != ActionPriorityMode.disabled;
+    final filter = ref.watch(effectiveEngageFilterProvider);
+    final contextId = filter.contextId;
+    int onPage(List<Item>? items) => items == null
+        ? 0
+        : contextId == null
+        ? items.length
+        : items.where((i) => i.contextId == contextId).length;
+    final pageTotal =
+        onPage(ref.watch(nextActionsProvider).valueOrNull) +
+        onPage(ref.watch(upcomingNextActionsProvider).valueOrNull);
+    final queuedHidden = ref.watch(hiddenQueuedStepCountProvider);
+    final band = ref.watch(engageCalendarBandProvider);
+    final horizon = ref.watch(dayHorizonProvider);
+    // The Due group moves with the clock: a timed item joins it as its start
+    // passes.
+    final minute = ref.watch(minuteClockProvider);
+    final contexts = ref.watch(contextsProvider).valueOrNull ?? const [];
+    final expanded = ref.watch(doCalendarGroupExpandedProvider);
+    final upcoming = ref.watch(filteredUpcomingActionsProvider).valueOrNull;
+    final upcomingCount = upcoming?.length ?? 0;
+    final scheme = Theme.of(context).colorScheme;
+    final l = AppLocalizations.of(context);
+    final now = ref.watch(currentTimeProvider);
+    final clear = ref.read(engageFilterProvider.notifier).clearKeepingContext;
+    void complete(String id) => completeWithUndo(context, ref, id);
+    void openUpcoming() => _UpcomingActionsSheet.open(context, onOpenItem);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final column = DoColumn.of(context, constraints.maxWidth);
+        final lineWidth = column.content - doHeaderStart - doHeaderEnd;
+        final rulerShown = DayLineHeader.rulerFits(horizon, lineWidth);
+        // The Due group (and the day line) ignore the context filter on
+        // purpose: Calendar items are GTD's hard landscape, due at their
+        // time wherever the person is, so choosing @computer must not hide
+        // a missed appointment or today's deadline. Only next actions are
+        // narrowed to the context.
+        final group = buildDueGroup(
+          band,
+          horizon,
+          minute,
+          rulerShown: rulerShown,
+        );
+        final calendarRows = group.items;
+        final dueLabels = dueGroupLabels(group, minute, l);
+        final inGroup = {for (final item in calendarRows) item.id};
+        // The day line's open items the Due group does not list.
+        final onLine = [
+          if (rulerShown)
+            for (final e in horizon.events)
+              if (!e.done && !inGroup.contains(e.item.id)) e.item,
+        ];
+        final shown = actions.valueOrNull;
+        Widget? statusBar;
+        if (!readOnly && shown != null) {
+          final hidden = pageTotal - shown.length - upcomingCount;
+          statusBar = ItemListStatusBar(
+            summary: l.projectNextActionCount(shown.length),
+            hidden: hidden > 0 ? l.statusBarHiddenByFilters(hidden) : null,
+            onClearFilters: hidden > 0 ? clear : null,
+            keys: const [
+              ItemListKeyHint.move,
+              ItemListKeyHint.complete,
+              ItemListKeyHint.edit,
+              ItemListKeyHint.moveToProject,
+            ],
+          );
+        }
+        return Column(
+          children: [
+            if (DayLineHeader.showsAnything(horizon, lineWidth, minute)) ...[
+              column.box(
+                DayLineHeader(
+                  onOpenItem: onOpenItem,
+                  onComplete: readOnly ? null : complete,
+                  selectedItemId: selectedItemId,
+                ),
+              ),
+              const Divider(height: 1),
+            ],
+            column.box(
+              EngageFilterBar(
+                onHighestFirst: () =>
+                    scrollController.revealSection(actionListKey),
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: actions.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, st) => ErrorView(
+                  error: e,
+                  stackTrace: st,
+                  onRetry: () => ref.invalidate(nextActionsProvider),
+                ),
+                data: (filtered) {
+                  // A chosen context heads its rows ("@calls  4"); otherwise
+                  // the usual order groups the rows by context.
+                  final grouped =
+                      filtered.isNotEmpty &&
+                      (contextId != null ||
+                          (priorityMode != ActionPriorityMode.highestFirst &&
+                              filtered.any((item) => item.contextId != null)));
+                  final entries = grouped
+                      ? _groupByContext(filtered, contexts, l, at: true)
+                      : [for (final item in filtered) _ActionEntry.item(item)];
+                  final shownIds = [
+                    for (final item in onLine) item.id,
+                    if (expanded)
+                      for (final item in calendarRows) item.id,
+                    for (final e in entries) ?e.item?.id,
+                  ];
+                  ItemListSelectionScope.maybeOf(context)?.publishRows(
+                    shownIds,
+                    // A new view or filter clears rows selected together.
+                    scope: ('next', filter),
+                    // The day line's events are not rows.
+                    batchRows: shownIds.sublist(onLine.length),
+                    actions: {
+                      // A past-due item's re-decisions: Space completes it,
+                      // the palette reschedules it, ⌘⌫ drops it.
+                      for (final item in [...onLine, ...calendarRows])
+                        item.id: ItemListRowActions(
+                          complete: () => complete(item.id),
+                          setDueDate: () =>
+                              pickAndSetDueDate(context, ref, item),
+                        ),
+                      for (final e in entries)
+                        if (e.item case final item?)
+                          item.id: ItemListRowActions(
+                            complete: () => complete(item.id),
+                            moveToProject: () =>
+                                pickAndMoveToProject(context, ref, item),
+                            setDueDate: () =>
+                                pickAndSetDueDate(context, ref, item),
+                          ),
+                    },
+                  );
+                  if (selectedItemId != null) {
+                    scrollController.prepare(selectedItemId, shownIds);
+                  }
+                  final actionsEmpty = filtered.isEmpty;
+                  final hiddenCount =
+                      pageTotal - filtered.length - upcomingCount;
+                  final showUpcomingRow = !actionsEmpty && upcomingCount > 0;
+                  Widget? upcomingSummary;
+                  if (actionsEmpty && upcoming != null && upcoming.isNotEmpty) {
+                    upcomingSummary = _UpcomingActionsSummary(
+                      count: upcoming.length,
+                      firstStart: localizedDeferLabel(
+                        upcoming.first.deferUntil!.toLocal(),
+                        l,
+                        now: now,
+                      ),
+                      onViewUpcoming: openUpcoming,
+                      inline: calendarRows.isNotEmpty,
+                    );
+                  }
+                  if (calendarRows.isEmpty && actionsEmpty) {
+                    if (upcomingSummary != null) return upcomingSummary;
+                    if (pageTotal == 0) {
+                      return EmptyState(
+                        icon: Icons.task_alt,
+                        title: l.engageEmptyTitle,
+                        message: queuedHidden > 0
+                            ? l.engageQueuedStepsHidden(queuedHidden)
+                            : l.engageEmptyMessage,
+                        action: inWorkspace
+                            ? null
+                            : FilledButton(
+                                onPressed: () => context.go('/inbox'),
+                                child: Text(l.engageOpenInbox),
+                              ),
+                      );
+                    }
+                    return EmptyState(
+                      icon: Icons.filter_alt_off_outlined,
+                      title: l.engageNoMatchTitle,
+                      message: l.engageHiddenByFilters(hiddenCount),
+                      action: FilledButton(
+                        onPressed: clear,
+                        child: Text(l.clearFilters),
+                      ),
+                    );
+                  }
+
+                  const bottomGap = 24.0;
+                  final note = TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  );
+                  final scrollView = CustomScrollView(
+                    key: const PageStorageKey('do-next-actions'),
+                    controller: scrollController,
+                    semanticChildCount: filtered.length,
+                    slivers: [
+                      if (calendarRows.isNotEmpty)
+                        SliverPadding(
+                          key: const ValueKey('do-calendar-group-rows'),
+                          padding: column.listPadding(top: 2),
+                          sliver: _CalendarGroupSliver(
+                            group: group,
+                            labels: dueLabels,
+                            expanded: expanded,
+                            now: minute,
+                            selectedItemId: selectedItemId,
+                            readOnly: readOnly,
+                            onOpenItem: onOpenItem,
+                            onComplete: complete,
+                            itemKey: inWorkspace
+                                ? scrollController.itemKey
+                                : null,
+                          ),
+                        ),
+                      SliverPadding(
+                        key: actionsEmpty
+                            ? const ValueKey('do-empty-actions')
+                            : actionListKey,
+                        padding: column.listPadding(
+                          top: calendarRows.isEmpty && !grouped ? 6 : 0,
+                          bottom: showUpcomingRow || queuedHidden > 0
+                              ? 0
+                              : bottomGap,
+                        ),
+                        sliver: actionsEmpty
+                            ? SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 24,
+                                  ),
+                                  child:
+                                      upcomingSummary ??
+                                      Column(
+                                        children: [
+                                          Text(
+                                            pageTotal == 0
+                                                ? l.engageInlineEmpty
+                                                : l.engageHiddenByFilters(
+                                                    hiddenCount,
+                                                  ),
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                          if (pageTotal > 0)
+                                            TextButton(
+                                              onPressed: clear,
+                                              child: Text(l.clearFilters),
+                                            ),
+                                        ],
+                                      ),
+                                ),
+                              )
+                            : _actionsSliver(
+                                context,
+                                ref,
+                                entries,
+                                showPriority,
+                                grouped,
+                                onContextPage: contextId != null,
+                              ),
+                      ),
+                      if (showUpcomingRow)
+                        SliverPadding(
+                          padding: column.listPadding(
+                            top: 8,
+                            bottom: queuedHidden > 0 ? 0 : bottomGap,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  textStyle: const TextStyle(fontSize: 12.5),
+                                ),
+                                icon: const Icon(
+                                  Icons.schedule_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  [
+                                    l.engageUpcomingCount(upcomingCount),
+                                    if (upcoming?.first.deferUntil
+                                        case final start?)
+                                      l.engageUpcomingStarts(
+                                        _shortDay(start.toLocal(), now, l),
+                                      ),
+                                  ].join(' · '),
+                                  key: const Key('do-upcoming-link'),
+                                ),
+                                onPressed: openUpcoming,
+                              ),
+                            ),
+                          ),
+                        ),
+                      // Sequential projects' later steps are out of the list
+                      // by design; say so, so they never seem lost.
+                      if (queuedHidden > 0)
+                        SliverPadding(
+                          key: const ValueKey('do-queued-hint'),
+                          padding: column.listPadding(
+                            top: 12,
+                            bottom: bottomGap,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                start: 10,
+                              ),
+                              child: Text(
+                                l.engageQueuedStepsHidden(queuedHidden),
+                                style: note,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                  return WorkspaceListViewport(
+                    controller: scrollController,
+                    child: ItemRowLayout(
+                      detailsBelow: true,
+                      markUnsetEstimate: true,
+                      dueWidth: _dueColumnWidth(
+                        context,
+                        group,
+                        dueLabels,
+                        filtered,
+                        minute,
+                        l,
+                      ),
+                      child: animateEntrance
+                          ? AnimationLimiter(child: scrollView)
+                          : scrollView,
+                    ),
+                  );
+                },
+              ),
+            ),
+            ?statusBar,
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (DesktopShellScope.isActive(context)) {
+      return _besideSidebar(context, ref);
+    }
+    final actions = ref.watch(filteredNextActionsProvider);
+    final actionListKey = GlobalObjectKey(scrollController);
+    final priorityMode = ref.watch(actionPriorityModeProvider);
+    final showPriority = priorityMode != ActionPriorityMode.disabled;
     final totalActions =
         (ref.watch(nextActionsProvider).valueOrNull?.length ?? 0) +
         (ref.watch(upcomingNextActionsProvider).valueOrNull?.length ?? 0);
@@ -304,6 +717,31 @@ class _NextActionsView extends ConsumerWidget {
     final filter = ref.watch(effectiveEngageFilterProvider);
     final scheme = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context);
+    final now = ref.watch(currentTimeProvider);
+
+    // Desktop: how many show, how many the filters hide, and the keys.
+    Widget? statusBar;
+    final shown = actions.valueOrNull;
+    if (ItemListTile.dense && !readOnly && shown != null) {
+      final hidden =
+          totalActions -
+          shown.length -
+          (ref.watch(filteredUpcomingActionsProvider).valueOrNull?.length ?? 0);
+      statusBar = ItemListStatusBar(
+        summary: l.projectNextActionCount(shown.length),
+        // Short: it follows "N next actions".
+        hidden: hidden > 0 ? l.statusBarHiddenByFilters(hidden) : null,
+        onClearFilters: hidden > 0
+            ? ref.read(engageFilterProvider.notifier).clear
+            : null,
+        keys: const [
+          ItemListKeyHint.move,
+          ItemListKeyHint.complete,
+          ItemListKeyHint.edit,
+          ItemListKeyHint.moveToProject,
+        ],
+      );
+    }
 
     return Column(
       children: [
@@ -322,11 +760,45 @@ class _NextActionsView extends ConsumerWidget {
               onRetry: () => ref.invalidate(nextActionsProvider),
             ),
             data: (filtered) {
+              // Desktop groups the list by context, as small headers, unless
+              // one context is picked or the list is sorted by priority.
+              final grouped =
+                  ItemListTile.dense &&
+                  filter.contextId == null &&
+                  priorityMode != ActionPriorityMode.highestFirst &&
+                  filtered.any((item) => item.contextId != null);
+              final entries = grouped
+                  ? _groupByContext(filtered, contexts, l)
+                  : [for (final item in filtered) _ActionEntry.item(item)];
+              final shownIds = [
+                ...band.map((item) => item.id),
+                for (final e in entries) ?e.item?.id,
+              ];
+              ItemListSelectionScope.maybeOf(context)?.publishRows(
+                shownIds,
+                // A new view or filter clears rows selected together.
+                scope: ('next', filter),
+                actions: {
+                  // As the band's rows: an overdue item needs a new
+                  // decision instead.
+                  for (final item in band)
+                    if (!_overdue(item, now))
+                      item.id: ItemListRowActions(
+                        complete: () => completeWithUndo(context, ref, item.id),
+                        setDueDate: () => pickAndSetDueDate(context, ref, item),
+                      ),
+                  for (final e in entries)
+                    if (e.item case final item?)
+                      item.id: ItemListRowActions(
+                        complete: () => completeWithUndo(context, ref, item.id),
+                        moveToProject: () =>
+                            pickAndMoveToProject(context, ref, item),
+                        setDueDate: () => pickAndSetDueDate(context, ref, item),
+                      ),
+                },
+              );
               if (selectedItemId != null) {
-                scrollController.prepare(selectedItemId, [
-                  ...band.map((item) => item.id),
-                  ...filtered.map((item) => item.id),
-                ]);
+                scrollController.prepare(selectedItemId, shownIds);
               }
               final actionsEmpty = filtered.isEmpty;
 
@@ -366,7 +838,7 @@ class _NextActionsView extends ConsumerWidget {
                     message: queuedHidden > 0
                         ? l.engageQueuedStepsHidden(queuedHidden)
                         : l.engageEmptyMessage,
-                    action: readOnly
+                    action: inWorkspace
                         ? null
                         : FilledButton(
                             onPressed: () => context.go('/inbox'),
@@ -395,13 +867,32 @@ class _NextActionsView extends ConsumerWidget {
                       key: const ValueKey('do-calendar-band'),
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                       sliver: SliverToBoxAdapter(
-                        child: _HardLandscapeBand(
-                          items: band,
-                          onOpenItem: onOpenItem,
-                          selectedItemId: selectedItemId,
-                          readOnly: readOnly,
-                          scrollController: scrollController,
-                        ),
+                        child: isDesktop
+                            ? DayLineSection(
+                                band: band,
+                                onOpenItem: onOpenItem,
+                                onComplete: readOnly
+                                    ? null
+                                    : (id) =>
+                                          completeWithUndo(context, ref, id),
+                                selectedItemId: selectedItemId,
+                                bandBuilder: (items) => _HardLandscapeBand(
+                                  items: items,
+                                  onOpenItem: onOpenItem,
+                                  selectedItemId: selectedItemId,
+                                  readOnly: readOnly,
+                                  inWorkspace: inWorkspace,
+                                  scrollController: scrollController,
+                                ),
+                              )
+                            : _HardLandscapeBand(
+                                items: band,
+                                onOpenItem: onOpenItem,
+                                selectedItemId: selectedItemId,
+                                readOnly: readOnly,
+                                inWorkspace: inWorkspace,
+                                scrollController: scrollController,
+                              ),
                       ),
                     ),
                   SliverPadding(
@@ -409,9 +900,9 @@ class _NextActionsView extends ConsumerWidget {
                         ? const ValueKey('do-empty-actions')
                         : actionListKey,
                     padding: EdgeInsets.fromLTRB(
-                      16,
-                      band.isEmpty ? 12 : 0,
-                      16,
+                      ItemListTile.dense ? 8 : 16,
+                      band.isEmpty && !grouped ? 12 : 0,
+                      ItemListTile.dense ? 8 : 16,
                       showUpcomingRow || queuedHidden > 0
                           ? 0
                           : fabClearance(context),
@@ -448,7 +939,13 @@ class _NextActionsView extends ConsumerWidget {
                                   ),
                             ),
                           )
-                        : _actionsSliver(context, ref, filtered, showPriority),
+                        : _actionsSliver(
+                            context,
+                            ref,
+                            entries,
+                            showPriority,
+                            grouped,
+                          ),
                   ),
                   if (showUpcomingRow)
                     SliverPadding(
@@ -500,9 +997,244 @@ class _NextActionsView extends ConsumerWidget {
             },
           ),
         ),
+        ?statusBar,
       ],
     );
   }
+}
+
+/// A Calendar band item past its time: it needs a new decision (see
+/// [ReDecideActions]), so no key completes it.
+bool _overdue(Item item, DateTime now) =>
+    dueStatusOf(item.dueAt!, now).phase == DuePhase.overdue;
+
+/// What the due column says on each row of [group], by item id: "Now" or
+/// "in 20m" on the pinned row, how late a late row is ("5 days late",
+/// "since yesterday", "since 9:00 AM"). Null where the row shows its day.
+Map<String, ItemRowDueLabel?> dueGroupLabels(
+  DueGroup group,
+  DateTime now,
+  AppLocalizations l,
+) {
+  final time = DateFormat.jm(l.dateLocaleName);
+  final pinned = group.pinned;
+  ItemRowDueLabel? pinnedLabel(DayLineEvent event) {
+    if (group.pin == DuePin.now) {
+      return (
+        text: l.doPinnedNow,
+        tooltip: l.doPinnedNowUntil(time.format(event.end)),
+        tone: ItemRowDateTone.soon,
+      );
+    }
+    final seconds = event.start.difference(now).inSeconds;
+    final minutes = ((seconds + 59) ~/ 60).clamp(1, 24 * 60);
+    return (
+      text: l.doPinnedNextIn(localizedDurationCompact(minutes, l)),
+      tooltip: l.dueTodayAt(time.format(event.start)),
+      tone: ItemRowDateTone.soon,
+    );
+  }
+
+  ItemRowDueLabel? lateLabel(Item item) {
+    final late = localizedLatenessLabel(item, now, l);
+    if (late == null) return null;
+    final due = item.dueAt!;
+    final timed = due.hour != 0 || due.minute != 0;
+    final day = DateFormat.MMMEd(l.dateLocaleName);
+    // The whole label, should the column still cut it, then when it was due.
+    return (
+      text: late,
+      tooltip: '$late · ${(timed ? day.add_jm() : day).format(due)}',
+      tone: ItemRowDateTone.late,
+    );
+  }
+
+  return {
+    if (pinned != null) pinned.item.id: pinnedLabel(pinned),
+    for (final item in group.rows) item.id: lateLabel(item),
+  };
+}
+
+/// [day] as "Dec 12" (with the year when it is not this year's).
+String _shortDay(DateTime day, DateTime now, AppLocalizations l) =>
+    (day.year == now.year
+            ? DateFormat.MMMd(l.dateLocaleName)
+            : DateFormat.yMMMd(l.dateLocaleName))
+        .format(day);
+
+/// The due column's width, at 1x text, for a Do list showing [group] (with
+/// its [labels]) and [rows]: as wide as the widest text it will hold, so
+/// "со вчерашнего дня" or "просрочено на 5 дней" fit whole (see
+/// [doDueColumnWidthFor]). Every row under it shares the width, so the
+/// columns stay aligned.
+double _dueColumnWidth(
+  BuildContext context,
+  DueGroup group,
+  Map<String, ItemRowDueLabel?> labels,
+  Iterable<Item> rows,
+  DateTime now,
+  AppLocalizations l,
+) => doDueColumnWidthFor(context, [
+  for (final item in group.items)
+    labels[item.id]?.text ??
+        (item.dueAt == null ? '' : itemRowDay(item.dueAt!, now, l)),
+  for (final item in rows)
+    if (item.dueAt case final due?) itemRowDay(due, now, l),
+]);
+
+/// Desktop beside the sidebar: Do's Due group (see [buildDueGroup]) as a
+/// foldable group of ordinary dense rows at the top of the list: the pinned
+/// Now/Next row, then the items past due, due today or missed today. Every
+/// row has a completion ring in the Calendar colour; a late row says how
+/// late it is ("5 days late", "since 9:00 AM") and keeps Reschedule in its
+/// menu.
+class _CalendarGroupSliver extends ConsumerWidget {
+  const _CalendarGroupSliver({
+    required this.group,
+    required this.expanded,
+    required this.now,
+    required this.onOpenItem,
+    required this.onComplete,
+    required this.labels,
+    this.selectedItemId,
+    this.readOnly = false,
+    this.itemKey,
+  });
+
+  final DueGroup group;
+
+  /// The due column's text per row ([dueGroupLabels]).
+  final Map<String, ItemRowDueLabel?> labels;
+  final bool expanded;
+
+  /// The current minute: lateness and the pinned row follow it.
+  final DateTime now;
+  final ValueChanged<String> onOpenItem;
+  final ValueChanged<String> onComplete;
+  final String? selectedItemId;
+  final bool readOnly;
+
+  /// Beside an open Item: the key that keeps a row revealable.
+  final GlobalKey Function(String id)? itemKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final items = group.items;
+    final qualifiers = taskAreaQualifiers(
+      items,
+      ref.watch(projectsProvider).valueOrNull,
+      ref.watch(areasProvider).valueOrNull,
+      l,
+    );
+    final pinned = group.pinned;
+    return SliverList.list(
+      children: [
+        DoCalendarGroupHeader(count: group.count, late: group.late),
+        if (expanded) ...[
+          if (pinned != null)
+            _calendarRow(
+              context,
+              ref,
+              l,
+              pinned.item,
+              qualifiers[pinned.item.id],
+              labels[pinned.item.id],
+            ),
+          for (final item in group.rows)
+            _calendarRow(
+              context,
+              ref,
+              l,
+              item,
+              qualifiers[item.id],
+              labels[item.id],
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _calendarRow(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l,
+    Item item,
+    String? areaQualifier,
+    ItemRowDueLabel? dueLabel,
+  ) {
+    final late = isLateCalendarItem(item, now);
+    final selected = item.id == selectedItemId;
+    return ItemListTile(
+      key: itemKey?.call(item.id) ?? ValueKey('do-calendar-${item.id}'),
+      item: item,
+      areaQualifier: areaQualifier,
+      highlighted: selected,
+      dueLabel: dueLabel,
+      ringColor: context.gtd.calendar,
+      onTap: selected ? null : () => onOpenItem(item.id),
+      // Calendar items due today are on Today by definition: no star.
+      onComplete: readOnly ? null : () => onComplete(item.id),
+      onDelete: readOnly ? null : () => deleteWithUndo(context, ref, item.id),
+      actions: readOnly || !late
+          ? const []
+          : [
+              (
+                label: l.reschedule,
+                onSelected: () => rescheduleItem(context, ref, item),
+              ),
+            ],
+    );
+  }
+}
+
+/// One entry of the Next actions list: an item, or a context's header.
+class _ActionEntry {
+  const _ActionEntry.item(Item this.item)
+    : header = null,
+      count = null,
+      _id = null;
+  const _ActionEntry.header(String this.header, int this.count, this._id)
+    : item = null;
+
+  final Item? item;
+  final String? header;
+  final int? count;
+  final String? _id;
+
+  /// Stable across rebuilds, for the sliver's child lookup.
+  String get key => item?.id ?? 'context-header-$_id';
+}
+
+/// [actions] under a header per context, in the contexts' order, keeping
+/// each one's order; actions without a known context come last. With [at],
+/// a context's header carries the "@" its name may leave out, as the
+/// sidebar's rows show it.
+List<_ActionEntry> _groupByContext(
+  List<Item> actions,
+  List<GtdContext> contexts,
+  AppLocalizations l, {
+  bool at = false,
+}) {
+  final known = {for (final c in contexts) c.id};
+  final byContext = <String?, List<Item>>{};
+  for (final item in actions) {
+    final id = known.contains(item.contextId) ? item.contextId : null;
+    (byContext[id] ??= []).add(item);
+  }
+  String name(GtdContext c) =>
+      at && !c.name.startsWith('@') ? '@${c.name}' : c.name;
+  final groups = [
+    for (final c in contexts)
+      if (byContext[c.id] case final items?) (c.id, name(c), items),
+    if (byContext[null] case final rest?) ('', l.filterNoContext, rest),
+  ];
+  return [
+    for (final (id, name, items) in groups) ...[
+      _ActionEntry.header(name, items.length, id),
+      for (final item in items) _ActionEntry.item(item),
+    ],
+  ];
 }
 
 class _UpcomingActionsSummary extends StatelessWidget {
@@ -656,6 +1388,7 @@ class _HardLandscapeBand extends ConsumerWidget {
     required this.onOpenItem,
     this.selectedItemId,
     this.readOnly = false,
+    this.inWorkspace = false,
     this.onComplete,
     required this.scrollController,
   });
@@ -663,6 +1396,7 @@ class _HardLandscapeBand extends ConsumerWidget {
   final ValueChanged<String> onOpenItem;
   final String? selectedItemId;
   final bool readOnly;
+  final bool inWorkspace;
   final ValueChanged<String>? onComplete;
   final List<Item> items;
 
@@ -743,7 +1477,7 @@ class _HardLandscapeBand extends ConsumerWidget {
               selected: item.id == selectedItemId,
               readOnly: readOnly,
               onComplete: onComplete,
-              itemKey: readOnly ? scrollController.itemKey(item.id) : null,
+              itemKey: inWorkspace ? scrollController.itemKey(item.id) : null,
               overdue: dueStatusOf(item.dueAt!, now).phase == DuePhase.overdue,
             ),
         ],
@@ -778,14 +1512,16 @@ class _BandTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final dense = ItemListTile.dense;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ItemCard(
+        ItemListTile(
           key: itemKey,
           item: item,
           areaQualifier: areaQualifier,
           highlighted: selected,
+          secondary: ItemRowSecondary.when,
           onTap: selected ? null : () => onOpenItem(item.id),
           onComplete: overdue || readOnly
               ? null
@@ -795,10 +1531,14 @@ class _BandTile extends ConsumerWidget {
         ),
         if (overdue && !readOnly)
           Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+            padding: EdgeInsetsDirectional.only(
+              bottom: dense ? 2 : 6,
+              // Under the row's title, past its completion circle.
+              start: dense ? 30 : 0,
+            ),
             child: ReDecideActions(item: item, areaQualifier: areaQualifier),
           ),
-        const SizedBox(height: 6),
+        SizedBox(height: dense ? 0 : 6),
       ],
     );
   }
@@ -919,11 +1659,18 @@ class _FilterStrip extends ConsumerWidget {
       // would hide the ones under it: wrap so every chip stays reachable.
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: Wrap(
-          key: const Key('engage-filter-wrap'),
-          spacing: 6,
-          runSpacing: 6,
-          children: [...contextChips, timeEnergyChip],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              key: const Key('engage-filter-wrap'),
+              spacing: 6,
+              runSpacing: 6,
+              children: contextChips,
+            ),
+            const SizedBox(height: 8),
+            InlineTimeEnergy(filter: filter),
+          ],
         ),
       );
     }
@@ -1121,11 +1868,13 @@ class _TodayView extends ConsumerWidget {
     required this.onOpenItem,
     this.selectedItemId,
     this.readOnly = false,
+    this.inWorkspace = false,
   });
   final WorkspaceScrollController scrollController;
   final ValueChanged<String> onOpenItem;
   final String? selectedItemId;
   final bool readOnly;
+  final bool inWorkspace;
 
   void _complete(BuildContext context, WidgetRef ref, String id) {
     final route = ModalRoute.of(context);
@@ -1143,7 +1892,7 @@ class _TodayView extends ConsumerWidget {
                 if (!context.mounted ||
                     !(route?.isCurrent ?? false) ||
                     ref.read(effectiveDoViewProvider) != DoView.today ||
-                    readOnly) {
+                    inWorkspace) {
                   return false;
                 }
                 final view = ref.read(todayViewProvider).valueOrNull;
@@ -1159,8 +1908,278 @@ class _TodayView extends ConsumerWidget {
     );
   }
 
+  /// Desktop beside the sidebar: Next actions' flat day line (its free time
+  /// as text: Today is not filtered by time), the plan entry as one bar,
+  /// and the Calendar group and focused items as dense rows in a readable
+  /// column.
+  Widget _besideSidebar(BuildContext context, WidgetRef ref) {
+    final today = ref.watch(todayViewProvider);
+    final priorityMode = ref.watch(actionPriorityModeProvider);
+    final band = ref.watch(engageCalendarBandProvider);
+    final horizon = ref.watch(dayHorizonProvider);
+    final minute = ref.watch(minuteClockProvider);
+    final planned = ref.watch(plannedTodayProvider);
+    final expanded = ref.watch(doCalendarGroupExpandedProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final l = AppLocalizations.of(context);
+    void complete(String id) => _complete(context, ref, id);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final column = DoColumn.of(context, constraints.maxWidth);
+        final lineWidth = column.content - doHeaderStart - doHeaderEnd;
+        final rulerShown = DayLineHeader.rulerFits(horizon, lineWidth);
+        final group = buildDueGroup(
+          band,
+          horizon,
+          minute,
+          rulerShown: rulerShown,
+        );
+        final calendarRows = group.items;
+        final dueLabels = dueGroupLabels(group, minute, l);
+        final inGroup = {for (final item in calendarRows) item.id};
+        // The day line's open items the Due group does not list.
+        final onLine = [
+          if (rulerShown)
+            for (final e in horizon.events)
+              if (!e.done && !inGroup.contains(e.item.id)) e.item,
+        ];
+        final view = today.valueOrNull;
+        // Carry-over only exists before the day is planned (Start my day
+        // resolves it), so the bar carries it; should it remain once
+        // planned, the bar stays so it is never hidden.
+        final showPlanBar =
+            !readOnly &&
+            view != null &&
+            (!planned || view.carriedOver.isNotEmpty);
+        final list = today.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, st) => ErrorView(
+            error: e,
+            stackTrace: st,
+            onRetry: () => ref.invalidate(todayViewProvider),
+          ),
+          data: (view) {
+            final focused = priorityMode == ActionPriorityMode.highestFirst
+                ? highestPriorityFirst(view.focused)
+                : view.focused;
+            final qualifiers = taskAreaQualifiers(
+              focused,
+              ref.watch(projectsProvider).valueOrNull,
+              ref.watch(areasProvider).valueOrNull,
+              l,
+            );
+            final shownIds = [
+              for (final item in onLine) item.id,
+              if (expanded)
+                for (final item in calendarRows) item.id,
+              for (final item in focused) item.id,
+            ];
+            ItemListSelectionScope.maybeOf(context)?.publishRows(
+              shownIds,
+              // A new view or filter clears rows selected together.
+              scope: 'today',
+              // The day line's events are not rows.
+              batchRows: shownIds.sublist(onLine.length),
+              actions: {
+                for (final item in [...onLine, ...calendarRows, ...focused])
+                  item.id: ItemListRowActions(
+                    complete: () => complete(item.id),
+                    setDueDate: () => pickAndSetDueDate(context, ref, item),
+                  ),
+              },
+            );
+            if (selectedItemId != null) {
+              scrollController.prepare(selectedItemId, shownIds);
+            }
+            final note = TextStyle(
+              fontSize: 12.5,
+              color: scheme.onSurfaceVariant,
+            );
+            if (calendarRows.isEmpty &&
+                view.focused.isEmpty &&
+                planned &&
+                view.carriedOver.isEmpty &&
+                view.doneToday == 0) {
+              return EmptyState(
+                icon: Icons.star_outline_rounded,
+                title: l.todayEmptyTitle,
+                message: l.todayEmptyMessage,
+                action: readOnly
+                    ? null
+                    : OutlinedButton(
+                        onPressed: () => context.push('/today/plan'),
+                        child: Text(l.todayPlanAction),
+                      ),
+              );
+            }
+            final estimate = estimateTotalLabel(totalEstimate(focused), l);
+            return WorkspaceListViewport(
+              controller: scrollController,
+              child: ItemRowLayout(
+                detailsBelow: true,
+                markUnsetEstimate: true,
+                dueWidth: _dueColumnWidth(
+                  context,
+                  group,
+                  dueLabels,
+                  focused,
+                  minute,
+                  l,
+                ),
+                child: CustomScrollView(
+                  key: const PageStorageKey('do-today'),
+                  controller: scrollController,
+                  slivers: [
+                    if (calendarRows.isNotEmpty)
+                      SliverPadding(
+                        key: const ValueKey('do-calendar-group-rows'),
+                        padding: column.listPadding(top: 2),
+                        sliver: _CalendarGroupSliver(
+                          group: group,
+                          labels: dueLabels,
+                          expanded: expanded,
+                          now: minute,
+                          selectedItemId: selectedItemId,
+                          readOnly: readOnly,
+                          onOpenItem: onOpenItem,
+                          onComplete: complete,
+                          itemKey: inWorkspace
+                              ? scrollController.itemKey
+                              : null,
+                        ),
+                      ),
+                    SliverPadding(
+                      padding: column.listPadding(bottom: 24),
+                      sliver: SliverList.list(
+                        children: [
+                          if (focused.isNotEmpty) ...[
+                            Semantics(
+                              label: estimate?.spoken,
+                              child: ItemListHeader(
+                                key: const ValueKey('today-focus-header'),
+                                label: l.todayFocusHeader,
+                                detail: [
+                                  '${focused.length}',
+                                  ?estimate?.text,
+                                ].join('  ·  '),
+                              ),
+                            ),
+                            if (readOnly)
+                              for (final item in focused)
+                                ItemListTile(
+                                  key: scrollController.itemKey(item.id),
+                                  item: item,
+                                  areaQualifier: qualifiers[item.id],
+                                  showPriority:
+                                      priorityMode !=
+                                      ActionPriorityMode.disabled,
+                                  highlighted: item.id == selectedItemId,
+                                  onTap: item.id == selectedItemId
+                                      ? null
+                                      : () => onOpenItem(item.id),
+                                )
+                            else
+                              _TodayFocusList(
+                                dense: true,
+                                items: focused,
+                                qualifiers: qualifiers,
+                                showPriority:
+                                    priorityMode != ActionPriorityMode.disabled,
+                                selectedItemId: selectedItemId,
+                                onOpenItem: onOpenItem,
+                                onComplete: complete,
+                                itemKey: inWorkspace
+                                    ? scrollController.itemKey
+                                    : null,
+                              ),
+                          ],
+                          if (view.focused.isEmpty && view.doneToday == 0)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.fromSTEB(
+                                10,
+                                16,
+                                10,
+                                0,
+                              ),
+                              child: Text(l.todayEmptyMessage, style: note),
+                            ),
+                          if (view.doneToday > 0)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.fromSTEB(
+                                10,
+                                14,
+                                10,
+                                0,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.task_alt,
+                                    size: 16,
+                                    color: scheme.primary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      l.todayDoneCount(view.doneToday),
+                                      style: note,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+        return Column(
+          children: [
+            if (DayLineHeader.showsAnything(horizon, lineWidth, minute)) ...[
+              column.box(
+                DayLineHeader(
+                  showFitButton: false,
+                  onOpenItem: onOpenItem,
+                  onComplete: readOnly ? null : complete,
+                  selectedItemId: selectedItemId,
+                ),
+              ),
+              const Divider(height: 1),
+            ],
+            if (showPlanBar) ...[
+              column.box(TodayPlanBar(carryOverCount: view.carriedOver.length)),
+              const Divider(height: 1),
+            ],
+            Expanded(child: list),
+            if (!readOnly)
+              ItemListStatusBar(
+                summary: l.bucketCount(
+                  onLine.length +
+                      calendarRows.length +
+                      (view?.focused.length ?? 0),
+                ),
+                keys: const [
+                  ItemListKeyHint.move,
+                  ItemListKeyHint.complete,
+                  ItemListKeyHint.edit,
+                ],
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (DesktopShellScope.isActive(context)) {
+      return _besideSidebar(context, ref);
+    }
     final today = ref.watch(todayViewProvider);
     final priorityMode = ref.watch(actionPriorityModeProvider);
     final band = ref.watch(engageCalendarBandProvider);
@@ -1185,133 +2204,387 @@ class _TodayView extends ConsumerWidget {
           ref.watch(areasProvider).valueOrNull,
           l,
         );
+        final shownIds = [
+          ...band.map((item) => item.id),
+          ...focused.map((item) => item.id),
+        ];
+        final now = ref.watch(currentTimeProvider);
+        ItemListSelectionScope.maybeOf(context)?.publishRows(
+          shownIds,
+          // A new view or filter clears rows selected together.
+          scope: 'today',
+          actions: {
+            for (final item in band)
+              if (!_overdue(item, now))
+                item.id: ItemListRowActions(
+                  complete: () => _complete(context, ref, item.id),
+                  setDueDate: () => pickAndSetDueDate(context, ref, item),
+                ),
+            for (final item in focused)
+              item.id: ItemListRowActions(
+                complete: () => _complete(context, ref, item.id),
+                setDueDate: () => pickAndSetDueDate(context, ref, item),
+              ),
+          },
+        );
         if (selectedItemId != null) {
-          scrollController.prepare(selectedItemId, [
-            ...band.map((item) => item.id),
-            ...focused.map((item) => item.id),
-          ]);
+          scrollController.prepare(selectedItemId, shownIds);
         }
+        // Desktop: how many show, and the keys (Today rows have no move).
+        Widget withStatusBar(Widget list) => ItemListTile.dense && !readOnly
+            ? Column(
+                children: [
+                  Expanded(child: list),
+                  ItemListStatusBar(
+                    summary: l.bucketCount(shownIds.length),
+                    keys: const [
+                      ItemListKeyHint.move,
+                      ItemListKeyHint.complete,
+                      ItemListKeyHint.edit,
+                    ],
+                  ),
+                ],
+              )
+            : list;
         // Carry-over only exists before the day is planned (Start my day
         // resolves it), so the card carries it. Should it ever exist while
         // planned, the card comes back so it is never hidden.
         final showPlanCard =
-            !readOnly && (!planned || view.carriedOver.isNotEmpty);
+            !inWorkspace && (!planned || view.carriedOver.isNotEmpty);
         final nothing = band.isEmpty && view.focused.isEmpty;
         if (nothing &&
             planned &&
             view.carriedOver.isEmpty &&
             view.doneToday == 0) {
-          return EmptyState(
-            icon: Icons.star_outline_rounded,
-            title: l.todayEmptyTitle,
-            message: l.todayEmptyMessage,
-            action: readOnly
-                ? null
-                : OutlinedButton(
-                    onPressed: () => context.push('/today/plan'),
-                    child: Text(l.todayPlanAction),
-                  ),
+          return withStatusBar(
+            EmptyState(
+              icon: Icons.star_outline_rounded,
+              title: l.todayEmptyTitle,
+              message: l.todayEmptyMessage,
+              action: inWorkspace
+                  ? null
+                  : OutlinedButton(
+                      onPressed: () => context.push('/today/plan'),
+                      child: Text(l.todayPlanAction),
+                    ),
+            ),
           );
         }
-        return WorkspaceListViewport(
-          controller: scrollController,
-          child: ListView(
-            key: const PageStorageKey('do-today'),
+        return withStatusBar(
+          WorkspaceListViewport(
             controller: scrollController,
-            padding: EdgeInsets.fromLTRB(16, 12, 16, fabClearance(context)),
-            children: [
-              if (showPlanCard) ...[
-                _PlanCard(carryOverCount: view.carriedOver.length),
-                const SizedBox(height: 12),
+            child: ListView(
+              key: const PageStorageKey('do-today'),
+              controller: scrollController,
+              padding: EdgeInsets.fromLTRB(16, 12, 16, fabClearance(context)),
+              children: [
+                if (showPlanCard) ...[
+                  _PlanCard(carryOverCount: view.carriedOver.length),
+                  const SizedBox(height: 12),
+                ],
+                if (band.isNotEmpty) ...[
+                  _HardLandscapeBand(
+                    items: band,
+                    onComplete: (id) => _complete(context, ref, id),
+                    onOpenItem: onOpenItem,
+                    selectedItemId: selectedItemId,
+                    readOnly: readOnly,
+                    inWorkspace: inWorkspace,
+                    scrollController: scrollController,
+                  ),
+                  const SizedBox(height: 20),
+                ],
+                if (view.focused.isNotEmpty) ...[
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l.todayFocusHeader,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                  if (estimateTotalLabel(totalEstimate(view.focused), l)
+                      case final estimate?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Semantics(
+                        label: estimate.spoken,
+                        excludeSemantics: true,
+                        child: Text(
+                          estimate.text,
+                          key: const ValueKey('today-estimate-total'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  if (readOnly)
+                    for (final item in focused) ...[
+                      ItemCard(
+                        key: scrollController.itemKey(item.id),
+                        item: item,
+                        areaQualifier: qualifiers[item.id],
+                        showPriority:
+                            priorityMode != ActionPriorityMode.disabled,
+                        highlighted: item.id == selectedItemId,
+                        onTap: item.id == selectedItemId
+                            ? null
+                            : () => onOpenItem(item.id),
+                      ),
+                      const SizedBox(height: 8),
+                    ]
+                  else
+                    _TodayFocusList(
+                      items: focused,
+                      qualifiers: qualifiers,
+                      showPriority: priorityMode != ActionPriorityMode.disabled,
+                      selectedItemId: selectedItemId,
+                      onOpenItem: onOpenItem,
+                      onComplete: (id) => _complete(context, ref, id),
+                      itemKey: inWorkspace ? scrollController.itemKey : null,
+                    ),
+                ],
+                if (!showPlanCard &&
+                    view.focused.isEmpty &&
+                    view.doneToday == 0)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Text(
+                      l.todayEmptyMessage,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                if (view.doneToday > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.task_alt, size: 18, color: scheme.primary),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            l.todayDoneCount(view.doneToday),
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
-              if (band.isNotEmpty) ...[
-                _HardLandscapeBand(
-                  items: band,
-                  onComplete: (id) => _complete(context, ref, id),
-                  onOpenItem: onOpenItem,
-                  selectedItemId: selectedItemId,
-                  readOnly: readOnly,
-                  scrollController: scrollController,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Today's focused Items, in an order the user sets by dragging (ADR 0021).
+/// Dragging while Highest priority first is on turns that sort off, so the
+/// order the user made is the order that shows, here and on the widget.
+class _TodayFocusList extends ConsumerStatefulWidget {
+  const _TodayFocusList({
+    required this.items,
+    required this.qualifiers,
+    required this.showPriority,
+    required this.onOpenItem,
+    required this.onComplete,
+    this.selectedItemId,
+    this.itemKey,
+    this.dense = false,
+  });
+  final List<Item> items;
+  final Map<String, String> qualifiers;
+  final bool showPriority;
+  final ValueChanged<String> onOpenItem;
+  final ValueChanged<String> onComplete;
+  final String? selectedItemId;
+
+  /// Desktop beside the sidebar: dense rows with a slim drag handle, in
+  /// place of cards.
+  final bool dense;
+
+  /// Beside an open Item: the key that keeps a row revealable.
+  final Key Function(String id)? itemKey;
+
+  @override
+  ConsumerState<_TodayFocusList> createState() => _TodayFocusListState();
+}
+
+class _TodayFocusListState extends ConsumerState<_TodayFocusList> {
+  /// The order just dragged, shown until the saved order reaches the
+  /// stream so the dropped row does not jump back for a frame.
+  List<String>? _pendingIds;
+
+  @override
+  void didUpdateWidget(_TodayFocusList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final pending = _pendingIds;
+    if (pending == null) return;
+    final liveIds = [for (final i in widget.items) i.id];
+    // Drop the override once the write has landed, or once Today itself
+    // changed (a star, a completion), so it never masks a later change.
+    if (listEquals(liveIds, pending) ||
+        !setEquals(liveIds.toSet(), pending.toSet())) {
+      _pendingIds = null;
+    }
+  }
+
+  Future<void> _onReorder(List<Item> shown, int oldIndex, int newIndex) async {
+    if (oldIndex == newIndex) return;
+    final ids = reorderedActionIds(
+      [for (final i in shown) i.id],
+      oldIndex,
+      newIndex,
+    );
+    setState(() => _pendingIds = ids);
+    final priority = ref.read(actionPriorityModeProvider.notifier);
+    final sortedByPriority =
+        ref.read(actionPriorityModeProvider) == ActionPriorityMode.highestFirst;
+    final messenger = ScaffoldMessenger.of(context);
+    final message = AppLocalizations.of(context).todayReorderPriorityOff;
+    final setFocus = ref.read(setTodayFocusProvider);
+    // The new order is part of each row. Beside the desktop inspector, the
+    // open one goes through its editor so the draft cannot undo the move.
+    final open = ItemListSelectionScope.maybeOf(context)?.selectedId;
+    await runItemListAction(
+      context,
+      ref,
+      open != null && ids.contains(open) ? open : '',
+      (_) => setFocus.reorder(ids),
+    );
+    if (sortedByPriority) {
+      await priority.set(ActionPriorityMode.usualOrder);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Widget _denseList(
+    List<Item> items,
+    bool draggable,
+    AppLocalizations l,
+    ColorScheme scheme,
+  ) => ReorderableListView(
+    key: const Key('today-focus-list'),
+    shrinkWrap: true,
+    physics: const NeverScrollableScrollPhysics(),
+    buildDefaultDragHandles: false,
+    onReorderItem: (oldIndex, newIndex) =>
+        _onReorder(items, oldIndex, newIndex),
+    children: [
+      for (final (index, item) in items.indexed)
+        Row(
+          key: ValueKey('today-row-${item.id}'),
+          children: [
+            Expanded(
+              child: _keyed(
+                item.id,
+                ItemListTile(
+                  key: ValueKey('today-${item.id}'),
+                  item: item,
+                  areaQualifier: widget.qualifiers[item.id],
+                  showPriority: widget.showPriority,
+                  highlighted: item.id == widget.selectedItemId,
+                  onTap: item.id == widget.selectedItemId
+                      ? null
+                      : () => widget.onOpenItem(item.id),
+                  onComplete: () => widget.onComplete(item.id),
+                  onToggleFocus: () => toggleTodayFocus(context, ref, item),
                 ),
-                const SizedBox(height: 20),
-              ],
-              if (view.focused.isNotEmpty) ...[
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l.todayFocusHeader,
-                    style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            if (draggable)
+              ReorderableDragStartListener(
+                index: index,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.grab,
+                  child: Semantics(
+                    label: l.reorderHandle,
+                    child: SizedBox(
+                      key: ValueKey('today-drag-${item.id}'),
+                      width: 22,
+                      height: itemRowHeight,
+                      child: Icon(
+                        Icons.drag_indicator,
+                        size: 16,
+                        color: scheme.outline,
+                      ),
+                    ),
                   ),
                 ),
-                if (estimateTotalLabel(totalEstimate(view.focused), l)
-                    case final estimate?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
+              ),
+          ],
+        ),
+    ],
+  );
+
+  Widget _keyed(String id, Widget card) => switch (widget.itemKey) {
+    final key? => KeyedSubtree(key: key(id), child: card),
+    null => card,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final items = applyManualOrder(widget.items, _pendingIds);
+    final draggable = items.length > 1;
+    if (widget.dense) return _denseList(items, draggable, l, scheme);
+    return ReorderableListView(
+      key: const Key('today-focus-list'),
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      buildDefaultDragHandles: false,
+      onReorderItem: (oldIndex, newIndex) =>
+          _onReorder(items, oldIndex, newIndex),
+      children: [
+        for (final (index, item) in items.indexed)
+          Padding(
+            key: ValueKey('today-row-${item.id}'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _keyed(
+                    item.id,
+                    ItemCard(
+                      key: ValueKey('today-${item.id}'),
+                      item: item,
+                      areaQualifier: widget.qualifiers[item.id],
+                      showPriority: widget.showPriority,
+                      highlighted: item.id == widget.selectedItemId,
+                      onTap: item.id == widget.selectedItemId
+                          ? null
+                          : () => widget.onOpenItem(item.id),
+                      onComplete: () => widget.onComplete(item.id),
+                      onToggleFocus: () => toggleTodayFocus(context, ref, item),
+                    ),
+                  ),
+                ),
+                if (draggable)
+                  ReorderableDragStartListener(
+                    index: index,
                     child: Semantics(
-                      label: estimate.spoken,
-                      excludeSemantics: true,
-                      child: Text(
-                        estimate.text,
-                        key: const ValueKey('today-estimate-total'),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      label: l.reorderHandle,
+                      child: SizedBox(
+                        key: ValueKey('today-drag-${item.id}'),
+                        width: kMinInteractiveDimension,
+                        height: kMinInteractiveDimension,
+                        child: Icon(
+                          Icons.drag_handle,
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
                     ),
                   ),
-                const SizedBox(height: 8),
-                for (final item in focused) ...[
-                  ItemCard(
-                    key: readOnly
-                        ? scrollController.itemKey(item.id)
-                        : ValueKey('today-${item.id}'),
-                    item: item,
-                    areaQualifier: qualifiers[item.id],
-                    showPriority: priorityMode != ActionPriorityMode.disabled,
-                    highlighted: item.id == selectedItemId,
-                    onTap: item.id == selectedItemId
-                        ? null
-                        : () => onOpenItem(item.id),
-                    onComplete: readOnly
-                        ? null
-                        : () => _complete(context, ref, item.id),
-                    onToggleFocus: readOnly
-                        ? null
-                        : () => toggleTodayFocus(context, ref, item),
-                  ),
-                  const SizedBox(height: 8),
-                ],
               ],
-              if (!showPlanCard && view.focused.isEmpty && view.doneToday == 0)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Text(
-                    l.todayEmptyMessage,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
-                ),
-              if (view.doneToday > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.task_alt, size: 18, color: scheme.primary),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          l.todayDoneCount(view.doneToday),
-                          style: TextStyle(color: scheme.onSurfaceVariant),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
+            ),
           ),
-        );
-      },
+      ],
     );
   }
 }

@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../application/assistant/assistant_controller.dart';
 import '../../application/providers.dart';
 import '../../core/id_generator.dart';
+import '../../domain/assistant/assistant_limits.dart';
 import '../../domain/entities/entities.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
 import '../common/adaptive_sheet.dart';
+import '../common/desktop_readable_width.dart';
 import '../common/error_view.dart';
 import '../common/fab_clearance.dart';
 import '../settings/settings_tiles.dart';
+import '../shell/desktop_toolbar.dart' show DesktopShellScope, ShellAppBar;
 
 /// "Areas of Focus" — Horizons of Focus level 2.
 ///
@@ -22,14 +27,31 @@ class AreasScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final areas = ref.watch(areasProvider);
+    // Read when an area is deleted.
+    ref.watch(assistantHiddenAreasProvider);
+    // Beside the desktop sidebar, adding is in the page's bar, as on the
+    // other pages, rather than a button floating over the list.
+    final addInBar = isDesktop && DesktopShellScope.isActive(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.areasTitle)),
-      floatingActionButton: AdaptiveExtendedFab(
-        heroTag: 'areas-fab',
-        onPressed: () => _editArea(context, ref),
-        icon: const Icon(Icons.add),
-        label: l10n.newArea,
-      ),
+      appBar: AppBar(
+        title: Text(l10n.areasTitle),
+        actions: [
+          if (addInBar)
+            TextButton.icon(
+              onPressed: () => _editArea(context, ref),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(l10n.newArea),
+            ),
+        ],
+      ).inShell(context),
+      floatingActionButton: addInBar
+          ? null
+          : AdaptiveExtendedFab(
+              heroTag: 'areas-fab',
+              onPressed: () => _editArea(context, ref),
+              icon: const Icon(Icons.add),
+              label: l10n.newArea,
+            ),
       body: areas.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, st) => ErrorView(
@@ -49,25 +71,27 @@ class AreasScreen extends ConsumerWidget {
               ),
             );
           }
-          return ListView(
-            padding: EdgeInsets.only(top: 8, bottom: fabClearance(context)),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Text(l10n.areasUsage),
-              ),
-              SettingsGroup(
-                children: [
-                  for (final a in list)
-                    SettingsRow(
-                      icon: Icons.flag_outlined,
-                      title: a.name,
-                      chevron: false,
-                      onTap: () => _editArea(context, ref, area: a),
-                    ),
-                ],
-              ),
-            ],
+          return DesktopReadableWidth(
+            child: ListView(
+              padding: EdgeInsets.only(top: 8, bottom: fabClearance(context)),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Text(l10n.areasUsage),
+                ),
+                SettingsGroup(
+                  children: [
+                    for (final a in list)
+                      SettingsRow(
+                        icon: Icons.flag_outlined,
+                        title: a.name,
+                        chevron: false,
+                        onTap: () => _editArea(context, ref, area: a),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -88,7 +112,11 @@ class AreasScreen extends ConsumerWidget {
     );
     if (edit == null || !context.mounted) return;
     if (edit.delete) {
-      final ok = await _confirmDelete(context, area!);
+      final hidden = isAreaHidden(
+        area!,
+        ref.read(assistantHiddenAreasProvider).valueOrNull ?? const [],
+      );
+      final ok = await _confirmDelete(context, area, hidden: hidden);
       if (ok == true) await ref.read(areaRepositoryProvider).delete(area.id);
       return;
     }
@@ -178,14 +206,24 @@ class _AreaSheetState extends State<_AreaSheet> {
   }
 }
 
-Future<bool?> _confirmDelete(BuildContext context, Area area) =>
+/// [hidden]: AI assistants cannot see the area (ADR 0023 §6).
+Future<bool?> _confirmDelete(
+  BuildContext context,
+  Area area, {
+  required bool hidden,
+}) =>
     showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         final l10n = AppLocalizations.of(dialogContext);
         return AlertDialog(
           title: Text(l10n.deleteAreaConfirmTitle(area.name)),
-          content: Text(l10n.deleteAreaWarning),
+          content: Text(
+            [
+              l10n.deleteAreaWarning,
+              if (hidden) l10n.assistantsHiddenAreaDelete,
+            ].join('\n\n'),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),

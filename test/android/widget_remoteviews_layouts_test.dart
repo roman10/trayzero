@@ -19,8 +19,11 @@ const _baseAllowed = {
   'include', 'merge', 'requestFocus', //
 };
 
-/// Allowed from API 31 only.
-const _api31Allowed = {'CheckBox', 'RadioButton', 'RadioGroup', 'Switch'};
+/// Allowed only from an API level: element -> first API level.
+const _levelAllowed = {
+  'TextClock': 17,
+  'CheckBox': 31, 'RadioButton': 31, 'RadioGroup': 31, 'Switch': 31, //
+};
 
 int _minSdk() {
   final gradle = File('$_androidDir/app/build.gradle.kts').readAsStringSync();
@@ -147,12 +150,12 @@ void main() {
         for (final m in tag.allMatches(xml)) {
           final el = m.group(1)!;
           if (_baseAllowed.contains(el)) continue;
-          if (_api31Allowed.contains(el)) {
-            if (api >= 31) continue;
+          if (_levelAllowed[el] case final level?) {
+            if (api >= level) continue;
             problems.add(
               '${f.path}: <$el> is only allowed in RemoteViews on '
-              'API 31+ (minSdk is $minSdk). Move this layout to a layout-v31 '
-              'folder with a fallback, or replace <$el> with a '
+              'API $level+ (minSdk is $minSdk). Move this layout to a '
+              'layout-v$level folder with a fallback, or replace <$el> with a '
               'Button/ImageView.',
             );
             continue;

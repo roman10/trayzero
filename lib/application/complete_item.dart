@@ -1,10 +1,10 @@
 import '../core/clock.dart';
-import '../core/id_generator.dart';
 import '../core/home_widget_bridge.dart';
 import '../core/notification_scheduler.dart';
 import '../data/repositories/item_repository.dart';
 import '../domain/entities/entities.dart';
 import '../domain/recurrence/recurrence_policy.dart';
+import '../domain/recurrence/successor_id.dart';
 import 'save_item.dart';
 import 'notification_canceller.dart';
 
@@ -29,18 +29,15 @@ final class CompleteItem {
     required ItemRepository items,
     required NotificationScheduler scheduler,
     required Clock clock,
-    required IdGenerator ids,
     required SaveItem saveItem,
   }) : _items = items,
        _scheduler = scheduler,
        _clock = clock,
-       _ids = ids,
        _saveItem = saveItem;
 
   final ItemRepository _items;
   final NotificationScheduler _scheduler;
   final Clock _clock;
-  final IdGenerator _ids;
   final SaveItem _saveItem;
 
   /// Returns the id of the freshly spawned recurrence instance, or `null`
@@ -55,19 +52,32 @@ final class CompleteItem {
 
   /// Returns null for a missing item, a completed item, or a project capture.
   Future<ItemCompletion?> complete(String id, {DateTime? at}) async {
+    final completion = await write(id, at: at);
+    if (completion == null) return null;
+    await reconcileReminders(completion);
+    return ItemCompletion(spawnedRecurrenceId: completion.successor?.id);
+  }
+
+  /// [complete] without its reminders, for use in a larger transaction. Call
+  /// [reconcileReminders] with the result once that commits.
+  Future<({Item original, Item? successor})?> write(String id, {DateTime? at}) {
     final now = _completionTime(at);
-    final completion = await _items.completeWithSuccessor(
+    return _items.completeWithSuccessor(
       id,
       now,
       (item) => _successor(item, now),
     );
-    if (completion == null) return null;
-    await NotificationCanceller(
-      _scheduler,
-    ).cancelAll([for (final salt in [1, 2, 3]) notificationIdFor(id, salt)]);
+  }
+
+  Future<void> reconcileReminders(
+    ({Item original, Item? successor}) completion,
+  ) async {
+    await NotificationCanceller(_scheduler).cancelAll([
+      for (final salt in [1, 2, 3])
+        notificationIdFor(completion.original.id, salt),
+    ]);
     final next = completion.successor;
     if (next != null) await _saveItem.reconcileReminders(next);
-    return ItemCompletion(spawnedRecurrenceId: next?.id);
   }
 
   Future<bool> applyWidgetAction(
@@ -99,8 +109,11 @@ final class CompleteItem {
     return at != null && at.isBefore(current) ? at : current;
   }
 
-  Item? _successor(Item item, DateTime at) =>
-      nextRecurrenceOf(item, completedAt: at, newId: _ids.newId());
+  Item? _successor(Item item, DateTime at) => nextRecurrenceOf(
+    item,
+    completedAt: at,
+    newId: recurrenceSuccessorId(item.id),
+  );
 }
 
 /// Deferred reopen of a previously completed item — e.g. from the item-edit

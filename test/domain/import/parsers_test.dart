@@ -156,6 +156,33 @@ void main() {
       expect(plan.warnings[ImportWarning.notImported], 2);
     });
 
+    test(
+      'each task carries its own warnings; skipped rows stay file-level',
+      () {
+        expect(byTitle(plan, 'Café Größe 日本語').warnings, {
+          ImportWarning.repeatInNotes: 1,
+        });
+        expect(byTitle(plan, 'Check gutters').warnings, {
+          ImportWarning.unparsedDate: 1,
+        });
+        expect(
+          byTitle(plan, 'Call hardware store').warnings,
+          containsPair(ImportWarning.notImported, 1),
+        );
+        expect(
+          byTitle(plan, 'Label the bins').warnings,
+          containsPair(ImportWarning.notImported, 1),
+        );
+        expect(plan.fileWarnings, {ImportWarning.unreadableRows: 1});
+        // The plan's totals are exactly the file's plus every task's.
+        final summed = {...plan.fileWarnings};
+        for (final item in plan.items) {
+          item.warnings.forEach(summed.tally);
+        }
+        expect(plan.warnings, summed);
+      },
+    );
+
     test('an Inbox or Someday file maps to that list without a Project', () {
       final p = parseTodoist([
         (name: 'Inbox [1].csv', text: 'TYPE,CONTENT\ntask,Milk'),

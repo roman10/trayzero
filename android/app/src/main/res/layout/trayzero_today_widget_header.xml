@@ -33,4 +33,6 @@
         android:maxWidth="120dp"
         android:textColor="@color/today_widget_text_muted"
         android:textSize="13sp" />
+
+    <include layout="@layout/trayzero_widget_clock" />
 </LinearLayout>

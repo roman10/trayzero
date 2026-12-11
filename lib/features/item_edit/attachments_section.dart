@@ -21,8 +21,12 @@ import '../common/thumbnail_file_image.dart';
 import '../common/undo_snack_bar.dart';
 
 class AttachmentsSection extends ConsumerStatefulWidget {
-  const AttachmentsSection({required this.itemId, super.key});
+  const AttachmentsSection({required this.itemId, this.denseRow, super.key});
   final String itemId;
+
+  /// The desktop inspector's compact form: [denseRow] wraps the add buttons
+  /// in its property row, and the attachments follow as short rows.
+  final Widget Function(Widget addButtons)? denseRow;
 
   @override
   ConsumerState<AttachmentsSection> createState() => _AttachmentsSectionState();
@@ -241,6 +245,22 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
               const <Attachment>[])
         if (!_pendingRemoval.contains(a.id)) a,
     ];
+    if (widget.denseRow case final denseRow?) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          denseRow(_denseAddButtons(l10n)),
+          for (final a in attachments)
+            _DenseAttachmentRow(
+              attachment: a,
+              isPlaying: _playingId == a.id,
+              onPlay: () => _play(a),
+              onOpenImage: () => _openImage(a, attachments),
+              onDelete: () => _removeWithUndo(a),
+            ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -281,6 +301,154 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
             ),
         ],
       ],
+    );
+  }
+
+  /// Text buttons sized for a property row: a photo, and on phones the
+  /// camera and a voice memo.
+  Widget _denseAddButtons(AppLocalizations l10n) {
+    final style = TextButton.styleFrom(
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      minimumSize: const Size(0, 28),
+      // A button's text style replaces the theme's, so start from it.
+      textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13),
+    );
+    Widget button(IconData icon, String label, VoidCallback onPressed) =>
+        TextButton.icon(
+          style: style,
+          icon: Icon(icon, size: 16),
+          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          onPressed: onPressed,
+        );
+    return Wrap(
+      spacing: 4,
+      children: [
+        button(
+          Icons.add_photo_alternate_outlined,
+          l10n.attachmentPhoto,
+          () => _pickImage(ImageSource.gallery),
+        ),
+        if (_recorder != null) ...[
+          button(
+            Icons.camera_alt_outlined,
+            l10n.attachmentCamera,
+            () => _pickImage(ImageSource.camera),
+          ),
+          button(
+            _recording ? Icons.stop : Icons.mic_none,
+            _recording ? l10n.attachmentStop : l10n.attachmentVoiceMemo,
+            _toggleRecord,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// An attachment as one short row of the inspector: a small thumbnail or
+/// icon, its name and size, and Remove.
+class _DenseAttachmentRow extends ConsumerWidget {
+  const _DenseAttachmentRow({
+    required this.attachment,
+    required this.isPlaying,
+    required this.onPlay,
+    required this.onOpenImage,
+    required this.onDelete,
+  });
+  final Attachment attachment;
+  final bool isPlaying;
+  final VoidCallback onPlay;
+  final VoidCallback onOpenImage;
+  final VoidCallback onDelete;
+
+  static const _thumb = 28.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final icon = Container(
+      width: _thumb,
+      height: _thumb,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Icon(
+        switch (attachment.kind) {
+          AttachmentKind.audio => isPlaying ? Icons.pause : Icons.play_arrow,
+          AttachmentKind.file => Icons.insert_drive_file_outlined,
+          _ => Icons.image_outlined,
+        },
+        size: 16,
+        color: scheme.onSurfaceVariant,
+      ),
+    );
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: switch (attachment.kind) {
+        AttachmentKind.audio => onPlay,
+        AttachmentKind.image => onOpenImage,
+        AttachmentKind.file => null,
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        child: Row(
+          children: [
+            FutureBuilder<String>(
+              future: ref
+                  .read(attachmentRepositoryProvider)
+                  .absolutePathOf(attachment),
+              builder: (_, snap) {
+                if (attachment.kind != AttachmentKind.image || !snap.hasData) {
+                  return icon;
+                }
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(5),
+                  child: Hero(
+                    tag: attachment.id,
+                    child: Image(
+                      image: ThumbnailFileImage(
+                        File(snap.data!),
+                        pixelSize:
+                            (_thumb * MediaQuery.devicePixelRatioOf(context))
+                                .ceil(),
+                      ),
+                      width: _thumb,
+                      height: _thumb,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => icon,
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                attachment.name ?? attachment.kind.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              _AttachmentTile._humanSize(attachment.sizeBytes),
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+            IconButton(
+              tooltip: l10n.remove,
+              visualDensity: VisualDensity.compact,
+              iconSize: 16,
+              icon: const Icon(Icons.close),
+              onPressed: onDelete,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

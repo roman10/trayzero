@@ -166,8 +166,12 @@ minutes, or is a Project. The parsed fields are saved on the Inbox Item and
 pre-fill Clarify:
 
 - Process Inbox preselects the parsed Context and Project.
-- The Defer step offers "Use start date <date>" or "Use due date <date>" as a
-  one-tap choice.
+- The Defer step offers "Use start date <date>" as a one-tap choice. A
+  captured due date is the deadline: *Available now* shows "Due by <date>" and
+  keeps it, and *Schedule on the calendar* opens its picker on that date
+  (keeping the date keeps its repeat rule and All day). The former one-tap
+  "On calendar <date>" was removed (issue #16): it steered tasks with a
+  deadline onto the Calendar, which GTD keeps for day- or time-specific work.
 - *Do it ASAP* clears a captured start date.
 
 Captured dates arm reminders through the normal reconciliation, just as the

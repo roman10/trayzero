@@ -54,6 +54,10 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
 
+# The helper AI assistants start to reach the app (ADR 0023).
+set(TRAYZERO_MCP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../desktop/trayzero-mcp")
+add_subdirectory("${TRAYZERO_MCP_DIR}" trayzero-mcp)
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
@@ -92,6 +96,9 @@ set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}/lib")
 
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
+  COMPONENT Runtime)
+
+install(TARGETS trayzero-mcp RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"

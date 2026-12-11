@@ -41,6 +41,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('DROPPED'), findsOneWidget);
+    // Folded until unfolded.
+    expect(find.text('Podcast idea'), findsNothing);
+    await tester.tap(find.text('DROPPED'));
+    await tester.pumpAndSettle();
     expect(find.text('Podcast idea'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('COMPLETED')).dy,
@@ -57,6 +61,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('DROPPED'), findsOneWidget);
+    await tester.tap(find.text('DROPPED'));
+    await tester.pumpAndSettle();
     expect(find.text('Podcast idea'), findsOneWidget);
   });
 
@@ -83,6 +89,8 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DROPPED'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Podcast idea'));
     await tester.pumpAndSettle();

@@ -1,5 +1,5 @@
 import 'package:cleartray/domain/entities/entities.dart';
-import 'package:cleartray/features/projects/projects_screen.dart';
+import 'package:cleartray/features/projects/projects_list_row.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

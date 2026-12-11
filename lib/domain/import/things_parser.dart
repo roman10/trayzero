@@ -49,7 +49,10 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
         (entry) => text(entry, 'title').isNotEmpty,
       );
 
-  List<String> metadata(Map<String, Object?> r) {
+  List<String> metadata(
+    Map<String, Object?> r,
+    Map<ImportWarning, int> warnings,
+  ) {
     final notes = <String>[if (text(r, 'notes').isNotEmpty) text(r, 'notes')];
     for (final c in checklist[text(r, 'uuid')] ?? <Map<String, Object?>>[]) {
       final title = text(c, 'title');
@@ -58,7 +61,7 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
       }
     }
     if (hasChecklistDetails(r)) {
-      builder.warn(ImportWarning.detailsInNotes);
+      warnings.tally(ImportWarning.detailsInNotes);
     }
     final rule =
         r['repeater'] ?? r['rt1_recurrenceRule'] ?? r['recurrenceRule'];
@@ -67,15 +70,20 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
         text(r, 'repeatingTemplate').isNotEmpty) {
       // Native recurrence blobs have no stable interchange specification.
       notes.add('Things: repeating task; recreate its repeat schedule.');
-      builder.warn(ImportWarning.thingsRecurrence);
+      warnings.tally(ImportWarning.thingsRecurrence);
     }
     if (r['reminderTime'] != null || r['alarmTimeOffset'] != null) {
-      builder.warn(ImportWarning.sourceReminders);
+      warnings.tally(ImportWarning.sourceReminders);
     }
     return notes;
   }
 
-  DateTime? date(Map<String, Object?> r, String key, List<String> notes) {
+  DateTime? date(
+    Map<String, Object?> r,
+    String key,
+    List<String> notes,
+    Map<ImportWarning, int> warnings,
+  ) {
     final raw = r[key];
     if (raw == null || raw == 0) return null;
     DateTime? result;
@@ -102,7 +110,7 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
     }
     if (result == null) {
       notes.add('Things $key: $raw');
-      builder.warn(ImportWarning.unparsedDate);
+      warnings.tally(ImportWarning.unparsedDate);
     }
     return result;
   }
@@ -134,8 +142,11 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
       builder.warn(ImportWarning.unreadableRows);
       continue;
     }
-    final notes = metadata(r);
-    final start = date(r, 'startDate', notes);
+    // A Project's own notes are not any one task's, so they stay with the
+    // file's warnings.
+    final warnings = <ImportWarning, int>{};
+    final notes = metadata(r, warnings);
+    final start = date(r, 'startDate', notes, warnings);
     if (start != null) projectStarts[text(r, 'uuid')] = start;
     if (start != null) {
       notes.add('Things start: ${start.toIso8601String().split('T').first}');
@@ -144,7 +155,9 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
       r,
       r.containsKey('deadline') ? 'deadline' : 'dueDate',
       notes,
+      warnings,
     );
+    warnings.forEach(builder.warn);
     projectNames[text(r, 'uuid')] = builder.project(
       title,
       outcome: joinNotes(notes),
@@ -174,7 +187,8 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
       builder.warn(ImportWarning.unreadableRows);
       continue;
     }
-    final notes = metadata(r);
+    final warnings = <ImportWarning, int>{};
+    final notes = metadata(r, warnings);
     final headingTitle = h == null ? '' : text(h, 'title');
     final inSection =
         p != null &&
@@ -182,17 +196,17 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
         text(h!, 'project') == text(p, 'uuid');
     if (headingTitle.isNotEmpty && !inSection) {
       notes.add('Section: $headingTitle');
-      builder.warn(ImportWarning.sectionsInNotes);
+      warnings.tally(ImportWarning.sectionsInNotes);
     }
     final area = areas[text(r, 'area')];
     if (area != null && area.isNotEmpty) {
       notes.add('Area: $area');
       // This warning counts source tasks, not the number of note blocks.
       if (!hasChecklistDetails(r)) {
-        builder.warn(ImportWarning.detailsInNotes);
+        warnings.tally(ImportWarning.detailsInNotes);
       }
     }
-    final ownStart = date(r, 'startDate', notes);
+    final ownStart = date(r, 'startDate', notes, warnings);
     final parentStart = p == null ? null : projectStarts[text(p, 'uuid')];
     final start =
         parentStart != null &&
@@ -203,6 +217,7 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
       r,
       r.containsKey('deadline') ? 'deadline' : 'dueDate',
       notes,
+      warnings,
     );
     final someday = r['start'] == 2 || p?['start'] == 2;
     builder.add(
@@ -223,6 +238,7 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
         }.toList(),
         dueAt: due,
         deferUntil: start,
+        warnings: warnings,
       ),
     );
   }

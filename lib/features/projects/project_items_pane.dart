@@ -5,6 +5,7 @@ import '../../application/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/error_view.dart';
 import '../common/localized_entity_labels.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
 import 'projects_controller.dart';
 
 /// Read-only project context beside an editor. It cannot create a second draft
@@ -33,7 +34,7 @@ class ProjectItemsPane extends ConsumerWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-      ),
+      ).inShell(context),
       body: SafeArea(
         top: false,
         child: items.when(

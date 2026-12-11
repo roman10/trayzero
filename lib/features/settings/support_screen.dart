@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/billing_controller.dart';
 import '../../core/billing.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'legal_links.dart';
 import 'settings_tiles.dart';
@@ -147,7 +148,8 @@ Widget _supporterBadge(
   return SettingsGroup(
     children: [
       ListTile(
-        minTileHeight: 56,
+        dense: isDesktop,
+        minTileHeight: isDesktop ? 40 : 56,
         leading: Icon(Icons.favorite, color: theme.colorScheme.primary),
         title: Text(label, style: theme.textTheme.titleSmall),
         subtitle: Text(l10n.supportBadgeSubtitle),

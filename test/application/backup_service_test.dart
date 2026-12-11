@@ -1,5 +1,12 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
-import 'package:cleartray/data/repositories/reference_section_repository.dart';
+import 'package:cleartray/data/repositories/assistant_activity_repository.dart';
+import 'package:cleartray/data/repositories/assistant_limits_repository.dart';
+import 'package:cleartray/domain/assistant/assistant_activity.dart';
+import 'package:cleartray/domain/assistant/assistant_client.dart';
+import 'package:cleartray/domain/assistant/assistant_limits.dart';
+import 'package:cleartray/data/repositories/list_section_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/data/db/database.dart';
@@ -12,6 +19,8 @@ import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/data/repositories/project_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/application/backup_service.dart';
+import 'package:cleartray/application/import_backup.dart';
+import 'package:cleartray/core/result.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
 import 'package:cleartray/data/repositories/review_repository.dart';
 import 'package:cleartray/core/id_generator.dart';
@@ -41,6 +50,45 @@ void main() {
 
   tearDown(() async {
     await db.close();
+  });
+
+  test('leaves out a synced file that has not arrived yet', () async {
+    await db.customStatement(
+      'INSERT INTO items (id, title, status, created_at, updated_at) '
+      "VALUES ('i1', 'Plan', 'inbox', 0, 0)",
+    );
+    await db.customStatement(
+      'INSERT INTO attachments (id, item_id, kind, path, created_at, '
+      "content_hash) VALUES ('x1', 'i1', 'image', '', 0, 'abc')",
+    );
+    final exported = await backup.export();
+    expect(exported['attachments'], isEmpty);
+    expect(exported['items'], hasLength(1));
+  });
+
+  test('holds no assistant limits or activity, and a restore keeps them',
+      () async {
+    const health = Area(id: 'h', name: 'Health');
+    await AreaRepository(db).upsert(health);
+    final before = await backup.exportJson();
+    final limits = AssistantLimitsRepository(db);
+    await limits.hide(health);
+    await limits.setIncludeNotes(false);
+    final activity = AssistantActivityRepository(db);
+    await activity.add(
+      const AssistantClientKey('Codex'),
+      'search',
+      at: clock.now(),
+      state: AssistantActivityState.read,
+    );
+    expect(await backup.exportJson(), before);
+
+    await AreaRepository(db).delete('h');
+    await backup.import(jsonDecode(before) as Map<String, Object?>);
+    final kept = await limits.get();
+    expect(isAreaHidden(health, kept.hiddenAreas), isTrue);
+    expect(kept.includeNotes, isFalse);
+    expect(await activity.watch(since: DateTime(2000)).first, hasLength(1));
   });
 
   test('round-trips items, projects, and contexts', () async {
@@ -258,6 +306,91 @@ void main() {
     expect((await projects.getById('p1'))!.lastReviewedAt, reviewedAt);
   });
 
+  test('round-trips the manual Today order; a backup without it '
+      'restores Today as starred', () async {
+    final items = ItemRepository(db, clock);
+    final now = DateTime(2026, 5, 14);
+    for (final id in ['a', 'b']) {
+      await items.upsert(Item(
+        id: id,
+        title: id,
+        status: ItemStatus.nextAction,
+        createdAt: now,
+        updatedAt: now,
+      ));
+    }
+    await items.setFocusedAt({
+      'a': DateTime(2026, 5, 14, 8),
+      'b': DateTime(2026, 5, 14, 9),
+    });
+    await items.setFocusRanks(['b', 'a']);
+    Future<List<String>> today() async => [
+      for (final i in await items.getFocused(since: now)) i.id,
+    ];
+
+    final snapshot = await backup.export();
+    expect(snapshot['version'], greaterThanOrEqualTo(11));
+    await items.delete('a');
+    await items.delete('b');
+    await backup.import(snapshot);
+    expect((await items.getById('b'))!.focusRank, 0);
+    expect(await today(), ['b', 'a']);
+
+    for (final m in (snapshot['items'] as List).cast<Map>()) {
+      m.remove('focusRank');
+    }
+    await items.delete('a');
+    await items.delete('b');
+    await backup.import(snapshot);
+    expect((await items.getById('b'))!.focusRank, isNull);
+    expect(await today(), ['a', 'b']);
+  });
+
+  test('round-trips who added an Item or Project (format v12); a v11 '
+      'backup restores as added by the person', () async {
+    final items = ItemRepository(db, clock);
+    final projects = ProjectRepository(db);
+    final now = DateTime(2026, 5, 14);
+    await items.upsert(Item(
+      id: 'a',
+      title: 'Book flights',
+      status: ItemStatus.inbox,
+      addedBy: 'Claude Code',
+      createdAt: now,
+      updatedAt: now,
+    ));
+    await projects.upsert(Project(
+      id: 'p',
+      title: 'Trip',
+      status: ProjectStatus.active,
+      addedBy: 'Codex',
+      createdAt: now,
+      updatedAt: now,
+    ));
+
+    final snapshot = await backup.export();
+    expect(snapshot['version'], BackupService.formatVersion);
+    await items.delete('a');
+    await projects.delete('p');
+    await backup.import(snapshot);
+    expect((await items.getById('a'))!.addedBy, 'Claude Code');
+    expect((await projects.getById('p'))!.addedBy, 'Codex');
+
+    // A v11 backup has no addedBy fields.
+    snapshot['version'] = 11;
+    for (final m in [
+      ...(snapshot['items'] as List).cast<Map>(),
+      ...(snapshot['projects'] as List).cast<Map>(),
+    ]) {
+      m.remove('addedBy');
+    }
+    await items.delete('a');
+    await projects.delete('p');
+    await backup.import(snapshot);
+    expect((await items.getById('a'))!.addedBy, isNull);
+    expect((await projects.getById('p'))!.addedBy, isNull);
+  });
+
   test('round-trips appointments; an older backup reads as actions', () async {
     final items = ItemRepository(db, clock);
     final now = DateTime(2026, 5, 14);
@@ -413,7 +546,7 @@ void main() {
 
     test('round-trip sections and Item sections', () async {
       final snapshot = await backup.export();
-      expect(snapshot['version'], 11);
+      expect(snapshot['version'], greaterThanOrEqualTo(11));
       await projects.delete('p');
       await backup.items.delete('a');
       await backup.items.delete('b');
@@ -460,18 +593,18 @@ void main() {
       final snapshot = await backup.export();
       final items = (snapshot['items'] as List).cast<Map>();
       items.firstWhere((m) => m['id'] == 'a')['projectId'] = null;
-      expect(() => backup.validate(snapshot), throwsFormatException);
+      expect(() => validateBackup(snapshot), throwsFormatException);
 
       final orphan = await backup.export();
       (orphan['projectSections'] as List).cast<Map>().first['projectId'] =
           'missing';
-      expect(() => backup.validate(orphan), throwsFormatException);
+      expect(() => validateBackup(orphan), throwsFormatException);
     });
 
     test('rejects a format newer than this app knows', () async {
       final snapshot = await backup.export();
       snapshot['version'] = BackupService.formatVersion + 1;
-      expect(() => backup.validate(snapshot), throwsFormatException);
+      expect(() => validateBackup(snapshot), throwsFormatException);
     });
   });
 
@@ -515,6 +648,75 @@ void main() {
     row['referenceSectionId'] = null;
     await backup.import(legacy);
     expect(await library.watchFilings().first, isEmpty);
+  });
+
+  test('Someday sections round-trip apart from Reference\'s, and older '
+      'backups keep this device\'s filings', () async {
+    final someday = SomedaySectionRepository(db);
+    final reference = ReferenceSectionRepository(db);
+    final now = clock.now();
+    for (final (id, status) in [
+      ('s', ItemStatus.someday),
+      ('t', ItemStatus.someday),
+      ('r', ItemStatus.reference),
+    ]) {
+      await backup.items.upsert(Item(
+        id: id,
+        title: id,
+        status: status,
+        createdAt: now,
+        updatedAt: now,
+      ));
+    }
+    await someday.create('Books');
+    await someday.create('Travel');
+    await reference.create('Books');
+    await someday.file('s', 'books');
+    await reference.file('r', 'books');
+
+    final snapshot = await backup.export();
+    expect(snapshot['version'], 13);
+    expect(snapshot['somedaySections'], [
+      {'id': 'books', 'name': 'Books'},
+      {'id': 'travel', 'name': 'Travel'},
+    ]);
+    await db.delete(db.somedaySections).go();
+    await db.delete(db.referenceSections).go();
+    await backup.import(snapshot);
+    expect(await someday.watchSections().first,
+        {'books': 'Books', 'travel': 'Travel'});
+    expect(await someday.watchFilings().first, {'s': 'books'});
+    expect(await reference.watchFilings().first, {'r': 'books'});
+    final preview = await ImportBackup(backup: backup)
+        .inspect(jsonEncode(snapshot));
+    expect(
+      (preview as Ok<BackupPreview, BackupImportError>).value.somedaySections,
+      2,
+    );
+
+    // A v12 backup knows no Someday sections: filings on this device stay.
+    final legacy = Map<String, Object?>.from(snapshot)
+      ..remove('somedaySections')
+      ..['version'] = 12;
+    legacy['items'] = [
+      for (final row in (snapshot['items']! as List).cast<Map>())
+        Map<String, Object?>.from(row)..remove('somedaySectionId'),
+    ];
+    await backup.import(legacy);
+    expect(await someday.watchFilings().first, {'s': 'books'});
+
+    // A v13 row in no section takes the item out of its section.
+    (snapshot['items']! as List).cast<Map>().firstWhere(
+      (row) => row['id'] == 's',
+    )['somedaySectionId'] = null;
+    await backup.import(snapshot);
+    expect(await someday.watchFilings().first, isEmpty);
+
+    // A filing must name a section in the backup.
+    (snapshot['items']! as List).cast<Map>().firstWhere(
+      (row) => row['id'] == 's',
+    )['somedaySectionId'] = 'missing';
+    expect(() => validateBackup(snapshot), throwsFormatException);
   });
 
   group('tags (format v8)', () {

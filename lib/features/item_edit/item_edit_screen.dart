@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../review/someday_sections.dart';
 import '../../application/complete_item.dart' show ItemCompletion;
 import '../../application/providers.dart';
 import '../../core/clock.dart';
@@ -12,12 +13,14 @@ import '../../core/notification_scheduler.dart';
 import '../../core/platform_capabilities.dart';
 import '../../domain/calendar_slot.dart';
 import '../../domain/entities/entities.dart';
-import '../../domain/item_invariants.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/added_by_label.dart';
+import '../common/adaptive_workspace.dart';
 import '../common/all_day_switch.dart';
 import '../common/appointment_switch.dart';
 import '../common/area_picker.dart';
 import '../common/complete_with_undo.dart';
+import '../common/desktop_menu.dart';
 import '../common/desktop_readable_width.dart';
 import '../common/error_view.dart';
 import '../common/priority_selector.dart';
@@ -25,29 +28,45 @@ import '../common/project_section_field.dart';
 import '../common/reference_section_field.dart';
 import '../common/exact_alarm_permission_recovery.dart';
 import '../common/notification_permission_recovery.dart';
-import '../common/localized_entity_labels.dart';
 import '../common/localized_recurrence.dart';
 import '../common/more_details_section.dart';
 import '../common/play_haptic.dart';
 import '../common/undo_snack_bar.dart';
 import '../common/tag_picker.dart';
-import '../contexts/new_context_sheet.dart';
 import 'attachments_section.dart';
 import 'item_edit_controller.dart';
-import 'recurrence_section.dart';
+import 'item_field_edits.dart';
+import 'item_inspector.dart';
 import 'sections.dart';
 import '../settings/settings_controller.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
 
 class ItemEditScreen extends ConsumerStatefulWidget {
   const ItemEditScreen({
     required this.itemId,
     this.leading,
     this.projectId,
+    this.onLeave,
+    this.footerBuilder,
+    this.inspector = false,
     super.key,
   });
   final String itemId;
   final Widget? leading;
   final String? projectId;
+
+  /// Shown as the desktop inspector beside a list: while the pane sits
+  /// beside it, the editor is a compact property list ([ItemInspectorView])
+  /// over the same draft; on its own it is the full form.
+  final bool inspector;
+
+  /// Replaces popping the route once the item is completed, reopened or
+  /// deleted. The desktop inspector moves on to the next row instead.
+  final VoidCallback? onLeave;
+
+  /// Extra content below the fields, built from the current item (the
+  /// desktop inspector's project context).
+  final Widget? Function(Item item)? footerBuilder;
 
   static final _open = <_ItemEditScreenState>{};
 
@@ -60,6 +79,18 @@ class ItemEditScreen extends ConsumerStatefulWidget {
       for (final editor in List.of(_open)) editor._flush(),
     ]);
     return saved.every((ok) => ok);
+  }
+
+  /// Puts the cursor in the title of the open editor for [itemId]: the
+  /// desktop inspector's E key. False when no such editor is on screen.
+  static bool focusTitle(String itemId) {
+    for (final editor in _open) {
+      if (editor.mounted && editor.widget.itemId == itemId) {
+        editor._titleFocus.requestFocus();
+        return true;
+      }
+    }
+    return false;
   }
 
   @override
@@ -78,6 +109,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
   bool _remindersWarned = false;
   bool _changingStatus = false;
   bool _managingItem = false;
+  bool _saveFailed = false;
   Timer? _debounce;
 
   /// The title when the title field gained focus. An Item always has a
@@ -142,6 +174,20 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     );
   }
 
+  void _onNotesChanged(String v) => _updateDraft(
+    (c) => c.copyWith(
+      notes: v.trim().isEmpty ? null : v.trim(),
+      clearNotes: v.trim().isEmpty,
+    ),
+  );
+
+  void _onWaitingChanged(String v) => _updateDraft(
+    (c) => c.copyWith(
+      waitingOn: v.trim().isEmpty ? null : v.trim(),
+      clearWaitingOn: v.trim().isEmpty,
+    ),
+  );
+
   void _onFocusChange() {
     if (!_titleFocus.hasFocus &&
         !_notesFocus.hasFocus &&
@@ -176,6 +222,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
           .read(itemEditControllerProvider(widget.itemId).notifier)
           .commit();
     } catch (_) {
+      if (mounted) setState(() => _saveFailed = true);
       if (propagateError) rethrow;
       if (!mounted) return;
       setState(() => _justSaved = false);
@@ -196,6 +243,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
         );
       return;
     }
+    if (_saveFailed && mounted) setState(() => _saveFailed = false);
     if (!mounted || !wrote) return;
     setState(() => _justSaved = true);
     Future<void>.delayed(const Duration(seconds: 2), () {
@@ -279,7 +327,9 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     final deleteLabel = reference ? l10n.projectDeleteReference : l10n.delete;
     return await showDialog<bool>(
           context: context,
-          builder: (_) => AlertDialog(
+          // The dialog's own context: beside a desktop list the editor sits
+          // in the shell's navigator, not the dialog's.
+          builder: (dialog) => AlertDialog(
             title: Text(
               reference
                   ? l10n.projectDeleteReferenceTitle
@@ -292,14 +342,14 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context, false),
+                onPressed: () => Navigator.pop(dialog, false),
                 child: Text(l10n.cancel),
               ),
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: Theme.of(context).colorScheme.error,
                 ),
-                onPressed: () => Navigator.pop(context, true),
+                onPressed: () => Navigator.pop(dialog, true),
                 child: Text(deleteLabel),
               ),
             ],
@@ -317,7 +367,11 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
           .read(itemEditControllerProvider(widget.itemId).notifier)
           .delete();
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-        Navigator.of(context).pop();
+        if (widget.onLeave case final leave?) {
+          leave();
+        } else {
+          Navigator.of(context).pop();
+        }
       }
     } catch (_) {
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
@@ -471,10 +525,29 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
       }
     }
     if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
-      navigator.pop();
+      if (widget.onLeave case final leave?) {
+        leave();
+        _changingStatus = false;
+      } else {
+        navigator.pop();
+      }
     } else {
       _changingStatus = false;
     }
+  }
+
+  /// The autosave as the inspector shows it: changes still inside the save
+  /// delay, not yet saved, or being written read as saving.
+  ItemSaveState get _saveState {
+    if (_saveFailed) return ItemSaveState.failed;
+    final controller = ref.read(
+      itemEditControllerProvider(widget.itemId).notifier,
+    );
+    final pending =
+        (_debounce?.isActive ?? false) ||
+        controller.hasUnsavedDraft ||
+        controller.isSaving;
+    return pending ? ItemSaveState.saving : ItemSaveState.saved;
   }
 
   void _seedControllers(Item item) {
@@ -486,9 +559,30 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     _controllersSeeded = true;
   }
 
+  /// Shows text that changed outside this editor while it was open (an
+  /// assistant's rename, ADR 0023, or its Undo). Typing keeps the draft equal
+  /// to the fields, so they only differ after such a change.
+  void _showOutsideEdits(Item item) {
+    if (!_controllersSeeded) return;
+    void show(TextEditingController field, String? value) {
+      final text = value ?? '';
+      if (field.text.trim() != text.trim()) field.text = text;
+    }
+
+    if (!_titleEmpty && _title.text.trim() != item.title.trim()) {
+      _title.text = item.title;
+      _titleBeforeEdit = item.title;
+    }
+    show(_notes, item.notes);
+    show(_waitingOn, item.waitingOn);
+  }
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(itemEditControllerProvider(widget.itemId));
+    ref.listen(itemEditControllerProvider(widget.itemId), (_, next) {
+      if (next.valueOrNull case final item?) _showOutsideEdits(item);
+    });
     return PopScope(
       canPop: !_managingItem,
       onPopInvokedWithResult: (didPop, _) async {
@@ -498,11 +592,11 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
         loading: () => Scaffold(
           appBar: widget.leading == null
               ? null
-              : AppBar(leading: widget.leading),
+              : AppBar(leading: widget.leading).inShell(context),
           body: const Center(child: CircularProgressIndicator()),
         ),
         error: (e, st) => Scaffold(
-          appBar: AppBar(leading: widget.leading),
+          appBar: AppBar(leading: widget.leading).inShell(context),
           body: ErrorView(
             error: e,
             stackTrace: st,
@@ -512,7 +606,44 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
         ),
         data: (item) {
           _seedControllers(item);
-          final editor = _ItemEditView(
+          final onRemoveFromProject =
+              widget.projectId != null &&
+                  item.projectId == widget.projectId &&
+                  item.status == ItemStatus.reference &&
+                  !_managingItem
+              ? _removeReferenceFromProject
+              : null;
+          final Widget editor;
+          if (widget.inspector && WorkspaceDetailScope.sidePaneOf(context)) {
+            editor = ItemInspectorView(
+              leading: widget.leading,
+              item: item,
+              edits: ItemFieldEdits(
+                item: item,
+                update: _updateDraft,
+                commit: _commit,
+              ),
+              title: _title,
+              notes: _notes,
+              waitingOn: _waitingOn,
+              titleFocus: _titleFocus,
+              notesFocus: _notesFocus,
+              waitingFocus: _waitingFocus,
+              restoredTitle: _titleEmpty ? _titleBeforeEdit : null,
+              saveState: _saveState,
+              onTextChange: _scheduleDebouncedCommit,
+              onTitleChanged: _onTitleChanged,
+              onNotesChanged: _onNotesChanged,
+              onWaitingChanged: _onWaitingChanged,
+              onDelete: () => _onDelete(item),
+              onRemoveFromProject: onRemoveFromProject,
+              onComplete: _onComplete,
+              onReopen: _onReopen,
+              footer: widget.footerBuilder?.call(item),
+            );
+            return AbsorbPointer(absorbing: _managingItem, child: editor);
+          }
+          editor = _ItemEditView(
             leading: widget.leading,
             item: item,
             title: _title,
@@ -525,30 +656,15 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
             restoredTitle: _titleEmpty ? _titleBeforeEdit : null,
             onTextChange: _scheduleDebouncedCommit,
             onTitleChanged: _onTitleChanged,
-            onNotesChanged: (v) => _updateDraft(
-              (c) => c.copyWith(
-                notes: v.trim().isEmpty ? null : v.trim(),
-                clearNotes: v.trim().isEmpty,
-              ),
-            ),
-            onWaitingChanged: (v) => _updateDraft(
-              (c) => c.copyWith(
-                waitingOn: v.trim().isEmpty ? null : v.trim(),
-                clearWaitingOn: v.trim().isEmpty,
-              ),
-            ),
+            onNotesChanged: _onNotesChanged,
+            onWaitingChanged: _onWaitingChanged,
             updateDraft: _updateDraft,
             commitNow: _commit,
             onDelete: () => _onDelete(item),
-            onRemoveFromProject:
-                widget.projectId != null &&
-                    item.projectId == widget.projectId &&
-                    item.status == ItemStatus.reference &&
-                    !_managingItem
-                ? _removeReferenceFromProject
-                : null,
+            onRemoveFromProject: onRemoveFromProject,
             onComplete: _onComplete,
             onReopen: _onReopen,
+            footer: widget.footerBuilder?.call(item),
           );
           return AbsorbPointer(absorbing: _managingItem, child: editor);
         },
@@ -579,6 +695,7 @@ class _ItemEditView extends ConsumerWidget {
     required this.onRemoveFromProject,
     required this.onComplete,
     required this.onReopen,
+    this.footer,
   });
 
   final Widget? leading;
@@ -603,6 +720,7 @@ class _ItemEditView extends ConsumerWidget {
   final VoidCallback? onRemoveFromProject;
   final VoidCallback onComplete;
   final VoidCallback onReopen;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -634,17 +752,18 @@ class _ItemEditView extends ConsumerWidget {
     final tagIds =
         ref.watch(itemTagIdsProvider).valueOrNull?[item.id] ?? const [];
     final canComplete = item.status != ItemStatus.done && !isProjectCapture;
+    final edits = ItemFieldEdits(
+      item: item,
+      update: updateDraft,
+      commit: commitNow,
+    );
     final deferTile = DateTile(
       label: l10n.deferUntilLabel,
       icon: Icons.snooze,
       dateOnly: true,
       value: item.deferUntil,
-      onChange: (d) async {
-        updateDraft(
-          (c) => c.copyWith(deferUntil: d, clearDeferUntil: d == null),
-        );
-        await commitNow();
-      },
+      excludeId: item.id,
+      onChange: edits.setDefer,
     );
     final timeChips = Wrap(
       spacing: 8,
@@ -656,15 +775,7 @@ class _ItemEditView extends ConsumerWidget {
           ChoiceChip(
             label: Text(l10n.minutesShort(mins)),
             selected: estimate == mins,
-            onSelected: (sel) async {
-              updateDraft(
-                (c) => c.copyWith(
-                  timeEstimateMinutes: sel ? mins : null,
-                  clearTimeEstimate: !sel,
-                ),
-              );
-              await commitNow();
-            },
+            onSelected: (sel) => edits.setTimeEstimate(sel ? mins : null),
           ),
       ],
     );
@@ -696,15 +807,7 @@ class _ItemEditView extends ConsumerWidget {
                         Energy.high => l10n.energyHigh,
                       }),
                       selected: item.energy == e,
-                      onSelected: (sel) async {
-                        updateDraft(
-                          (c) => c.copyWith(
-                            energy: sel ? e : null,
-                            clearEnergy: !sel,
-                          ),
-                        );
-                        await commitNow();
-                      },
+                      onSelected: (sel) => edits.setEnergy(sel ? e : null),
                     ),
                 ],
               ),
@@ -727,15 +830,7 @@ class _ItemEditView extends ConsumerWidget {
               l10n.prioritySection,
               PrioritySelector(
                 value: item.priority,
-                onChanged: (value) async {
-                  updateDraft(
-                    (c) => c.copyWith(
-                      priority: value,
-                      clearPriority: value == null,
-                    ),
-                  );
-                  await commitNow();
-                },
+                onChanged: edits.setPriority,
               ),
             ),
           ),
@@ -754,10 +849,7 @@ class _ItemEditView extends ConsumerWidget {
           child: TaskAreaField(
             projectId: item.projectId,
             areaId: item.areaId,
-            onChanged: (id) async {
-              updateDraft((c) => c.copyWith(areaId: id, clearArea: id == null));
-              await commitNow();
-            },
+            onChanged: edits.setArea,
           ),
         ),
         DetailField(
@@ -809,28 +901,24 @@ class _ItemEditView extends ConsumerWidget {
             },
             itemBuilder: (_) => [
               if (onRemoveFromProject != null)
-                PopupMenuItem(
+                AppMenuItem(
                   value: 'detach',
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.link_off),
-                    title: Text(l10n.projectRemoveReference),
+                  child: _menuLabel(
+                    Icons.link_off,
+                    l10n.projectRemoveReference,
                   ),
                 ),
-              PopupMenuItem(
+              AppMenuItem(
                 value: 'delete',
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.delete_outline),
-                  title: Text(
-                    isReference ? l10n.projectDeleteReference : l10n.delete,
-                  ),
+                child: _menuLabel(
+                  Icons.delete_outline,
+                  isReference ? l10n.projectDeleteReference : l10n.delete,
                 ),
               ),
             ],
           ),
         ],
-      ),
+      ).inShell(context),
       // The finishing action stays in reach instead of three screens down.
       bottomNavigationBar: item.status == ItemStatus.done || canComplete
           // Centred at the form's width; heightFactor keeps the bar short.
@@ -909,23 +997,30 @@ class _ItemEditView extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               AttachmentsSection(itemId: item.id),
+              if (item.addedBy case final app?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 4),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: AddedByChip(app: app, maxWidth: 320),
+                  ),
+                ),
               const SizedBox(height: 4),
               StatusSelector(
                 current: item.status,
-                onChanged: (s) async {
-                  if (s == item.status) return;
-                  DateTime? due;
-                  if (s == ItemStatus.calendar) {
-                    due = await pickDateTime(context, ref, initial: item.dueAt);
-                    if (due == null || !context.mounted) return;
-                  }
-                  updateDraft((c) => changeItemStatus(c, s, dueAt: due));
-                  await commitNow();
-                },
+                onChanged: (s) => edits.setStatus(context, ref, s),
               ),
               if (item.status == ItemStatus.reference) ...[
                 const SizedBox(height: 12),
                 ItemReferenceSectionField(itemId: item.id, title: item.title),
+              ],
+              if (item.status == ItemStatus.someday) ...[
+                const SizedBox(height: 12),
+                ItemSomedaySectionField(
+                  itemId: item.id,
+                  title: item.title,
+                  projectId: item.projectId,
+                ),
               ],
               if (item.status == ItemStatus.waiting) ...[
                 const SizedBox(height: 12),
@@ -947,19 +1042,8 @@ class _ItemEditView extends ConsumerWidget {
                 ContextSelector(
                   contexts: contexts,
                   currentId: item.contextId,
-                  onChanged: (id) async {
-                    updateDraft(
-                      (c) =>
-                          c.copyWith(contextId: id, clearContext: id == null),
-                    );
-                    await commitNow();
-                  },
-                  onCreate: () async {
-                    final created = await showNewContextSheet(context, ref);
-                    if (created == null || !context.mounted) return;
-                    updateDraft((c) => c.copyWith(contextId: created.id));
-                    await commitNow();
-                  },
+                  onChanged: edits.setContext,
+                  onCreate: () => edits.createContext(context, ref),
                 ),
               ],
               const SizedBox(height: 16),
@@ -967,17 +1051,7 @@ class _ItemEditView extends ConsumerWidget {
                 key: ValueKey(item.id),
                 projects: projects,
                 currentId: item.projectId,
-                onChanged: (id) async {
-                  // A section belongs to one project, so a move starts in none.
-                  updateDraft(
-                    (c) => c.copyWith(
-                      projectId: id,
-                      clearProject: id == null,
-                      clearSection: id != c.projectId,
-                    ),
-                  );
-                  await commitNow();
-                },
+                onChanged: edits.setProject,
               ),
               // A Reference item has Reference sections (the field above), and
               // its project lists it apart from the steps that sections group.
@@ -987,13 +1061,7 @@ class _ItemEditView extends ConsumerWidget {
                   key: ValueKey('project-section-$projectId'),
                   projectId: projectId,
                   sectionId: item.sectionId,
-                  onChanged: (id) async {
-                    updateDraft(
-                      (c) =>
-                          c.copyWith(sectionId: id, clearSection: id == null),
-                    );
-                    await commitNow();
-                  },
+                  onChanged: edits.setSection,
                 ),
               const SizedBox(height: 16),
               SectionHeader(l10n.datesSection),
@@ -1008,35 +1076,18 @@ class _ItemEditView extends ConsumerWidget {
                 },
                 icon: Icons.event,
                 value: item.dueAt,
+                excludeId: item.id,
                 dateOnly: isAllDay,
-                allowClear: item.status != ItemStatus.calendar,
-                onChange: (date) async {
-                  updateDraft(
-                    (item) =>
-                        item.copyWith(dueAt: date, clearDueAt: date == null),
-                  );
-                  await commitNow();
-                },
+                // A Calendar item needs its date, so clearing it takes the
+                // item off the calendar (issue #18).
+                clearTooltip: isCalendarItem ? l10n.unscheduleTooltip : null,
+                onChange: (date) => edits.setDue(context, date),
               ),
               if (isCalendarItem)
                 AllDaySwitch(
                   key: const Key('edit-all-day-switch'),
                   value: isAllDay,
-                  onChanged: (on) async {
-                    final due = item.dueAt!;
-                    final DateTime next;
-                    if (on) {
-                      next = startOfDay(due);
-                    } else {
-                      // A timed slot needs a time: ask for it, keeping the
-                      // day. Cancelling leaves the item all day.
-                      final picked = await pickTimeOn(context, ref, due);
-                      if (picked == null || !context.mounted) return;
-                      next = picked;
-                    }
-                    updateDraft((c) => c.copyWith(dueAt: next, isAllDay: on));
-                    await commitNow();
-                  },
+                  onChanged: (on) => edits.setAllDay(context, ref, on),
                 ),
               if (timeWithDates)
                 Padding(
@@ -1061,10 +1112,7 @@ class _ItemEditView extends ConsumerWidget {
                 AppointmentSwitch(
                   key: const Key('edit-appointment-switch'),
                   value: item.isAppointment,
-                  onChanged: (value) async {
-                    updateDraft((c) => c.copyWith(isAppointment: value));
-                    await commitNow();
-                  },
+                  onChanged: edits.setAppointment,
                 )
               else
                 deferTile,
@@ -1073,155 +1121,16 @@ class _ItemEditView extends ConsumerWidget {
                 summary: item.recurrence != null
                     ? item.localizedRecurrenceSummary(l10n)
                     : l10n.recurrenceOff,
-                children: _recurrenceEditor(context, l10n, scheme),
+                children: recurrenceEditorFields(context, edits),
               ),
               const SizedBox(height: 8),
               moreDetails,
+              ?footer,
             ],
           ),
         ),
       ),
     );
-  }
-
-  /// The full repeat editor, shown when the Repeat row is opened.
-  List<Widget> _recurrenceEditor(
-    BuildContext context,
-    AppLocalizations l10n,
-    ColorScheme scheme,
-  ) {
-    // Hard-block: recurrence shifts the due/defer date forward, so it cannot
-    // be turned on without one. An item that already has recurrence (e.g. its
-    // date was later cleared) keeps its chips live so the user can still turn
-    // it Off — never trapped.
-    final hasAnchor = item.dueAt != null || item.deferUntil != null;
-    final canSetRecurrence = hasAnchor || item.recurrence != null;
-    return [
-      if (!canSetRecurrence) ...[
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            item.status == ItemStatus.nextAction
-                ? l10n.recurrenceNeedsDeferHint
-                : l10n.recurrenceNeedsDueDateHint,
-            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
-          ),
-        ),
-        const SizedBox(height: 8),
-      ],
-      Wrap(
-        spacing: 8,
-        children: [
-          ChoiceChip(
-            label: Text(l10n.recurrenceOff),
-            selected: item.recurrence == null,
-            onSelected: (_) async {
-              updateDraft((c) => c.copyWith(clearRecurrence: true));
-              await commitNow();
-            },
-          ),
-          for (final r in Recurrence.values)
-            ChoiceChip(
-              label: Text(r.localizedLabel(l10n)),
-              selected: item.recurrence == r,
-              onSelected: canSetRecurrence
-                  ? (_) async {
-                      updateDraft((c) => c.copyWith(recurrence: r));
-                      await commitNow();
-                    }
-                  : null,
-            ),
-        ],
-      ),
-      if (item.recurrence != null) ...[
-        const SizedBox(height: 12),
-        IntervalStepper(
-          recurrence: item.recurrence!,
-          interval: item.recurrenceInterval,
-          onChanged: (n) async {
-            updateDraft((c) => c.copyWith(recurrenceInterval: n));
-            await commitNow();
-          },
-        ),
-        RecurrencePatternEditor(
-          recurrence: item.recurrence!,
-          byWeekdays: item.recurrenceByWeekdays,
-          monthlyWeek: item.recurrenceMonthlyWeek,
-          monthlyWeekday: item.recurrenceMonthlyWeekday,
-          onWeekdaysChanged: (days) async {
-            updateDraft((c) => c.copyWith(recurrenceByWeekdays: days));
-            await commitNow();
-          },
-          onDayOfMonth: () async {
-            updateDraft((c) => c.copyWith(clearRecurrenceMonthlyNth: true));
-            await commitNow();
-          },
-          onNthWeekday: (week, weekday) async {
-            updateDraft(
-              (c) => c.copyWith(
-                recurrenceMonthlyWeek: week,
-                recurrenceMonthlyWeekday: weekday,
-              ),
-            );
-            await commitNow();
-          },
-        ),
-        const SizedBox(height: 16),
-        RecurrenceEndPicker(
-          until: item.recurrenceUntil,
-          count: item.recurrenceCount,
-          onNever: () async {
-            updateDraft(
-              (c) => c.copyWith(
-                clearRecurrenceUntil: true,
-                clearRecurrenceCount: true,
-              ),
-            );
-            await commitNow();
-          },
-          onUntil: (d) async {
-            updateDraft(
-              (c) => c.copyWith(recurrenceUntil: d, clearRecurrenceCount: true),
-            );
-            await commitNow();
-          },
-          onCount: (n) async {
-            updateDraft(
-              (c) => c.copyWith(recurrenceCount: n, clearRecurrenceUntil: true),
-            );
-            await commitNow();
-          },
-        ),
-        const SizedBox(height: 8),
-        if (item.dueAt == null && item.deferUntil == null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.error_outline, size: 16, color: scheme.error),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    item.status == ItemStatus.nextAction
-                        ? l10n.recurrenceNoDateNextActionError
-                        : l10n.recurrenceNoDateError,
-                    style: TextStyle(fontSize: 12.5, color: scheme.error),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              l10n.recurrenceExplanation,
-              style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
-            ),
-          ),
-      ],
-    ];
   }
 }
 
@@ -1267,3 +1176,19 @@ class _RepeatFieldState extends State<_RepeatField> {
     );
   }
 }
+
+/// An icon and a label in a popup menu item: a compact row on desktop, the
+/// Material list tile on phones and tablets.
+Widget _menuLabel(IconData icon, String label) => isDesktop
+    ? Row(
+        children: [
+          Icon(icon, size: 18),
+          const SizedBox(width: 10),
+          Flexible(child: Text(label)),
+        ],
+      )
+    : ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(icon),
+        title: Text(label),
+      );

@@ -31,13 +31,22 @@ class ProjectSection {
   /// The area's display name, set only when [kind] is
   /// [ProjectSectionKind.area].
   final String? areaName;
+
+  /// Whether this section lists active projects (an area, the unfiled ones,
+  /// or all of them when there are no areas) rather than parked or closed
+  /// ones.
+  bool get isActiveGroup =>
+      kind == ProjectSectionKind.area ||
+      kind == ProjectSectionKind.unfiled ||
+      kind == ProjectSectionKind.active;
 }
 
 /// Pure grouping logic for the Projects screen. Active projects are grouped
 /// by area (in the supplied area order, then an "Unfiled" bucket) when any
 /// areas exist; otherwise under a single "Active" section. On-hold, someday,
 /// completed and dropped projects follow as flat sections, dropped last so a
-/// dropped project stays reachable to reactivate or delete. Kept
+/// dropped project stays reachable to reactivate or delete (the page folds
+/// these; see [projectListEntries]). Kept
 /// Riverpod-free so it is unit-testable.
 List<ProjectSection> groupProjects(
   List<Project> projects,
@@ -105,6 +114,80 @@ List<ProjectSection> groupProjects(
     ));
   }
   return sections;
+}
+
+extension ProjectSectionFolding on ProjectSectionKind {
+  /// History sections (on hold, someday, completed, dropped) fold to one row
+  /// on the Projects page, so a long history does not bury the active work.
+  /// Active and Area sections never fold.
+  bool get folds => switch (this) {
+    ProjectSectionKind.onHold ||
+    ProjectSectionKind.someday ||
+    ProjectSectionKind.completed ||
+    ProjectSectionKind.dropped => true,
+    ProjectSectionKind.area ||
+    ProjectSectionKind.unfiled ||
+    ProjectSectionKind.active => false,
+  };
+}
+
+/// One line of the Projects list: a section heading, a history section's
+/// fold row, or a project.
+sealed class ProjectListEntry {
+  const ProjectListEntry();
+}
+
+/// The heading of an active or Area section.
+class ProjectListHeading extends ProjectListEntry {
+  const ProjectListHeading(this.section);
+  final ProjectSection section;
+}
+
+/// A history section's one row: its name and count, [open] or folded.
+class ProjectListFold extends ProjectListEntry {
+  const ProjectListFold(this.section, {required this.open});
+  final ProjectSection section;
+  final bool open;
+}
+
+class ProjectListProject extends ProjectListEntry {
+  const ProjectListProject(this.project);
+  final Project project;
+}
+
+/// The lines the Projects list shows for [sections]: every active section
+/// in full, and each history section as one fold row, followed by its
+/// projects only when its kind is in [open].
+List<ProjectListEntry> projectListEntries(
+  List<ProjectSection> sections,
+  Set<ProjectSectionKind> open,
+) => [
+  for (final section in sections)
+    if (section.kind.folds) ...[
+      ProjectListFold(section, open: open.contains(section.kind)),
+      if (open.contains(section.kind))
+        for (final project in section.projects) ProjectListProject(project),
+    ] else ...[
+      ProjectListHeading(section),
+      for (final project in section.projects) ProjectListProject(project),
+    ],
+];
+
+/// The kind of the history section that lists [projectId], or null when an
+/// active section lists it, or none does. The page unfolds that section so
+/// an open project stays in view.
+ProjectSectionKind? foldingSectionOf(
+  List<ProjectSection> sections,
+  String? projectId,
+) {
+  if (projectId == null) return null;
+  for (final section in sections) {
+    if (section.kind.folds &&
+        section.projects.any((project) => project.id == projectId)) {
+      return section.kind;
+    }
+  }
+  return null;
 }
 
 /// Read model the Projects screen watches: the project list grouped into

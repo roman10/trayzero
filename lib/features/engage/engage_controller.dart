@@ -5,6 +5,7 @@ import '../../application/providers.dart';
 import '../../domain/effective_area.dart';
 import '../../domain/entities/entities.dart';
 import '../settings/settings_controller.dart';
+import 'day_line_controller.dart';
 
 /// Immutable filter selection for the Engage ("Do now") screen.
 /// A `null` field means "no constraint on that dimension".
@@ -15,6 +16,8 @@ class EngageFilter {
     this.maxTimeMinutes,
     this.tagId,
     this.area,
+    this.fitNextEvent = false,
+    this.fitMinutes,
   });
 
   final String? contextId;
@@ -27,52 +30,71 @@ class EngageFilter {
   /// One tag at a time (ADR 0010); null = any.
   final String? tagId;
 
-  bool get isEmpty =>
-      contextId == null &&
+  /// "Show what fits" on desktop's day line: only what fits before the next
+  /// timed Calendar item today. The person's choice; it clears itself when
+  /// the time filter changes or the filters are reset.
+  final bool fitNextEvent;
+
+  /// The window [fitNextEvent] resolves to right now, in minutes. Filled in
+  /// by [effectiveEngageFilterProvider]; never set by a person. Null while
+  /// [fitNextEvent] is off or no window is left.
+  final int? fitMinutes;
+
+  bool get isEmpty => contextId == null && isEmptyButContext;
+
+  /// No filter is set but, perhaps, the context (see
+  /// [EngageFilterController.clearKeepingContext]).
+  bool get isEmptyButContext =>
       energy == null &&
       maxTimeMinutes == null &&
       tagId == null &&
-      area == null;
+      area == null &&
+      !fitNextEvent;
 
-  EngageFilter withContext(String? id) => EngageFilter(
-    contextId: id,
-    energy: energy,
-    maxTimeMinutes: maxTimeMinutes,
-    tagId: tagId,
-    area: area,
+  EngageFilter _copy({
+    String? Function()? contextId,
+    Energy? Function()? energy,
+    int? Function()? maxTimeMinutes,
+    String? Function()? tagId,
+    ({String? id})? Function()? area,
+    bool? fitNextEvent,
+    int? Function()? fitMinutes,
+  }) => EngageFilter(
+    contextId: contextId != null ? contextId() : this.contextId,
+    energy: energy != null ? energy() : this.energy,
+    maxTimeMinutes: maxTimeMinutes != null
+        ? maxTimeMinutes()
+        : this.maxTimeMinutes,
+    tagId: tagId != null ? tagId() : this.tagId,
+    area: area != null ? area() : this.area,
+    fitNextEvent: fitNextEvent ?? this.fitNextEvent,
+    fitMinutes: fitMinutes != null ? fitMinutes() : this.fitMinutes,
   );
 
-  EngageFilter withEnergy(Energy? e) => EngageFilter(
-    contextId: contextId,
-    energy: e,
-    maxTimeMinutes: maxTimeMinutes,
-    tagId: tagId,
-    area: area,
+  EngageFilter withContext(String? id) => _copy(contextId: () => id);
+
+  EngageFilter withEnergy(Energy? e) => _copy(energy: () => e);
+
+  /// A time choice replaces "show what fits".
+  EngageFilter withMaxTime(int? minutes) => _copy(
+    maxTimeMinutes: () => minutes,
+    fitNextEvent: false,
+    fitMinutes: () => null,
   );
 
-  EngageFilter withMaxTime(int? minutes) => EngageFilter(
-    contextId: contextId,
-    energy: energy,
-    maxTimeMinutes: minutes,
-    tagId: tagId,
-    area: area,
+  EngageFilter withTag(String? id) => _copy(tagId: () => id);
+
+  EngageFilter withArea(({String? id})? selection) =>
+      _copy(area: () => selection);
+
+  /// "Show what fits" replaces the time choice.
+  EngageFilter withFitNextEvent(bool on) => _copy(
+    fitNextEvent: on,
+    fitMinutes: () => null,
+    maxTimeMinutes: on ? () => null : null,
   );
 
-  EngageFilter withTag(String? id) => EngageFilter(
-    contextId: contextId,
-    energy: energy,
-    maxTimeMinutes: maxTimeMinutes,
-    tagId: id,
-    area: area,
-  );
-
-  EngageFilter withArea(({String? id})? selection) => EngageFilter(
-    contextId: contextId,
-    energy: energy,
-    maxTimeMinutes: maxTimeMinutes,
-    tagId: tagId,
-    area: selection,
-  );
+  EngageFilter withFitMinutes(int? minutes) => _copy(fitMinutes: () => minutes);
 
   @override
   bool operator ==(Object other) =>
@@ -81,11 +103,20 @@ class EngageFilter {
       other.energy == energy &&
       other.maxTimeMinutes == maxTimeMinutes &&
       other.tagId == tagId &&
-      other.area == area;
+      other.area == area &&
+      other.fitNextEvent == fitNextEvent &&
+      other.fitMinutes == fitMinutes;
 
   @override
-  int get hashCode =>
-      Object.hash(contextId, energy, maxTimeMinutes, tagId, area);
+  int get hashCode => Object.hash(
+    contextId,
+    energy,
+    maxTimeMinutes,
+    tagId,
+    area,
+    fitNextEvent,
+    fitMinutes,
+  );
 }
 
 /// Pure filter applied to the next-actions list. Kept free of Riverpod so it
@@ -107,10 +138,12 @@ List<Item> applyEngageFilter(
       return false;
     }
     if (f.energy != null && i.energy != f.energy) return false;
-    final maxTime = f.maxTimeMinutes;
-    if (maxTime != null) {
+    // Items without an estimate never "fit" a time limit, whether the limit
+    // is a "< 15m" choice or the window before the next Calendar item.
+    for (final limit in [f.maxTimeMinutes, f.fitMinutes]) {
+      if (limit == null) continue;
       final t = i.timeEstimateMinutes;
-      if (t == null || t > maxTime) return false;
+      if (t == null || t > limit) return false;
     }
     return true;
   }).toList();
@@ -138,6 +171,10 @@ class EngageFilterController extends StateNotifier<EngageFilter> {
   void setContext(String? id) => state = state.withContext(id);
   void setEnergy(Energy? e) => state = state.withEnergy(e);
   void setMaxTime(int? minutes) => state = state.withMaxTime(minutes);
+
+  /// Turns "show what fits before the next Calendar item" on or off. Turning
+  /// it on clears the time choice.
+  void setFitNextEvent(bool on) => state = state.withFitNextEvent(on);
   void setTag(String? id) => state = state.withTag(id);
   void setArea(({String? id})? selection) {
     state = state.withArea(selection);
@@ -156,6 +193,13 @@ class EngageFilterController extends StateNotifier<EngageFilter> {
 
   void clear() {
     state = const EngageFilter();
+    _saveArea(null);
+  }
+
+  /// Clears every filter but the context. Beside the desktop sidebar the
+  /// context is the page the person chose there, not a filter on it.
+  void clearKeepingContext() {
+    state = EngageFilter(contextId: state.contextId);
     _saveArea(null);
   }
 
@@ -216,6 +260,21 @@ final effectiveEngageFilterProvider = Provider.autoDispose<EngageFilter>((ref) {
                 !areas.any((a) => a.id == filter.area?.id)))) {
       filter = filter.withArea(null);
     }
+  }
+  if (filter.fitNextEvent) {
+    final window = ref.watch(dayHorizonProvider.select((h) => h.fitMinutes));
+    // No window left (the event started, or none is left today): the
+    // filter has nothing to fit, so it shows everything again, and the
+    // choice is dropped so it cannot switch itself back on for a later event.
+    if (window == null) {
+      final notifier = ref.read(engageFilterProvider.notifier);
+      Future.microtask(() {
+        if (notifier.mounted) notifier.setFitNextEvent(false);
+      });
+    }
+    filter = window == null
+        ? filter.withFitNextEvent(false)
+        : filter.withFitMinutes(window);
   }
   return filter;
 });

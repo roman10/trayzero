@@ -2,10 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'adaptive_fab.dart';
+import '../search/command_palette.dart' show openCommandPalette;
+import 'desktop_capture_scope.dart';
 
 const _commandSearch = SingleActivator(
   LogicalKeyboardKey.keyF,
@@ -16,6 +20,18 @@ const _commandSearch = SingleActivator(
 const _commandCapture = SingleActivator(
   LogicalKeyboardKey.keyN,
   meta: true,
+  includeRepeats: false,
+);
+
+const _commandPalette = SingleActivator(
+  LogicalKeyboardKey.keyK,
+  meta: true,
+  includeRepeats: false,
+);
+
+const _controlPalette = SingleActivator(
+  LogicalKeyboardKey.keyK,
+  control: true,
   includeRepeats: false,
 );
 
@@ -36,6 +52,10 @@ bool _usesControl(TargetPlatform platform) =>
 
 SingleActivator searchShortcut(TargetPlatform platform) =>
     isDesktop && _usesControl(platform) ? _controlSearch : _commandSearch;
+
+/// Desktop: open the command palette (⌘K / Ctrl+K).
+SingleActivator commandPaletteShortcut(TargetPlatform platform) =>
+    isDesktop && _usesControl(platform) ? _controlPalette : _commandPalette;
 
 SingleActivator captureShortcut(TargetPlatform platform) =>
     isDesktop && _usesControl(platform) ? _controlCapture : _commandCapture;
@@ -83,11 +103,15 @@ class FocusSearchIntent extends Intent {
   const FocusSearchIntent();
 }
 
-/// A compact label for [shortcut]: "⌘↩" on macOS, "Ctrl+Enter" elsewhere.
+/// The Return key's glyph. Not ↩ (U+21A9): Flutter draws that from the
+/// emoji font on macOS, as a blue tile, even with a text variation selector.
+const returnKeyGlyph = '⏎';
+
+/// A compact label for [shortcut]: "⌘⏎" on macOS, "Ctrl+Enter" elsewhere.
 String shortcutLabel(SingleActivator shortcut) {
   final control = shortcut.control;
   final key = switch (shortcut.trigger) {
-    LogicalKeyboardKey.enter => control ? 'Enter' : '↩',
+    LogicalKeyboardKey.enter => control ? 'Enter' : returnKeyGlyph,
     LogicalKeyboardKey.backspace => control ? 'Backspace' : '⌫',
     LogicalKeyboardKey.delete => control ? 'Del' : '⌦',
     final other => other.keyLabel,
@@ -114,22 +138,35 @@ String? _shortcutHint(BuildContext context, SingleActivator shortcut) {
   return _shortcutLabel(shortcut);
 }
 
-class SearchShortcutButton extends StatelessWidget {
+/// Search in a page's actions. On phones and tablets it runs [onPressed]
+/// (the Search screen, ⌘F). On desktop it is the command palette (⌘K), as in
+/// the sidebar window's bar, so the button reads the same at every width.
+class SearchShortcutButton extends ConsumerWidget {
   const SearchShortcutButton({required this.onPressed, super.key});
 
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final shortcut = searchShortcut(Theme.of(context).platform);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final platform = Theme.of(context).platform;
+    final shortcut = isDesktop
+        ? commandPaletteShortcut(platform)
+        : searchShortcut(platform);
     final hint = _shortcutHint(context, shortcut);
-    final label = AppLocalizations.of(context).search;
+    final l10n = AppLocalizations.of(context);
+    final label = isDesktop ? l10n.commandPaletteTitle : l10n.search;
     const icon = Icon(Icons.search);
     return IconButton(
       tooltip: isDesktop && hint == null
           ? '$label (${_shortcutLabel(shortcut)})'
           : label,
-      onPressed: onPressed,
+      onPressed: isDesktop
+          ? () => openCommandPalette(
+              context,
+              ref,
+              router: GoRouter.of(context),
+            )
+          : onPressed,
       icon: hint == null
           ? icon
           : Row(
@@ -140,6 +177,8 @@ class SearchShortcutButton extends StatelessWidget {
   }
 }
 
+/// The floating Capture button. Hidden where the desktop toolbar shows its
+/// capture field (see [DesktopCaptureScope]).
 class CaptureShortcutButton extends StatelessWidget {
   const CaptureShortcutButton({
     required this.heroTag,
@@ -154,6 +193,7 @@ class CaptureShortcutButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopCaptureScope.isActive(context)) return const SizedBox.shrink();
     final capture = AppLocalizations.of(context).capture;
     final shortcut = captureShortcut(Theme.of(context).platform);
     final hint = _shortcutHint(context, shortcut);

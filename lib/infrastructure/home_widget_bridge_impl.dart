@@ -244,6 +244,12 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   }
 
   @override
+  Future<void> publishWidgetClock(bool enabled) async {
+    if (!Platform.isAndroid) return;
+    await _launchChannel.invokeMethod<void>('setWidgetClock', enabled);
+  }
+
+  @override
   Future<ExternalQueue> readQueue() async {
     await init();
     return ExternalQueue(

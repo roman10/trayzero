@@ -6,12 +6,15 @@ import '../../application/providers.dart';
 import '../../core/id_generator.dart';
 import '../../domain/context_names.dart';
 import '../../domain/entities/entities.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
 import '../common/adaptive_sheet.dart';
+import '../common/desktop_readable_width.dart';
 import '../common/error_view.dart';
 import '../common/fab_clearance.dart';
 import '../settings/settings_tiles.dart';
+import '../shell/desktop_toolbar.dart' show DesktopShellScope, ShellAppBar;
 
 const _iconChoices = <String, IconData>{
   'label': Icons.label_outline,
@@ -54,13 +57,28 @@ class ContextsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final ctxs = ref.watch(contextsProvider);
     final brightness = Theme.of(context).brightness;
+    // Beside the desktop sidebar, adding is in the page's bar, as on the
+    // other pages, rather than a button floating over the list.
+    final addInBar = isDesktop && DesktopShellScope.isActive(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.contextsTitle)),
-      floatingActionButton: AdaptiveExtendedFab(
-        onPressed: () => _editContext(context, ref),
-        icon: const Icon(Icons.add),
-        label: l10n.newContext,
-      ),
+      appBar: AppBar(
+        title: Text(l10n.contextsTitle),
+        actions: [
+          if (addInBar)
+            TextButton.icon(
+              onPressed: () => _editContext(context, ref),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(l10n.newContext),
+            ),
+        ],
+      ).inShell(context),
+      floatingActionButton: addInBar
+          ? null
+          : AdaptiveExtendedFab(
+              onPressed: () => _editContext(context, ref),
+              icon: const Icon(Icons.add),
+              label: l10n.newContext,
+            ),
       body: ctxs.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, st) => ErrorView(
@@ -80,22 +98,24 @@ class ContextsScreen extends ConsumerWidget {
               ),
             );
           }
-          return ListView(
-            padding: EdgeInsets.only(top: 8, bottom: fabClearance(context)),
-            children: [
-              SettingsGroup(
-                children: [
-                  for (final c in list)
-                    SettingsRow(
-                      icon: iconForName(c.icon),
-                      iconColor: Color(c.color).onSurfaceOf(brightness),
-                      title: c.name,
-                      chevron: false,
-                      onTap: () => _editContext(context, ref, existing: c),
-                    ),
-                ],
-              ),
-            ],
+          return DesktopReadableWidth(
+            child: ListView(
+              padding: EdgeInsets.only(top: 8, bottom: fabClearance(context)),
+              children: [
+                SettingsGroup(
+                  children: [
+                    for (final c in list)
+                      SettingsRow(
+                        icon: iconForName(c.icon),
+                        iconColor: Color(c.color).onSurfaceOf(brightness),
+                        title: c.name,
+                        chevron: false,
+                        onTap: () => _editContext(context, ref, existing: c),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           );
         },
       ),

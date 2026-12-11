@@ -28,7 +28,7 @@ class _FailedBackup extends AutomaticFolderBackup {
         files: MemoryFolderBackupFiles(),
         clock: env.clock,
         changes: const Stream.empty(),
-        export: () async => {'version': 6, 'items': <Object>[]},
+        export: () async => pendingBackup({'version': 6, 'items': <Object>[]}),
       ) {
     state = const FolderBackupState(failed: true);
   }
@@ -283,18 +283,20 @@ void main() {
   });
 
   testWidgets(
-    'Language sheet switches the app to Polish and saves the choice',
+    'Language sheet hides Polish and saves a supported language choice',
     (tester) async {
-      await boot(tester);
+      final container = await boot(tester, prefs: {'app_locale': 'pl'});
+      expect(container.read(localeOverrideProvider), isNull);
       await tester.tap(find.text('Language'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Polski'));
+      expect(find.text('Polski'), findsNothing);
+      await tester.tap(find.text('Français'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Język'), findsOneWidget);
-      expect(find.text('Polski'), findsOneWidget);
+      expect(find.text('Langue'), findsOneWidget);
+      expect(find.text('Français'), findsOneWidget);
       await env.prefs.reload();
-      expect(env.container().read(localeOverrideProvider), const Locale('pl'));
+      expect(env.prefs.getString('app_locale'), 'fr');
     },
   );
 
@@ -413,6 +415,43 @@ void main() {
     expect(y('Data'), greaterThan(y('Skip delegation in Clarify')));
     expect(y('Calendar connection'), greaterThan(y('Data')));
   });
+
+  testWidgets('phones hide AI assistants until the desktop app ships', (
+    tester,
+  ) async {
+    await boot(tester);
+    expect(find.text('AI assistants'), findsNothing);
+  });
+
+  testWidgets(
+    'desktop Settings lists AI assistants',
+    (tester) async {
+      await boot(tester);
+      tester.view.physicalSize = const Size(1400, 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('AI assistants'), findsOneWidget);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+  );
+
+  testWidgets(
+    'desktop Settings drops the phone tab choice and stays compact',
+    (tester) async {
+      await boot(tester);
+      tester.view.physicalSize = const Size(1400, 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('Third tab'), findsNothing);
+      expect(find.text('Contexts'), findsOneWidget);
+      // Rows are compact and the list is no wider than the readable column.
+      final row = find.ancestor(
+        of: find.text('Contexts'),
+        matching: find.byType(ListTile),
+      );
+      expect(tester.getSize(row).height, lessThanOrEqualTo(44));
+      expect(tester.getSize(row).width, lessThanOrEqualTo(840));
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+  );
 }
 
 String _location(ProviderContainer c) => c

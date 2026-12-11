@@ -8,13 +8,14 @@ import '../../core/home_widget_bridge.dart' show WidgetTextSize;
 import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/desktop_readable_width.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
 import 'app_color_picker.dart';
 import 'app_icon_picker.dart';
 import 'settings_controller.dart';
 import 'settings_tiles.dart';
 
 /// Theme mode, app color (inline swatches), app icon, haptics and the
-/// home-screen widget text size.
+/// home-screen widget settings.
 class AppearanceScreen extends ConsumerStatefulWidget {
   const AppearanceScreen({super.key});
 
@@ -60,6 +61,17 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
     }
   }
 
+  Future<void> _setWidgetClock(bool enabled) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final saved = await ref.read(widgetClockProvider.notifier).set(enabled);
+    if (!saved) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.appearanceSaveFailed)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -73,7 +85,7 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
         ? ref.watch(widgetTextSizeProvider)
         : null;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.appearanceSection)),
+      appBar: AppBar(title: Text(l10n.appearanceSection)).inShell(context),
       body: DesktopReadableWidth(
         child: ListView(
           padding: const EdgeInsets.only(top: 4, bottom: 32),
@@ -205,6 +217,13 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
                       ],
                     ),
                   ),
+                  if (hasAndroidWidgetClock)
+                    SettingsSwitchRow(
+                      icon: Icons.schedule_outlined,
+                      title: l10n.widgetClockLabel,
+                      value: ref.watch(widgetClockProvider),
+                      onChanged: _setWidgetClock,
+                    ),
                 ],
               ),
           ],

@@ -10,7 +10,7 @@ import 'package:cleartray/domain/import/import_plan.dart';
 import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/features/engage/engage_screen.dart';
 import 'package:flutter/material.dart'
-    show FilterChip, Key, PageStorageKey, Scrollable, Size, Text;
+    show FilterChip, Icons, Key, PageStorageKey, Scrollable, Size, Text;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -253,6 +253,8 @@ void main() {
     double top(String title) => tester.getTopLeft(find.text(title)).dy;
     expect(top('Call Maya'), lessThan(top('File notes')));
     expect(find.text('Priority: High'), findsOneWidget);
+    // Shown as a metadata chip with the level's signal-bars icon.
+    expect(find.byIcon(Icons.signal_cellular_alt), findsOneWidget);
     await tester.tap(find.text('Highest priority first'));
     await tester.pumpAndSettle();
     expect(top('File notes'), lessThan(top('Call Maya')));

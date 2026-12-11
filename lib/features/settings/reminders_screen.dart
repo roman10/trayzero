@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
 import '../../core/notification_scheduler.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_sheet.dart';
 import '../common/notification_permission_recovery.dart';
@@ -98,6 +99,8 @@ class RemindersScreen extends ConsumerWidget {
                         children: [
                           for (final m in _leadTimeChoices)
                             ListTile(
+                              dense: isDesktop,
+                              minTileHeight: isDesktop ? 40 : null,
                               title: Text(_leadTimeLabel(l10n, m)),
                               trailing: leadTime == m
                                   ? const Icon(Icons.check)
@@ -179,7 +182,8 @@ class _NotificationPermissionTile extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     if (status == null) {
       return ListTile(
-        minTileHeight: 56,
+        dense: isDesktop,
+        minTileHeight: isDesktop ? 40 : 56,
         leading: const SizedBox(
           width: 24,
           height: 24,
@@ -193,6 +197,8 @@ class _NotificationPermissionTile extends ConsumerWidget {
     // Only a real block is an error; not-yet-allowed is just "off".
     final blocked = status == NotificationPermission.permanentlyDenied;
     final tile = ListTile(
+      dense: isDesktop,
+      minTileHeight: isDesktop ? 40 : null,
       leading: SettingsIconBadge(
         icon: ui.icon,
         color: blocked ? scheme.error : null,

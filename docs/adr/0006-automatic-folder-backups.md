@@ -25,6 +25,11 @@ that a final export runs.
   Review history. Compare SHA-256 over portable content with sections sorted by
   id and `exportedAt` excluded. Unchanged data does not create another snapshot;
   Back up now explicitly forces one. Missing attachment files fail the export.
+  (2026-12 amendment: the fingerprint represents each attachment by its
+  metadata, path and file size + modification time instead of its bytes, so
+  an unchanged check reads no attachment files. Hashing, reading the files,
+  base64 and JSON encoding all run on a background isolate. A fingerprint
+  stored by an older version mismatches once, costing one extra snapshot.)
 - Serialize configuration and writes. Changes during an export schedule a
   follow-up. Persist configuration as one SharedPreferences value, check save
   results, and preserve the last successful timestamp/fingerprint on failure.

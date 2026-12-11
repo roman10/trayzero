@@ -10,6 +10,17 @@ String localizedDurationShort(int minutes, AppLocalizations l) {
   return l.durationHoursMinutesShort(hours, rest);
 }
 
+/// The tightest duration, for desktop list columns and the Time filter:
+/// "45m", "2h", "1h 57m" in English; each language keeps its own
+/// abbreviation where a bare letter would not read as time.
+String localizedDurationCompact(int minutes, AppLocalizations l) {
+  final hours = minutes ~/ 60;
+  final rest = minutes % 60;
+  if (hours == 0) return l.minutesCompact(rest);
+  if (rest == 0) return l.durationHoursCompact(hours);
+  return l.durationHoursMinutesCompact(hours, rest);
+}
+
 /// Duration spelled out for screen readers: "1 hour 57 minutes".
 String localizedDurationSpoken(int minutes, AppLocalizations l) {
   final hours = minutes ~/ 60;

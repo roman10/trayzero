@@ -65,6 +65,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Lets the preview recount after a checklist change finish: it reads the
+  /// database outside the fake clock, one query after another.
+  Future<void> settleCounts(WidgetTester tester) async {
+    final controller = importContainer(
+      tester,
+    ).read(appImportControllerProvider.notifier);
+    for (var i = 0; i < 500; i++) {
+      if (!controller.recounting) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+  }
+
   /// Scrolls the current list until [text] is built.
   Future<Finder> scrollTo(WidgetTester tester, String text) async {
     final target = find.text(text);
@@ -774,7 +790,9 @@ void main() {
         location: '/settings/import/mindwtr',
       );
       await tester.runAsync(
-        () => importContainer(tester).read(lastImportProvider(ImportSourceApp.mindwtr).future),
+        () => importContainer(
+          tester,
+        ).read(lastImportProvider(ImportSourceApp.mindwtr).future),
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('4 tasks'), findsOneWidget);
@@ -956,6 +974,68 @@ void main() {
       expect(find.text('Delta'), findsOneWidget);
       expect(find.text('Echo'), findsOneWidget);
       expect(find.text('Show all 5'), findsNothing);
+      // Clearing every tick removes the rows above; the list stays open.
+      await tap(tester, find.text('Clear all'));
+      await tap(tester, find.text('Select all'));
+      await settleCounts(tester);
+      expect(find.text('Echo'), findsOneWidget);
+      expect(find.text('Show all 5'), findsNothing);
+    });
+
+    testWidgets('the checklist leaves unticked tasks and Projects out', (
+      tester,
+    ) async {
+      current = tester;
+      await tester.binding.setSurfaceSize(const Size(400, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await pumpImportFlow(tester, env: env);
+      await tap(
+        tester,
+        await inCard(tester, 'Plain text / TaskPaper', 'Paste text'),
+      );
+      await tester.enterText(
+        find.byType(TextField),
+        'Alpha:\n\t- a1\n\t- a2\nBravo:\n\t- b1\n\t- b2\n',
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Preview'));
+      Finder box(String label) => find.byWidgetPredicate(
+        (w) => w is Checkbox && w.semanticLabel == label,
+      );
+      expect(find.text('Choose what to import'), findsOneWidget);
+      expect(find.text('All 4 tasks ticked'), findsOneWidget);
+      expect(find.text('Import 4 tasks'), findsOneWidget);
+
+      await tap(tester, box('Alpha'));
+      expect(find.text('2 tasks left out'), findsOneWidget);
+      expect(find.text('Import 2 of 4 tasks'), findsOneWidget);
+
+      // Single tasks are ticked in the group's sheet.
+      await tap(tester, find.text('Bravo'));
+      expect(find.text('b2'), findsOneWidget);
+      await tap(tester, find.text('b2'));
+      expect(find.text('1 of 2'), findsWidgets);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Import 1 of 4 tasks'), findsOneWidget);
+
+      await tap(tester, find.text('Select all'));
+      expect(find.text('Import 4 tasks'), findsOneWidget);
+      await tap(tester, find.text('Clear all'));
+      final nothing = find.ancestor(
+        of: find.text('Nothing selected'),
+        matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+      );
+      expect(tester.widget<ButtonStyleButton>(nothing).onPressed, isNull);
+
+      await tap(tester, box('Bravo'));
+      await tap(tester, find.text('Import 2 of 4 tasks'));
+      final titles = (await tester.runAsync(
+        () => env.db.select(env.db.items).get(),
+      ))!.map((i) => i.title);
+      expect(titles, containsAll(['b1', 'b2']));
+      expect(titles, isNot(contains('a1')));
+      expect(titles, isNot(contains('Alpha')));
     });
 
     testWidgets('Good to know starts collapsed, then shows the notes', (

@@ -8,6 +8,7 @@ import '../../core/platform_capabilities.dart';
 import '../../core/result.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/readable_page_body.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
 import 'backup_io.dart';
 import 'backup_status_card.dart';
 import 'folder_backup_controls.dart';
@@ -30,7 +31,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final l10n = AppLocalizations.of(context);
     final desktop = isDesktop;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.moreBackupRestore)),
+      appBar: AppBar(title: Text(l10n.moreBackupRestore)).inShell(context),
       body: ReadablePageBody(
         top: false,
         child: ListView(

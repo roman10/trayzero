@@ -42,6 +42,7 @@ ImportPlan parseMicrosoftTodo(List<Map<String, Object?>> lists) {
         _ => listStatus ?? ItemStatus.nextAction,
       };
       final notes = <String?>[];
+      final warnings = <ImportWarning, int>{};
       final unknownStatus = !const {
         'notStarted',
         'inProgress',
@@ -66,7 +67,7 @@ ImportPlan parseMicrosoftTodo(List<Map<String, Object?>> lists) {
         final parsed = _date(value);
         if (parsed == null) {
           notes.add('$key: ${jsonEncode(value)}');
-          builder.warn(ImportWarning.unparsedDate);
+          warnings.tally(ImportWarning.unparsedDate);
         }
         return parsed;
       }
@@ -75,15 +76,15 @@ ImportPlan parseMicrosoftTodo(List<Map<String, Object?>> lists) {
       final start = date('startDateTime');
       if (raw['recurrence'] != null) {
         notes.add('Repeats: ${jsonEncode(raw['recurrence'])}');
-        builder.warn(ImportWarning.repeatInNotes);
+        warnings.tally(ImportWarning.repeatInNotes);
       }
       if (raw['importance'] != null && raw['importance'] != 'normal') {
-        builder.warn(ImportWarning.notImported);
+        warnings.tally(ImportWarning.notImported);
       }
       if (raw['hasAttachments'] == true ||
           raw['isReminderOn'] == true ||
           unknownStatus) {
-        builder.warn(ImportWarning.sourceDetailsNotImported);
+        warnings.tally(ImportWarning.sourceDetailsNotImported);
       }
       final tags = <String>[
         if (raw['categories'] is List)
@@ -98,6 +99,7 @@ ImportPlan parseMicrosoftTodo(List<Map<String, Object?>> lists) {
           tags: tags,
           dueAt: due,
           deferUntil: start,
+          warnings: warnings,
         ),
       );
       final steps = raw['checklistItems'];
@@ -122,9 +124,9 @@ ImportPlan parseMicrosoftTodo(List<Map<String, Object?>> lists) {
             project: project,
             tags: tags,
             notes: 'Subtask of: $title',
+            warnings: const {ImportWarning.subtasksFlattened: 1},
           ),
         );
-        builder.warn(ImportWarning.subtasksFlattened);
       }
     }
   }

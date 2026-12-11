@@ -19,7 +19,6 @@
 		<string>fr</string>
 		<string>pt</string>
 		<string>ko</string>
-		<string>pl</string>
 		<string>ru</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
@@ -27,7 +26,15 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Trayzero uses speech recognition to transcribe your voice captures into text.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Trayzero uses the camera to attach a photo to an item.</string>
+	<string>Trayzero uses the camera to attach a photo to an item and to scan sync and pairing codes.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Trayzero uses your local network to sync with a Mac you pair over Wi-Fi.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_trayzero-sync._tcp</string>
+	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Trayzero can sync with your paired Mac over Bluetooth when Wi-Fi is unavailable.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Trayzero reads photos you choose to attach to an item.</string>
 	<key>NSRemindersUsageDescription</key>

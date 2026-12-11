@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:cleartray/app/router.dart';
+import 'package:cleartray/app/theme.dart';
 import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/core/platform_capabilities.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
 import 'package:cleartray/features/projects/projects_screen.dart';
 import 'package:cleartray/features/shell/app_shell.dart';
+import 'package:cleartray/features/shell/desktop_toolbar.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
@@ -85,6 +87,8 @@ void main() {
         container: container,
         child: MaterialApp.router(
           routerConfig: container.read(routerProvider),
+          // The desktop shell draws its lists in the app's GTD colours.
+          theme: AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
         ),
@@ -228,7 +232,15 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Launch'));
       await settle(tester);
-      await tester.enterText(find.byType(TextField).first, 'Finished outcome');
+      await tester.enterText(
+        find
+            .descendant(
+              of: find.byType(ProjectDetailScreen),
+              matching: find.byType(TextField),
+            )
+            .first,
+        'Finished outcome',
+      );
       await tester.tap(find.text('Another project'));
       await settle(tester);
       expect(
@@ -251,7 +263,8 @@ void main() {
   testWidgets(
     'desktop side-pane editor closes with × and keeps back when alone',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(900, 1000));
+      // Room for the sidebar beside the project and its inspector.
+      await tester.binding.setSurfaceSize(const Size(1100, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final container = await routerApp(tester);
       final router = container.read(routerProvider);
@@ -259,10 +272,16 @@ void main() {
       await settle(tester);
       unawaited(router.push('/item/a?project=p'));
       await settle(tester);
-      final appBar = find.ancestor(
-        of: find.text('Edit'),
-        matching: find.byType(AppBar),
-      );
+      // The editor's bar: the desktop bar beside the sidebar. (The desktop
+      // inspector titles it with the item's list rather than "Edit".)
+      final appBar = find
+          .descendant(
+            of: find.byType(ItemEditScreen),
+            matching: find.byWidgetPredicate(
+              (w) => w is AppBar || w is DesktopToolbar,
+            ),
+          )
+          .first;
       Finder inEditorBar(Type type) =>
           find.descendant(of: appBar, matching: find.byType(type));
 
@@ -276,7 +295,7 @@ void main() {
       expect(inEditorBar(CloseButton), findsNothing);
       expect(inEditorBar(BackButton), findsOneWidget);
 
-      await tester.binding.setSurfaceSize(const Size(900, 1000));
+      await tester.binding.setSurfaceSize(const Size(1100, 1000));
       await settle(tester);
       if (desktop) {
         await tester.tap(inEditorBar(CloseButton));
@@ -338,7 +357,7 @@ void main() {
             of: find.byType(ProjectsScreen),
             matching: find.byType(Scrollable),
           )
-          .first;
+          .last;
       await tester.scrollUntilVisible(
         find.text('Project 18'),
         250,
@@ -390,7 +409,16 @@ void main() {
         of: find.byType(ProjectsScreen),
         matching: find.text(title(18)),
       );
-      await tester.ensureVisible(selected());
+      await tester.scrollUntilVisible(
+        selected(),
+        600,
+        scrollable: find
+            .descendant(
+              of: find.byType(ProjectsScreen),
+              matching: find.byType(Scrollable),
+            )
+            .last,
+      );
       await tester.pumpAndSettle();
       await tester.tap(selected());
       await settle(tester);
@@ -400,7 +428,7 @@ void main() {
             of: find.byType(ProjectsScreen),
             matching: find.byType(Scrollable),
           )
-          .first;
+          .last;
       void expectVisible() {
         final viewport = tester.getRect(scrollable);
         final selectedRect = tester.getRect(selected());

@@ -44,7 +44,8 @@ void main() {
             clock: env.clock,
             changes: const Stream.empty(),
             encode: encodeSnapshotNow,
-            export: () async => {'version': 6, 'items': <Object>[]},
+            export: () async =>
+                pendingBackup({'version': 6, 'items': <Object>[]}),
           ),
         ),
       ],

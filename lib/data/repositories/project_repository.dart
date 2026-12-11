@@ -1,21 +1,28 @@
 import 'package:drift/drift.dart';
 
+import '../../domain/assistant/assistant_limits.dart';
 import '../../domain/entities/entities.dart';
 import '../db/database.dart';
 import '../mappers.dart';
 import '../db/distinct_rows.dart';
+import 'assistant_limits_repository.dart';
 
 class ProjectRepository {
   ProjectRepository(this._db);
   final AppDatabase _db;
 
-  Stream<List<Project>> watchAll() {
-    final query = _db.select(_db.projects)
-      ..orderBy([
+  SimpleSelectStatement<$ProjectsTable, ProjectRow> get _all =>
+      _db.select(_db.projects)..orderBy([
         (t) => OrderingTerm.asc(t.status),
         (t) => OrderingTerm.desc(t.updatedAt),
       ]);
-    return query
+
+  /// One-shot [watchAll].
+  Future<List<Project>> all() async =>
+      [for (final r in await _all.get()) r.toEntity()];
+
+  Stream<List<Project>> watchAll() {
+    return _all
         .watch()
         .distinctRows()
         .map((rows) => rows.map((r) => r.toEntity()).toList());
@@ -29,6 +36,16 @@ class ProjectRepository {
         .watch()
         .distinctRows()
         .map((rows) => rows.map((r) => r.toEntity()).toList());
+  }
+
+  /// How many Projects have [status]: the length of [watchByStatus] without
+  /// reading a row.
+  Stream<int> watchCountByStatus(ProjectStatus status) {
+    final count = _db.projects.id.count();
+    final query = _db.selectOnly(_db.projects)
+      ..addColumns([count])
+      ..where(_db.projects.status.equals(status.name));
+    return query.map((row) => row.read(count) ?? 0).watchSingle().distinct();
   }
 
   Future<Project?> getById(String id) async {
@@ -131,6 +148,7 @@ class ProjectRepository {
 
   Future<void> delete(String id) async {
     await _db.transaction(() async {
+      await _keepHiddenArea(id);
       // The Project's sections go with it; their Items keep no section.
       await (_db.update(_db.items)..where((t) => t.projectId.equals(id))).write(
         const ItemsCompanion(projectId: Value(null), sectionId: Value(null)),
@@ -140,5 +158,24 @@ class ProjectRepository {
       )..where((s) => s.projectId.equals(id))).go();
       await (_db.delete(_db.projects)..where((t) => t.id.equals(id))).go();
     });
+  }
+
+  /// Items in a Project whose Area is hidden from AI assistants are hidden
+  /// with it (ADR 0023 §6). Those with no Area of their own take the
+  /// Project's, so deleting the Project does not show them to assistants.
+  Future<void> _keepHiddenArea(String id) async {
+    final areaId = (await getById(id))?.areaId;
+    if (areaId == null) return;
+    final area = await (_db.select(
+      _db.areas,
+    )..where((t) => t.id.equals(areaId))).getSingleOrNull();
+    if (area == null) return;
+    final limits = await AssistantLimitsRepository(_db).get();
+    if (!isAreaHidden(area.toEntity(), limits.hiddenAreas)) return;
+    await (_db.update(
+      _db.items,
+    )..where((t) => t.projectId.equals(id) & t.areaId.isNull())).write(
+      ItemsCompanion(areaId: Value(areaId)),
+    );
   }
 }

@@ -145,7 +145,7 @@ void main() {
       expect(raw['version'], BackupService.formatVersion);
       final importer = ImportBackup(backup: backup(target, targetFiles));
       final preview =
-          (importer.inspect(jsonEncode(raw)) as Ok<BackupPreview, BackupImportError>)
+          (await importer.inspect(jsonEncode(raw)) as Ok<BackupPreview, BackupImportError>)
               .value;
       expect(preview.attachments, 3);
       expect(preview.reviews, 1);
@@ -270,7 +270,7 @@ void main() {
     (raw['attachments'] as List).cast<Map>().first['data'] = '%broken%';
     final importer = ImportBackup(backup: backup(target, targetFiles));
     expect(
-      importer.inspect(jsonEncode(raw)),
+      await importer.inspect(jsonEncode(raw)),
       isA<Err<BackupPreview, BackupImportError>>(),
     );
     expect(await importer(jsonEncode(raw)), isA<Err<int, BackupImportError>>());
@@ -289,7 +289,7 @@ void main() {
         final raw = await snapshot();
         (raw['attachments'] as List).cast<Map>().first.addAll(change);
         expect(
-          ImportBackup(
+          await ImportBackup(
             backup: backup(target, targetFiles),
           ).inspect(jsonEncode(raw)),
           isA<Err<BackupPreview, BackupImportError>>(),

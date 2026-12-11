@@ -4,8 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../application/providers.dart';
-import '../../application/maybe_request_app_review.dart';
-import '../../application/review_prompt_scheduler.dart';
+import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/complete_with_undo.dart';
@@ -16,6 +15,10 @@ import '../common/item_card.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/redecide_actions.dart';
 import '../settings/settings_controller.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
+import 'open_weekly_review.dart';
+import 'review_list_screen.dart';
+import 'someday_sections.dart';
 
 const _referencePreviewLimit = 3;
 
@@ -28,6 +31,8 @@ class ReviewScreen extends ConsumerWidget {
     final calendar = ref.watch(calendarItemsProvider);
     final waiting = ref.watch(waitingForProvider).valueOrNull ?? const [];
     final someday = ref.watch(somedayProvider).valueOrNull ?? const [];
+    final somedaySections =
+        ref.watch(somedaySectionsProvider).valueOrNull ?? const {};
     final reference = ref.watch(referenceProvider).valueOrNull ?? const [];
     final completed =
         ref.watch(completedThisWeekProvider).valueOrNull ?? const [];
@@ -46,7 +51,7 @@ class ReviewScreen extends ConsumerWidget {
                 showGtdWorkflowSheet(context, highlight: GtdStage.reflect),
           ),
         ],
-      ),
+      ).inShell(context),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
@@ -95,14 +100,17 @@ class ReviewScreen extends ConsumerWidget {
                   ),
               ],
             ),
-          _Bucket(
-            title: l.somedayMaybe,
-            icon: Icons.cloud_outlined,
-            color: gtd.someday,
-            count: someday.length,
-            items: someday,
-            emptyMsg: l.somedayEmpty,
-          ),
+          if (somedaySections.isEmpty)
+            _Bucket(
+              title: l.somedayMaybe,
+              icon: Icons.cloud_outlined,
+              color: gtd.someday,
+              count: someday.length,
+              items: someday,
+              emptyMsg: l.somedayEmpty,
+            )
+          else
+            _SomedaySectionsBucket(items: someday, sections: somedaySections),
           _Bucket(
             title: l.reference,
             icon: Icons.bookmark_outline,
@@ -145,20 +153,7 @@ class _WeeklyReviewCard extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context);
     final resumable = ref.watch(resumableWeeklyReviewProvider);
-    Future<void> open() async {
-      final finished = await context.push<bool>('/review/weekly');
-      if (!context.mounted || finished != true) return;
-      final route = ModalRoute.of(context);
-      final scheduler = ref.read(reviewPromptSchedulerProvider);
-      final bar = ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l.reviewCompleteSnackbar)));
-      scheduler.schedule(
-        ReviewMoment.weeklyReviewFinished,
-        settled: bar.closed.then((_) {}),
-        isRelevant: () => context.mounted && (route?.isCurrent ?? false),
-      );
-    }
+    Future<void> open() => openWeeklyReview(context, ref);
 
     return Material(
       color: scheme.primaryContainer,
@@ -248,24 +243,8 @@ class _WeeklyReviewCard extends ConsumerWidget {
     Future<void> Function() open,
   ) async {
     final l = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l.weeklyReviewStartOverTitle),
-        content: Text(l.weeklyReviewStartOverBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l.weeklyReviewStartOver),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
+    final confirmed = await confirmWeeklyReviewStartOver(context);
+    if (!confirmed || !context.mounted) return;
     try {
       await ref.read(startWeeklyReviewProvider).call(startOver: true);
     } catch (_) {
@@ -393,6 +372,90 @@ class _Bucket extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Someday / Maybe once it has sections (ADR 0025): one row per section, as
+/// the Agendas bucket lists people, and a way to the whole list, where the
+/// items are grouped under their sections.
+class _SomedaySectionsBucket extends ConsumerWidget {
+  const _SomedaySectionsBucket({required this.items, required this.sections});
+
+  final List<Item> items;
+  final Map<String, String> sections;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final filings = ref.watch(somedayFilingsProvider).valueOrNull ?? const {};
+    final counts = somedaySectionCounts(items, sections, filings);
+    void open([String? section]) => isDesktop
+        ? context.go(
+            Uri(
+              path: reviewListPath(ReviewList.someday),
+              queryParameters: section == null ? null : {'section': section},
+            ).toString(),
+          )
+        : context.push(somedayReviewPath(section: section));
+    Widget row(
+      IconData icon,
+      String label,
+      int count,
+      VoidCallback onTap, {
+      Key? key,
+    }) => ListTile(
+      key: key,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$count',
+            semanticsLabel: l.bucketCount(count),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const Icon(Icons.chevron_right),
+        ],
+      ),
+      onTap: onTap,
+    );
+    return _Bucket(
+      title: l.somedayMaybe,
+      icon: Icons.cloud_outlined,
+      color: context.gtd.someday,
+      count: items.length,
+      subtitle:
+          '${l.bucketCount(items.length)} · '
+          '${l.somedaySectionCount(sections.length)}',
+      items: const [],
+      emptyMsg: '',
+      footerAction: TextButton(
+        key: const Key('someday-open-list'),
+        onPressed: open,
+        child: Text(l.somedayOpenList),
+      ),
+      children: [
+        // The items in no section lead the list, so this opens its top.
+        if ((counts[''] ?? 0) > 0)
+          row(
+            Icons.folder_off_outlined,
+            l.somedayNoSection,
+            counts['']!,
+            open,
+            key: const Key('someday-bucket-no-section'),
+          ),
+        for (final MapEntry(key: id, value: name) in sections.entries)
+          row(
+            Icons.folder_outlined,
+            name,
+            counts[id] ?? 0,
+            () => open(id),
+            key: Key('someday-bucket-section-$id'),
+          ),
+      ],
     );
   }
 }

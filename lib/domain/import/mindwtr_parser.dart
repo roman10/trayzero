@@ -132,6 +132,7 @@ final class _Importer {
       return;
     }
     final notes = <String>[cell('Description')];
+    final warnings = <ImportWarning, int>{};
     final status = switch (state) {
       'next' => ItemStatus.nextAction,
       'waiting' => ItemStatus.waiting,
@@ -163,12 +164,12 @@ final class _Importer {
         'Status: $state',
     ];
     if (details.isNotEmpty) notes.add(details.join('\n'));
-    if (sectionInNotes) builder.warn(ImportWarning.sectionsInNotes);
+    if (sectionInNotes) warnings.tally(ImportWarning.sectionsInNotes);
     if (details.length > (sectionInNotes ? 1 : 0)) {
-      builder.warn(ImportWarning.detailsInNotes);
+      warnings.tally(ImportWarning.detailsInNotes);
     }
     if (row.unsupportedAttachments > 0) {
-      builder.warn(ImportWarning.sourceDetailsNotImported);
+      warnings.tally(ImportWarning.sourceDetailsNotImported);
     }
     DateTime? date(String column) {
       final raw = cell(column);
@@ -179,7 +180,7 @@ final class _Importer {
         return DateTime.tryParse(raw)?.toLocal() ?? parsed;
       }
       notes.add('$column: $raw');
-      builder.warn(ImportWarning.unparsedDate);
+      warnings.tally(ImportWarning.unparsedDate);
       return null;
     }
 
@@ -200,7 +201,8 @@ final class _Importer {
     if (rule.isNotEmpty && repeat == null) {
       oneTime.add(title);
       notes.add('Recurrence: $rule');
-      builder.warn(ImportWarning.repeatInNotes);
+      // [MindwtrImportDetails.forItems] finds one-time tasks by this.
+      warnings.tally(ImportWarning.repeatInNotes);
     }
     final order = num.tryParse(cell('Order'));
     final area = cell('Area');
@@ -248,6 +250,7 @@ final class _Importer {
         createdAt: created,
         completedAt: status == ItemStatus.done ? completed : null,
         repeat: repeat,
+        warnings: warnings,
       ),
     );
   }

@@ -80,12 +80,18 @@ class ReferenceTitle extends StatelessWidget {
     this.title, {
     this.style,
     this.enableLinks = true,
+    this.maxLines,
+    this.overflow,
     super.key,
   });
 
   final String title;
   final TextStyle? style;
   final bool enableLinks;
+
+  /// Limits the title, as a one-line desktop row does.
+  final int? maxLines;
+  final TextOverflow? overflow;
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +103,7 @@ class ReferenceTitle extends StatelessWidget {
         uri.host.isEmpty ||
         value.contains(RegExp(r'\s')) ||
         value.endsWith('…')) {
-      return Text(title, style: style);
+      return Text(title, style: style, maxLines: maxLines, overflow: overflow);
     }
 
     final color = Theme.of(context).colorScheme.primary;
@@ -109,6 +115,8 @@ class ReferenceTitle extends StatelessWidget {
           onTap: () => _openLink(context, value),
           child: Text(
             title,
+            maxLines: maxLines,
+            overflow: overflow,
             style: (style ?? const TextStyle()).copyWith(
               color: color,
               decoration: TextDecoration.underline,

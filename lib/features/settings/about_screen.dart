@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/desktop_readable_width.dart';
 import '../common/gtd_workflow_diagram.dart';
+import '../shell/desktop_toolbar.dart' show ShellAppBar;
 import 'legal_links.dart';
 import 'settings_controller.dart';
 import 'settings_tiles.dart';
@@ -19,7 +20,7 @@ class AboutScreen extends ConsumerWidget {
     final crashReporting = ref.watch(crashReportingEnabledProvider);
     final info = ref.watch(packageInfoProvider).valueOrNull;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.moreAboutPrivacy)),
+      appBar: AppBar(title: Text(l10n.moreAboutPrivacy)).inShell(context),
       body: DesktopReadableWidth(
         child: ListView(
           padding: const EdgeInsets.only(top: 4, bottom: 32),

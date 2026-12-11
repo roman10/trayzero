@@ -15,6 +15,7 @@ final class BackupPreview {
     this.attachments = 0,
     this.reviews = 0,
     this.referenceSections = 0,
+    this.somedaySections = 0,
   });
   final int contexts;
   final int areas;
@@ -23,6 +24,7 @@ final class BackupPreview {
   final int attachments;
   final int reviews;
   final int referenceSections;
+  final int somedaySections;
 
   int get total =>
       contexts +
@@ -31,7 +33,8 @@ final class BackupPreview {
       items +
       attachments +
       reviews +
-      referenceSections;
+      referenceSections +
+      somedaySections;
   bool get isEmpty => total == 0;
 }
 
@@ -74,8 +77,8 @@ final class ImportBackup {
   final Future<void> Function(List<String>)? _reconcileReminders;
 
   /// Validates and counts a backup without touching the database.
-  Result<BackupPreview, BackupImportError> inspect(String json) {
-    final parsed = _parse(json);
+  Future<Result<BackupPreview, BackupImportError>> inspect(String json) async {
+    final parsed = await _parseInBackground(_backup.runInBackground, json);
     return switch (parsed) {
       Err(:final error) => Err(error),
       Ok(:final value) => Ok(_countsOf(value)),
@@ -84,7 +87,7 @@ final class ImportBackup {
 
   /// Restores the backup. Returns the number of rows added or updated.
   Future<Result<int, BackupImportError>> call(String json) async {
-    final parsed = _parse(json);
+    final parsed = await _parseInBackground(_backup.runInBackground, json);
     switch (parsed) {
       case Err(:final error):
         return Err(error);
@@ -111,53 +114,6 @@ final class ImportBackup {
     }
   }
 
-  /// Parses and validates the blob into a backup map, or a user-facing
-  /// error explaining why it can't be imported.
-  Result<Map<String, Object?>, BackupImportError> _parse(String json) {
-    if (json.trim().isEmpty) {
-      return const Err(BackupImportError(BackupImportFailure.empty));
-    }
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(json);
-    } on FormatException {
-      return const Err(BackupImportError(BackupImportFailure.invalidJson));
-    }
-    if (decoded is! Map<String, Object?>) {
-      return const Err(BackupImportError(BackupImportFailure.notBackup));
-    }
-    // A Google Takeout Tasks export is converted up-front to a Trayzero
-    // backup so the rest of the pipeline (preview, confirm, restore) is
-    // unchanged. The use case has no clock injected; DateTime.now() is the
-    // fallback for tasks missing a timestamp.
-    var raw = decoded;
-    if (isGoogleTasksExport(raw)) {
-      raw = convertGoogleTasksExport(raw, fallback: DateTime.now());
-    }
-    final version = raw['version'];
-    if (version is int && version > BackupService.formatVersion) {
-      return const Err(BackupImportError(BackupImportFailure.newerVersion));
-    }
-    const keys = [
-      'contexts',
-      'areas',
-      'projects',
-      'items',
-      'attachments',
-      'reviews',
-      'referenceSections',
-    ];
-    if (!keys.any(raw.containsKey)) {
-      return const Err(BackupImportError(BackupImportFailure.unrecognized));
-    }
-    try {
-      _backup.validate(raw);
-    } catch (e) {
-      return Err(BackupImportError(BackupImportFailure.invalidData, '$e'));
-    }
-    return Ok(raw);
-  }
-
   BackupPreview _countsOf(Map<String, Object?> raw) {
     // Sections have been validated; omitted legacy sections count as zero.
     int len(String key) => raw[key] is List ? (raw[key]! as List).length : 0;
@@ -169,6 +125,62 @@ final class ImportBackup {
       attachments: len('attachments'),
       reviews: len('reviews'),
       referenceSections: len('referenceSections'),
+      somedaySections: len('somedaySections'),
     );
   }
+}
+
+/// [_parse] away from the UI isolate: decoding the JSON and every embedded
+/// file is heavy. Top-level so the closure captures only [json].
+Future<Result<Map<String, Object?>, BackupImportError>> _parseInBackground(
+  BackgroundRun run,
+  String json,
+) => run(() => _parse(json));
+
+/// Parses and validates the blob into a backup map, or a user-facing
+/// error explaining why it can't be imported.
+Result<Map<String, Object?>, BackupImportError> _parse(String json) {
+  if (json.trim().isEmpty) {
+    return const Err(BackupImportError(BackupImportFailure.empty));
+  }
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(json);
+  } on FormatException {
+    return const Err(BackupImportError(BackupImportFailure.invalidJson));
+  }
+  if (decoded is! Map<String, Object?>) {
+    return const Err(BackupImportError(BackupImportFailure.notBackup));
+  }
+  // A Google Takeout Tasks export is converted up-front to a Trayzero
+  // backup so the rest of the pipeline (preview, confirm, restore) is
+  // unchanged. The use case has no clock injected; DateTime.now() is the
+  // fallback for tasks missing a timestamp.
+  var raw = decoded;
+  if (isGoogleTasksExport(raw)) {
+    raw = convertGoogleTasksExport(raw, fallback: DateTime.now());
+  }
+  final version = raw['version'];
+  if (version is int && version > BackupService.formatVersion) {
+    return const Err(BackupImportError(BackupImportFailure.newerVersion));
+  }
+  const keys = [
+    'contexts',
+    'areas',
+    'projects',
+    'items',
+    'attachments',
+    'reviews',
+    'referenceSections',
+    'somedaySections',
+  ];
+  if (!keys.any(raw.containsKey)) {
+    return const Err(BackupImportError(BackupImportFailure.unrecognized));
+  }
+  try {
+    validateBackup(raw);
+  } catch (e) {
+    return Err(BackupImportError(BackupImportFailure.invalidData, '$e'));
+  }
+  return Ok(raw);
 }

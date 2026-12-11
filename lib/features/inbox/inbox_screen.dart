@@ -7,23 +7,23 @@ import '../../application/backup_prompt.dart';
 import '../../application/providers.dart';
 import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
-import '../../domain/item_invariants.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../capture/capture_sheet.dart';
-import '../common/change_many_with_undo.dart';
 import '../common/complete_with_undo.dart';
 import '../common/delete_with_undo.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
 import '../common/fab_clearance.dart';
-import '../common/gtd_workflow_diagram.dart';
-import '../common/item_card.dart';
+import '../common/item_list_tile.dart';
+import '../common/list_entrance.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/keyboard_shortcut_actions.dart';
 import '../common/workspace_scroll_controller.dart';
-import '../projects/project_picker.dart';
+import '../process/clarify_one_screen.dart' show hasClarifyOneScreenRoom;
+import '../process/process_inbox_screen.dart';
 import '../settings/backup_prompt_card.dart';
-import '../common/list_entrance.dart';
+import '../shell/desktop_toolbar.dart' show DesktopShellScope;
+import 'inbox_selection.dart';
 
 class InboxScreen extends ConsumerStatefulWidget {
   const InboxScreen({
@@ -42,24 +42,33 @@ class InboxScreen extends ConsumerStatefulWidget {
 }
 
 class _InboxScreenState extends ConsumerState<InboxScreen> {
-  bool _selectionMode = false;
-  final _selected = <String>{};
+  final _selection = InboxSelection();
   late final _scroll = WorkspaceScrollController(
     initialScrollOffset: widget.initialScrollOffset,
   );
 
   bool get _readOnly => widget.onOpenItem != null;
-  late final bool _animateEntrance =
-      !_readOnly && ListEntrance.claim('inbox');
+  late final bool _animateEntrance = !_readOnly && ListEntrance.claim('inbox');
 
   Widget _entrance(Widget scrollView) =>
       _animateEntrance ? AnimationLimiter(child: scrollView) : scrollView;
 
   @override
+  void initState() {
+    super.initState();
+    _selection.addListener(_selectionChanged);
+  }
+
+  @override
   void dispose() {
+    _selection
+      ..removeListener(_selectionChanged)
+      ..dispose();
     _scroll.dispose();
     super.dispose();
   }
+
+  void _selectionChanged() => setState(() {});
 
   void _openItem(String id) {
     final select = widget.onOpenItem;
@@ -76,175 +85,45 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     );
   }
 
-  void _enterSelection([String? firstId]) {
-    setState(() {
-      _selectionMode = true;
-      if (firstId != null) _selected.add(firstId);
-    });
-  }
-
-  void _exitSelection() {
-    setState(() {
-      _selectionMode = false;
-      _selected.clear();
-    });
-  }
-
-  void _toggle(String id) {
-    setState(() {
-      if (!_selected.remove(id)) _selected.add(id);
-    });
-  }
-
-  Future<void> _deleteSelected() async {
-    final ids = _selected.toList();
-    if (ids.isEmpty) return;
-    // Leave selection first so a second tap can't trash the batch twice.
-    _exitSelection();
-    await deleteManyWithUndo(context, ref, ids);
-  }
-
-  Future<void> _completeSelected() async {
-    final ids = _selected.toList();
-    if (ids.isEmpty) return;
-    // Leave selection first so a second tap can't re-run the batch (a repeat
-    // completion spawns no successor, so its Undo would orphan the first
-    // run's recurrence instances).
-    _exitSelection();
-    await completeManyWithUndo(context, ref, ids);
-  }
-
-  Future<void> _moveSelected(List<Item> list) async {
-    final picked = list.where((i) => _selected.contains(i.id)).toList();
-    if (picked.isEmpty) return;
-    final pick = await showProjectPicker(context, allowNone: false);
-    if (pick == null) return;
-    final projectId = switch (pick) {
-      ProjectPickNone() => null,
-      ProjectPickId(:final id) => id,
-    };
-    if (projectId == null || !mounted) return;
-    // The items stay in the Inbox (still to clarify), now under the project.
-    final l10n = AppLocalizations.of(context);
-    _exitSelection();
-    await changeManyWithUndo(
-      context,
-      ref,
-      picked,
-      change: (i) => i.copyWith(projectId: projectId),
-      message: l10n.linkedInboxItemsSnackbar,
-    );
-  }
-
-  Future<void> _setStatusSelected(
-    List<Item> list,
-    ItemStatus status,
-    String destination,
-  ) async {
-    final picked = list.where((i) => _selected.contains(i.id)).toList();
-    if (picked.isEmpty) return;
-    final l10n = AppLocalizations.of(context);
-    // Leave selection first so a second tap can't re-run the batch.
-    _exitSelection();
-    await changeManyWithUndo(
-      context,
-      ref,
-      picked,
-      change: (i) => changeItemStatus(i, status),
-      message: (count) => l10n.movedItemsSnackbar(count, destination),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    // On desktop, beside the sidebar, the Inbox is where its items are
+    // clarified: the list beside one-screen Clarify, when the page has room
+    // for both. Otherwise it is the list, and Clarify a page of its own.
+    if (_readOnly || !isDesktop) return _buildList(context);
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          DesktopShellScope.isActive(context) &&
+              hasClarifyOneScreenRoom(context, constraints)
+          ? ProcessInboxScreen(inboxPage: true, selection: _selection)
+          : _buildList(context),
+    );
+  }
+
+  Widget _buildList(BuildContext context) {
     final items = ref.watch(inboxItemsProvider);
+    final list = items.valueOrNull ?? const <Item>[];
     final showBackupPrompt =
         !_readOnly && ref.watch(backupPromptVisibleProvider);
-    final l10n = AppLocalizations.of(context);
+    final selecting = _selection.active;
     return Scaffold(
-      appBar: _selectionMode
-          ? AppBar(
-              leading: IconButton(
-                tooltip: l10n.cancel,
-                icon: const Icon(Icons.close),
-                onPressed: _exitSelection,
-              ),
-              title: Text(l10n.selectionCountTitle(_selected.length)),
-              actions: [
-                IconButton(
-                  tooltip: l10n.delete,
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: _selected.isEmpty ? null : _deleteSelected,
-                ),
-                TextButton(
-                  onPressed: () {
-                    final list = items.valueOrNull ?? const <Item>[];
-                    setState(() {
-                      if (_selected.length == list.length) {
-                        _selected.clear();
-                      } else {
-                        _selected
-                          ..clear()
-                          ..addAll(list.map((i) => i.id));
-                      }
-                    });
-                  },
-                  child: Text(
-                    _selected.length ==
-                            (items.valueOrNull ?? const <Item>[]).length
-                        ? l10n.selectNone
-                        : l10n.selectAll,
-                  ),
-                ),
-              ],
-            )
-          : AppBar(
-              title: Text(l10n.inbox),
-              automaticallyImplyLeading: !_readOnly,
-              actions: _readOnly
-                  ? null
-                  : [
-                      if ((items.valueOrNull ?? const <Item>[]).isNotEmpty)
-                        IconButton(
-                          tooltip: l10n.select,
-                          icon: const Icon(Icons.checklist),
-                          onPressed: () => _enterSelection(),
-                        ),
-                      IconButton(
-                        tooltip: l10n.howGtdWorks,
-                        icon: const Icon(Icons.help_outline),
-                        onPressed: () => showGtdWorkflowSheet(
-                          context,
-                          highlight: GtdStage.capture,
-                        ),
-                      ),
-                      SearchShortcutButton(
-                        onPressed: () => context.push('/search'),
-                      ),
-                    ],
-            ),
-      floatingActionButton: _selectionMode || _readOnly
+      appBar: inboxAppBar(
+        context,
+        ref,
+        selection: _selection,
+        items: list,
+        implyLeading: !_readOnly,
+        showActions: !_readOnly,
+      ),
+      floatingActionButton: selecting || _readOnly
           ? null
           : CaptureShortcutButton(
               heroTag: 'inbox-fab',
               onPressed: () => showCaptureSheet(context),
               extended: true,
             ),
-      bottomNavigationBar: _selectionMode
-          ? _SelectionActionBar(
-              enabled: _selected.isNotEmpty,
-              onDone: _completeSelected,
-              onMove: () =>
-                  _moveSelected(items.valueOrNull ?? const <Item>[]),
-              onSomeday: () => _setStatusSelected(
-                  items.valueOrNull ?? const <Item>[],
-                  ItemStatus.someday,
-                  l10n.someday),
-              onNextAction: () => _setStatusSelected(
-                  items.valueOrNull ?? const <Item>[],
-                  ItemStatus.nextAction,
-                  l10n.nextAction),
-            )
+      bottomNavigationBar: selecting
+          ? InboxSelectionActionBar(selection: _selection, items: list)
           : null,
       body: SafeArea(
         top: false,
@@ -254,9 +133,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             CustomScrollView(
               controller: _scroll,
               slivers: [
-                if (!_selectionMode && showBackupPrompt)
+                if (!selecting && showBackupPrompt)
                   const SliverToBoxAdapter(child: BackupPromptCard()),
-                ..._buildList(context, items),
+                ..._buildRows(context, items),
               ],
             ),
           ),
@@ -265,7 +144,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     );
   }
 
-  List<Widget> _buildList(BuildContext context, AsyncValue<List<Item>> items) {
+  List<Widget> _buildRows(BuildContext context, AsyncValue<List<Item>> items) {
     final l10n = AppLocalizations.of(context);
     return items.when(
       loading: () => const [
@@ -313,44 +192,46 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           ref.watch(areasProvider).valueOrNull,
           l10n,
         );
-        // Drop selections for items that left the inbox so the count and
-        // every bulk sweep stay in sync (mirrors OrganizeActionsScreen).
-        _selected.removeWhere((id) => !list.any((i) => i.id == id));
+        _selection.retain(list);
+        final selecting = _selection.active;
+        final dense = ItemListTile.dense;
+        final dueColumn = list.any((item) => item.dueAt != null);
         // Keep the prompt, Process action and items in one scroll viewport:
         // pinned headers can consume the whole window at large text sizes.
         return [
-          if (!_selectionMode && !_readOnly) ...[
+          if (!selecting && !_readOnly) ...[
             SliverToBoxAdapter(child: _ProcessHeader(count: list.length)),
             const SliverToBoxAdapter(child: Divider(height: 1)),
           ],
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
-              16,
-              12,
-              16,
+              dense ? 8 : 16,
+              dense ? 6 : 12,
+              dense ? 8 : 16,
               _readOnly ? 16 : fabClearance(context),
             ),
             sliver: SliverList.separated(
               itemCount: list.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              separatorBuilder: (_, _) => SizedBox(height: ItemListTile.gap),
               itemBuilder: (context, i) {
                 final item = list[i];
                 final highlighted = widget.selectedItemId == item.id;
                 final row = GestureDetector(
-                  onLongPress: _selectionMode || _readOnly
+                  onLongPress: selecting || _readOnly
                       ? null
-                      : () => _enterSelection(item.id),
-                  child: ItemCard(
+                      : () => _selection.enter(item.id),
+                  child: ItemListTile(
                     key: _readOnly ? _scroll.itemKey(item.id) : null,
                     item: item,
                     areaQualifier: qualifiers[item.id],
+                    dueColumn: dueColumn,
                     highlighted: highlighted,
-                    selectionMode: _selectionMode,
-                    selected: _selected.contains(item.id),
-                    onToggleSelected: () => _toggle(item.id),
+                    selectionMode: selecting,
+                    selected: _selection.contains(item.id),
+                    onToggleSelected: () => _selection.toggle(item.id),
                     onStartSelection: _readOnly
                         ? null
-                        : () => _enterSelection(item.id),
+                        : () => _selection.enter(item.id),
                     onTap: highlighted ? null : () => _openItem(item.id),
                     // For things already done before triage:
                     // completes in place, no clarify pass.
@@ -376,54 +257,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           ),
         ];
       },
-    );
-  }
-}
-
-class _SelectionActionBar extends StatelessWidget {
-  const _SelectionActionBar({
-    required this.enabled,
-    required this.onDone,
-    required this.onMove,
-    required this.onSomeday,
-    required this.onNextAction,
-  });
-
-  final bool enabled;
-  final VoidCallback onDone;
-  final VoidCallback onMove;
-  final VoidCallback onSomeday;
-  final VoidCallback onNextAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final actions = [
-      (icon: Icons.task_alt, label: l10n.done, callback: onDone),
-      (icon: Icons.folder_outlined, label: l10n.project, callback: onMove),
-      (icon: Icons.schedule, label: l10n.someday, callback: onSomeday),
-      (icon: Icons.bolt_outlined, label: l10n.nextAction, callback: onNextAction),
-    ];
-    return BottomAppBar(
-      // Keep one readable line of enlarged text without taking most of a
-      // short window. Horizontal scrolling preserves every action and label.
-      height: 56 + MediaQuery.textScalerOf(context).scale(14) * 1.5,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final action in actions)
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                ),
-                onPressed: enabled ? action.callback : null,
-                icon: Icon(action.icon, size: 22),
-                label: Text(action.label),
-              ),
-          ],
-        ),
-      ),
     );
   }
 }

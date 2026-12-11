@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show Tristate, SemanticsAction, SemanticsActionEvent;
 
 import 'package:cleartray/app/app.dart';
+import 'package:cleartray/app/locale_resolution.dart';
 import 'package:cleartray/app/router.dart';
 import 'package:cleartray/app/theme.dart';
 import 'package:cleartray/application/appearance_controller.dart';
@@ -9,7 +10,6 @@ import 'package:cleartray/core/appearance_preferences.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/features/settings/appearance_screen.dart';
 import 'package:cleartray/features/settings/settings_controller.dart';
-import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -342,11 +342,8 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final container = await boot(tester);
       // Reuse the actual root's language preference for all supported locales.
-      for (final locale in AppLocalizations.supportedLocales) {
-        final tag = locale.scriptCode == 'Hant'
-            ? 'zh-Hant'
-            : locale.languageCode;
-        await env.prefs.setString('app_locale', tag);
+      for (final locale in appSupportedLocales) {
+        await env.prefs.setString('app_locale', localeToTag(locale));
         // The persisted language controller is explicitly invalidated to emulate
         // a fresh load, while appearance/navigation remain live.
         // Locale changes are unrelated to palette persistence.

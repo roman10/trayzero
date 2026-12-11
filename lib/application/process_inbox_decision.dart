@@ -1,4 +1,5 @@
 import '../domain/entities/entities.dart';
+import '../domain/sectioned_list.dart';
 import 'complete_item.dart';
 import 'convert_to_project.dart';
 import 'save_item.dart';
@@ -24,8 +25,12 @@ class ReferenceDecision extends ProcessingDecision {
   final String? newSection;
 }
 
+/// Someday / Maybe, in Someday section [sectionId] or in a new section
+/// named [newSection] (ADR 0025); neither files it in no section.
 class SomedayDecision extends ProcessingDecision {
-  const SomedayDecision();
+  const SomedayDecision({this.sectionId, this.newSection});
+  final String? sectionId;
+  final String? newSection;
 }
 
 class DoItNowDecision extends ProcessingDecision {
@@ -38,7 +43,11 @@ class WaitingDecision extends ProcessingDecision {
 }
 
 class ToProjectDecision extends ProcessingDecision {
-  const ToProjectDecision();
+  const ToProjectDecision({this.draft});
+
+  /// The name and due date chosen in the New project dialog; null keeps the
+  /// capture's title and date.
+  final ProjectDraft? draft;
 }
 
 class ToCalendarDecision extends ProcessingDecision {
@@ -159,9 +168,21 @@ final class ProcessInboxDecisionUseCase {
         // Soft delete: the Process screen offers Undo; PurgeTrash finishes it.
         await _trashItem(current.id);
       case ReferenceDecision():
-        await _saveItem.saveReferenceFiling(current.copyWith(status: ItemStatus.reference), decision.sectionId, newSection: decision.newSection);
-      case SomedayDecision():
+        await _saveItem.saveSectionFiling(
+          current.copyWith(status: ItemStatus.reference),
+          SectionedList.reference,
+          decision.sectionId,
+          newSection: decision.newSection,
+        );
+      case SomedayDecision(sectionId: null, newSection: null):
         await _saveItem(current.copyWith(status: ItemStatus.someday));
+      case SomedayDecision(:final sectionId, :final newSection):
+        await _saveItem.saveSectionFiling(
+          current.copyWith(status: ItemStatus.someday),
+          SectionedList.someday,
+          sectionId,
+          newSection: newSection,
+        );
       case DoItNowDecision():
         // Mark done via CompleteItem so recurrence rollover + reminder
         // cancellation are honoured even for two-min items.
@@ -176,8 +197,8 @@ final class ProcessInboxDecisionUseCase {
           waitingOn: waitingOn,
           clearWaitingOn: waitingOn == null,
         ));
-      case ToProjectDecision():
-        final project = await _convertToProject(current.id);
+      case ToProjectDecision(:final draft):
+        final project = await _convertToProject(current.id, draft: draft);
         return (spawnedRecurrenceId: null, projectId: project.id);
       case ToCalendarDecision(
         :final dueAt,

@@ -16,6 +16,7 @@ import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/app/theme.dart';
 import 'package:cleartray/core/calendar_gateway.dart';
 import 'package:cleartray/core/backup_files.dart';
+import 'package:cleartray/application/backup_service.dart';
 import 'backup_files_fake.dart';
 import 'folder_backup_fake.dart';
 import 'package:cleartray/core/folder_backup.dart';
@@ -118,6 +119,7 @@ class TestEnv {
       SqliteThingsSnapshotReader(),
     ),
     backupFilesProvider.overrideWithValue(MemoryBackupFiles()),
+    backupBackgroundRunProvider.overrideWithValue(runNow),
     folderBackupFilesProvider.overrideWithValue(MemoryFolderBackupFiles()),
     folderBackupPreferencesProvider.overrideWithValue(
       SharedPreferencesFolderBackup(prefs),

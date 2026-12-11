@@ -74,12 +74,22 @@ class AttachmentRepository {
     return rows.map((r) => r.toEntity()).toList();
   }
 
+  /// Writes [rows] with their files as they are now: the hashes device
+  /// sync keeps are cleared, and taken again from the files at its next run.
   Future<void> upsertAll(List<Attachment> rows) async {
     if (rows.isEmpty) return;
     await _db.batch(
       (b) => b.insertAllOnConflictUpdate(
         _db.attachments,
-        rows.map((r) => r.toCompanion()).toList(),
+        rows
+            .map(
+              (r) => r.toCompanion().copyWith(
+                contentHash: const Value(null),
+                fileExtension: const Value(null),
+                localHash: const Value(null),
+              ),
+            )
+            .toList(),
       ),
     );
   }
@@ -128,13 +138,26 @@ class AttachmentRepository {
     }
   }
 
+  /// Removes the attachment, and its file unless another attachment shares
+  /// it (device sync stores equal files once, ADR 0020 §5).
   Future<void> delete(Attachment a) async {
+    await (_db.delete(_db.attachments)..where((t) => t.id.equals(a.id))).go();
+    if (await pathInUse(a.path)) return;
     final dataDir = await getAppDataDirectory();
     final f = File(p.join(dataDir.path, a.path));
     if (await f.exists()) {
       await f.delete();
     }
-    await (_db.delete(_db.attachments)..where((t) => t.id.equals(a.id))).go();
+  }
+
+  /// Whether an attachment still stores its file at [path].
+  Future<bool> pathInUse(String path) async {
+    final row = await (_db.selectOnly(_db.attachments)
+          ..addColumns([_db.attachments.id])
+          ..where(_db.attachments.path.equals(path))
+          ..limit(1))
+        .getSingleOrNull();
+    return row != null;
   }
 
   /// Resolve the relative [Attachment.path] back to an absolute filesystem

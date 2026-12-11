@@ -89,11 +89,16 @@ class ReviewRepository {
 
   /// The most recently finished daily plan, if any (ADR 0007).
   Stream<ReviewLog?> watchLatestCompletedDaily() =>
+      _watchLatestCompleted(ReviewType.daily);
+
+  /// The most recently finished Weekly Review, if any.
+  Stream<ReviewLog?> watchLatestCompletedWeekly() =>
+      _watchLatestCompleted(ReviewType.weekly);
+
+  Stream<ReviewLog?> _watchLatestCompleted(ReviewType type) =>
       (_db.select(_db.reviews)
             ..where(
-              (t) =>
-                  t.type.equals(ReviewType.daily.name) &
-                  t.completedAt.isNotNull(),
+              (t) => t.type.equals(type.name) & t.completedAt.isNotNull(),
             )
             ..orderBy([(t) => OrderingTerm.desc(t.completedAt)])
             ..limit(1))

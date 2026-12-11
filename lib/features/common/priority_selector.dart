@@ -30,3 +30,13 @@ class PrioritySelector extends StatelessWidget {
     );
   }
 }
+
+/// Signal-strength bars for a priority level: a calm, colour-independent cue
+/// (no arrows or warm colours, which read as urgency).
+extension ActionPriorityIcon on ActionPriority {
+  IconData get icon => switch (this) {
+    ActionPriority.low => Icons.signal_cellular_alt_1_bar,
+    ActionPriority.medium => Icons.signal_cellular_alt_2_bar,
+    ActionPriority.high => Icons.signal_cellular_alt,
+  };
+}

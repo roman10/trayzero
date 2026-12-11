@@ -178,4 +178,77 @@ void main() {
       expect(saved.status, ItemStatus.done);
     },
   );
+
+  group('a write beside the editor', () {
+    test('gets the saved draft, and the draft never saves over it', () async {
+      final c = env.container([
+        itemRepositoryProvider.overrideWithValue(items),
+      ]);
+      final provider = itemEditControllerProvider('a');
+      final visit = c.listen(provider, (_, _) {});
+      addTearDown(visit.close);
+      await c.read(provider.future);
+      final n = c.read(provider.notifier);
+      n.updateDraft((i) => i.copyWith(title: 'Typed title'));
+
+      final gate = Completer<void>();
+      Item? seen;
+      final writing = n.writeBeside((latest) async {
+        seen = latest;
+        await gate.future;
+        await items.upsert(latest.copyWith(projectId: 'p'));
+      });
+      await pumpEventQueue();
+      expect(seen!.title, 'Typed title');
+      expect((await items.getById('a'))!.title, 'Typed title');
+
+      // Text typed while the write runs is held, not saved over it.
+      n.updateDraft((i) => i.copyWith(notes: 'Typed meanwhile'));
+      expect(await n.commit(), isFalse);
+      gate.complete();
+      await writing;
+
+      final stored = (await items.getById('a'))!;
+      expect(stored.projectId, 'p');
+      expect(stored.notes, 'Typed meanwhile');
+      expect(stored.title, 'Typed title');
+      expect(n.hasUnsavedDraft, isFalse);
+      expect(c.read(provider).valueOrNull!.projectId, 'p');
+    });
+
+    test('a draft that cannot be saved stops the write', () async {
+      final c = env.container([
+        itemRepositoryProvider.overrideWithValue(items),
+      ]);
+      final provider = itemEditControllerProvider('a');
+      final visit = c.listen(provider, (_, _) {});
+      addTearDown(visit.close);
+      await c.read(provider.future);
+      final n = c.read(provider.notifier);
+      n.updateDraft((i) => i.copyWith(title: 'Typed title'));
+      items.fail = true;
+      var wrote = false;
+      await expectLater(
+        n.writeBeside((_) async => wrote = true),
+        throwsStateError,
+      );
+      expect(wrote, isFalse);
+      expect(n.hasUnsavedDraft, isTrue);
+    });
+
+    test('a row deleted by the write is not saved back', () async {
+      final c = env.container([
+        itemRepositoryProvider.overrideWithValue(items),
+      ]);
+      final provider = itemEditControllerProvider('a');
+      final visit = c.listen(provider, (_, _) {});
+      addTearDown(visit.close);
+      await c.read(provider.future);
+      final n = c.read(provider.notifier);
+      await n.writeBeside((_) => items.delete('a'));
+      n.updateDraft((i) => i.copyWith(title: 'Too late'));
+      expect(await n.commit(), isFalse);
+      expect(await items.getById('a'), isNull);
+    });
+  });
 }

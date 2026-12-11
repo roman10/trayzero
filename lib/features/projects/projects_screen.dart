@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -8,13 +7,23 @@ import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
+import '../common/workspace_scroll_controller.dart';
 import '../common/fab_clearance.dart';
-import '../common/project_display_labels.dart';
+import '../common/leave_guard.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
-import 'project_movement.dart';
+import '../shell/desktop_toolbar.dart' show DesktopShellScope, ShellAppBar;
 import 'project_picker.dart';
+import 'project_preferences.dart';
+import 'project_search.dart';
+import 'project_table_controller.dart';
 import 'projects_controller.dart';
+import 'projects_find_field.dart';
+import 'projects_list_row.dart';
+import 'projects_table.dart';
+import 'projects_table_filter.dart';
+import 'projects_table_row.dart';
+import 'projects_table_state.dart';
 
 /// Resolves a section's localized header. Area sections use the user-defined
 /// area name; built-in kinds map to translated strings.
@@ -29,6 +38,13 @@ String _sectionLabel(AppLocalizations l10n, ProjectSection s) {
     ProjectSectionKind.dropped => l10n.projectSectionDropped,
   };
 }
+
+/// What the Projects page's find field holds. Kept in memory only while a
+/// Projects page is open, so it survives opening a project beside the list
+/// but a later visit starts with the whole list.
+final projectsFindQueryProvider = StateProvider.autoDispose<String>(
+  (ref) => '',
+);
 
 class ProjectsScreen extends ConsumerStatefulWidget {
   const ProjectsScreen({
@@ -47,65 +63,57 @@ class ProjectsScreen extends ConsumerStatefulWidget {
 }
 
 class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
-  late final ScrollController _scroll = ScrollController(
+  final _selectedTitle = GlobalKey();
+  late final _scroll = WorkspaceScrollController(
     initialScrollOffset: widget.initialScrollOffset,
+    selectedAnchor: _selectedTitle,
   );
+  late final _find = TextEditingController(
+    text: ref.read(projectsFindQueryProvider),
+  );
+  final _findFocus = FocusNode(debugLabel: 'Find a project');
 
-  final _selectedTitleKey = GlobalKey();
-  (String, Size, Size, List<ProjectSection>)? _revealedSelection;
+  /// History sections unfolded for this page only, because the open project
+  /// is in them. Not saved: the user's own choice is
+  /// [projectSectionFoldsProvider].
+  final _revealedFolds = <ProjectSectionKind>{};
 
-  void _revealSelection(
-    BoxConstraints constraints,
-    List<ProjectSection> sections,
-  ) {
-    final id = widget.selectedProjectId;
-    if (id == null) return;
-    final selection = (
-      id,
-      constraints.biggest,
-      MediaQuery.sizeOf(context),
-      sections,
-    );
-    if (_revealedSelection == selection) return;
-    _revealedSelection = selection;
+  /// The project and section [_revealedFolds] last unfolded for, so a
+  /// section the user folds again stays folded.
+  (String, ProjectSectionKind)? _revealedFor;
+
+  /// Leaving waits for a next action being saved from a row (see
+  /// `readyToLeavePage`).
+  Future<bool> _settleSave() =>
+      ref.read(projectsTableProvider.notifier).settle();
+
+  @override
+  void initState() {
+    super.initState();
+    addLeaveGuard(_settleSave);
+    _find.addListener(_findChanged);
+    // A field left open on the way out is a draft, not an open field.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          widget.selectedProjectId != id ||
-          _revealedSelection != selection) {
-        return;
-      }
-      final selected = _selectedTitleKey.currentContext;
-      if (selected == null ||
-          !_scroll.hasClients ||
-          context.findAncestorWidgetOfExactType<Offstage>()?.offstage == true) {
-        _revealedSelection = null;
-        return;
-      }
-      final target = selected.findRenderObject();
-      if (target == null || !target.attached) return;
-      final position = _scroll.position;
-      final viewport = RenderAbstractViewport.of(target);
-      final start = viewport.getOffsetToReveal(target, 0).offset;
-      final end = viewport.getOffsetToReveal(target, 1).offset;
-      final offset = start < position.pixels
-          ? start
-          : end > position.pixels
-          ? end
-          : position.pixels;
-      // Preserve the user's scroll position when the selected title is already
-      // visible. Pixel offsets alone cannot anchor a list after title reflow.
-      final clamped = offset.clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      );
-      if (clamped != position.pixels) position.jumpTo(clamped);
+      if (!mounted) return;
+      final table = ref.read(projectsTableProvider);
+      final id = table.editingId;
+      if (id != null) ref.read(projectsTableProvider.notifier).close(id);
     });
   }
 
   @override
   void dispose() {
+    removeLeaveGuard(_settleSave);
     _scroll.dispose();
+    _find.removeListener(_findChanged);
+    _find.dispose();
+    _findFocus.dispose();
     super.dispose();
+  }
+
+  void _findChanged() {
+    final notifier = ref.read(projectsFindQueryProvider.notifier);
+    if (notifier.state != _find.text) notifier.state = _find.text;
   }
 
   void _openProject(String id) {
@@ -117,26 +125,84 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     }
   }
 
+  void _toggleFold(ProjectSectionKind kind, bool open) {
+    setState(() => _revealedFolds.remove(kind));
+    ref.read(projectSectionFoldsProvider.notifier).setOpen(kind, !open);
+  }
+
+  /// The history sections shown unfolded: the user's, and the one holding
+  /// the open project.
+  Set<ProjectSectionKind> _openFolds(List<ProjectSection> sections) {
+    final selected = widget.selectedProjectId;
+    final fold = foldingSectionOf(sections, selected);
+    if (selected != null && fold != null && _revealedFor != (selected, fold)) {
+      _revealedFor = (selected, fold);
+      _revealedFolds.add(fold);
+    }
+    return {...ref.watch(projectSectionFoldsProvider), ..._revealedFolds};
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final projects = ref.watch(projectsProvider);
     final sections = ref.watch(projectSectionsProvider);
+    final query = ref.watch(projectsFindQueryProvider).trim();
+    final noNextActionOnly = ref.watch(
+      projectsTableProvider.select((s) => s.noNextActionOnly),
+    );
+    final editingId = ref.watch(
+      projectsTableProvider.select((s) => s.editingId),
+    );
+    final kept = noNextActionOnly
+        ? ref.watch(projectsTableProvider.select((s) => s.kept))
+        : const <String>{};
+    // A String so the screen rebuilds only when the set changes.
+    final blankKey = noNextActionOnly
+        ? ref.watch(projectBlankIdsProvider.select((ids) => ids.join('\n')))
+        : '';
+    final blankIds = blankKey.isEmpty
+        ? const <String>{}
+        : blankKey.split('\n').toSet();
+    // Beside the desktop sidebar, New project is in the page's bar, as the
+    // other pages' actions are, rather than floating over the table.
+    final newProjectInBar = isDesktop && DesktopShellScope.isActive(context);
+    final hasProjects = projects.valueOrNull?.isNotEmpty ?? false;
+    Widget findField({required bool compact}) => ProjectsFindField(
+      fieldKey: const Key('projects-find'),
+      controller: _find,
+      focusNode: _findFocus,
+      compact: compact,
+      findShortcut: isDesktop,
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.projectsTitle),
         automaticallyImplyLeading: widget.showBackButton,
         actions: [
+          if (newProjectInBar && hasProjects)
+            SizedBox(
+              width: projectsFindBarWidth,
+              child: findField(compact: true),
+            ),
+          if (newProjectInBar)
+            TextButton.icon(
+              key: const Key('projects-new-project'),
+              onPressed: () => showNewProjectSheet(context, ref),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(l10n.newProject),
+            ),
           IconButton(
             tooltip: l10n.organizeLooseActionsTooltip,
             icon: const Icon(Icons.drive_file_move_outlined),
             onPressed: () => context.push('/organize'),
           ),
         ],
-      ),
+      ).inShell(context),
       // On desktop the empty state's own New project button is enough.
       floatingActionButton:
-          isDesktop && (projects.valueOrNull?.isEmpty ?? false)
+          newProjectInBar ||
+              (isDesktop && (projects.valueOrNull?.isEmpty ?? false))
           ? null
           : AdaptiveExtendedFab(
               heroTag: 'projects-fab',
@@ -166,21 +232,135 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           }
 
           final secs = sections.valueOrNull ?? const <ProjectSection>[];
+          final open = _openFolds(secs);
+          // Finding searches every project, folded or not, in match order.
+          final matches = query.isEmpty
+              ? const <Project>[]
+              : projectsMatchingQuery(
+                  list,
+                  query,
+                  areas: ref.watch(areasProvider).valueOrNull ?? const [],
+                );
           return LayoutBuilder(
             builder: (context, constraints) {
-              _revealSelection(constraints, secs);
-              return ListView(
-                controller: _scroll,
-                padding: EdgeInsets.fromLTRB(16, 8, 16, fabClearance(context)),
+              final table =
+                  isDesktop && constraints.maxWidth >= projectsTableMinWidth;
+              final selected = widget.selectedProjectId;
+              final narrowed = table && noNextActionOnly;
+              bool listed(Project p) =>
+                  blankIds.contains(p.id) || kept.contains(p.id);
+              final List<ProjectListEntry> lines = query.isNotEmpty
+                  ? [
+                      for (final p in matches)
+                        if (!narrowed || listed(p)) ProjectListProject(p),
+                    ]
+                  : projectListEntries(
+                      narrowed
+                          ? _filtered(secs, true, blankIds, kept)
+                          : secs,
+                      open,
+                    );
+              final shown = [
+                for (final line in lines)
+                  if (line is ProjectListProject) line.project,
+              ];
+              final revealId = table ? editingId ?? selected : selected;
+              _scroll.prepare(revealId, [
+                if (revealId != null)
+                  for (final project in shown) project.id,
+              ]);
+              final showDue = shown.any((p) => p.dueAt != null);
+              final finding = query.isNotEmpty;
+              Widget row(Project project) => KeyedSubtree(
+                key: _scroll.itemKey(project.id),
+                child: table
+                    ? ProjectTableRow(
+                        project: project,
+                        titleKey: project.id == revealId
+                            ? _selectedTitle
+                            : null,
+                        selected: project.id == selected,
+                        showDue: showDue,
+                        showStatus: finding,
+                        onTap: () => _openProject(project.id),
+                      )
+                    : ProjectListRow(
+                        project: project,
+                        titleKey: project.id == selected
+                            ? _selectedTitle
+                            : null,
+                        selected: project.id == selected,
+                        showStatus: finding,
+                        onTap: () => _openProject(project.id),
+                      ),
+              );
+              final entries = <WidgetBuilder>[
+                if (finding && shown.isEmpty)
+                  (_) => _NoMatches(query: query, offerAll: narrowed)
+                else if (table && shown.isEmpty && narrowed)
+                  (_) => const ProjectsAllMoving(),
+                for (final (i, line) in lines.indexed)
+                  switch (line) {
+                    ProjectListProject(:final project) => (_) => row(project),
+                    ProjectListHeading(:final section) =>
+                      table
+                          ? (_) => ProjectsAreaHeading(
+                              label: _sectionLabel(l10n, section),
+                              count: section.projects.length,
+                            )
+                          : (_) => _SectionHeading(
+                              label: _sectionLabel(l10n, section),
+                              first: i == 0,
+                            ),
+                    ProjectListFold(:final section, :final open) =>
+                      (_) => Padding(
+                        // Room between the last active row and the folds.
+                        padding: EdgeInsets.only(
+                          top: i > 0 && lines[i - 1] is ProjectListProject
+                              ? (table ? 8 : 12)
+                              : 0,
+                        ),
+                        child: ProjectsFoldHeading(
+                          key: Key('projects-fold-${section.kind.name}'),
+                          label: _sectionLabel(l10n, section),
+                          count: section.projects.length,
+                          open: open,
+                          table: table,
+                          onToggle: () => _toggleFold(section.kind, open),
+                        ),
+                      ),
+                  },
+              ];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final s in secs)
-                    _Section(
-                      label: _sectionLabel(l10n, s),
-                      projects: s.projects,
-                      selectedProjectId: widget.selectedProjectId,
-                      selectedTitleKey: _selectedTitleKey,
-                      onSelected: _openProject,
+                  if (!newProjectInBar)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: findField(compact: false),
                     ),
+                  if (table)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: ProjectsTableHeader(showDue: showDue),
+                    ),
+                  Expanded(
+                    child: WorkspaceListViewport(
+                      controller: _scroll,
+                      child: ListView.builder(
+                        controller: _scroll,
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          table ? 0 : 4,
+                          16,
+                          newProjectInBar ? 16 : fabClearance(context),
+                        ),
+                        itemCount: entries.length,
+                        itemBuilder: (context, index) =>
+                            entries[index](context),
+                      ),
+                    ),
+                  ),
                 ],
               );
             },
@@ -191,229 +371,92 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   }
 }
 
-class _Section extends ConsumerWidget {
-  const _Section({
-    required this.label,
-    required this.projects,
-    required this.onSelected,
-    this.selectedProjectId,
-    this.selectedTitleKey,
-  });
-  final GlobalKey? selectedTitleKey;
-  final String? selectedProjectId;
-  final String label;
-  final List<Project> projects;
-  final ValueChanged<String> onSelected;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text(
-              label.toUpperCase(),
-              style: TextStyle(
-                fontSize: 11.5,
-                letterSpacing: 0.6,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
+/// The sections the "No next action" filter leaves: active projects still
+/// without one, and those just filled, which stay until the filter changes.
+/// Parked and closed projects are hidden.
+List<ProjectSection> _filtered(
+  List<ProjectSection> sections,
+  bool noNextActionOnly,
+  Set<String> blankIds,
+  Set<String> kept,
+) {
+  if (!noNextActionOnly) return sections;
+  return [
+    for (final section in sections)
+      if (section.isActiveGroup)
+        if (section.projects
+                .where((p) => blankIds.contains(p.id) || kept.contains(p.id))
+                .toList()
+            case final projects when projects.isNotEmpty)
+          ProjectSection(
+            kind: section.kind,
+            areaName: section.areaName,
+            projects: projects,
           ),
-          ...projects.map(
-            (p) => _ProjectTile(
-              project: p,
-              selected: p.id == selectedProjectId,
-              titleKey: p.id == selectedProjectId ? selectedTitleKey : null,
-              onTap: () => onSelected(p.id),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  ];
 }
 
-/// Open next actions in a project's items. Waiting, someday, reference and
-/// calendar items are not actions the user can do now, so they are excluded
-/// from the count shown on the project tile.
-int projectNextActionCount(Map<ItemStatus, int> counts) =>
-    counts[ItemStatus.nextAction] ?? 0;
-
-class _ProjectTile extends ConsumerWidget {
-  const _ProjectTile({
-    required this.project,
-    required this.onTap,
-    this.selected = false,
-    this.titleKey,
-  });
-  final GlobalKey? titleKey;
-  final VoidCallback onTap;
-  final bool selected;
-  final Project project;
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({required this.label, required this.first});
+  final String label;
+  final bool first;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final counts =
-        ref.watch(
-          projectStatusCountsProvider.select(
-            (all) => all.valueOrNull?[project.id],
-          ),
-        ) ??
-        const <ItemStatus, int>{};
-    // Active projects already sit beneath their Area heading.
-    final title = project.status == ProjectStatus.active
-        ? project.title
-        : ref.watch(
-                projectDisplayLabelsProvider(
-                  AppLocalizations.of(context),
-                ).select((labels) => labels[project.id]?.text),
-              ) ??
-              project.title;
-    final movement = projectMovementOfStatuses(counts.keys);
-    final nextCount = projectNextActionCount(counts);
-    final waitingCount = counts[ItemStatus.waiting] ?? 0;
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Semantics(
-        selected: selected,
-        child: Material(
-          color: selected
-              ? scheme.secondaryContainer
-              : scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: selected ? null : onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: scheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          Icons.folder_outlined,
-                          color: scheme.onPrimaryContainer,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          title,
-                          key: titleKey,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                      if (project.status == ProjectStatus.active)
-                        switch (movement) {
-                          ProjectMovement.healthy => const SizedBox.shrink(),
-                          ProjectMovement.awaiting => Tooltip(
-                            message: AppLocalizations.of(
-                              context,
-                            ).projectAwaitingTooltip,
-                            child: Icon(
-                              Icons.hourglass_bottom_rounded,
-                              color: scheme.tertiary,
-                              size: 20,
-                            ),
-                          ),
-                          ProjectMovement.stalled => Tooltip(
-                            message: AppLocalizations.of(
-                              context,
-                            ).projectStalledTooltip,
-                            child: Icon(
-                              Icons.warning_amber_rounded,
-                              color: scheme.error,
-                              size: 20,
-                            ),
-                          ),
-                        },
-                    ],
-                  ),
-                  if (project.outcome != null &&
-                      project.outcome!.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      project.outcome!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      _MiniChip(
-                        label: AppLocalizations.of(
-                          context,
-                        ).projectNextActionCount(nextCount),
-                        icon: Icons.task_alt,
-                      ),
-                      if (waitingCount > 0)
-                        _MiniChip(
-                          label: AppLocalizations.of(
-                            context,
-                          ).projectWaitingCount(waitingCount),
-                          icon: Icons.hourglass_bottom_rounded,
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(top: first ? 6 : 18, bottom: 4),
+    child: Semantics(
+      header: true,
+      child: Text(
+        label.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11.5,
+          letterSpacing: 0.6,
+          fontWeight: FontWeight.w600,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _MiniChip extends StatelessWidget {
-  const _MiniChip({required this.label, required this.icon});
-  final String label;
-  final IconData icon;
+/// The find field matched no project. With the desktop "No next action"
+/// filter on, offers to find among all projects.
+class _NoMatches extends ConsumerWidget {
+  const _NoMatches({required this.query, required this.offerAll});
+  final String query;
+  final bool offerAll;
+
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Padding(
+      key: const Key('projects-find-empty'),
+      padding: const EdgeInsets.fromLTRB(20, 48, 20, 24),
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+          Icon(
+            Icons.search_off,
+            size: 32,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            l10n.searchNoResults(query),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
+          if (offerAll) ...[
+            const SizedBox(height: 12),
+            TextButton(
+              onPressed: () =>
+                  ref.read(projectsTableProvider.notifier).setFilter(false),
+              child: Text(l10n.projectsShowAll),
+            ),
+          ],
         ],
       ),
     );

@@ -10,6 +10,14 @@ bool isDesktopPlatform(TargetPlatform platform) => switch (platform) {
 
 bool get isDesktop => !kIsWeb && isDesktopPlatform(defaultTargetPlatform);
 
+bool get isPhonePlatform =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.android);
+
+bool get hasAndroidWidgetClock =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
 /// Platforms with Trayzero home-screen widgets (Android and iOS).
 bool get hasHomeScreenWidgets =>
     !kIsWeb &&

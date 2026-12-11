@@ -1,3 +1,5 @@
+import 'dart:async' show scheduleMicrotask;
+
 // `CupertinoPageTransitionsBuilder` moved out of material/ into cupertino/
 // in Flutter 3.44 (framework PR flutter/flutter#179776). Import the cupertino
 // library with `show` so we pick up just that one symbol and avoid pulling
@@ -6,6 +8,7 @@ import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 import '../core/appearance_preferences.dart';
+import '../core/platform_capabilities.dart';
 
 /// Trayzero palette. Warm, focused, energizing.
 class AppColors {
@@ -197,6 +200,78 @@ extension ColorContrast on Color {
   }
 }
 
+/// On desktop a pushed page replaces the window's content in place, as it
+/// does in native desktop apps: no zoom, fade or slide, and no transition
+/// time. Without an entry here Flutter animates the whole window, sidebar and
+/// toolbar included. Dialogs, sheets and menus are not page routes and keep
+/// their own transitions.
+class _InstantPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _InstantPageTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => Duration.zero;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _FocusOnArrival(route: route, child: child);
+}
+
+/// Asks again, once its first frame has settled, for the focus a pushed page
+/// asks for while it builds. A request later in that frame can win: a deep
+/// link that goes to a section and pushes a page over it replaces the
+/// section's page, and the focused widget that goes with it hands focus back
+/// to the page underneath. An animated push asks again after its first frame
+/// (the hero controller takes the page offstage and back); an instant push
+/// does not, so focus, and with it the keyboard, would stay on the hidden
+/// page.
+class _FocusOnArrival extends StatefulWidget {
+  const _FocusOnArrival({required this.route, required this.child});
+
+  final PageRoute<dynamic> route;
+  final Widget child;
+
+  @override
+  State<_FocusOnArrival> createState() => _FocusOnArrivalState();
+}
+
+class _FocusOnArrivalState extends State<_FocusOnArrival> {
+  @override
+  void initState() {
+    super.initState();
+    // The frame's focus requests are applied in a microtask queued before
+    // this one.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(_claimFocus),
+    );
+  }
+
+  void _claimFocus() {
+    final route = widget.route;
+    final navigator = route.navigator;
+    if (!mounted ||
+        navigator == null ||
+        !route.isCurrent ||
+        !route.requestFocus) {
+      return;
+    }
+    // The page's own scope. A page that has focus keeps what it chose. As
+    // with the route's own request, focus moves only if it is already within
+    // the page's navigator, so a page in a covered navigator (the shell's,
+    // under a full-window page) does not take it.
+    final scope = FocusScope.of(context, createDependency: false);
+    if (scope.hasFocus) return;
+    navigator.focusNode.enclosingScope?.setFirstFocus(scope);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 class AppTheme {
   static ThemeData light({AppPalette palette = AppPalette.amber}) =>
       _build(Brightness.light, palette);
@@ -215,6 +290,9 @@ class AppTheme {
       pageTransitionsTheme: const PageTransitionsTheme(builders: {
         TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         TargetPlatform.android: ZoomPageTransitionsBuilder(),
+        TargetPlatform.macOS: _InstantPageTransitionsBuilder(),
+        TargetPlatform.windows: _InstantPageTransitionsBuilder(),
+        TargetPlatform.linux: _InstantPageTransitionsBuilder(),
       }),
     );
     return base.copyWith(
@@ -318,11 +396,19 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: scheme.inverseSurface,
-        contentTextStyle: TextStyle(color: scheme.onInverseSurface),
+        contentTextStyle: TextStyle(
+          color: scheme.onInverseSurface,
+          fontSize: isDesktop ? 13 : null,
+        ),
+        // A compact toast, centred in the page, not a full-width bar.
+        width: isDesktop ? desktopSnackBarWidth : null,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
         ),
       ),
+      popupMenuTheme: isDesktop ? _desktopPopupMenuTheme(scheme) : null,
+      menuTheme: isDesktop ? _desktopMenuTheme(scheme) : null,
+      menuButtonTheme: isDesktop ? _desktopMenuButtonTheme() : null,
       dividerTheme: DividerThemeData(
         color: scheme.outlineVariant.withValues(alpha: 0.6),
         space: 1,
@@ -337,4 +423,48 @@ class AppTheme {
       ),
     );
   }
+
+  /// Desktop menus (macOS, Windows, Linux) are compact: 13px text, 30px items
+  /// (see `AppMenuItem`), a tight panel. Phones and tablets keep Material's.
+  static PopupMenuThemeData _desktopPopupMenuTheme(ColorScheme scheme) =>
+      PopupMenuThemeData(
+        menuPadding: const EdgeInsets.symmetric(vertical: 4),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: scheme.outlineVariant),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: states.contains(WidgetState.disabled)
+                ? scheme.onSurface.withValues(alpha: 0.38)
+                : scheme.onSurface,
+          ),
+        ),
+      );
+
+  static MenuThemeData _desktopMenuTheme(ColorScheme scheme) => MenuThemeData(
+    style: MenuStyle(
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 4)),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: scheme.outlineVariant),
+        ),
+      ),
+    ),
+  );
+
+  static MenuButtonThemeData _desktopMenuButtonTheme() =>
+      const MenuButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: WidgetStatePropertyAll(Size(0, 30)),
+          padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+          textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 13)),
+        ),
+      );
 }
+
+/// Width of a desktop snackbar, which floats in the page's centre.
+const desktopSnackBarWidth = 420.0;

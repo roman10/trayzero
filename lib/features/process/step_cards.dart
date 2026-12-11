@@ -361,19 +361,18 @@ class StepDefer extends StatelessWidget {
     this.capturedStart,
     this.capturedDue,
     this.onUseCapturedStart,
-    this.onUseCapturedDue,
     super.key,
   });
   final VoidCallback onCalendar;
   final VoidCallback onSetDefer;
   final VoidCallback onSkip;
 
-  /// Start and due dates recognized at capture (ADR 0007), offered as
-  /// one-tap answers above the generic choices.
+  /// Dates the item arrived with (ADR 0007, calendar import). A start date
+  /// is a one-tap answer; a due date stays the deadline of "Available now"
+  /// (issue #16) and is where the Calendar picker opens.
   final DateTime? capturedStart;
   final DateTime? capturedDue;
   final VoidCallback? onUseCapturedStart;
-  final VoidCallback? onUseCapturedDue;
 
   @override
   Widget build(BuildContext context) {
@@ -386,14 +385,6 @@ class StepDefer extends StatelessWidget {
       children: [
         StepQuestion(l10n.deferQuestion),
         const SizedBox(height: 28),
-        if (due != null && onUseCapturedDue != null) ...[
-          FilledButton.tonalIcon(
-            icon: const Icon(Icons.event),
-            label: Text(l10n.deferUseDueDate(date(due))),
-            onPressed: onUseCapturedDue,
-          ),
-          const SizedBox(height: 8),
-        ],
         if (start != null && onUseCapturedStart != null) ...[
           FilledButton.tonalIcon(
             icon: const Icon(Icons.schedule_send_outlined),
@@ -404,7 +395,23 @@ class StepDefer extends StatelessWidget {
         ],
         FilledButton.icon(
           icon: const Icon(Icons.bolt),
-          label: Text(l10n.deferAsap),
+          label: due == null
+              ? Text(l10n.deferAsap)
+              : Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(l10n.deferAsap),
+                      Text(
+                        l10n.dueByDate(date(due)),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
           onPressed: onSkip,
         ),
         const SizedBox(height: 8),
@@ -456,8 +463,14 @@ class StepDetail extends StatelessWidget {
     this.onChangeCalendarDate,
     this.onChangeDefer,
     this.onClearDefer,
+    this.inline = false,
     super.key,
   });
+
+  /// Shown inside the desktop one-screen Clarify, under the outcome it
+  /// details: no "Add details" heading, and time, energy and priority sit
+  /// with context and project instead of under "More details".
+  final bool inline;
   final List<GtdContext> contexts;
   final List<Project> projects;
   final String? selectedContextId;
@@ -584,7 +597,11 @@ class StepDetail extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StepQuestion(l10n.processDetailsTitle),
+        if (!inline) StepQuestion(l10n.processDetailsTitle),
+        // A Calendar filing is defined by its date: put that card, with All
+        // day and Just show up, above the fold. Next actions keep Context
+        // first, since context is how they get done.
+        if (summary != null) whenCard,
         StepSection(
           label: l10n.contextSection,
           child: Wrap(
@@ -615,14 +632,13 @@ class StepDetail extends StatelessWidget {
           onCreate: onCreateProject,
           onPick: onPickProject,
         ),
-        const SizedBox(height: 8),
-        whenCard,
+        if (summary == null) ...[const SizedBox(height: 8), whenCard],
         MoreDetailsSection(
           fields: [
             DetailField(
               id: 'energy',
               label: l10n.energySection,
-              hasValue: energy != null,
+              hasValue: inline || energy != null,
               child: StepSection(
                 label: l10n.energySection,
                 child: Wrap(
@@ -641,7 +657,7 @@ class StepDetail extends StatelessWidget {
             DetailField(
               id: 'time',
               label: l10n.timeEstimateSection,
-              hasValue: timeEstimate != null,
+              hasValue: inline || timeEstimate != null,
               child: StepSection(
                 label: l10n.timeEstimateSection,
                 child: Wrap(
@@ -668,7 +684,7 @@ class StepDetail extends StatelessWidget {
               DetailField(
                 id: 'priority',
                 label: l10n.prioritySection,
-                hasValue: priority != null,
+                hasValue: inline || priority != null,
                 child: StepSection(
                   label: l10n.prioritySection,
                   child: selector,

@@ -2,17 +2,37 @@ import Cocoa
 import FlutterMacOS
 
 @main
-class AppDelegate: FlutterAppDelegate, NSWindowDelegate, NSMenuItemValidation {
+class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
   private static let helpURL = URL(string: "https://trayzero.app")!
 
-  /// Native → Flutter menu commands. MainFlutterWindow owns the handler for
-  /// this channel (setLabels); sending from here does not replace it.
+  /// Native → Flutter menu commands, for MainMenu.xib's items: Flutter's own
+  /// menu bar replaces them at its first frame. MainFlutterWindow owns the
+  /// handler for this channel; sending from here does not replace it.
   private var desktopCommands: FlutterMethodChannel?
-  /// Flutter → native: which commands Flutter would currently accept.
-  private var menuStateChannel: FlutterMethodChannel?
-  private var menuState: [String: Bool] = [:]
+  /// Set while a closed window leaves full screen, to hide it once it has.
+  private var hidesAfterFullScreen = false
+
+  /// With the menu-bar icon on (ADR 0024) the app outlives its window, so
+  /// the icon and the capture shortcut keep working.
+  private var keepsRunningWithoutWindow: Bool {
+    (mainFlutterWindow as? MainFlutterWindow)?.quickCapture?.showsInMenuBar ?? false
+  }
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    // A background launch for an AI assistant (ADR 0023) has no window to
+    // close, and AppKit counts its menu bar item as one: removing that item
+    // when the real window opens would quit the app. The window's own close
+    // button quits through windowShouldClose.
+    return !keepsRunningWithoutWindow && !AssistantHost.shared.isBackgroundLaunch
+  }
+
+  /// The Dock icon brings back a window hidden by closing it, and opening the
+  /// app again ends a background launch.
+  override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool)
+    -> Bool
+  {
+    if AssistantHost.shared.handleReopen() { return false }
+    if !flag { mainFlutterWindow?.makeKeyAndOrderFront(nil) }
     return true
   }
 
@@ -22,31 +42,37 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate, NSMenuItemValidation {
 
   override func awakeFromNib() {
     super.awakeFromNib()
+    AssistantHost.shared.prepareLaunch()
+    if AssistantHost.shared.isBackgroundLaunch {
+      // No Dock icon until the person opens the window.
+      NSApp.setActivationPolicy(.accessory)
+    }
     // FlutterAppDelegate handles some launch callbacks itself; observe launch
     // instead of overriding them.
     NotificationCenter.default.addObserver(
       self, selector: #selector(connectFlutterMenu(_:)),
       name: NSApplication.didFinishLaunchingNotification, object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(showHiddenWindow(_:)),
+      name: NSApplication.didBecomeActiveNotification, object: nil)
+  }
+
+  /// Switching to the app (⌘Tab, a notification, a link) brings back a window
+  /// hidden by closing it. The capture box never activates the app.
+  @objc private func showHiddenWindow(_ notification: Notification) {
+    (mainFlutterWindow as? MainFlutterWindow)?.showIfHidden()
   }
 
   @objc private func connectFlutterMenu(_ notification: Notification) {
+    AssistantHost.shared.didFinishLaunching()
+    // Waits for the window in a background launch (ADR 0026).
+    AppUpdater.shared.start()
     guard desktopCommands == nil, let window = mainFlutterWindow,
       let controller = window.contentViewController as? FlutterViewController
     else { return }
-    let messenger = controller.engine.binaryMessenger
     desktopCommands = FlutterMethodChannel(
-      name: "app.trayzero/desktop_commands", binaryMessenger: messenger)
-    let stateChannel = FlutterMethodChannel(
-      name: "app.trayzero/desktop_menu_state", binaryMessenger: messenger)
-    stateChannel.setMethodCallHandler { [weak self] call, result in
-      guard call.method == "setState", let state = call.arguments as? [String: Bool] else {
-        result(FlutterMethodNotImplemented)
-        return
-      }
-      self?.menuState = state
-      result(nil)
-    }
-    menuStateChannel = stateChannel
+      name: "app.trayzero/desktop_commands",
+      binaryMessenger: controller.engine.binaryMessenger)
     if window.delegate == nil {
       window.delegate = self
     }
@@ -55,9 +81,25 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate, NSMenuItemValidation {
   // The window is the whole app, so its close button quits. Route it through
   // terminate, which asks Flutter first (unsaved capture drafts, pending
   // editor saves) instead of closing the window before Flutter can object.
+  // With the menu-bar icon on, closing only hides the window: Flutter keeps
+  // running, with its drafts, for the capture box.
   func windowShouldClose(_ sender: NSWindow) -> Bool {
-    NSApp.terminate(nil)
+    if !keepsRunningWithoutWindow {
+      NSApp.terminate(nil)
+    } else if sender.styleMask.contains(.fullScreen) {
+      // Hidden in full screen it would leave an empty black Space behind.
+      hidesAfterFullScreen = true
+      sender.toggleFullScreen(nil)
+    } else {
+      sender.orderOut(nil)
+    }
     return false
+  }
+
+  func windowDidExitFullScreen(_ notification: Notification) {
+    guard hidesAfterFullScreen else { return }
+    hidesAfterFullScreen = false
+    (notification.object as? NSWindow)?.orderOut(nil)
   }
 
   // MARK: - Menu commands
@@ -104,17 +146,5 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate, NSMenuItemValidation {
 
   @IBAction func feedbackFromMenu(_ sender: Any?) {
     desktopCommands?.invokeMethod("feedback", arguments: nil)
-  }
-
-  func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-    switch menuItem.action {
-    case #selector(captureFromMenu(_:)), #selector(searchFromMenu(_:)),
-      #selector(settingsFromMenu(_:)), #selector(sectionFromMenu(_:)):
-      return menuState["commands"] ?? true
-    case #selector(backFromMenu(_:)):
-      return menuState["back"] ?? true
-    default:
-      return true
-    }
   }
 }

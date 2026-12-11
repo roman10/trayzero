@@ -1,0 +1,724 @@
+import 'dart:convert';
+
+import 'package:cleartray/data/db/database.dart';
+import 'package:cleartray/data/repositories/area_repository.dart';
+import 'package:cleartray/data/repositories/assistant_limits_repository.dart';
+import 'package:cleartray/data/repositories/context_repository.dart';
+import 'package:cleartray/data/repositories/item_repository.dart';
+import 'package:cleartray/data/repositories/project_repository.dart';
+import 'package:cleartray/data/repositories/project_section_repository.dart';
+import 'package:cleartray/data/repositories/tag_repository.dart';
+import 'package:cleartray/data/sync/capture_triggers.dart';
+import 'package:cleartray/data/sync/sync_space.dart';
+import 'package:cleartray/data/sync/synced_schema.dart';
+import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/domain/recurrence/recurrence_policy.dart';
+import 'package:cleartray/domain/recurrence/successor_id.dart';
+import 'package:cleartray/domain/sync/hlc.dart';
+import 'package:cleartray/domain/sync/sync_op.dart';
+import 'package:cleartray/domain/sync/sync_segment.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/assistant_fakes.dart';
+import '../../support/sync_sim.dart';
+
+void main() {
+  late SimSpace space;
+  setUp(() => space = SimSpace());
+  tearDown(() => space.close());
+
+  final day = DateTime(2026, 12, 6);
+  Item item(String id, String title, {String? contextId}) => Item(
+    id: id,
+    title: title,
+    status: ItemStatus.nextAction,
+    contextId: contextId,
+    createdAt: day,
+    updatedAt: day,
+  );
+  GtdContext context(String id, String name) =>
+      GtdContext(id: id, name: name, icon: 'label', color: 0xFF000000);
+
+  ItemRepository items(SimDevice d) => ItemRepository(d.db, d.clock);
+
+  Future<void> expectConverged() async {
+    final first = await space.devices.first.syncedContent();
+    for (final d in space.devices.skip(1)) {
+      expect(await d.syncedContent(), first, reason: '${d.name} differs');
+    }
+  }
+
+  /// Publishes a hand-made segment as device [device].
+  Future<void> publish(
+    String device,
+    int seq,
+    List<SyncOp> ops, {
+    Map<String, int> deps = const {},
+  }) async => (await SyncSpace.open(space.storage, space.key!)).publish(
+    SyncSegment(device: device, seq: seq, dependencies: deps, ops: ops),
+  );
+
+  group('capture', () {
+    test('records nothing until sync is turned on, then sends what the '
+        'device already holds', () async {
+      final a = await space.device('a', enable: false);
+      await items(a).upsert(item('i1', 'Before sync'));
+      expect(await a.db.select(a.db.syncOutbox).get(), isEmpty);
+
+      await space.enable(a);
+      final b = await space.device('b');
+      await space.settle();
+
+      expect((await items(b).getById('i1'))?.title, 'Before sync');
+    });
+
+    test('sends only changed columns and never device-local ones', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await items(a).upsert(item('i1', 'Call Bob'));
+      await space.settle();
+
+      await items(a).setCalendarEventId('i1', 'event-on-a');
+      await items(a).upsert(
+        (await items(a).getById('i1'))!.copyWith(title: 'Call Bob back'),
+      );
+      await a.sync();
+      final opened = await SyncSpace.open(space.storage, space.key!);
+      final segment = (await opened.segmentsAfter('a', 0)).last;
+      expect(segment.ops.single.kind, SyncOpKind.update);
+      expect(segment.ops.single.fields.keys, ['title']);
+
+      await b.sync();
+      final onB = (await items(b).getById('i1'))!;
+      expect(onB.title, 'Call Bob back');
+      expect(onB.calendarEventId, isNull);
+      final searchable = await b.db
+          .customSelect("SELECT search_text FROM items WHERE id = 'i1'")
+          .getSingle();
+      expect(searchable.read<String>('search_text'), contains('back'));
+    });
+  });
+
+  group('first drain', () {
+    test('goes out in segments of bounded size', () async {
+      final a = await space.device('a', enable: false, drainBatch: 10);
+      for (var i = 0; i < 25; i++) {
+        await items(a).upsert(item('i${i.toString().padLeft(2, '0')}', 'T$i'));
+      }
+      await space.enable(a);
+      final b = await space.device('b');
+      await space.settle();
+
+      final opened = await SyncSpace.open(space.storage, space.key!);
+      final segments = await opened.segmentsAfter('a', 0);
+      expect(segments.map((s) => s.ops.length), [10, 10, 5]);
+      expect(await a.store.unpublished(), isEmpty);
+      expect(await items(b).allActive(), hasLength(25));
+      await expectConverged();
+    });
+
+    test('a row changed across batches still converges', () async {
+      final a = await space.device('a', drainBatch: 2);
+      final b = await space.device('b');
+      for (var i = 0; i < 5; i++) {
+        await items(a).upsert(item('i$i', 'T$i'));
+      }
+      // Edit a row whose insert is in an earlier batch of the same drain.
+      await items(
+        a,
+      ).upsert((await items(a).getById('i0'))!.copyWith(title: 'Edited'));
+      await space.settle();
+
+      expect((await items(b).getById('i0'))!.title, 'Edited');
+      await expectConverged();
+    });
+
+    test('changes that cancel out do not stall the drain', () async {
+      final a = await space.device('a', drainBatch: 1);
+      await items(a).upsert(item('gone', 'Never sent'));
+      await items(a).delete('gone');
+      await items(a).upsert(item('kept', 'Sent'));
+      final b = await space.device('b');
+      await space.settle();
+
+      expect(await items(b).getById('gone'), isNull);
+      expect((await items(b).getById('kept'))!.title, 'Sent');
+    });
+  });
+
+  group('merge', () {
+    test('edits to different fields of one item both survive', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await items(a).upsert(item('i1', 'Plan trip'));
+      await ContextRepository(a.db).upsert(context('c1', '@home'));
+      await space.settle();
+
+      await items(a).upsert(
+        (await items(a).getById('i1'))!.copyWith(title: 'Plan Lisbon trip'),
+      );
+      await items(
+        b,
+      ).upsert((await items(b).getById('i1'))!.copyWith(contextId: 'c1'));
+      await space.settle();
+
+      final merged = (await items(b).getById('i1'))!;
+      expect(merged.title, 'Plan Lisbon trip');
+      expect(merged.contextId, 'c1');
+      await expectConverged();
+    });
+
+    test('a manual Today order reaches other devices and merges with a '
+        'star made there', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      for (final id in ['i1', 'i2', 'i3']) {
+        await items(a).upsert(item(id, id));
+      }
+      await items(a).setFocusedAt({
+        'i1': day,
+        'i2': day.add(const Duration(minutes: 1)),
+      });
+      await space.settle();
+
+      await items(a).setFocusRanks(['i2', 'i1']);
+      await items(b).setFocusedAt({
+        'i3': day.add(const Duration(minutes: 2)),
+      }, resetRank: true);
+      await space.settle();
+
+      for (final d in [a, b]) {
+        expect(
+          [for (final i in await items(d).getFocused(since: day)) i.id],
+          ['i2', 'i1', 'i3'],
+          reason: d.name,
+        );
+      }
+      await expectConverged();
+    });
+
+    test('the later edit of one field wins on every device', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await items(a).upsert(item('i1', 'Draft'));
+      await space.settle();
+
+      await items(b).upsert(
+        (await items(b).getById('i1'))!.copyWith(title: 'From b, earlier'),
+      );
+      a.clock.advance(const Duration(minutes: 1));
+      await items(a).upsert(
+        (await items(a).getById('i1'))!.copyWith(title: 'From a, later'),
+      );
+      await b.sync();
+      await space.settle();
+
+      expect((await items(b).getById('i1'))!.title, 'From a, later');
+      await expectConverged();
+    });
+
+    test('a delete wins over a concurrent edit', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await items(a).upsert(item('i1', 'Old idea'));
+      await space.settle();
+
+      await items(a).delete('i1');
+      b.clock.advance(const Duration(minutes: 5));
+      await items(
+        b,
+      ).upsert((await items(b).getById('i1'))!.copyWith(title: 'Edited later'));
+      await space.settle();
+
+      expect(await items(a).getById('i1'), isNull);
+      expect(await items(b).getById('i1'), isNull);
+      await expectConverged();
+    });
+
+    test('inserting a deleted row again brings it back everywhere', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      final original = item('i1', 'Undo me');
+      await items(a).upsert(original);
+      await space.settle();
+      await items(a).delete('i1');
+      await space.settle();
+      expect(await items(b).getById('i1'), isNull);
+
+      a.clock.advance(const Duration(seconds: 1));
+      await items(a).upsert(original);
+      await space.settle();
+
+      expect((await items(b).getById('i1'))?.title, 'Undo me');
+      await expectConverged();
+    });
+
+    test('a field merge that breaks an Item invariant is repaired the same '
+        'way everywhere', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await items(a).upsert(item('i1', 'Focus me'));
+      await space.settle();
+
+      await items(a).setFocusedAt({'i1': a.clock.now()});
+      await items(b).upsert(
+        (await items(b).getById('i1'))!.copyWith(status: ItemStatus.someday),
+      );
+      await space.settle();
+
+      final merged = (await items(a).getById('i1'))!;
+      expect(merged.status, ItemStatus.someday);
+      expect(merged.focusedAt, isNull, reason: 'Someday cannot hold focus');
+      await expectConverged();
+    });
+
+    test(
+      'two devices completing one repeating item make one successor',
+      () async {
+        final a = await space.device('a');
+        final b = await space.device('b');
+        await items(a).upsert(
+          item(
+            'rec',
+            'Water plants',
+          ).copyWith(recurrence: Recurrence.weekly, deferUntil: day),
+        );
+        await space.settle();
+
+        for (final d in [a, b]) {
+          await items(d).completeWithSuccessor(
+            'rec',
+            d.clock.now(),
+            (current) => nextRecurrenceOf(
+              current,
+              completedAt: d.clock.now(),
+              newId: recurrenceSuccessorId(current.id),
+            ),
+          );
+        }
+        await space.settle();
+
+        final open = await items(b).allActive();
+        expect(open.map((i) => i.id), [recurrenceSuccessorId('rec')]);
+        await expectConverged();
+      },
+    );
+  });
+
+  group('references', () {
+    test('an item added to a project another device deleted leaves the '
+        'project and its section', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await ProjectRepository(a.db).upsert(
+        Project(
+          id: 'p1',
+          title: 'Move house',
+          status: ProjectStatus.active,
+          createdAt: day,
+          updatedAt: day,
+        ),
+      );
+      await ProjectSectionRepository(a.db).create('p1', 'Packing', id: 's1');
+      await space.settle();
+
+      await ProjectRepository(a.db).delete('p1');
+      await items(b).upsert(
+        item('i1', 'Buy boxes').copyWith(projectId: 'p1', sectionId: 's1'),
+      );
+      await space.settle();
+
+      for (final d in space.devices) {
+        final onDevice = (await items(d).getById('i1'))!;
+        expect(onDevice.projectId, isNull);
+        expect(onDevice.sectionId, isNull);
+      }
+      await expectConverged();
+    });
+
+    test('an item moved to another project on one device and into a '
+        'section of its old project on another keeps no section', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      for (final id in ['p1', 'p2']) {
+        await ProjectRepository(a.db).upsert(
+          Project(
+            id: id,
+            title: id,
+            status: ProjectStatus.active,
+            createdAt: day,
+            updatedAt: day,
+          ),
+        );
+      }
+      await ProjectSectionRepository(a.db).create('p1', 'Packing', id: 's1');
+      await items(a).upsert(item('i1', 'Buy boxes').copyWith(projectId: 'p1'));
+      await space.settle();
+
+      await items(
+        a,
+      ).saveEdit((await items(a).getById('i1'))!.copyWith(projectId: 'p2'));
+      await items(
+        b,
+      ).saveEdit((await items(b).getById('i1'))!.copyWith(sectionId: 's1'));
+      await space.settle();
+
+      for (final d in space.devices) {
+        final onDevice = (await items(d).getById('i1'))!;
+        expect(onDevice.projectId, 'p2', reason: d.name);
+        expect(onDevice.sectionId, isNull, reason: d.name);
+      }
+      await expectConverged();
+    });
+
+    test('contexts created twice offline merge into the lowest id, also for '
+        'items that still name the merged-away one', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await ContextRepository(b.db).upsert(context('ctx-b', '@home'));
+      await items(b).upsert(item('y', 'Tidy', contextId: 'ctx-b'));
+      await b.sync();
+
+      await ContextRepository(a.db).upsert(context('ctx-a', '@home'));
+      await a.sync(); // merges ctx-b into ctx-a
+
+      // b has not seen the merge yet.
+      await items(b).upsert(item('z', 'Vacuum', contextId: 'ctx-b'));
+      await space.settle();
+
+      for (final d in space.devices) {
+        final contexts = await ContextRepository(d.db).all();
+        expect(contexts.map((c) => c.id), ['ctx-a'], reason: d.name);
+        expect((await items(d).getById('y'))!.contextId, 'ctx-a');
+        expect((await items(d).getById('z'))!.contextId, 'ctx-a');
+      }
+      await expectConverged();
+    });
+
+    test('tags created twice offline merge and keep every link', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await items(a).upsert(item('y', 'Post office'));
+      await items(a).upsert(item('z', 'Bank'));
+      await space.settle();
+
+      await TagRepository(b.db).upsert(
+        const Tag(id: 't-b', name: 'Errands'),
+        createdAt: day,
+      );
+      await TagRepository(b.db).replaceItemTags({
+        'y': ['t-b'],
+      });
+      await b.sync();
+      await TagRepository(a.db).upsert(
+        const Tag(id: 't-a', name: 'errands'),
+        createdAt: day,
+      );
+      await a.sync(); // merges t-b into t-a
+      await TagRepository(b.db).replaceItemTags({
+        'z': ['t-b'],
+      });
+      await space.settle();
+
+      for (final d in space.devices) {
+        expect((await TagRepository(d.db).all()).map((t) => t.id), ['t-a']);
+        expect(await TagRepository(d.db).allItemTagIds(), {
+          'y': ['t-a'],
+          'z': ['t-a'],
+        }, reason: d.name);
+      }
+      await expectConverged();
+    });
+  });
+
+  group('links moved by a merge', () {
+    test('removing one reaches devices that hold it under the old key', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await items(a).upsert(item('y', 'Post office'));
+      await space.settle();
+      await TagRepository(b.db).upsert(
+        const Tag(id: 't-b', name: 'Errands'),
+        createdAt: day,
+      );
+      await TagRepository(b.db).replaceItemTags({
+        'y': ['t-b'],
+      });
+      await b.sync();
+      await TagRepository(a.db).upsert(
+        const Tag(id: 't-a', name: 'errands'),
+        createdAt: day,
+      );
+      await space.settle(); // t-b merges into t-a; the link moves with it
+
+      // The link now sits under t-a on both, but was sent under t-b. Remove
+      // it on a, then on b.
+      await TagRepository(a.db).replaceItemTags({'y': <String>[]});
+      await space.settle();
+      for (final d in space.devices) {
+        expect(await TagRepository(d.db).allItemTagIds(), isEmpty, reason: d.name);
+      }
+      await TagRepository(b.db).replaceItemTags({
+        'y': ['t-a'],
+      });
+      await space.settle();
+      await TagRepository(b.db).replaceItemTags({'y': <String>[]});
+      await space.settle();
+      for (final d in space.devices) {
+        expect(await TagRepository(d.db).allItemTagIds(), isEmpty, reason: d.name);
+      }
+      await expectConverged();
+    });
+  });
+
+  group('delivery', () {
+    test('a segment waits for the segments it depends on', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      final c = await space.device('c');
+      await items(a).upsert(item('i1', 'From a'));
+      await a.sync();
+      await b.sync();
+      await items(
+        b,
+      ).upsert((await items(b).getById('i1'))!.copyWith(title: 'Edited on b'));
+      await b.sync();
+
+      // c sees b's edit before a's insert has reached it.
+      final hidden = Map.of(space.storage.files)
+        ..removeWhere((path, _) => !path.startsWith('devices/a/'));
+      space.storage.files.removeWhere((path, _) => hidden.containsKey(path));
+      await c.sync();
+      expect(await items(c).getById('i1'), isNull);
+      expect(await c.db.select(c.db.syncParked).get(), isEmpty);
+
+      space.storage.files.addAll(hidden);
+      await c.sync();
+      expect((await items(c).getById('i1'))!.title, 'Edited on b');
+    });
+
+    test('changes this version cannot store are parked, not lost', () async {
+      final b = await space.device('b');
+      final stamp = Hlc(DateTime(2026, 12, 6).millisecondsSinceEpoch, 0, 'z');
+      await publish('z', 1, [
+        SyncOp(
+          table: 'items',
+          rowId: 'i1',
+          hlc: stamp,
+          kind: SyncOpKind.insert,
+          fields: {
+            'id': 'i1',
+            'title': 'From the future',
+            'status': 'delegated', // a status this version does not know
+            'created_at': 1,
+            'updated_at': 1,
+            'future_column': 'x',
+          },
+        ),
+        SyncOp(
+          table: 'future_table',
+          rowId: 'f1',
+          hlc: Hlc(stamp.millis, 1, 'z'),
+          kind: SyncOpKind.insert,
+          fields: {'id': 'f1'},
+        ),
+      ]);
+      await b.sync();
+
+      expect((await items(b).getById('i1'))!.title, 'From the future');
+      final parked = [
+        for (final r in await b.db.select(b.db.syncParked).get())
+          SyncOp.fromJson(jsonDecode(r.payload)),
+      ];
+      expect(
+        parked.map((op) => '${op.table}: ${(op.fields.keys.toList()..sort())}'),
+        unorderedEquals([
+          'items: [future_column, status]',
+          'future_table: [id]',
+        ]),
+      );
+
+      // Parked changes are kept across later syncs.
+      await b.sync();
+      expect(await b.db.select(b.db.syncParked).get(), hasLength(2));
+    });
+
+    test('a parked field applies once this version can store it', () async {
+      final b = await space.device('b');
+      await items(b).upsert(item('i1', 'Old title'));
+      await b.sync();
+      final stamp = Hlc(DateTime(2027).millisecondsSinceEpoch, 0, 'z');
+      // As if parked by an older app version that did not know `title`.
+      await b.db
+          .into(b.db.syncParked)
+          .insert(
+            SyncParkedCompanion.insert(
+              payload: jsonEncode(
+                SyncOp(
+                  table: 'items',
+                  rowId: 'i1',
+                  hlc: stamp,
+                  kind: SyncOpKind.update,
+                  fields: {'title': 'New title'},
+                ).toJson(),
+              ),
+            ),
+          );
+      await b.sync();
+
+      expect((await items(b).getById('i1'))!.title, 'New title');
+      expect(await b.db.select(b.db.syncParked).get(), isEmpty);
+    });
+
+    test('an update for a row not yet received waits for its insert', () async {
+      final b = await space.device('b');
+      final t = DateTime(2026, 12, 6).millisecondsSinceEpoch;
+      await publish('z', 1, [
+        SyncOp(
+          table: 'items',
+          rowId: 'i1',
+          hlc: Hlc(t, 5, 'z'),
+          kind: SyncOpKind.update,
+          fields: {'title': 'Renamed'},
+        ),
+      ]);
+      await b.sync();
+      expect(await b.db.select(b.db.syncParked).get(), hasLength(1));
+
+      await publish('y', 1, [
+        SyncOp(
+          table: 'items',
+          rowId: 'i1',
+          hlc: Hlc(t, 1, 'y'),
+          kind: SyncOpKind.insert,
+          fields: {
+            'id': 'i1',
+            'title': 'Original',
+            'created_at': 1,
+            'updated_at': 1,
+          },
+        ),
+      ]);
+      await b.sync();
+
+      expect((await items(b).getById('i1'))!.title, 'Renamed');
+      expect(await b.db.select(b.db.syncParked).get(), isEmpty);
+    });
+
+    test('reports which rows remote changes wrote and removed', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await items(a).upsert(item('i1', 'One'));
+      await items(a).upsert(item('i2', 'Two'));
+      await a.sync();
+      expect((await b.sync())!.changes.written['items'], {'i1', 'i2'});
+
+      await items(a).delete('i2');
+      await a.sync();
+      final result = (await b.sync())!;
+      expect(result.changes.removed['items'], {'i2'});
+    });
+  });
+
+  test('capture triggers skip device-local columns and are reinstalled '
+      'when they differ from the schema', () async {
+    final a = await space.device('a');
+    Future<Map<String, String>> triggers() async => {
+      for (final r
+          in await a.db
+              .customSelect(
+                "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' "
+                "AND name LIKE 'sync_capture_%'",
+              )
+              .get())
+        r.read<String>('name'): r.read<String>('sql'),
+    };
+    final installed = await triggers();
+    expect(installed.keys, contains('sync_capture_items_update'));
+    expect(
+      installed.values.where((sql) => sql.contains('calendar_event_id')),
+      isEmpty,
+    );
+
+    await a.db.customStatement('DROP TRIGGER sync_capture_items_update');
+    await installCaptureTriggers(a.db);
+    expect(await triggers(), installed);
+  });
+
+  test('every foreign key between synced tables is declared as a sync '
+      'reference with the same action', () async {
+    final a = await space.device('a');
+    final schema = SyncSchema.of(a.db);
+    for (final table in schema.tables.values) {
+      final keys = await a.db
+          .customSelect('PRAGMA foreign_key_list("${table.name}")')
+          .get();
+      for (final fk in keys) {
+        final column = fk.read<String>('from');
+        final declared = table.references.where(
+          (r) => r.column == column && r.parent == fk.read<String>('table'),
+        );
+        expect(declared, hasLength(1), reason: '${table.name}.$column');
+        expect(
+          declared.single.onMissing,
+          fk.read<String>('on_delete') == 'CASCADE'
+              ? OnMissingParent.delete
+              : OnMissingParent.setNull,
+          reason: '${table.name}.$column',
+        );
+      }
+    }
+  });
+
+  test('an Area hidden from assistants on one device stays hidden there when '
+      'another renames and deletes it (ADR 0023 §6)', () async {
+    final a = await space.device('a');
+    final b = await space.device('b');
+    const health = Area(id: 'h', name: 'Health');
+    await AreaRepository(a.db).upsert(health);
+    await items(a).upsert(item('i', 'Secret').copyWith(areaId: 'h'));
+    final limits = AssistantLimitsRepository(a.db);
+    await limits.hide(health);
+    await space.settle();
+    expect(
+      (await AssistantLimitsRepository(b.db).get()).hiddenAreas,
+      isEmpty,
+    );
+    Future<bool> seen() => assistantLibraryFor(a.db, a.clock).read(
+      (sight) async => await sight.item('i') != null,
+    );
+
+    await AreaRepository(b.db).upsert(const Area(id: 'h', name: 'Body'));
+    await space.settle();
+    expect((await limits.get()).hiddenAreas.single.name, 'Body');
+    expect(await seen(), isFalse);
+    await AreaRepository(b.db).delete('h');
+    await space.settle();
+    expect((await items(a).getById('i'))!.areaId, isNull);
+    expect(await seen(), isFalse);
+  });
+
+  test('who added an Item or Project syncs; assistant grants, limits and '
+      'activity stay on the device (ADR 0023)', () async {
+    final a = await space.device('a');
+    final schema = SyncSchema.of(a.db);
+    expect(schema['items']!.syncedColumns, contains('added_by'));
+    expect(schema['projects']!.syncedColumns, contains('added_by'));
+    for (final table in [
+      'assistant_clients',
+      'assistant_hidden_areas',
+      'assistant_settings',
+      'assistant_activity',
+      'assistant_undo_steps',
+    ]) {
+      expect(schema[table], isNull, reason: table);
+      final triggers = await a.db
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+            "AND tbl_name = '$table'",
+          )
+          .get();
+      expect(triggers, isEmpty, reason: table);
+    }
+  });
+}

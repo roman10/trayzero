@@ -113,6 +113,57 @@ void main() {
     });
   }
 
+  testWidgets('desktop toasts are compact and keep Undo', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await items.upsert(anItem(id: 'a'));
+    await pumpApp(
+      tester,
+      const AppShell(location: '/inbox', child: _DeleteHost()),
+      env: env,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    final toast = find
+        .descendant(
+          of: find.byType(SnackBar),
+          matching: find.byType(Material),
+        )
+        .first;
+    final rect = tester.getRect(toast);
+    expect(rect.width, lessThanOrEqualTo(420));
+    // Centred in the page beside the sidebar.
+    expect(rect.center.dx, closeTo((232 + 1280) / 2, 1));
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect((await items.getById('a'))!.status, ItemStatus.inbox);
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
+  testWidgets('phone toasts keep their full width', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(375, 667));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await items.upsert(anItem(id: 'a'));
+    await pumpApp(
+      tester,
+      const AppShell(location: '/inbox', child: _DeleteHost()),
+      env: env,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    final toast = find
+        .descendant(
+          of: find.byType(SnackBar),
+          matching: find.byType(Material),
+        )
+        .first;
+    expect(tester.getRect(toast).width, greaterThan(330));
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('Inbox completion toast leaves Capture immediately tappable', (
     tester,
   ) async {

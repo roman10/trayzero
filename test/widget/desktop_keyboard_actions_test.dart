@@ -122,7 +122,8 @@ void main() {
       await pumpCard(tester);
       await tester.tap(find.byIcon(Icons.more_horiz));
       await tester.pumpAndSettle();
-      expect(find.text(_mac ? '⌘↩' : 'Ctrl+Enter'), findsOneWidget);
+      // ⏎, not ↩, which macOS draws from the emoji font.
+      expect(find.text(_mac ? '⌘⏎' : 'Ctrl+Enter'), findsOneWidget);
       expect(find.text(_mac ? '⌘⌫' : 'Ctrl+Del'), findsOneWidget);
 
       await tester.tap(find.text('Trash'));

@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
+import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
 import '../common/fab_clearance.dart';
+import '../shell/desktop_toolbar.dart' show DesktopShellScope, ShellAppBar;
 import 'loose_action_choices.dart';
 import 'project_picker.dart';
 
@@ -60,10 +62,20 @@ class _OrganizeActionsScreenState extends ConsumerState<OrganizeActionsScreen> {
       _selected.retainAll(loose.map((item) => item.id).toSet());
     }
 
+    // Beside the desktop sidebar: dense rows, and filing is in the page's
+    // bar rather than a button floating over the list.
+    final desktop = isDesktop && DesktopShellScope.isActive(context);
+    final canAssign = loose.isNotEmpty && _selected.isNotEmpty;
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.organizeActionsTitle),
         actions: [
+          if (desktop && canAssign)
+            TextButton.icon(
+              onPressed: () => _assign(loose),
+              icon: const Icon(Icons.drive_file_move_outlined, size: 18),
+              label: Text(l10n.assignToProject(_selected.length)),
+            ),
           if (loose.isNotEmpty)
             TextButton(
               onPressed: () => setState(() {
@@ -82,7 +94,7 @@ class _OrganizeActionsScreenState extends ConsumerState<OrganizeActionsScreen> {
               ),
             ),
         ],
-      ),
+      ).inShell(context),
       body: result.when(
         error: (error, stack) => ErrorView(
           error: error,
@@ -103,8 +115,16 @@ class _OrganizeActionsScreenState extends ConsumerState<OrganizeActionsScreen> {
                   final a = loose[i];
                   final sel = _selected.contains(a.id);
                   return CheckboxListTile(
+                    dense: desktop,
+                    minTileHeight: desktop ? 34 : null,
+                    controlAffinity: desktop
+                        ? ListTileControlAffinity.leading
+                        : ListTileControlAffinity.platform,
                     value: sel,
-                    title: Text(choices[i].label),
+                    title: Text(
+                      choices[i].label,
+                      style: desktop ? const TextStyle(fontSize: 13.5) : null,
+                    ),
                     subtitle: (a.notes != null && a.notes!.isNotEmpty)
                         ? Text(
                             a.notes!,
@@ -123,7 +143,7 @@ class _OrganizeActionsScreenState extends ConsumerState<OrganizeActionsScreen> {
                 },
               ),
       ),
-      floatingActionButton: loose.isEmpty || _selected.isEmpty
+      floatingActionButton: desktop || !canAssign
           ? null
           : AdaptiveExtendedFab(
               onPressed: () => _assign(loose),

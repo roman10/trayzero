@@ -38,6 +38,8 @@ class Item {
     this.recurrenceMonthlyWeekday,
     this.calendarEventId,
     this.focusedAt,
+    this.focusRank,
+    this.addedBy,
   });
 
   final String id;
@@ -135,6 +137,17 @@ class Item {
   /// `domain/today_focus.dart`). Null = not focused.
   final DateTime? focusedAt;
 
+  /// The user's manual place in Today (ADR 0021), lowest first. Only means
+  /// something while [focusedAt] is set; Items without one follow the ranked
+  /// ones in the order they were starred.
+  final int? focusRank;
+
+  /// The AI assistant that captured this Item, by client name ("Claude
+  /// Code"), or null when the person added it (ADR 0023 §7). Shown while the
+  /// Item is in the Inbox; kept after Clarify as a record of where it came
+  /// from.
+  final String? addedBy;
+
   Item copyWith({
     String? title,
     String? notes,
@@ -186,6 +199,9 @@ class Item {
     bool clearCalendarEventId = false,
     DateTime? focusedAt,
     bool clearFocusedAt = false,
+    int? focusRank,
+    bool clearFocusRank = false,
+    String? addedBy,
   }) {
     return Item(
       id: id,
@@ -240,6 +256,8 @@ class Item {
           ? null
           : (calendarEventId ?? this.calendarEventId),
       focusedAt: clearFocusedAt ? null : (focusedAt ?? this.focusedAt),
+      focusRank: clearFocusRank ? null : (focusRank ?? this.focusRank),
+      addedBy: addedBy ?? this.addedBy,
     );
   }
 }

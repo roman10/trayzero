@@ -1,5 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/secret_store.dart';
+import '../core/sync_location.dart';
+import 'keystore_secret_store.dart';
 import '../core/microsoft_todo_gateway.dart';
 import 'microsoft_todo_auth.dart';
 import 'microsoft_todo_graph_gateway.dart';
@@ -34,6 +38,12 @@ import 'local_notification_scheduler.dart';
 import 'permission_handler_system_settings.dart';
 import 'uuid_id_generator.dart';
 import 'speech_to_text_dictation.dart';
+import 'sync/device_sync_locations.dart';
+import 'sync/lan_sync_locations.dart';
+import '../core/app_updates.dart';
+import 'updates/appcast_update_feed.dart';
+import 'updates/installed_app.dart';
+import 'updates/method_channel_native_updater.dart';
 
 /// The default overrides applied at app startup. Tests pass in a different
 /// list (FakeClock, FixedIdGenerator, fake scheduler / bridge) and skip
@@ -65,6 +75,30 @@ List<Override> defaultInfrastructureOverrides() => [
         ? const DisabledNotificationScheduler()
         : LocalNotificationScheduler(),
   ),
+  secretStoreProvider.overrideWithValue(const KeystoreSecretStore()),
+  lanSyncLocationsProvider.overrideWith((ref) {
+    final locations = LanSyncLocations(
+      folders: isDesktop
+          ? const DesktopSyncLocations()
+          : const MobileSyncLocations(DeviceFolderBackup()),
+      secrets: ref.watch(secretStoreProvider),
+    );
+    ref.onDispose(locations.dispose);
+    return locations;
+  }),
+  syncLocationsProvider.overrideWith(
+    (ref) => ref.watch(lanSyncLocationsProvider),
+  ),
+  if (isDesktop) ...[
+    // Desktop update checks: Sparkle on macOS, the appcast elsewhere.
+    installedAppProvider.overrideWithValue(readInstalledApp),
+    if (defaultTargetPlatform == TargetPlatform.macOS)
+      nativeUpdaterProvider.overrideWithValue(
+        const MethodChannelNativeUpdater(),
+      )
+    else
+      updateFeedProvider.overrideWithValue(AppcastUpdateFeed()),
+  ],
   if (!isDesktop) ...[
     folderBackupFilesProvider.overrideWithValue(const DeviceFolderBackup()),
     appReviewPrompterProvider.overrideWithValue(const InAppReviewPrompter()),

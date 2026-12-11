@@ -80,14 +80,16 @@ internal object TodayWidgetPage {
         val restored = "status = 'done' AND completed_at >= $start AND completed_at < $end AND id IN ($restoring)"
         // Read totals and rows at the same database version. Include tracked
         // open rows so project() can reconcile taps Flutter has already saved.
-        val focusOrder = "focused_at, created_at, tie"
+        // Today order (ADR 0021): the user's manual places first, then the
+        // rest as starred, matching ItemRepository.watchFocused.
+        val focusOrder = "focus_rank IS NULL, focus_rank, focused_at, created_at, tie"
         val order = if (priorityFirst) "priority_rank, $focusOrder" else focusOrder
         val rank = if (priorityFirst) {
             "CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END"
         } else "0"
         val query = """
             WITH open AS (
-                SELECT id, title, focused_at, created_at, completed_at, rowid AS tie, $rank AS priority_rank FROM items
+                SELECT id, title, focus_rank, focused_at, created_at, completed_at, rowid AS tie, $rank AS priority_rank FROM items
                 WHERE focused_at >= $start AND focused_at < $end
                   AND ((status IN ('nextAction', 'waiting', 'calendar') AND completed_at IS NULL) OR ($restored))
             ), page AS (
