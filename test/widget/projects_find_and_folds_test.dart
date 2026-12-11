@@ -175,6 +175,28 @@ void main() {
       });
     }
 
+    testWidgets('at accessibility text sizes the count goes under a '
+        'two-line title', (tester) async {
+      await project('stalled', 'Organise the spring volunteer weekend');
+      await pumpApp(
+        tester,
+        const ProjectsScreen(),
+        env: env,
+        textScaler: const TextScaler.linear(3.1),
+      );
+      await tester.pumpAndSettle();
+      final title = find.textContaining('Organise the spring');
+      final note = find.text('No next action');
+      expect(tester.widget<Text>(title).maxLines, 2);
+      // Under the title, at its start, rather than squeezed beside it.
+      expect(
+        tester.getTopLeft(note).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(title).dy),
+      );
+      expect(tester.getTopLeft(note).dx, tester.getTopLeft(title).dx);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('history sections fold, and the choice outlives the page', (
       tester,
     ) async {

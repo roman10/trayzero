@@ -140,6 +140,12 @@ class WindowsDesktop:
         self.set_enabled(False)
 
 
+def assert_exit_ok(process, timeout=10):
+    """A failure says how the app ended: a negative code is the signal."""
+    code = process.wait(timeout=timeout)
+    assert code == 0, f"Trayzero exited with {code}"
+
+
 class Client:
     """An MCP client: starts the helper and speaks JSON lines with it."""
 
@@ -412,7 +418,7 @@ class Suite:
         time.sleep(IDLE_QUIT + 3)
         assert app.poll() is None and self.d.visible_window()
         self.d.close_window()
-        assert app.wait(timeout=10) == 0
+        assert_exit_ok(app)
 
     def check_open_app_answers(self):
         app = self.start_app()
@@ -425,7 +431,7 @@ class Suite:
         assert len(self.app_pids()) == 1
         # Quitting closes the connection, and the helper ends.
         self.d.close_window()
-        assert app.wait(timeout=10) == 0
+        assert_exit_ok(app)
         assert client.process.wait(timeout=10) == 0
 
     def check_open_with_assistants_off(self):
@@ -435,7 +441,7 @@ class Suite:
         reply = Client(self.d).initialize()
         assert "turned off in Trayzero" in reply["error"]["message"], reply
         self.d.close_window()
-        assert app.wait(timeout=10) == 0
+        assert_exit_ok(app)
         self.d.set_enabled(True)
 
     # ---------- Linux only ----------
@@ -485,7 +491,7 @@ class Suite:
         wait_for("the window", self.d.visible_window)
         assert len(self.app_pids()) == 1
         self.d.close_window()
-        assert app.wait(timeout=10) == 0
+        assert_exit_ok(app)
 
     def check_linux_bare_environment(self):
         """Some clients pass on HOME and PATH only."""

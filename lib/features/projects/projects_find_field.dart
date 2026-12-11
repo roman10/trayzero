@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/page_find_field.dart';
 
@@ -43,10 +44,15 @@ class ProjectsFindField extends StatefulWidget {
   State<ProjectsFindField> createState() => _ProjectsFindFieldState();
 }
 
-class _ProjectsFindFieldState extends State<ProjectsFindField> {
+class _ProjectsFindFieldState extends State<ProjectsFindField>
+    with WidgetsBindingObserver {
+  /// Whether the on-screen keyboard was up at the last metrics change.
+  bool _keyboardUp = false;
+
   @override
   void initState() {
     super.initState();
+    if (!isDesktop) WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_changed);
     if (widget.findShortcut) registerPageFindField(widget.focusNode);
   }
@@ -65,8 +71,24 @@ class _ProjectsFindFieldState extends State<ProjectsFindField> {
     }
   }
 
+  /// On a phone, hiding the keyboard (Back on Android, the keyboard's own
+  /// dismiss key) leaves the field focused, and a menu or page that closes
+  /// later hands focus back to it, raising the keyboard again unasked. So
+  /// the field lets go of focus when the keyboard goes away.
+  @override
+  void didChangeMetrics() {
+    final view = View.maybeOf(context);
+    if (view == null) return;
+    final up = view.viewInsets.bottom > 0;
+    if (_keyboardUp && !up && widget.focusNode.hasFocus) {
+      widget.focusNode.unfocus();
+    }
+    _keyboardUp = up;
+  }
+
   @override
   void dispose() {
+    if (!isDesktop) WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_changed);
     if (widget.findShortcut) unregisterPageFindField(widget.focusNode);
     super.dispose();

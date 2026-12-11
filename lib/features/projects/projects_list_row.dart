@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +14,14 @@ import 'project_table_controller.dart';
 
 /// Least height of a phone project row: one line, and a full tap target.
 const projectListRowHeight = 48.0;
+
+/// From this text scale up (iOS accessibility sizes, Android's largest),
+/// a phone project row puts its count under a two-line title rather than
+/// beside a one-line one.
+const projectListStackedTextScale = 1.6;
+
+/// Side of the project mark that leads a row.
+const _markSize = 10.0;
 
 /// Open next actions in a project's items. Waiting, someday, reference and
 /// calendar items are not actions the user can do now, so they are excluded
@@ -129,8 +139,8 @@ class ProjectListRow extends ConsumerWidget {
     // A project with no next action is drawn as an outline: a place still
     // to be filled.
     final mark = Container(
-      width: 10,
-      height: 10,
+      width: _markSize,
+      height: _markSize,
       decoration: BoxDecoration(
         color: stalled
             ? null
@@ -140,6 +150,31 @@ class ProjectListRow extends ConsumerWidget {
         border: stalled ? Border.all(color: scheme.error, width: 1.5) : null,
         borderRadius: BorderRadius.circular(3),
       ),
+    );
+
+    final titleStyle = textTheme.bodyLarge?.copyWith(
+      fontSize: 15,
+      fontWeight: FontWeight.w500,
+      color: selected
+          ? scheme.onSecondaryContainer
+          : active
+          ? null
+          : scheme.onSurfaceVariant,
+    );
+    Widget titleText({required int maxLines}) => Text(
+      title,
+      key: titleKey,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: titleStyle,
+    );
+    // At accessibility text sizes one line cannot hold a title beside its
+    // count: the title gets two lines of its own, the count goes under it.
+    final scaler = MediaQuery.textScalerOf(context);
+    final stacked = scaler.scale(15) / 15 >= projectListStackedTextScale;
+    final markTop = math.max(
+      0.0,
+      (scaler.scale(15) * (titleStyle?.height ?? 1.4) - _markSize) / 2,
     );
 
     return Semantics(
@@ -155,47 +190,59 @@ class ProjectListRow extends ConsumerWidget {
             constraints: const BoxConstraints(minHeight: projectListRowHeight),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: LayoutBuilder(
-                builder: (context, constraints) => Row(
-                  children: [
-                    ExcludeSemantics(child: mark),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        title,
-                        key: titleKey,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodyLarge?.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          color: selected
-                              ? scheme.onSecondaryContainer
-                              : active
-                              ? null
-                              : scheme.onSurfaceVariant,
+              child: stacked
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Level with the title's first line.
+                        Padding(
+                          padding: EdgeInsets.only(top: markTop),
+                          child: ExcludeSemantics(child: mark),
                         ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              titleText(maxLines: 2),
+                              if (trailing != null) ...[
+                                const SizedBox(height: 2),
+                                DefaultTextStyle.merge(
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  child: trailing,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          ExcludeSemantics(child: mark),
+                          const SizedBox(width: 12),
+                          Expanded(child: titleText(maxLines: 1)),
+                          if (trailing != null) ...[
+                            const SizedBox(width: 12),
+                            // The title takes the rest of the row; a long
+                            // translation is cut short instead of crowding
+                            // the title out.
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: constraints.maxWidth * 0.4,
+                              ),
+                              child: DefaultTextStyle.merge(
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                child: trailing,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    if (trailing != null) ...[
-                      const SizedBox(width: 12),
-                      // The title takes the rest of the row; a long
-                      // translation or large text is cut short instead of
-                      // crowding the title out.
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth * 0.4,
-                        ),
-                        child: DefaultTextStyle.merge(
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          child: trailing,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
             ),
           ),
         ),

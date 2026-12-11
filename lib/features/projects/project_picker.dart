@@ -249,6 +249,8 @@ Future<ProjectPick?> showProjectPicker(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
+  // Full height with many projects: keep it below the status bar.
+  useSafeArea: true,
   builder: (_) =>
       _ProjectPickerSheet(currentId: currentId, allowNone: allowNone),
 );
