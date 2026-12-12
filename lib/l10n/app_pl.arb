@@ -155,7 +155,7 @@
   },
   "inboxEmptyAction": "Przechwyć cokolwiek",
   "processInbox": "Przejdź przez skrzynkę",
-  "deleteItemsConfirmTitle": "{count, plural, =1{Usunąć 1 wpis?} other{Usunąć {count} wpisy?}}",
+  "deleteItemsConfirmTitle": "{count, plural, one{Usunąć 1 wpis?} few{Usunąć {count} wpisy?} many{Usunąć {count} wpisów?} other{Usunąć {count} wpisów?}}",
   "@deleteItemsConfirmTitle": {
     "placeholders": {
       "count": {
@@ -182,7 +182,7 @@
       }
     }
   },
-  "completedItemsSnackbar": "{count, plural, =1{Ukończono 1 zadanie.} few{Ukończono {count} zadania.} many{Completed {count} zadań.} other{Ukończono {count} zadań.}}",
+  "completedItemsSnackbar": "{count, plural, one{Ukończono 1 zadanie.} few{Ukończono {count} zadania.} many{Ukończono {count} zadań.} other{Ukończono {count} zadań.}}",
   "@completedItemsSnackbar": {
     "placeholders": {
       "count": {
@@ -190,7 +190,7 @@
       }
     }
   },
-  "filedItemsSnackbar": "Przypisano do projektu: {count}",
+  "filedItemsSnackbar": "{count, plural, one{Przypisano 1 wpis do projektu.} few{Przypisano {count} wpisy do projektu.} other{Przypisano {count} wpisów do projektu.}}",
   "@filedItemsSnackbar": {
     "placeholders": {
       "count": {
@@ -198,7 +198,7 @@
       }
     }
   },
-  "linkedInboxItemsSnackbar": "{count, plural, =1{Przyporządkowano do projektu 1 wpis. Zostaje w skrzynce do doprecyzowania.} few{Przyporządkowano do projektu {count} wpisy. Zostaną w skrzynce do doprecyzowania.} many{Przyporządkowano do projektu {count} wpisów. Zostaną w skrzynce do doprecyzowania.} other{Przyporządkowano do projektu {count} wpisów. Zostaną w skrzynce do doprecyzowania.}}",
+  "linkedInboxItemsSnackbar": "{count, plural, one{Przyporządkowano do projektu 1 wpis. Zostaje w skrzynce do doprecyzowania.} few{Przyporządkowano do projektu {count} wpisy. Zostaną w skrzynce do doprecyzowania.} other{Przyporządkowano do projektu {count} wpisów. Zostaną w skrzynce do doprecyzowania.}}",
   "@linkedInboxItemsSnackbar": {
     "description": "Inbox bulk action: the selected items now belong to a project but are still inbox items awaiting clarification.",
     "placeholders": {
@@ -211,7 +211,7 @@
   "@seedContextErrands": {
     "description": "Default GTD context: errands. Keep the leading @."
   },
-  "movedItemsSnackbar": "Przeniesiono {count} do {destination}.",
+  "movedItemsSnackbar": "{count, plural, other{Przeniesiono {count} do {destination}.}}",
   "@movedItemsSnackbar": {
     "placeholders": {
       "count": {
@@ -351,7 +351,7 @@
     }
   },
   "referenceNewSectionAction": "Nowa sekcja…",
-  "actionableReference": "Nie - wpisz do reference",
+  "actionableReference": "Nie - zapisz jako odnośnik",
   "actionableSomeday": "Nie - kiedyś / może",
   "actionableTrash": "Usuń",
   "twoMinQuestion": "Czy to zajmie mniej niż 2 minuty?",
@@ -360,5 +360,68 @@
   "waitingOnPromptTitle": "Na kogo czekasz?",
   "recurrencePrompt": "Powtarza się?",
   "recurrenceOff": "Nie powtarza się",
-  "areaOfFocusOptional": "Obszar skupienia (opcjonalne)"
+  "areaOfFocusOptional": "Obszar skupienia (opcjonalne)",
+  "inboxEditAllDetails": "Edytuj szczegóły",
+  "@inboxEditAllDetails": {
+    "description": "Desktop Inbox (the Clarify workbench): menu entry on an inbox row that opens the item in the full item editor, beside the inbox, for fields Clarify does not offer (attachments, tags, repeat)."
+  },
+  "captureHint": "Co zajmuje twoją uwagę?",
+  "captureToInbox": "Złap myśl",
+  "@captureToInbox": {
+    "description": "Desktop toolbar: label and placeholder of the always-visible capture field. Enter adds what is typed to the Inbox."
+  },
+  "referenceRemoveBody": "Odnośniki, które wrócą do Nieprzypisanych: {count}.",
+  "@referenceRemoveBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "waitingOnPromptHint": "Imię lub nazwa",
+  "processEditCaptured": "Edytuj tytuł oraz notatki",
+  "@processEditCaptured": {
+    "description": "Clarify: tooltip of the edit button on the captured card and heading of the sheet that rewords the item being clarified."
+  },
+  "clarifyNotActionable": "Niewykonalne",
+  "@clarifyNotActionable": {
+    "description": "Desktop one-screen Clarify: heading over the outcomes for an item that needs no action (Reference, Someday / Maybe, Trash)."
+  },
+  "clarifyActionableLadder": "Wykonalne: pierwsze pytanie, na które odpowiadasz: tak",
+  "@clarifyActionableLadder": {
+    "description": "Desktop one-screen Clarify: heading over the GTD questions, asked in order, each shown beside the outcome a yes leads to."
+  },
+  "clarifyMultiStepQuestion": "Czy to wymaga więcej niż jednego kroku?",
+  "@clarifyMultiStepQuestion": {
+    "description": "Desktop one-screen Clarify: question whose yes makes the item a Project."
+  },
+  "clarifyDayQuestion": "Czy to jest związane z konkretnym dniem?",
+  "@clarifyDayQuestion": {
+    "description": "Desktop one-screen Clarify: question whose yes puts the item on the Calendar."
+  },
+  "clarifyDoItNow": "Zrób to teraz",
+  "@clarifyDoItNow": {
+    "description": "Desktop one-screen Clarify: outcome for an action that takes under two minutes; it completes the item."
+  },
+  "clarifyKeepAsReference": "Zapisz jako odnośnik",
+  "@clarifyKeepAsReference": {
+    "description": "Desktop one-screen Clarify: outcome and button that file the item as Reference."
+  },
+  "clarifyFileWaiting": "Przenieś do sekcji: Oczekujące",
+  "@clarifyFileWaiting": {
+    "description": "Desktop one-screen Clarify: button that files the item as Waiting for once the person is named."
+  },
+  "clarifyCapturedOn": "Przechwycono {date}",
+  "@clarifyCapturedOn": {
+    "description": "Desktop one-screen Clarify: when an inbox item was captured, with a localized date and time.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "clarifyMoveHint": "Pomiń do następnego wpisu",
+  "@clarifyMoveHint": {
+    "description": "Desktop one-screen Clarify: label beside the J and K keys, which move to another inbox item without filing this one."
+  }
 }
