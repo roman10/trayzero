@@ -250,6 +250,12 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   }
 
   @override
+  Future<void> publishWidgetColors(String json) async {
+    if (!Platform.isAndroid) return;
+    await _launchChannel.invokeMethod<void>('setWidgetColors', json);
+  }
+
+  @override
   Future<ExternalQueue> readQueue() async {
     await init();
     return ExternalQueue(

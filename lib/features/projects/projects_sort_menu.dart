@@ -24,8 +24,9 @@ class ProjectsSortMenu extends ConsumerWidget {
   final bool compact;
 
   /// Most room the compact button takes in the desktop page bar, at 1x
-  /// text; a longer translation is cut.
-  static const compactMaxWidth = 170.0;
+  /// text: enough for "Sort: Recently changed"; a longer translation is
+  /// cut.
+  static const compactMaxWidth = 200.0;
 
   /// The compact button's padding and its ▾.
   static const _compactChrome = 8.0 + 4.0 + 18.0;

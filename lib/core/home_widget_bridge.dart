@@ -20,6 +20,9 @@ abstract class HomeWidgetBridge {
   /// Shares the clock toggle with the Android home-screen widgets.
   Future<void> publishWidgetClock(bool enabled);
 
+  /// Publishes the shared Android widget palette and opacity as one value.
+  Future<void> publishWidgetColors(String json);
+
   /// Emits `cleartray://` links from widget taps, the Quick Settings tile,
   /// launcher shortcuts, and App Intents (e.g. `cleartray://capture`,
   /// `cleartray://today`). Cold-launch and warm-launch links both come

@@ -649,6 +649,54 @@ void main() {
     expect(palette, findsOneWidget);
   }, variant: desktop);
 
+  testWidgets('wide Inbox opens an accessible palette after capture', (
+    tester,
+  ) async {
+    final container = await boot(tester, size: const Size(1120, 720));
+    container.read(routerProvider).go('/inbox');
+    await tester.pumpAndSettle();
+    final capture = find.byKey(desktopCaptureFieldKey);
+    await tester.enterText(capture, 'Zebra test');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(ClarifyOneScreen), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.keyK);
+    expect(palette, findsOneWidget);
+    const channel = MethodChannel('app.trayzero/desktop_commands');
+    Future<void> nativeToggle() async {
+      final reply = await tester.binding.defaultBinaryMessenger
+          .handlePlatformMessage(
+            channel.name,
+            channel.codec.encodeMethodCall(const MethodCall('commandPalette')),
+            null,
+          );
+      expect(channel.codec.decodeEnvelope(reply!), isTrue);
+      await tester.pumpAndSettle();
+    }
+
+    await nativeToggle();
+    expect(palette, findsNothing);
+    await nativeToggle();
+    // The workbench's E shortcut must not edit the item behind the palette.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(palette).focusNode!.hasFocus, isTrue);
+    await type(tester, 'zeb');
+    final result = inPalette('Zebra test');
+    expect(result, findsOneWidget);
+    expect(
+      tester.getSemantics(result),
+      isSemantics(
+        label: 'Zebra test\nInbox',
+        isButton: true,
+        isSelected: true,
+        hasTapAction: true,
+      ),
+    );
+  }, variant: mac);
+
   testWidgets('it does not open during onboarding or over a dialog', (
     tester,
   ) async {

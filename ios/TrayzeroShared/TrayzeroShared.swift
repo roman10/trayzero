@@ -29,6 +29,17 @@ enum TrayzeroShared {
         try withQueueLock(key) { url in try loadQueue(key, at: url) }
     }
 
+    static func composeSharedText(composer: String, attachments: [(text: String, isPlainText: Bool)]) -> String {
+        let trimmedComposer = composer.trimmingCharacters(in: .whitespacesAndNewlines)
+        // iOS can prefill the composer with the same text supplied by a provider.
+        let composerMatchesAttachment = attachments.contains {
+            $0.isPlainText && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == trimmedComposer
+        }
+        let parts = (composerMatchesAttachment ? [] : [composer]) + attachments.map { $0.text }
+        return parts.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .joined(separator: "\n\n")
+    }
+
     static func enqueueSharedText(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return true }

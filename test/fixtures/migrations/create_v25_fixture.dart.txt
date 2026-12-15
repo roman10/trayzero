@@ -1,0 +1,83 @@
+// Run as a test in the historical build 69 checkout. See README.md.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:cleartray/application/backup_service.dart';
+import 'package:cleartray/core/clock.dart';
+import 'package:cleartray/core/id_generator.dart';
+import 'package:cleartray/core/notification_scheduler.dart';
+import 'package:cleartray/data/db/database.dart';
+import 'package:cleartray/data/repositories/area_repository.dart';
+import 'package:cleartray/data/repositories/attachment_repository.dart';
+import 'package:cleartray/data/repositories/context_repository.dart';
+import 'package:cleartray/data/repositories/item_repository.dart';
+import 'package:cleartray/data/repositories/project_repository.dart';
+import 'package:cleartray/data/repositories/review_repository.dart';
+import 'package:cleartray/data/repositories/tag_repository.dart';
+import 'package:cleartray/infrastructure/device_backup_files.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+void main() {
+  test('create the build 69 database and portable backup', () async {
+    final output = Directory('v25_fixture')..createSync();
+    final file = File('${output.path}/cleartray.sqlite');
+    expect(file.existsSync(), isFalse);
+    final original = AppDatabase.forTesting(NativeDatabase(file));
+    expect(original.schemaVersion, 25);
+    await original.customSelect('SELECT 1').get();
+    await original.close();
+
+    final db = sqlite3.open(file.path);
+    try {
+      db.execute('PRAGMA foreign_keys = ON');
+      db.execute(File('v25_seed.sql').readAsStringSync());
+      final attachments = {
+        'permit-file': utf8.encode('Málaga garden entry\nBooking number 42\n'),
+        'route-image': base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+        ),
+      };
+      for (final row in db.select('SELECT id, path FROM attachments')) {
+        final bytes = attachments[row['id']]!;
+        File('${output.path}/${row['path']}')
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(bytes);
+        db.execute('UPDATE attachments SET size_bytes = ? WHERE id = ?', [
+          bytes.length,
+          row['id'],
+        ]);
+      }
+      expect(db.select('PRAGMA foreign_key_check'), isEmpty);
+      expect(db.select('PRAGMA integrity_check').single.values.single, 'ok');
+    } finally {
+      db.dispose();
+    }
+
+    final source = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(source.close);
+    final clock = FakeClock(DateTime.utc(2026, 12, 13, 10));
+    final ids = FixedIdGenerator();
+    final backup = BackupService(
+      database: source,
+      items: ItemRepository(source, clock),
+      projects: ProjectRepository(source),
+      contexts: ContextRepository(source),
+      areas: AreaRepository(source),
+      attachments: AttachmentRepository(source, clock, ids),
+      reviews: ReviewRepository(source),
+      tags: TagRepository(source),
+      files: DeviceBackupFiles(
+        ids: ids,
+        documentsDirectory: () async => output,
+      ),
+      clock: clock,
+    );
+    expect(BackupService.formatVersion, 11);
+    expect(notificationIdFor('prepare-route', 2), 961609361);
+    final json = await backup.exportJson();
+    backup.validate(jsonDecode(json) as Map<String, Object?>);
+    await File('v11_build69.json').writeAsString(json);
+  });
+}

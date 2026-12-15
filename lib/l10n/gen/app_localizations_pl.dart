@@ -1017,6 +1017,35 @@ class AppLocalizationsPl extends AppLocalizations {
   String get homeScreenWidgetsSection => 'Widżety na ekranie początkowym';
 
   @override
+  String get widgetAuto => 'Auto';
+
+  @override
+  String get widgetBackground => 'Tło';
+
+  @override
+  String get widgetOpacity => 'Krycie tła';
+
+  @override
+  String get widgetForeground => 'Tekst i ikony';
+
+  @override
+  String get widgetTransparent => 'Przezroczyste';
+
+  @override
+  String get widgetSolid => 'Nieprzezroczyste';
+
+  @override
+  String get widgetResetColors => 'Resetuj kolory';
+
+  @override
+  String get widgetContrastOverride =>
+      'Przy kryciu co najmniej 75% tekst i ikony automatycznie kontrastują z tłem.';
+
+  @override
+  String get widgetContrastHint =>
+      'Wybierz jasny lub ciemny tekst kontrastujący z tapetą.';
+
+  @override
   String get widgetClockLabel => 'Pokaż godzinę i datę';
 
   @override

@@ -31,6 +31,8 @@ Future<bool> loadRealFonts() async {
     '.SF Pro Display',
     'CupertinoSystemText',
     'CupertinoSystemDisplay',
+    // Windows' Material typography; Roboto is close enough in width.
+    'Segoe UI',
   ]) {
     final loader = FontLoader(family);
     for (final font in fonts) {

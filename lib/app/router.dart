@@ -229,13 +229,27 @@ List<RouteBase> _pageRoutes(Ref ref, {required bool inShell}) {
           child: child,
         );
       }
-      return fullScreenPage?.call(state, child) ??
+      // Full-screen settings sit above the shell's tab bar. Paint the page
+      // surface through the system insets without scrolling controls into them.
+      final androidSettings =
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          path.startsWith('/settings/');
+      final pageBody = androidSettings
+          ? Builder(
+              builder: (context) => ColoredBox(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                child: SafeArea(top: false, child: child),
+              ),
+            )
+          : child;
+      return fullScreenPage?.call(state, pageBody) ??
           MaterialPage<void>(
             key: state.pageKey,
             name: state.name ?? state.path,
             arguments: _pageArguments(state),
             restorationId: state.pageKey.value,
-            child: child,
+            child: pageBody,
           );
     },
     routes: routes,

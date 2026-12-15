@@ -2,7 +2,7 @@
 name: cleartray
 description: "Trayzero — a GTD-method productivity app: capture, clarify, organize, reflect, engage."
 publish_to: 'none'
-version: 1.0.11+74
+version: 1.0.12+78
 
 environment:
   sdk: ^3.12.0

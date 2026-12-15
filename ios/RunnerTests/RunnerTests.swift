@@ -23,6 +23,23 @@ class RunnerTests: XCTestCase {
     XCTAssertNil(LaunchLinkRelay.shareURL(from: handoff))
   }
 
+  func testShareComposerDoesNotRepeatPrefilledPlainText() {
+    let shared = "Read this 👩🏽‍💻\n\nSecond line 日本語"
+    XCTAssertEqual(
+      TrayzeroShared.composeSharedText(composer: shared, attachments: [(shared, true)]),
+      shared
+    )
+  }
+
+  func testShareComposerKeepsDistinctCommentsAndOriginalAttachments() {
+    let shared = "Read this 👩🏽‍💻\n\nSecond line 日本語"
+    let url = "https://example.test/?query=one#fragment"
+    XCTAssertEqual(
+      TrayzeroShared.composeSharedText(composer: "Read this later", attachments: [(shared, true), (url, false)]),
+      "Read this later\n\n" + shared + "\n\n" + url
+    )
+  }
+
   func testShareQueueKeepsEachPostUntilItsOwnAcknowledgment() throws {
     let key = TrayzeroShared.sharedTextKey
     let marker = UUID().uuidString

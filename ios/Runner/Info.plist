@@ -28,7 +28,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Trayzero uses the camera to attach a photo to an item and to scan sync and pairing codes.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Trayzero uses your local network to sync with a Mac you pair over Wi-Fi.</string>
+	<string>Trayzero uses your local network to pair and sync with other devices over Wi-Fi.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_trayzero-sync._tcp</string>
@@ -63,8 +63,6 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

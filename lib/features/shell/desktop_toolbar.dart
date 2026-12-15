@@ -22,6 +22,7 @@ import '../projects/projects_table.dart' show projectsTableMinWidth;
 import '../projects/project_preferences.dart';
 import '../projects/project_table_controller.dart'
     show projectsNextCountsProvider;
+import '../projects/new_project_bar_button.dart';
 import '../projects/projects_sort_menu.dart';
 import '../projects/projects_table_filter.dart';
 import '../search/command_palette.dart';
@@ -49,6 +50,56 @@ const _captureFieldMinWidth = 150.0;
 
 /// The title keeps at least this much room before the field shrinks.
 const _titleMinWidth = 120.0;
+
+/// Room an icon action takes in the bar.
+const _iconActionWidth = 44.0;
+
+/// The narrowest a sized action, such as the Projects find field, gets
+/// when the bar is short of room.
+const _sizedActionMinWidth = 120.0;
+
+/// [actions] made to fit a bar [shortBy] pixels short of room, once the
+/// capture field is already a button: the Projects sort button drops its
+/// label, a sized action (the find field) narrows, then New project drops
+/// its label. The title and the Projects filter keep their room; what still
+/// does not fit is clipped.
+List<Widget> _narrowActions(
+  List<Widget> actions, {
+  required double shortBy,
+  required double scale,
+  required double Function() sortWidth,
+}) {
+  var short = shortBy;
+  var shown = actions;
+  // Each step runs only while the bar is still short.
+  List<Widget> step(Widget? Function(Widget action) narrow) {
+    if (short <= 0) return shown;
+    return [for (final action in shown) narrow(action) ?? action];
+  }
+
+  shown = step((action) {
+    if (action is! ProjectsSortMenu || !action.compact) return null;
+    short -= sortWidth() - _iconActionWidth * scale;
+    return const ProjectsSortMenu();
+  });
+  shown = step((action) {
+    if (action case SizedBox(
+      :final width?,
+      :final child?,
+    ) when short > 0 && width > _sizedActionMinWidth * scale) {
+      final cut = math.min(short, width - _sizedActionMinWidth * scale);
+      short -= cut;
+      return SizedBox(key: action.key, width: width - cut, child: child);
+    }
+    return null;
+  });
+  shown = step((action) {
+    if (action is! NewProjectBarButton || action.iconOnly) return null;
+    short -= (104.0 - _iconActionWidth) * scale;
+    return const NewProjectBarButton(iconOnly: true);
+  });
+  return shown;
+}
 
 double _textScale(BuildContext context) =>
     math.max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
@@ -298,8 +349,8 @@ class DesktopToolbar extends StatelessWidget implements PreferredSizeWidget {
                       context,
                       ref.watch(projectSortOrderProvider),
                     ),
-                  TextButton() => 104.0 * scale,
-                  _ => 44.0 * scale,
+                  TextButton() || NewProjectBarButton() => 104.0 * scale,
+                  _ => _iconActionWidth * scale,
                 },
           );
           final fieldRoom =
@@ -313,10 +364,24 @@ class DesktopToolbar extends StatelessWidget implements PreferredSizeWidget {
               20;
           final fieldWidth = math.min(_captureFieldWidth * scale, fieldRoom);
           final showField = fieldWidth >= _captureFieldMinWidth * scale;
+          final shownActions = showField
+              ? actions
+              : _narrowActions(
+                  actions,
+                  // What the title and the Projects filter still lack once
+                  // the capture field has become a button.
+                  shortBy:
+                      (hostsToolbar ? _iconActionWidth * scale : 0) - fieldRoom,
+                  scale: scale,
+                  sortWidth: () => ProjectsSortMenu.compactWidth(
+                    context,
+                    ref.read(projectSortOrderProvider),
+                  ),
+                );
           final trailing = Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ...actions,
+              ...shownActions,
               if (hostsToolbar) ...[
                 const SizedBox(width: 12),
                 if (showField)

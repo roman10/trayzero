@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cleartray/application/sync/create_sync_space.dart';
 import 'package:cleartray/application/sync/lan_sync.dart';
 import 'package:cleartray/application/sync/lan_sync_host.dart';
+import 'package:cleartray/application/sync/sync_controller.dart';
+import 'package:cleartray/application/sync/sync_providers.dart';
 import 'package:cleartray/core/id_generator.dart';
 import 'package:cleartray/core/secret_store.dart';
 import 'package:cleartray/core/sync_location.dart';
@@ -11,12 +14,17 @@ import 'package:cleartray/data/repositories/attachment_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/domain/sync/lan_pairing_code.dart';
+import 'package:cleartray/features/sync/lan_sync_widgets.dart';
+import 'package:cleartray/features/sync/sync_screen.dart';
+import 'package:cleartray/features/sync/sync_setup.dart';
 import 'package:cleartray/infrastructure/sync/lan_bluetooth.dart';
 import 'package:cleartray/infrastructure/sync/lan_sync_locations.dart';
 import 'package:cleartray/infrastructure/sync/lan_tls_identity.dart';
+import 'package:flutter/material.dart' show FilledButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/harness.dart' show TestEnv, pumpApp;
 import '../../support/sync_sim.dart';
 
 void main() {
@@ -25,6 +33,94 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const channel = MethodChannel('app.cleartray/lan_discovery');
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  testWidgets(
+    'the join dialog survives setup being replaced during the first sync',
+    (tester) async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'localAddress' ? '127.0.0.1' : null,
+      );
+      final env = await TestEnv.create();
+      addTearDown(env.dispose);
+      late Completer<void> paired;
+      late Completer<void> resume;
+      late Completer<void> synced;
+      late SyncController controller;
+      late _LanDevice mac, phone;
+      late String code;
+      await tester.runAsync(() async {
+        paired = Completer<void>();
+        resume = Completer<void>();
+        synced = Completer<void>();
+        mac = await _device('mac');
+        phone = await _device(
+          'iphone',
+          refresh: () async {
+            await controller.refresh();
+            paired.complete();
+            await resume.future;
+            await controller.syncNow();
+            synced.complete();
+          },
+        );
+        await mac.addItem('from-mac', 'Read this on the phone');
+        code = await mac.lan.startHost('My Mac');
+      });
+      addTearDown(mac.close);
+      addTearDown(phone.close);
+      await pumpApp(
+        tester,
+        const SyncScreen(),
+        env: env,
+        extraOverrides: [
+          joinedSpacesProvider.overrideWithValue(phone.device.spaces),
+          lanSyncProvider.overrideWithValue(phone.lan),
+          lanSyncScannerProvider.overrideWithValue((_) async => code),
+          syncControllerProvider.overrideWith(
+            (_) => controller = SyncController(
+              store: phone.device.store,
+              run: () => phone.device.runSync,
+              leave: () async {},
+              clock: phone.device.clock,
+              localChanges: const Stream.empty(),
+            ),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scan a QR code'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final button = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Pair and sync'),
+      );
+      // Run real sockets outside the widget clock. Let the overview replace
+      // setup before the first sync returns, just as it does on a phone.
+      await tester.runAsync(
+        () => HttpOverrides.runWithHttpOverrides(() async {
+          button.onPressed!();
+          await paired.future.timeout(const Duration(seconds: 10));
+        }, _RealHttpOverrides()),
+      );
+      await tester.pump();
+      expect(find.byType(SyncSetup), findsNothing);
+      await tester.runAsync(() async {
+        resume.complete();
+        await synced.future.timeout(const Duration(seconds: 10));
+        expect(
+          (await phone.items.getById('from-mac'))?.title,
+          'Read this on the phone',
+        );
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Couldn’t connect to the other device'), findsNothing);
+      expect(find.text('Your lists are in sync'), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your lists are in sync'), findsNothing);
+    },
+  );
 
   test('pairs over TLS, merges both devices and revokes access', () {
     return HttpOverrides.runWithHttpOverrides(() async {
@@ -172,6 +268,69 @@ void main() {
       expect(await tablet.device.sync(), isNotNull);
       await expectLater(phone.device.sync(), throwsA(isA<LanAccessRevoked>()));
       expect((await phone.items.getById('phone-item'))?.title, 'From Android');
+    }, _RealHttpOverrides());
+  });
+
+  test('Mac catches up after an iPhone host resumes and removes a file', () {
+    return HttpOverrides.runWithHttpOverrides(() async {
+      int? port;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'localAddress':
+            return '127.0.0.1';
+          case 'advertise':
+            port = call.arguments['port'] as int;
+          case 'stop':
+            port = null;
+          case 'resolve':
+            if (port case final active?) {
+              return {'host': '127.0.0.1', 'port': active};
+            }
+        }
+        return null;
+      });
+      final phone = await _device('iphone');
+      addTearDown(phone.close);
+      final mac = await _device('mac', bluetooth: _UnexpectedBluetooth());
+      addTearDown(mac.close);
+      await phone.addItem('phone-item', 'From the phone');
+      await phone.addAttachment('phone-item', [0, 17, 255]);
+      await mac.addItem('mac-item', 'From the Mac');
+      await mac.addAttachment('mac-item', [255, 45, 0]);
+      final code = await phone.lan.startHost('iPhone', phone: true);
+      await mac.lan.join(code, deviceName: 'Mac');
+      await phone.device.sync();
+      expect(await mac.attachmentBytes('phone-item'), [0, 17, 255]);
+      expect(await phone.attachmentBytes('mac-item'), [255, 45, 0]);
+      final removed = (await mac._attachments.getForItem('phone-item')).single;
+      final peer = (await phone.lan.peers()).single;
+      final location =
+          SyncLocation.decode((await phone.device.store.state())!.location)
+              as LanHostLocation;
+
+      await phone.hosting.setForeground(false);
+      await mac.addItem('offline', 'While iPhone slept');
+      await expectLater(mac.device.sync(), throwsA(isA<LanHostUnavailable>()));
+      await phone.device.db.customStatement(
+        "DELETE FROM attachments WHERE id = 'phone-item-attachment'",
+      );
+      await phone.hosting.setForeground(true);
+      await phone.hosting.prepare(location);
+      await phone.device.sync();
+      await mac.device.sync();
+      await phone.device.sync();
+      expect(
+        (await phone.items.getById('offline'))?.title,
+        'While iPhone slept',
+      );
+      expect(await mac._attachments.getForItem('phone-item'), isEmpty);
+      expect(await mac.device.attachmentFiles.read(removed.path), isNull);
+      expect(await mac.attachmentBytes('mac-item'), [255, 45, 0]);
+      expect((await phone.lan.peers()).single.id, peer.id);
+
+      await phone.lan.removePeer(peer.id);
+      await expectLater(mac.device.sync(), throwsA(isA<LanAccessRevoked>()));
+      expect((await mac.items.getById('phone-item'))?.title, 'From the phone');
     }, _RealHttpOverrides());
   });
 
@@ -519,6 +678,7 @@ final class _LoopbackBluetooth extends LanBluetooth {
 Future<_LanDevice> _device(
   String name, {
   SecretStore? secrets,
+  Future<void> Function()? refresh,
   LanBluetooth bluetooth = const LanBluetooth(),
 }) async {
   final folder = await Directory.systemTemp.createTemp('trayzero_lan_$name');
@@ -547,7 +707,7 @@ Future<_LanDevice> _device(
       ids: ids,
     ),
     joinSpace: device.joinSyncSpace,
-    refresh: () async => device.sync(),
+    refresh: refresh ?? () async => device.sync(),
   );
   return _LanDevice(folder, locations, device, hosting, lan);
 }

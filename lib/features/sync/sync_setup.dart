@@ -192,22 +192,26 @@ class _SyncSetupState extends ConsumerState<SyncSetup> {
         final code = invitation ?? await scan(pageContext);
         invitation = null;
         if (code == null || !pageContext.mounted) return;
+        // Joining replaces SyncSetup with the overview while the dialog
+        // still needs progress and the final sync status.
+        final providers = ProviderScope.containerOf(pageContext, listen: false);
         final scanAgain = await showLanJoin(
           pageContext,
+          invitation: code,
           allowBluetooth: () =>
-              ref.read(lanSyncProvider).bluetoothState(request: true),
+              providers.read(lanSyncProvider).bluetoothState(request: true),
           openBluetoothSettings: () {
-            unawaited(ref.read(systemSettingsProvider).openAppSettings());
+            unawaited(providers.read(systemSettingsProvider).openAppSettings());
           },
           join: (onPaired) async {
-            await ref
+            await providers
                 .read(lanSyncProvider)
                 .join(code, deviceName: deviceName, onPaired: onPaired);
             // A device still waiting for a snapshot has not finished.
-            final status = ref.read(syncControllerProvider);
+            final status = providers.read(syncControllerProvider);
             return status.issue == null && status.lastSuccess != null;
           },
-          traffic: () => ref.read(lanSyncProvider).joinTraffic,
+          traffic: () => providers.read(lanSyncProvider).joinTraffic,
         );
         if (!scanAgain) return;
       }

@@ -984,6 +984,34 @@ class AppLocalizationsJa extends AppLocalizations {
   String get homeScreenWidgetsSection => 'ホーム画面ウィジェット';
 
   @override
+  String get widgetAuto => '自動';
+
+  @override
+  String get widgetBackground => '背景';
+
+  @override
+  String get widgetOpacity => '背景の不透明度';
+
+  @override
+  String get widgetForeground => '文字とアイコン';
+
+  @override
+  String get widgetTransparent => '透明';
+
+  @override
+  String get widgetSolid => '不透明';
+
+  @override
+  String get widgetResetColors => '色をリセット';
+
+  @override
+  String get widgetContrastOverride =>
+      '不透明度が75%以上の場合、文字とアイコンの色は背景に合わせて自動で調整されます。';
+
+  @override
+  String get widgetContrastHint => '壁紙に合わせて、読みやすい文字色を選んでください。';
+
+  @override
   String get widgetClockLabel => '時刻と日付を表示';
 
   @override

@@ -269,7 +269,14 @@ class TodayWidgetProvider : HomeWidgetProvider() {
             val more = total - displayRows.size
             val openToday = LaunchLinks.pendingIntent(context, "cleartray://today")
 
+            val colors = WidgetColors(context)
             return RemoteViews(context.packageName, R.layout.trayzero_today_widget).apply {
+                colors.bind(this)
+                colors.highlight(this, R.id.today_title)
+                colors.label(this, R.id.today_status, secondary = true)
+                colors.label(this, R.id.today_more, secondary = true)
+                colors.label(this, R.id.today_empty_title)
+                colors.highlight(this, R.id.today_header_undo, icon = true)
                 setOnClickPendingIntent(R.id.today_header, openToday)
                 if (compact) setSp(R.id.today_title, WidgetTextSize.TODAY_HEADER_SP)
                 setTextViewText(R.id.today_status, status)
@@ -288,7 +295,7 @@ class TodayWidgetProvider : HomeWidgetProvider() {
 
                 removeAllViews(R.id.today_rows)
                 for (item in displayRows) {
-                    addView(R.id.today_rows, rowViews(context, item, compact))
+                    addView(R.id.today_rows, rowViews(context, item, compact, colors))
                 }
 
                 val moreLabel = context.getString(R.string.today_widget_more, more)
@@ -326,9 +333,10 @@ class TodayWidgetProvider : HomeWidgetProvider() {
             }
         }
 
-        private fun rowViews(context: Context, row: Row, compact: Boolean): RemoteViews =
+        private fun rowViews(context: Context, row: Row, compact: Boolean, colors: WidgetColors): RemoteViews =
             (if (compact) RemoteViews(context.packageName, R.layout.trayzero_today_widget_row_compact)
             else RemoteViews(context.packageName, R.layout.trayzero_today_widget_row)).apply {
+                colors.row(this, R.id.today_row_title, R.id.today_row_check, row.pending)
                 setTextViewText(R.id.today_row_title, row.title)
                 setOnClickPendingIntent(
                     R.id.today_row_title,
@@ -343,7 +351,6 @@ class TodayWidgetProvider : HomeWidgetProvider() {
                     )
                 )
                 if (row.pending) {
-                    setTextColor(R.id.today_row_title, context.getColor(R.color.today_widget_text_muted))
                     setImageViewResource(R.id.today_row_check, R.drawable.ic_widget_check_done)
                 } else {
                     setOnClickPendingIntent(R.id.today_row_check, completeIntent(context, row.id))

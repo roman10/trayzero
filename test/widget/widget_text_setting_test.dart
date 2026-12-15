@@ -136,6 +136,36 @@ void main() {
   );
 
   testWidgets(
+    'Android widget colors persist together and reset to the original palette',
+    (tester) async {
+      final container = await boot(tester);
+      final tones = find.byType(SegmentedButton<WidgetTone>);
+      await reveal(tester, find.text('Reset colors'));
+      await tester.tap(
+        find.descendant(of: tones.last, matching: find.text('Light')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('At 75% opacity'), findsOneWidget);
+      await tester.drag(find.byType(Slider), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      container.invalidate(widgetColorsProvider);
+      await tester.pumpAndSettle();
+      final saved = container.read(widgetColorsProvider);
+      expect(saved.foreground, WidgetTone.light);
+      expect(saved.opacity, 0);
+      expect(find.textContaining('At 75% opacity'), findsNothing);
+      await reveal(tester, find.text('Reset colors'));
+      await tester.tap(find.text('Reset colors'));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(widgetColorsProvider).encode(),
+        const WidgetColors().encode(),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
     'the iOS Appearance screen has widget text but no clock toggle',
     (tester) async {
       await boot(tester);
@@ -143,6 +173,7 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, -600));
       await tester.pumpAndSettle();
       expect(find.text('Show time and date'), findsNothing);
+      expect(find.byType(SegmentedButton<WidgetTone>), findsNothing);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );

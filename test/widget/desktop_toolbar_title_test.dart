@@ -2,6 +2,7 @@ import 'package:cleartray/app/app.dart';
 import 'package:cleartray/app/router.dart';
 import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/features/projects/projects_table_filter.dart';
 import 'package:cleartray/features/shell/desktop_toolbar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -17,6 +18,13 @@ import '../support/real_fonts.dart';
 /// glyph widths (see `loadRealFonts`), so it has a test process to itself.
 void main() {
   const mac = TargetPlatformVariant({TargetPlatform.macOS});
+  // The Projects bar also on Windows and Linux, whose search button is
+  // wider and whose shortcuts read Ctrl.
+  const desktops = TargetPlatformVariant({
+    TargetPlatform.macOS,
+    TargetPlatform.windows,
+    TargetPlatform.linux,
+  });
   const longProject = 'Renovate the upstairs bathroom and the hallway';
   setUpAll(() async {
     if (!await loadRealFonts()) {
@@ -143,5 +151,57 @@ void main() {
       expect(title(tester, longProject).didExceedMaxLines, isFalse);
     },
     variant: mac,
+  );
+  for (final width in const [1280.0, 1100.0, 1000.0]) {
+    testWidgets('the Projects title and filter keep their room in a '
+        '${width.round()}px window', (tester) async {
+      await boot(
+        tester,
+        size: Size(width, 800),
+        scale: 1.0,
+        locale: 'en',
+        start: '/projects',
+      );
+      expect(title(tester, 'Projects').didExceedMaxLines, isFalse);
+      final filter = find.byType(ProjectsFilter);
+      expect(filter, findsOneWidget);
+      // Whole, at a readable size, and clear of the sort button.
+      final shown = tester.getRect(filter);
+      expect(shown.width / tester.getSize(filter).width, greaterThan(0.8));
+      final sort = find.byKey(const Key('projects-sort'));
+      expect(shown.right, lessThanOrEqualTo(tester.getRect(sort).left));
+      // The sort button keeps its label while there is room for it.
+      expect(
+        find.descendant(of: sort, matching: find.text('Sort: Name')),
+        width >= 1280 ? findsOneWidget : findsNothing,
+      );
+      // Then the find field narrows; New project keeps its label longest.
+      expect(
+        tester.getSize(find.byKey(const Key('projects-find'))).width,
+        greaterThanOrEqualTo(120),
+      );
+      final newProject = find.byKey(const Key('projects-new-project'));
+      expect(newProject, findsOneWidget);
+      expect(
+        find.descendant(of: newProject, matching: find.text('New project')),
+        width >= 1100 ? findsOneWidget : findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    }, variant: desktops);
+  }
+  testWidgets(
+    'the Projects title is whole beside the list in an 820px window',
+    (tester) async {
+      await boot(
+        tester,
+        size: const Size(820, 800),
+        scale: 1.0,
+        locale: 'en',
+        start: '/projects',
+      );
+      expect(title(tester, 'Projects').didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+    variant: desktops,
   );
 }

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../app/android_system_bars.dart';
 import '../../l10n/gen/app_localizations.dart';
 
 /// A single image to show in the full-screen viewer. Carries an already-resolved
@@ -60,7 +61,8 @@ class _ImageViewerScreenState extends State<_ImageViewerScreen> {
     final l10n = AppLocalizations.of(context);
     final current = widget.images[_index];
     final showCounter = widget.images.length > 1;
-    return Scaffold(
+    final android = Theme.of(context).platform == TargetPlatform.android;
+    final viewer = Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
@@ -80,32 +82,39 @@ class _ImageViewerScreenState extends State<_ImageViewerScreen> {
           style: const TextStyle(fontSize: 15, color: Colors.white),
         ),
       ),
-      body: PageView.builder(
-        controller: _controller,
-        itemCount: widget.images.length,
-        onPageChanged: (i) => setState(() => _index = i),
-        itemBuilder: (_, i) {
-          final img = widget.images[i];
-          return InteractiveViewer(
-            minScale: 1,
-            maxScale: 4,
-            child: Center(
-              child: Hero(
-                tag: img.heroTag,
-                child: Image.file(
-                  File(img.path),
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Icon(
-                    Icons.broken_image_outlined,
-                    color: Colors.white54,
-                    size: 64,
+      body: SafeArea(
+        left: android,
+        top: false,
+        right: android,
+        bottom: android,
+        child: PageView.builder(
+          controller: _controller,
+          itemCount: widget.images.length,
+          onPageChanged: (i) => setState(() => _index = i),
+          itemBuilder: (_, i) {
+            final img = widget.images[i];
+            return InteractiveViewer(
+              minScale: 1,
+              maxScale: 4,
+              child: Center(
+                child: Hero(
+                  tag: img.heroTag,
+                  child: Image.file(
+                    File(img.path),
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.broken_image_outlined,
+                      color: Colors.white54,
+                      size: 64,
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
+    return AndroidSystemBars(backgroundColor: Colors.black, child: viewer);
   }
 }

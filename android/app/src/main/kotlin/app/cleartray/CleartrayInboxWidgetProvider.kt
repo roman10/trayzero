@@ -85,6 +85,14 @@ class CleartrayInboxWidgetProvider : HomeWidgetProvider() {
         context: Context, count: Int, wide: Boolean, compactText: Boolean = false, clockWidth: Float? = null,
     ) =
         RemoteViews(context.packageName, R.layout.cleartray_inbox_widget).apply {
+            val colors = WidgetColors(context, countWidget = true)
+            colors.bind(this)
+            setTextColor(R.id.widget_count, colors.text)
+            setTextColor(R.id.widget_label, colors.text)
+            setTextColor(R.id.widget_process_button, colors.text)
+            setInt(R.id.widget_process_button, "setBackgroundResource",
+                if (colors.text == android.graphics.Color.WHITE) R.drawable.widget_secondary_button_background
+                else R.drawable.widget_secondary_button_dark)
             if (compactText) {
                 setSp(R.id.widget_count, WidgetTextSize.COUNT_SP)
                 setSp(R.id.widget_label, WidgetTextSize.COUNT_LABEL_SP)
@@ -100,7 +108,6 @@ class CleartrayInboxWidgetProvider : HomeWidgetProvider() {
                     WidgetClock.labelWidth(context, context.getString(R.string.inbox_widget_inbox), labelSp)
                 val available = ((clockWidth - 30) * context.resources.displayMetrics.density).toInt() - reserved
                 WidgetClock.bind(context, this, available)
-                setTextColor(R.id.widget_clock, android.graphics.Color.WHITE)
             } else {
                 setViewVisibility(R.id.widget_clock, View.GONE)
             }

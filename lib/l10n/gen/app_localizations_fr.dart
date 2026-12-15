@@ -1020,6 +1020,35 @@ class AppLocalizationsFr extends AppLocalizations {
   String get homeScreenWidgetsSection => 'Widgets de l’écran d’accueil';
 
   @override
+  String get widgetAuto => 'Auto';
+
+  @override
+  String get widgetBackground => 'Fond';
+
+  @override
+  String get widgetOpacity => 'Opacité du fond';
+
+  @override
+  String get widgetForeground => 'Texte et icônes';
+
+  @override
+  String get widgetTransparent => 'Transparent';
+
+  @override
+  String get widgetSolid => 'Opaque';
+
+  @override
+  String get widgetResetColors => 'Réinitialiser les couleurs';
+
+  @override
+  String get widgetContrastOverride =>
+      'À partir de 75 % d’opacité, le texte et les icônes s’adaptent au fond pour rester lisibles.';
+
+  @override
+  String get widgetContrastHint =>
+      'Choisissez un texte clair ou sombre qui contraste avec votre fond d’écran.';
+
+  @override
   String get widgetClockLabel => 'Afficher l’heure et la date';
 
   @override

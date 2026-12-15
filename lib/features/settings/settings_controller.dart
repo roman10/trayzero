@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -256,6 +258,83 @@ class WidgetTextSizeController extends StateNotifier<WidgetTextSize> {
     return saved;
   }
 }
+
+enum WidgetTone { auto, light, dark }
+
+class WidgetColors {
+  const WidgetColors({
+    this.background = WidgetTone.auto,
+    this.foreground = WidgetTone.auto,
+    this.opacity = 100,
+  });
+
+  final WidgetTone background;
+  final WidgetTone foreground;
+  final int opacity;
+
+  String encode() => jsonEncode({
+    'background': background.name,
+    'foreground': foreground.name,
+    'opacity': opacity,
+  });
+
+  static WidgetColors decode(Object? raw) {
+    if (raw is! String) return const WidgetColors();
+    try {
+      final data = jsonDecode(raw);
+      if (data is! Map<String, dynamic>) return const WidgetColors();
+      WidgetTone tone(String key) => WidgetTone.values.firstWhere(
+        (tone) => tone.name == data[key],
+        orElse: () => WidgetTone.auto,
+      );
+      final opacity = data['opacity'];
+      return WidgetColors(
+        background: tone('background'),
+        foreground: tone('foreground'),
+        opacity: opacity is int ? opacity.clamp(0, 100) : 100,
+      );
+    } on FormatException {
+      return const WidgetColors();
+    }
+  }
+}
+
+class WidgetColorsController extends StateNotifier<WidgetColors> {
+  WidgetColorsController(this._prefs)
+    : super(WidgetColors.decode(_prefs.get(_key)));
+
+  static const _key = 'widget_colors';
+  final SharedPreferences _prefs;
+  Future<bool> _pending = Future.value(true);
+
+  Future<bool> update({
+    WidgetTone? background,
+    WidgetTone? foreground,
+    int? opacity,
+  }) {
+    // Apply rapid changes in order, building on the last successful write.
+    return _pending = _pending.then((_) async {
+      if (!mounted) return false;
+      final next = WidgetColors(
+        background: background ?? state.background,
+        foreground: foreground ?? state.foreground,
+        opacity: opacity ?? state.opacity,
+      );
+      try {
+        final saved = await _prefs.setString(_key, next.encode());
+        if (mounted && saved) state = next;
+        return saved;
+      } on Object {
+        return false;
+      }
+    });
+  }
+}
+
+final widgetColorsProvider =
+    StateNotifierProvider<WidgetColorsController, WidgetColors>((ref) {
+      return WidgetColorsController(ref.watch(sharedPreferencesProvider));
+    });
 
 class WidgetClockController extends StateNotifier<bool> {
   WidgetClockController(this._prefs) : super(_prefs.get(_key) == true);

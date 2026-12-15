@@ -10,6 +10,7 @@ import '../../domain/sync/device_name.dart';
 import '../../domain/sync/lan_pairing_code.dart';
 import '../../domain/sync/sync_key.dart';
 import '../../domain/sync/sync_traffic.dart';
+import 'lan_pairing_connect.dart';
 import 'lan_sync_protocol.dart';
 import 'sync_paths.dart';
 
@@ -305,9 +306,13 @@ Future<Uint8List?> _exchange(
     path: operation.route,
     queryParameters: path == null ? null : {'path': path},
   );
-  final request = await client
+  Future<HttpClientRequest> open() => client
       .openUrl(operation.method, target)
       .timeout(persistent ? const Duration(seconds: 12) : lanConnectTimeout);
+  final request =
+      Platform.isIOS && operation == LanOperation.pair && !persistent
+      ? await openIosPairingConnection(open)
+      : await open();
   request
     ..followRedirects = false
     ..persistentConnection = persistent;

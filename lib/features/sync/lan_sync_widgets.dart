@@ -76,6 +76,7 @@ class LanSyncScanScreen extends ConsumerWidget {
 Future<bool> showLanJoin(
   BuildContext context, {
   required Future<bool> Function(VoidCallback onPaired) join,
+  String? invitation,
   SyncTraffic Function()? traffic,
   Future<LanBluetoothState> Function()? allowBluetooth,
   VoidCallback? openBluetoothSettings,
@@ -85,6 +86,7 @@ Future<bool> showLanJoin(
       barrierDismissible: false,
       builder: (_) => _LanJoinDialog(
         join: join,
+        invitation: invitation,
         traffic: traffic,
         allowBluetooth: allowBluetooth,
         openBluetoothSettings: openBluetoothSettings,
@@ -95,12 +97,14 @@ Future<bool> showLanJoin(
 class _LanJoinDialog extends StatefulWidget {
   const _LanJoinDialog({
     required this.join,
+    required this.invitation,
     this.traffic,
     this.allowBluetooth,
     this.openBluetoothSettings,
   });
 
   final Future<bool> Function(VoidCallback onPaired) join;
+  final String? invitation;
   final SyncTraffic Function()? traffic;
   final Future<LanBluetoothState> Function()? allowBluetooth;
   final VoidCallback? openBluetoothSettings;
@@ -239,6 +243,12 @@ class _LanJoinDialogState extends State<_LanJoinDialog> {
               onPressed: () => Navigator.of(context).pop(false),
               child: Text(l10n.cancel),
             ),
+          if (!_busy &&
+              !_paired &&
+              permission &&
+              widget.invitation != null &&
+              !_isBluetoothOnly(widget.invitation!))
+            TextButton(onPressed: _join, child: Text(l10n.syncLanRetryWifi)),
           if (!_busy &&
               permission &&
               _askedForBluetooth &&

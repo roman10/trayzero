@@ -37,11 +37,20 @@ const commandPaletteFieldKey = ValueKey('command-palette-field');
 /// Finds the palette's panel in tests.
 const commandPalettePanelKey = ValueKey('command-palette-panel');
 
-bool _paletteOpen = false;
+DialogRoute<PaletteChoice>? _paletteRoute;
+
+/// A native shortcut can arrive while a different dialog covers the palette.
+/// Only dismiss the palette itself, never the route above it.
+bool dismissCurrentCommandPalette() {
+  final route = _paletteRoute;
+  if (route == null || !route.isCurrent) return false;
+  route.navigator!.pop();
+  return true;
+}
 
 /// A test that ends with the palette open leaves it flagged as open.
 @visibleForTesting
-void resetCommandPalette() => _paletteOpen = false;
+void resetCommandPalette() => _paletteRoute = null;
 
 /// Switches the window to the section at [path], as the sidebar does: the
 /// pages it replaces save first, and nothing happens if they cannot (see
@@ -61,8 +70,7 @@ Future<void> openCommandPalette(
   WidgetRef ref, {
   required GoRouter router,
 }) async {
-  if (!isDesktop || _paletteOpen) return;
-  _paletteOpen = true;
+  if (!isDesktop || _paletteRoute != null) return;
   final navigator = Navigator.of(context, rootNavigator: true);
   final l = AppLocalizations.of(context);
   // The list under the palette, found now: once the palette is open its
@@ -83,13 +91,14 @@ Future<void> openCommandPalette(
     ),
   );
   PaletteChoice? choice;
+  _paletteRoute = route;
   try {
     choice = await navigator.push(route);
     // Focus returns to the page once the dialog has left; acting earlier
     // would let that restore steal the focus a command asks for.
     await route.completed;
   } finally {
-    _paletteOpen = false;
+    _paletteRoute = null;
   }
   if (choice == null || !context.mounted) return;
   await runPaletteChoice(choice, context, ref, router, selection: selection);

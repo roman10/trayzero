@@ -80,6 +80,9 @@ class _QueueBridge implements HomeWidgetBridge {
 
   @override
   Future<void> publishWidgetClock(bool enabled) async {}
+
+  @override
+  Future<void> publishWidgetColors(String json) async {}
   @override
   Stream<Uri> get widgetTaps => const Stream.empty();
   @override

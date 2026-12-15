@@ -1759,6 +1759,60 @@ abstract class AppLocalizations {
   /// **'Home screen widgets'**
   String get homeScreenWidgetsSection;
 
+  /// No description provided for @widgetAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get widgetAuto;
+
+  /// No description provided for @widgetBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get widgetBackground;
+
+  /// No description provided for @widgetOpacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Background opacity'**
+  String get widgetOpacity;
+
+  /// No description provided for @widgetForeground.
+  ///
+  /// In en, this message translates to:
+  /// **'Text and icons'**
+  String get widgetForeground;
+
+  /// No description provided for @widgetTransparent.
+  ///
+  /// In en, this message translates to:
+  /// **'Transparent'**
+  String get widgetTransparent;
+
+  /// No description provided for @widgetSolid.
+  ///
+  /// In en, this message translates to:
+  /// **'Solid'**
+  String get widgetSolid;
+
+  /// No description provided for @widgetResetColors.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset colors'**
+  String get widgetResetColors;
+
+  /// No description provided for @widgetContrastOverride.
+  ///
+  /// In en, this message translates to:
+  /// **'At 75% opacity or higher, text and icons automatically contrast with the background.'**
+  String get widgetContrastOverride;
+
+  /// No description provided for @widgetContrastHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose light or dark text to contrast with your wallpaper.'**
+  String get widgetContrastHint;
+
   /// No description provided for @widgetClockLabel.
   ///
   /// In en, this message translates to:
