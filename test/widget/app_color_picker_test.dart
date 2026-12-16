@@ -8,9 +8,11 @@ import 'package:cleartray/app/theme.dart';
 import 'package:cleartray/application/appearance_controller.dart';
 import 'package:cleartray/core/appearance_preferences.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
+import 'package:cleartray/features/common/image_viewer.dart';
 import 'package:cleartray/features/settings/appearance_screen.dart';
 import 'package:cleartray/features/settings/settings_controller.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -71,6 +73,80 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  final darkThemeOption = find.descendant(
+    of: find.byType(SegmentedButton<AppearanceMode>),
+    matching: find.text('Dark'),
+  );
+
+  testWidgets(
+    'Android system navigation icons follow the visible surface',
+    (tester) async {
+      tester.view.padding = const FakeViewPadding(top: 24, right: 48, bottom: 24);
+      addTearDown(tester.view.resetPadding);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var overlayStyle = <Object?, Object?>{};
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemChrome.setSystemUIOverlayStyle') {
+          overlayStyle = call.arguments as Map<Object?, Object?>;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      final container = await boot(tester);
+      final appearance = container.read(appearanceProvider.notifier);
+      final screen = find.byType(AppearanceScreen);
+      final bottomInset =
+          tester.view.padding.bottom / tester.view.devicePixelRatio;
+      final navigationTop =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio -
+          bottomInset;
+      expect(tester.getRect(find.byType(ListView)).bottom, navigationTop);
+
+      void expectNavigationStyle(Color background, Brightness icons) {
+        expect(overlayStyle['systemNavigationBarColor'], background.toARGB32());
+        expect(overlayStyle['systemNavigationBarIconBrightness'], '$icons');
+        expect(overlayStyle['systemNavigationBarContrastEnforced'], isFalse);
+      }
+
+      await appearance.setMode(AppearanceMode.dark);
+      await tester.pumpAndSettle();
+      expectNavigationStyle(
+        AppTheme.dark().scaffoldBackgroundColor,
+        Brightness.light,
+      );
+
+      await appearance.setMode(AppearanceMode.light);
+      await tester.pumpAndSettle();
+      final lightSurface = AppTheme.light().scaffoldBackgroundColor;
+      expectNavigationStyle(lightSurface, Brightness.dark);
+
+      unawaited(
+        showImageViewer(
+          tester.element(screen),
+          images: const [
+            ViewerImage(path: '/missing-image.png', heroTag: 'image'),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expectNavigationStyle(Colors.black, Brightness.light);
+      expect(tester.getRect(find.byType(PageView)).bottom, navigationTop);
+      expect(
+        tester.getRect(find.byType(PageView)).right,
+        (tester.view.physicalSize.width - tester.view.padding.right) /
+            tester.view.devicePixelRatio,
+      );
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expectNavigationStyle(lightSurface, Brightness.dark);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets(
     'Android Appearance zooms both ways with live pages',
     (tester) async {
@@ -105,7 +181,7 @@ void main() {
       expectLiveZoom();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Dark'));
+      await tester.tap(darkThemeOption);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Back'));
       await tester.pump();
@@ -167,7 +243,7 @@ void main() {
         .read(appearanceProvider.notifier)
         .setPalette(AppPalette.blue);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Dark'));
+    await tester.tap(darkThemeOption);
     await tester.pumpAndSettle();
     expect(container.read(appearanceProvider).mode, AppearanceMode.dark);
     expect(container.read(appearanceProvider).palette, AppPalette.blue);
@@ -190,7 +266,7 @@ void main() {
         ),
       ],
     );
-    await tester.tap(find.text('Dark'));
+    await tester.tap(darkThemeOption);
     await tester.pumpAndSettle();
     expect(container.read(appearanceProvider).mode, AppearanceMode.system);
     expect(

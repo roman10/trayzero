@@ -289,7 +289,14 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
             val capacity = if (processInFooter) {
                 ((available - 48) / rowHeight).toInt().coerceAtLeast(0)
             } else slots
+            val colors = WidgetColors(context)
             return RemoteViews(context.packageName, R.layout.trayzero_inbox_list_widget).apply {
+                colors.bind(this)
+                colors.highlight(this, R.id.inbox_list_header)
+                colors.highlight(this, R.id.inbox_list_header_process)
+                colors.highlight(this, R.id.inbox_list_process)
+                colors.label(this, R.id.inbox_list_clear, secondary = true)
+                colors.highlight(this, R.id.inbox_list_header_undo, icon = true)
                 // Keep Process and the checkboxes in place when Undo expires. Use
                 // the count alone if the compact header needs room for Undo.
                 val countOnly = processInHeader && lastUndo != null && count != null &&
@@ -326,7 +333,7 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
                 setContentDescription(R.id.inbox_list_capture, captureLabel)
                 setOnClickPendingIntent(R.id.inbox_list_capture, WidgetCaptureActivity.pendingIntent(context))
                 removeAllViews(R.id.inbox_list_rows)
-                rows.take(capacity).forEach { addView(R.id.inbox_list_rows, rowViews(context, it, compact)) }
+                rows.take(capacity).forEach { addView(R.id.inbox_list_rows, rowViews(context, it, compact, colors)) }
                 val process = LaunchLinks.pendingIntent(context, "cleartray://process")
                 setViewVisibility(R.id.inbox_list_header_process, if (processInHeader) View.VISIBLE else View.GONE)
                 setOnClickPendingIntent(R.id.inbox_list_header_process, process)
@@ -372,9 +379,10 @@ class InboxListWidgetProvider : HomeWidgetProvider() {
             return (widthDp * density).roundToInt() - required
         }
 
-        private fun rowViews(context: Context, row: Row, compact: Boolean): RemoteViews =
+        private fun rowViews(context: Context, row: Row, compact: Boolean, colors: WidgetColors): RemoteViews =
             (if (compact) RemoteViews(context.packageName, R.layout.trayzero_inbox_list_row_compact)
             else RemoteViews(context.packageName, R.layout.trayzero_inbox_list_row)).apply {
+                colors.row(this, R.id.inbox_row_title, R.id.inbox_row_check)
                 setTextViewText(R.id.inbox_row_title, row.title)
                 setOnClickPendingIntent(R.id.inbox_row_title, LaunchLinks.pendingIntent(context,
                     "cleartray://item?id=${Uri.encode(row.id)}&source=inbox"))

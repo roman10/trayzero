@@ -13,6 +13,7 @@ import 'app_color_picker.dart';
 import 'app_icon_picker.dart';
 import 'settings_controller.dart';
 import 'settings_tiles.dart';
+import 'widget_color_settings.dart';
 
 /// Theme mode, app color (inline swatches), app icon, haptics and the
 /// home-screen widget settings.
@@ -224,6 +225,7 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
                       value: ref.watch(widgetClockProvider),
                       onChanged: _setWidgetClock,
                     ),
+                  if (hasAndroidWidgetClock) const WidgetColorSettings(),
                 ],
               ),
           ],

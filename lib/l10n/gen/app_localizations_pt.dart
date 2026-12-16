@@ -1019,6 +1019,35 @@ class AppLocalizationsPt extends AppLocalizations {
   String get homeScreenWidgetsSection => 'Widgets da tela de início';
 
   @override
+  String get widgetAuto => 'Auto';
+
+  @override
+  String get widgetBackground => 'Fundo';
+
+  @override
+  String get widgetOpacity => 'Opacidade do fundo';
+
+  @override
+  String get widgetForeground => 'Texto e ícones';
+
+  @override
+  String get widgetTransparent => 'Transparente';
+
+  @override
+  String get widgetSolid => 'Opaco';
+
+  @override
+  String get widgetResetColors => 'Redefinir cores';
+
+  @override
+  String get widgetContrastOverride =>
+      'Com opacidade de 75% ou mais, o texto e os ícones se ajustam para contrastar com o fundo.';
+
+  @override
+  String get widgetContrastHint =>
+      'Escolha um texto claro ou escuro que contraste com o papel de parede.';
+
+  @override
   String get widgetClockLabel => 'Mostrar hora e data';
 
   @override

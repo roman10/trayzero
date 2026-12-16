@@ -880,14 +880,15 @@ void main() {
     await tester.tap(inSidebar('Projects'));
     await tester.pumpAndSettle();
     // The test font is wide: beside the filter, the sort and the find
-    // field, the capture field gives way to its button rather than squeeze
-    // the filter.
+    // field, the capture field gives way to its button, and the sort button
+    // to its icon, rather than squeeze the filter.
     expectBar(
       'Projects',
       tips: ['Organize loose actions', 'Sort projects'],
       captureButton: true,
     );
-    expect(inBar(find.text('Sort: Name')), findsOneWidget);
+    expect(inBar(find.byKey(const Key('projects-sort'))), findsOneWidget);
+    expect(inBar(find.text('Sort: Name')), findsNothing);
     // The bar holds the filter, with its counts; the table leaves it there.
     String choice(String key) => (tester
         .widget<Text>(

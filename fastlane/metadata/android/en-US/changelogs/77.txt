@@ -1,0 +1,5 @@
+• Sync your devices over Wi-Fi or through a folder you choose. Sync is optional and encrypted. See the updated privacy policy for details.
+• Find projects by name, outcome or area. Sort them by name or recent changes.
+• Drag tasks to reorder Today and group Someday / Maybe items into sections.
+• Choose widget colors and background opacity.
+• Improve contrast and spacing around Android’s system navigation buttons.

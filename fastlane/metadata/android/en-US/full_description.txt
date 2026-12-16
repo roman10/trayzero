@@ -24,7 +24,7 @@ Bring your tasks with you
 Import supported exports from Todoist, TickTick, Nirvana, Google Tasks, Things 3 and OmniFocus, or paste a plain-text list. You can also connect to Microsoft To Do for a one-time import. Preview before importing and undo an import if needed. Export formats and supported fields vary by source.
 
 Own your backups
-Export and restore portable JSON backups, including attachments. Enable automatic backups to a folder you choose. Backups are unencrypted; if you choose a cloud-synced folder, its provider handles synchronization. Trayzero does not provide cross-device task sync.
+Export and restore portable JSON backups, including attachments. Enable automatic backups to a folder you choose. Backups are unencrypted; if you choose a cloud-synced folder, its provider handles synchronization. You can also sync your devices over Wi-Fi or through a folder you choose. Sync encrypts your tasks and attachments separately from your backups.
 
 Privacy with clear choices
 Your task content is not sent to a Trayzero server. Optional Microsoft imports, system-calendar integration, speech recognition and cloud-folder backups use the services you choose. Optional tips and Supporter subscriptions are processed by Google Play. Trayzero verifies purchases on your device. See the privacy policy for details.

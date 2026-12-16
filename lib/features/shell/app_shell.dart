@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -311,7 +312,10 @@ class _AppShellState extends ConsumerState<AppShell> {
             : child;
         final body = SafeArea(
           top: false,
-          bottom: false,
+          // The bottom tab bar normally reserves this inset for the page.
+          // A rail leaves the page beside it exposed to system navigation.
+          bottom:
+              rail && !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
           child: Stack(
             fit: StackFit.expand,
             children: [

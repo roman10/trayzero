@@ -24,7 +24,7 @@ Bestehende Aufgaben mitnehmen
 Importiere unterstützte Exporte aus Todoist, TickTick, Nirvana, Google Tasks, Things 3 und OmniFocus oder füge eine Textliste ein. Microsoft To Do lässt sich für einen einmaligen Import verbinden. Prüfe die Vorschau und mache einen Import bei Bedarf rückgängig. Unterstützte Felder hängen von der Quelle ab.
 
 Sicherungen selbst verwalten
-Exportiere JSON-Sicherungen inklusive Anhängen und stelle sie wieder her, oder sichere automatisch in einen gewählten Ordner. Die Dateien sind unverschlüsselt. Wählst du einen Cloud-Ordner, übernimmt dessen Anbieter die Synchronisierung. Trayzero bietet keine gemeinsamen Aufgabenlisten, Zusammenarbeit oder geräteübergreifende Aufgabensynchronisierung.
+Exportiere JSON-Sicherungen inklusive Anhängen und stelle sie wieder her, oder sichere automatisch in einen gewählten Ordner. Die Dateien sind unverschlüsselt. Wählst du einen Cloud-Ordner, übernimmt dessen Anbieter die Synchronisierung. Auf Wunsch synchronisierst du Aufgaben und Anhänge verschlüsselt über WLAN oder einen Ordner deiner Wahl.
 
 Datenschutz mit klaren Entscheidungen
 Aufgabeninhalte werden nicht an einen Trayzero-Server übertragen. Optionale Importe, Kalenderverbindung, Spracherkennung und Cloud-Ordner nutzen die von dir gewählten Dienste. Käufe laufen über Google Play Billing und werden auf deinem Gerät geprüft; Aufgabeninhalte sind daran nicht beteiligt. Details stehen in der Datenschutzerklärung.

@@ -11,6 +11,7 @@ import '../features/common/review_prompt_host.dart';
 import '../features/common/undo_snack_bar.dart';
 import '../features/settings/settings_controller.dart';
 import '../l10n/gen/app_localizations.dart';
+import 'android_system_bars.dart';
 import 'app_keyboard_shortcuts.dart';
 import 'locale_resolution.dart';
 import 'router.dart';
@@ -39,7 +40,7 @@ class TrayzeroApp extends ConsumerWidget {
       localeListResolutionCallback: (deviceLocales, supportedLocales) =>
           resolveAppLocale(deviceLocales ?? const <Locale>[]),
       builder: (context, child) {
-        return TimeSensitiveItemsRefresher(
+        final app = TimeSensitiveItemsRefresher(
           child: NotificationPermissionRefresher(
             child: ShareIntentListener(
               onSharedProject: (shared) =>
@@ -60,6 +61,10 @@ class TrayzeroApp extends ConsumerWidget {
               ),
             ),
           ),
+        );
+        return AndroidSystemBars(
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          child: app,
         );
       },
     );

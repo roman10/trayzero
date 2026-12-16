@@ -1018,6 +1018,35 @@ class AppLocalizationsDe extends AppLocalizations {
   String get homeScreenWidgetsSection => 'Widgets auf dem Home-Bildschirm';
 
   @override
+  String get widgetAuto => 'Auto';
+
+  @override
+  String get widgetBackground => 'Hintergrund';
+
+  @override
+  String get widgetOpacity => 'Deckkraft des Hintergrunds';
+
+  @override
+  String get widgetForeground => 'Text und Symbole';
+
+  @override
+  String get widgetTransparent => 'Transparent';
+
+  @override
+  String get widgetSolid => 'Deckend';
+
+  @override
+  String get widgetResetColors => 'Farben zurücksetzen';
+
+  @override
+  String get widgetContrastOverride =>
+      'Ab 75 % Deckkraft passen sich Text und Symbole für besseren Kontrast an den Hintergrund an.';
+
+  @override
+  String get widgetContrastHint =>
+      'Wähle hellen oder dunklen Text passend zum Hintergrundbild.';
+
+  @override
   String get widgetClockLabel => 'Uhrzeit und Datum anzeigen';
 
   @override

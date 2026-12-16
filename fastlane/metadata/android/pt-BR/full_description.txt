@@ -21,7 +21,7 @@ Traga suas tarefas com você
 Importe arquivos compatíveis do Todoist, TickTick, Nirvana, Google Tasks, Things 3 ou OmniFocus, ou cole uma lista em texto. Também é possível fazer uma importação pontual do Microsoft To Do. Confira a prévia antes de importar e desfaça a importação se precisar.
 
 Mantenha suas cópias de segurança
-Exporte e restaure backups em JSON com anexos ou ative backups automáticos em uma pasta à sua escolha. Os arquivos não são criptografados. Se você escolher uma pasta sincronizada, o provedor dessa pasta gerencia a sincronização. Trayzero não sincroniza tarefas entre dispositivos.
+Exporte e restaure backups em JSON com anexos ou ative backups automáticos em uma pasta à sua escolha. Os arquivos não são criptografados. Se você escolher uma pasta sincronizada, o provedor dessa pasta gerencia a sincronização. Você também pode sincronizar tarefas e anexos entre seus aparelhos por Wi-Fi ou por uma pasta de sua escolha. Os dados da sincronização são criptografados.
 
 Código aberto, apoio opcional
 O código-fonte está em github.com/roman10/trayzero. Gorjetas e a assinatura de apoio são opcionais e não liberam recursos. O Google Play processa as compras. Nos builds com faturamento direto do Google Play, o serviço do Trayzero pode concluir gorjetas aprovadas mesmo com o app fechado. Consulte a política de privacidade para saber mais.

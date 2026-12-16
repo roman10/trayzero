@@ -1,0 +1,5 @@
+• Synchronisiere deine Geräte verschlüsselt über WLAN oder einen Ordner deiner Wahl. Mehr dazu in der aktualisierten Datenschutzerklärung.
+• Finde Projekte nach Name, Ergebnis oder Bereich und sortiere sie nach Name oder letzter Änderung.
+• Ändere die Reihenfolge in „Heute“ per Ziehen und gliedere „Irgendwann / Vielleicht“ in Abschnitte.
+• Passe Farben und Hintergrunddeckkraft der Widgets an.
+• Verbesserter Kontrast und mehr Abstand zu den Android-Navigationstasten.

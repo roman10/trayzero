@@ -16,7 +16,7 @@ class ShareViewController: SLComposeServiceViewController {
         let group = DispatchGroup()
         // Providers finish in arbitrary order and on arbitrary threads. Keep
         // their source order and mutate the result array only on the main queue.
-        var collected = Array<String?>(repeating: nil, count: attachments.count)
+        var collected = Array<(text: String, isPlainText: Bool)?>(repeating: nil, count: attachments.count)
         let typed = contentText ?? ""
         var loadError: Error?
 
@@ -25,7 +25,7 @@ class ShareViewController: SLComposeServiceViewController {
                 group.enter()
                 attachment.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { value, error in
                     DispatchQueue.main.async {
-                        collected[index] = (value as? URL)?.absoluteString
+                        collected[index] = (value as? URL).map { ($0.absoluteString, false) }
                         if collected[index] == nil { loadError = error ?? CocoaError(.fileReadUnknown) }
                         group.leave()
                     }
@@ -34,7 +34,7 @@ class ShareViewController: SLComposeServiceViewController {
                 group.enter()
                 attachment.loadItem(forTypeIdentifier: UTType.plainText.identifier, options: nil) { value, error in
                     DispatchQueue.main.async {
-                        collected[index] = value as? String
+                        collected[index] = (value as? String).map { ($0, true) }
                         if collected[index] == nil { loadError = error ?? CocoaError(.fileReadUnknown) }
                         group.leave()
                     }
@@ -48,9 +48,7 @@ class ShareViewController: SLComposeServiceViewController {
                 self.extensionContext?.cancelRequest(withError: error)
                 return
             }
-            let text = ([typed] + collected.compactMap { $0 })
-                .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                .joined(separator: "\n\n")
+            let text = TrayzeroShared.composeSharedText(composer: typed, attachments: collected.compactMap { $0 })
             guard TrayzeroShared.enqueueSharedText(text) else {
                 self.extensionContext?.cancelRequest(withError: CocoaError(.fileWriteUnknown))
                 return

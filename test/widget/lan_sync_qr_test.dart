@@ -151,6 +151,51 @@ void main() {
     expect(scanAgain, isTrue);
   });
 
+  for (final wifi in [true, false]) {
+    testWidgets('Bluetooth permission fallback with Wi-Fi available: $wifi', (
+      tester,
+    ) async {
+      final env = await TestEnv.create();
+      addTearDown(env.dispose);
+      await tester.binding.setSurfaceSize(const Size(375, 667));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var attempts = 0;
+      await pumpApp(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showLanJoin(
+              context,
+              invitation: _invitation(bluetoothOnly: !wifi),
+              allowBluetooth: () async => fail('Unexpected permission request'),
+              traffic: () => SyncTraffic(startedAt: DateTime.now()),
+              join: (paired) async {
+                if (++attempts == 1) throw const LanBluetoothPermission();
+                paired();
+                return true;
+              },
+            ),
+            child: const Text('Connect'),
+          ),
+        ),
+        env: env,
+      );
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pair and sync'));
+      await tester.pumpAndSettle();
+      expect(find.text('Allow Nearby devices').hitTestable(), findsOneWidget);
+      if (!wifi) {
+        expect(find.text('Retry Wi-Fi'), findsNothing);
+        return;
+      }
+      await tester.tap(find.text('Retry Wi-Fi'));
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(find.text('Your lists are in sync'), findsOneWidget);
+    });
+  }
+
   testWidgets('a pairing state error leaves the dialog dismissible', (
     tester,
   ) async {

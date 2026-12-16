@@ -85,6 +85,43 @@ void main() {
   };
 
   testWidgets(
+    'Android settings pages keep their lists above the system navigation bar',
+    (tester) async {
+      final container = await boot(tester);
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+      addTearDown(tester.view.resetPadding);
+      final router = container.read(routerProvider);
+
+      for (final path in ['/settings/reminders', '/settings/about']) {
+        router.go(path);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getBottomLeft(find.byType(ListView)).dy,
+          592,
+          reason: path,
+        );
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'Android settings list clears system navigation beside the navigation rail',
+    (tester) async {
+      await boot(tester);
+      tester.view.physicalSize = const Size(1000, 740);
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+      addTearDown(tester.view.resetPadding);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(tester.getBottomLeft(find.byType(ListView)).dy, 692);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
     'opt in, clarify an action with a priority, then clear it in the editor',
     (tester) async {
       final container = await boot(tester);

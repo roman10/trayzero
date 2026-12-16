@@ -36,3 +36,30 @@ database into this directory.
 
 The `mobile-ci` workflow runs `test/data/migration_test.dart` as part of the
 standard Flutter suite. The test upgrades a temporary copy of the fixture.
+
+## Production build 69 fixtures
+
+`v25.sqlite`, `v25_files/attachments/`, and `../backup/v11_build69.json` were
+generated together from Trayzero 1.0.11 (build 69), commit
+`0acb848becb15601b6da6adae7becf54cf2b4d83`. The historical app creates the
+SQLite schema and exports the format-11 backup. The SQL seed populates every
+v25 table with synthetic records. The backup carries the travel project and
+its sections, tasks, attachments, review history, and tags. Native calendar
+ownership, Trash, widget Undo, and import bookkeeping stay in the SQLite
+fixture.
+
+To regenerate, check out that commit in a separate directory. From its
+`mobile` directory, run `flutter pub get --enforce-lockfile`. Copy the
+current `create_v25_fixture.dart.txt` here as
+`test/create_v25_fixture_test.dart` and copy the current `v25_seed.sql`
+alongside `pubspec.yaml`. Run:
+
+```sh
+TZ=UTC flutter test test/create_v25_fixture_test.dart
+```
+
+Copy the generated `v25_fixture/cleartray.sqlite` here as `v25.sqlite`,
+`v25_fixture/attachments` as `v25_files/attachments`, and
+`v11_build69.json` into `../backup/`. The standard Flutter suite exercises
+the in-place upgrade in `test/data/production_upgrade_test.dart` and the
+portable restore in `test/application/production_backup_restore_test.dart`.

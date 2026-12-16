@@ -1057,6 +1057,35 @@ class AppLocalizationsRu extends AppLocalizations {
   String get homeScreenWidgetsSection => 'Виджеты на экране «Домой»';
 
   @override
+  String get widgetAuto => 'Авто';
+
+  @override
+  String get widgetBackground => 'Фон';
+
+  @override
+  String get widgetOpacity => 'Непрозрачность фона';
+
+  @override
+  String get widgetForeground => 'Текст и значки';
+
+  @override
+  String get widgetTransparent => 'Прозрачный';
+
+  @override
+  String get widgetSolid => 'Сплошной';
+
+  @override
+  String get widgetResetColors => 'Сбросить цвета';
+
+  @override
+  String get widgetContrastOverride =>
+      'При непрозрачности от 75% цвет текста и значков автоматически подбирается для контраста с фоном.';
+
+  @override
+  String get widgetContrastHint =>
+      'Выберите светлый или тёмный текст, контрастирующий с обоями.';
+
+  @override
   String get widgetClockLabel => 'Показывать время и дату';
 
   @override

@@ -14,6 +14,7 @@ import '../common/localized_entity_labels.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
 import '../shell/desktop_toolbar.dart' show DesktopShellScope, ShellAppBar;
+import 'new_project_bar_button.dart';
 import 'project_picker.dart';
 import 'project_preferences.dart';
 import 'project_search.dart';
@@ -220,13 +221,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
             ),
           ],
           if (!newProjectInBar && hasProjects) const ProjectsSortMenu(),
-          if (newProjectInBar)
-            TextButton.icon(
-              key: const Key('projects-new-project'),
-              onPressed: () => showNewProjectSheet(context, ref),
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(l10n.newProject),
-            ),
+          if (newProjectInBar) const NewProjectBarButton(),
           IconButton(
             tooltip: l10n.organizeLooseActionsTooltip,
             icon: const Icon(Icons.drive_file_move_outlined),

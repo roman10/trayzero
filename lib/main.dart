@@ -321,6 +321,15 @@ Future<void> _startMobileIntegrations(
 
   syncWidgetTextSize(container, homeWidget);
   if (hasAndroidWidgetClock) {
+    container.listen(
+      widgetColorsProvider,
+      (_, colors) => unawaited(
+        homeWidget.publishWidgetColors(colors.encode()).catchError((Object error) {
+          debugPrint('[widget] colors publish FAILED: $error');
+        }),
+      ),
+      fireImmediately: true,
+    );
     container.listen<bool>(
       widgetClockProvider,
       (_, enabled) => unawaited(

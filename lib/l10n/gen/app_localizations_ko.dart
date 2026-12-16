@@ -985,6 +985,34 @@ class AppLocalizationsKo extends AppLocalizations {
   String get homeScreenWidgetsSection => '홈 화면 위젯';
 
   @override
+  String get widgetAuto => '자동';
+
+  @override
+  String get widgetBackground => '배경';
+
+  @override
+  String get widgetOpacity => '배경 불투명도';
+
+  @override
+  String get widgetForeground => '텍스트 및 아이콘';
+
+  @override
+  String get widgetTransparent => '투명';
+
+  @override
+  String get widgetSolid => '불투명';
+
+  @override
+  String get widgetResetColors => '색상 재설정';
+
+  @override
+  String get widgetContrastOverride =>
+      '불투명도가 75% 이상이면 배경과 대비되도록 텍스트와 아이콘 색상이 자동으로 조정됩니다.';
+
+  @override
+  String get widgetContrastHint => '배경화면과 대비되는 밝거나 어두운 텍스트를 선택하세요.';
+
+  @override
   String get widgetClockLabel => '시간 및 날짜 표시';
 
   @override

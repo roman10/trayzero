@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="launch_background">#FAFAFA</color>
+    <!-- API 24–25 can only draw white navigation icons. -->
+    <color name="launch_navigation_bar">@android:color/black</color>
     <color name="launch_artwork">#666666</color>
 </resources>

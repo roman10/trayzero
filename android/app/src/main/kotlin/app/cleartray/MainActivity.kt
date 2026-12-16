@@ -127,6 +127,10 @@ class MainActivity : FlutterActivity() {
                     when (call.method) {
                         "takePending" -> result.success(null)
                         "refreshShortcuts" -> result.success(AppShortcuts.publish(this@MainActivity))
+                        "setWidgetColors" -> {
+                            WidgetColors.save(this@MainActivity, call.arguments as String)
+                            result.success(null)
+                        }
                         "setWidgetClock" -> {
                             WidgetClock.setEnabled(this@MainActivity, call.arguments as Boolean)
                             result.success(null)

@@ -985,6 +985,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeScreenWidgetsSection => '主屏幕小组件';
 
   @override
+  String get widgetAuto => '自动';
+
+  @override
+  String get widgetBackground => '背景';
+
+  @override
+  String get widgetOpacity => '背景不透明度';
+
+  @override
+  String get widgetForeground => '文字和图标';
+
+  @override
+  String get widgetTransparent => '透明';
+
+  @override
+  String get widgetSolid => '不透明';
+
+  @override
+  String get widgetResetColors => '重置颜色';
+
+  @override
+  String get widgetContrastOverride => '不透明度达到 75% 时，文字和图标会自动调整颜色，以便与背景形成对比。';
+
+  @override
+  String get widgetContrastHint => '请根据壁纸选择对比鲜明的浅色或深色文字。';
+
+  @override
   String get widgetClockLabel => '显示时间和日期';
 
   @override
@@ -7135,6 +7162,33 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get homeScreenWidgetsSection => '主畫面小工具';
+
+  @override
+  String get widgetAuto => '自動';
+
+  @override
+  String get widgetBackground => '背景';
+
+  @override
+  String get widgetOpacity => '背景不透明度';
+
+  @override
+  String get widgetForeground => '文字和圖示';
+
+  @override
+  String get widgetTransparent => '透明';
+
+  @override
+  String get widgetSolid => '不透明';
+
+  @override
+  String get widgetResetColors => '重設顏色';
+
+  @override
+  String get widgetContrastOverride => '不透明度達到 75% 時，文字和圖示會自動調整顏色，與背景形成對比。';
+
+  @override
+  String get widgetContrastHint => '請依照桌布選擇對比鮮明的淺色或深色文字。';
 
   @override
   String get widgetClockLabel => '顯示時間和日期';

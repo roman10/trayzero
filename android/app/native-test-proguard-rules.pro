@@ -19,6 +19,7 @@
 -keep class app.cleartray.TodayWidgetProviderTest { *; }
 -keep class app.cleartray.TodayWidgetActions { *; }
 -keep class app.cleartray.TodayWidgetActions$* { *; }
+-keep class app.cleartray.R$color { *; }
 -keep class app.cleartray.R$id { *; }
 -keep class app.cleartray.R$layout { *; }
 -keep class app.cleartray.R$string { *; }
