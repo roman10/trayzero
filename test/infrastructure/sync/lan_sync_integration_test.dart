@@ -271,6 +271,69 @@ void main() {
     }, _RealHttpOverrides());
   });
 
+  test('Mac catches up after an iPhone host resumes and removes a file', () {
+    return HttpOverrides.runWithHttpOverrides(() async {
+      int? port;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'localAddress':
+            return '127.0.0.1';
+          case 'advertise':
+            port = call.arguments['port'] as int;
+          case 'stop':
+            port = null;
+          case 'resolve':
+            if (port case final active?) {
+              return {'host': '127.0.0.1', 'port': active};
+            }
+        }
+        return null;
+      });
+      final phone = await _device('iphone');
+      addTearDown(phone.close);
+      final mac = await _device('mac', bluetooth: _UnexpectedBluetooth());
+      addTearDown(mac.close);
+      await phone.addItem('phone-item', 'From the phone');
+      await phone.addAttachment('phone-item', [0, 17, 255]);
+      await mac.addItem('mac-item', 'From the Mac');
+      await mac.addAttachment('mac-item', [255, 45, 0]);
+      final code = await phone.lan.startHost('iPhone', phone: true);
+      await mac.lan.join(code, deviceName: 'Mac');
+      await phone.device.sync();
+      expect(await mac.attachmentBytes('phone-item'), [0, 17, 255]);
+      expect(await phone.attachmentBytes('mac-item'), [255, 45, 0]);
+      final removed = (await mac._attachments.getForItem('phone-item')).single;
+      final peer = (await phone.lan.peers()).single;
+      final location =
+          SyncLocation.decode((await phone.device.store.state())!.location)
+              as LanHostLocation;
+
+      await phone.hosting.setForeground(false);
+      await mac.addItem('offline', 'While iPhone slept');
+      await expectLater(mac.device.sync(), throwsA(isA<LanHostUnavailable>()));
+      await phone.device.db.customStatement(
+        "DELETE FROM attachments WHERE id = 'phone-item-attachment'",
+      );
+      await phone.hosting.setForeground(true);
+      await phone.hosting.prepare(location);
+      await phone.device.sync();
+      await mac.device.sync();
+      await phone.device.sync();
+      expect(
+        (await phone.items.getById('offline'))?.title,
+        'While iPhone slept',
+      );
+      expect(await mac._attachments.getForItem('phone-item'), isEmpty);
+      expect(await mac.device.attachmentFiles.read(removed.path), isNull);
+      expect(await mac.attachmentBytes('mac-item'), [255, 45, 0]);
+      expect((await phone.lan.peers()).single.id, peer.id);
+
+      await phone.lan.removePeer(peer.id);
+      await expectLater(mac.device.sync(), throwsA(isA<LanAccessRevoked>()));
+      expect((await mac.items.getById('phone-item'))?.title, 'From the phone');
+    }, _RealHttpOverrides());
+  });
+
   test('recovers Wi-Fi after moving with Bonjour blocked', () async {
     await HttpOverrides.runWithHttpOverrides(() async {
       var lookups = 0;

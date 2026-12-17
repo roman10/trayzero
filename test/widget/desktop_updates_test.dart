@@ -108,12 +108,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> pumpHost(WidgetTester tester) async {
+  Future<void> pumpHost(WidgetTester tester, {bool arch = false}) async {
     await pumpApp(
       tester,
       const UpdateNoticeHost(child: Scaffold(body: SizedBox.expand())),
       env: env,
-      extraOverrides: overrides(UpdateOs.windows),
+      extraOverrides: [
+        ...overrides(arch ? UpdateOs.linux : UpdateOs.windows),
+        packageManagedUpdatesProvider.overrideWithValue(arch),
+      ],
     );
     await tester.pump();
   }
@@ -186,6 +189,28 @@ void main() {
   });
 
   group('notice', () {
+    testWidgets('Arch links to upgrade notes without offering a deb', (
+      tester,
+    ) async {
+      final notes = Uri.parse(
+        'https://github.com/roman10/trayzero/releases/tag/linux-v1.1.70-70',
+      );
+      feed.result = [_release(70, notes: notes)];
+      await pumpHost(tester, arch: true);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(Scaffold)),
+      );
+      await container.read(updateControllerProvider.notifier).checkNow();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('update_notice_download')),
+        findsNothing,
+      );
+      await tester.tap(find.text('Release notes'));
+      await tester.pumpAndSettle();
+      expect(opened, [notes]);
+    });
+
     testWidgets('a manual check shows the notice; Download opens the setup', (
       tester,
     ) async {

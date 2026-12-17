@@ -63,7 +63,10 @@ checks each of them for the team signature, the runtime and no
 
 **Windows and Linux: a notice, not an installer.** The Dart app reads the same
 appcast, picks the newest item for its own `sparkle:os`, and offers to open
-its download page. No self-replacing binary.
+its download page. Ubuntu opens the .deb. The Arch recipe adds
+`.arch-package` next to the executable. That installation shows the release
+notes with upgrade instructions and omits the Ubuntu download button.
+No self-replacing binary.
 
 **Signing key.** The EdDSA private key is outside the repo, at
 `~/private_keys/sparkle_ed25519_private.key` (override with

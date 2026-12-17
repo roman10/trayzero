@@ -454,6 +454,7 @@ void main() {
         expect(windowFocus.hasPrimaryFocus, isTrue);
         expect(await selectMenu('search'), isFalse);
         expect(await selectMenu('capture'), isFalse);
+        expect(await selectMenu('commandPalette'), isFalse);
         expect(await selectMenu('settings'), isFalse);
         Navigator.of(inboxContext, rootNavigator: useRootNavigator).pop();
         await tester.pumpAndSettle();

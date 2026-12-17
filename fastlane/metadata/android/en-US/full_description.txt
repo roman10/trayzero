@@ -1,6 +1,9 @@
-Trayzero is a private, offline GTD task manager and to-do list built around the Getting Things Done method. Get to inbox zero by turning loose thoughts into clear next actions.
+Turn a crowded inbox into a short list of next actions. Trayzero is an open-source GTD task manager and to-do list built around Getting Things Done. Capture ideas as they come, work through your inbox one item at a time and revisit your projects in a guided Weekly Review.
 
-Your tasks, notes and attachments are stored on your device. No Trayzero account is required. Every feature is available without a purchase, and there are no ads.
+Work offline and sync on your terms
+Your tasks, notes and attachments are saved on your device. If you use more than one device, sync over Wi-Fi or through a folder you choose. Trayzero encrypts your tasks and attachments for sync.
+
+No Trayzero account, no ads and no features locked behind a subscription.
 
 Capture what is on your mind
 Add tasks from anywhere in the app, share text and links into your inbox, or use the home-screen widget. Dictate a thought with your device's speech recognizer, and attach photos or voice memos.
@@ -24,10 +27,10 @@ Bring your tasks with you
 Import supported exports from Todoist, TickTick, Nirvana, Google Tasks, Things 3 and OmniFocus, or paste a plain-text list. You can also connect to Microsoft To Do for a one-time import. Preview before importing and undo an import if needed. Export formats and supported fields vary by source.
 
 Own your backups
-Export and restore portable JSON backups, including attachments. Enable automatic backups to a folder you choose. Backups are unencrypted; if you choose a cloud-synced folder, its provider handles synchronization. You can also sync your devices over Wi-Fi or through a folder you choose. Sync encrypts your tasks and attachments separately from your backups.
+Export and restore portable JSON backups, including attachments. Enable automatic backups to a folder you choose. Backups are unencrypted; if you choose a cloud-synced folder, its provider handles synchronization.
 
 Privacy with clear choices
-Your task content is not sent to a Trayzero server. Optional Microsoft imports, system-calendar integration, speech recognition and cloud-folder backups use the services you choose. Optional tips and Supporter subscriptions are processed by Google Play. Trayzero verifies purchases on your device. See the privacy policy for details.
+Your task content is not sent to a Trayzero server. Optional Microsoft imports, system-calendar integration, speech recognition and cloud-folder backups use the services you choose. Optional tips and Supporter subscriptions are processed by Google Play. Trayzero verifies purchases on your device. A server can finish processing tips while the app is closed. See the privacy policy for details.
 
 Free and open source
 Light and dark themes, adjustable appearance, and accessibility support are included. Optional tips and a supporter subscription help the independent developer; they do not unlock features. Explore the source at github.com/roman10/trayzero.

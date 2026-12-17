@@ -227,16 +227,40 @@ void main() {
     expect(starts(), hasLength(3));
   });
 
-  test('gives up after 15 seconds', () async {
-    plan([
-      {'hang': true},
-    ]);
-    final watch = Stopwatch()..start();
-    final error = await failure(await start());
-    expect(error['message'], "Trayzero couldn't start.");
-    expect(watch.elapsed.inSeconds, inInclusiveRange(14, 18));
-    expect(starts(), hasLength(1));
-  });
+  test(
+    'waits past 15 seconds for a copy that is still starting',
+    () async {
+      // A first start after an install can be that slow on Windows. The
+      // second client waits for the copy the first one started.
+      plan([
+        {'serve': socketPath, 'delay': 18000},
+      ]);
+      final helpers = [await start(), await start()];
+      for (final helper in helpers) {
+        helper.stdin.write('$_initialize\n');
+      }
+      for (final helper in helpers) {
+        expect(await lines(helper).first, _initialize);
+      }
+      expect(starts(), hasLength(1));
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
+
+  test(
+    'gives up after 30 seconds on a copy that never listens',
+    () async {
+      plan([
+        {'hang': true},
+      ]);
+      final watch = Stopwatch()..start();
+      final error = await failure(await start());
+      expect(error['message'], "Trayzero couldn't start.");
+      expect(watch.elapsed.inSeconds, inInclusiveRange(29, 33));
+      expect(starts(), hasLength(1));
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
 
   test('says that an open app does not answer', () async {
     plan([

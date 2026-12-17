@@ -291,7 +291,7 @@ final class _FlakySecretStore extends MemorySecretStore {
 /// [SyncLocations] over in-memory folders, by handle.
 final class MemorySyncLocations implements SyncLocations {
   MemorySyncLocations(this.folders);
-  final Map<String, MemorySyncStorage> folders;
+  final Map<String, SyncStorage> folders;
 
   /// What the next folder picker returns; null as if cancelled.
   FolderLocation? chosen;

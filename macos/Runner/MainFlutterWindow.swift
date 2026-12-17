@@ -14,6 +14,22 @@ class MainFlutterWindow: NSWindow {
   /// The menu-bar icon and global capture shortcut (ADR 0024).
   private(set) var quickCapture: QuickCaptureController?
 
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    // AppKit can report ⌘K while Flutter's modifier state still says plain K.
+    // In the wide Inbox that moves the selection before the View menu sees it.
+    // Route this chord once, including when the open palette disables the
+    // View menu. Flutter still decides whether a modal route blocks it.
+    if event.type == .keyDown,
+      event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
+      event.charactersIgnoringModifiers?.lowercased() == "k",
+      let channel = desktopCommands
+    {
+      if !event.isARepeat { channel.invokeMethod("commandPalette", arguments: nil) }
+      return true
+    }
+    return super.performKeyEquivalent(with: event)
+  }
+
   override func awakeFromNib() {
     // Before the engine opens the database: may hand off to a running copy
     // and exit, or mark this as a windowless launch for an AI assistant.

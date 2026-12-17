@@ -172,6 +172,8 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
 
   Future<bool> _handleMenu(MethodCall call) async => switch (call.method) {
     'search' => _menuCommand(_AppCommand.search),
+    'commandPalette' =>
+      dismissCurrentCommandPalette() || _menuCommand(_AppCommand.palette),
     'capture' => _menuCommand(_AppCommand.capture),
     'settings' => _menuCommand(_AppCommand.settings),
     'close' || 'back' => _popTopmost(),

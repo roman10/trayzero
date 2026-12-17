@@ -150,7 +150,10 @@ def assert_exit_ok(process, timeout=10):
 class Client:
     """An MCP client: starts the helper and speaks JSON lines with it."""
 
+    started = []  # Every client, so that a failure can show what helpers said.
+
     def __init__(self, desktop, name="e2e-client", env=None):
+        Client.started.append(self)
         self.name = name
         self.process = subprocess.Popen(
             [str(desktop.bundle / desktop.helper_name)],
@@ -204,6 +207,8 @@ class Client:
                 "capabilities": {},
                 "clientInfo": {"name": self.name, "version": "1"},
             },
+            # Longer than the helper waits for a copy that is starting (30 s).
+            timeout=40,
         )
         if "result" in reply:
             self.send("notifications/initialized", request=False)
@@ -318,7 +323,10 @@ class Suite:
     def check_not_set_up(self):
         self.d.set_enabled(True)
         client = Client(self.d)
+        started = time.monotonic()
         reply = client.initialize()
+        # The first start of a new build: Windows scans its files.
+        print(f"    first start answered in {time.monotonic() - started:.1f} s")
         assert "not set up yet" in json.dumps(reply), reply
         assert not self.d.visible_window()
         client.leave()
@@ -577,6 +585,9 @@ def main():
         suite.run(args.only)
         print("All checks passed.")
     except BaseException:
+        for client in Client.started[-3:]:
+            if client.log:
+                print(f"helper of {client.name}:", "".join(client.log), sep="\n")
         log = desktop.data / "app.log"
         if log.exists():
             print(log.read_text(errors="replace")[-8000:])

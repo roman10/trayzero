@@ -80,6 +80,7 @@ class UpdateNoticeCard extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final controller = ref.read(updateControllerProvider.notifier);
     final critical = release.critical;
+    final managed = ref.watch(packageManagedUpdatesProvider);
     final (background, foreground) = critical
         ? (scheme.primaryContainer, scheme.onPrimaryContainer)
         : (scheme.secondaryContainer, scheme.onSecondaryContainer);
@@ -121,14 +122,16 @@ class UpdateNoticeCard extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsetsDirectional.only(start: 36, end: 8),
-                child: Text(
-                  critical ? l.updateCriticalBody : l.updateAvailableBody,
-                  style: TextStyle(color: foreground),
+              if (critical || !managed) ...[
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 36, end: 8),
+                  child: Text(
+                    critical ? l.updateCriticalBody : l.updateAvailableBody,
+                    style: TextStyle(color: foreground),
+                  ),
                 ),
-              ),
+              ],
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: Wrap(
@@ -157,15 +160,16 @@ class UpdateNoticeCard extends ConsumerWidget {
                         child: Text(l.updateLater),
                       ),
                     ],
-                    TextButton(
-                      key: const ValueKey('update_notice_download'),
-                      style: buttonStyle,
-                      onPressed: () async {
-                        await _open(context, ref, release.downloadUrl);
-                        controller.hideNotice();
-                      },
-                      child: Text(l.updateDownload),
-                    ),
+                    if (!managed)
+                      TextButton(
+                        key: const ValueKey('update_notice_download'),
+                        style: buttonStyle,
+                        onPressed: () async {
+                          await _open(context, ref, release.downloadUrl);
+                          controller.hideNotice();
+                        },
+                        child: Text(l.updateDownload),
+                      ),
                   ],
                 ),
               ),

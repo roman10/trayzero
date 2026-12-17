@@ -13,8 +13,8 @@
 # Do not open a build made here over data an ad-hoc build created: macOS ties
 # the app's container to its signature, and the launch hangs. Back up first.
 #
-# Notarizing needs an App Store Connect API key:
-#   ASC_KEY_PATH (the .p8 file), ASC_KEY_ID, ASC_ISSUER_ID
+# For --notarize, set NOTARY_KEYCHAIN_PROFILE to a notarytool profile or
+# supply a team API key via ASC_KEY_PATH (.p8), ASC_KEY_ID and ASC_ISSUER_ID.
 # SENTRY_DSN is passed to the build when set.
 #
 # With --notarize the stapled app is zipped to build/desktop/Trayzero-macOS.zip
@@ -32,7 +32,12 @@ case "${1:-}" in
 esac
 sparkle_key="${SPARKLE_KEY_FILE:-$HOME/private_keys/sparkle_ed25519_private.key}"
 if $notarize; then
-  : "${ASC_KEY_PATH:?set ASC_KEY_PATH}" "${ASC_KEY_ID:?set ASC_KEY_ID}" "${ASC_ISSUER_ID:?set ASC_ISSUER_ID}"
+  if [ -n "${NOTARY_KEYCHAIN_PROFILE:-}" ]; then
+    notary_auth=(--keychain-profile "$NOTARY_KEYCHAIN_PROFILE")
+  else
+    : "${ASC_KEY_PATH:?set NOTARY_KEYCHAIN_PROFILE or ASC_KEY_PATH}" "${ASC_KEY_ID:?set ASC_KEY_ID}" "${ASC_ISSUER_ID:?set ASC_ISSUER_ID}"
+    notary_auth=(--key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
+  fi
   # Checked before the long build, not after notarizing.
   if [ ! -r "$sparkle_key" ]; then
     echo "No Sparkle signing key at $sparkle_key (set SPARKLE_KEY_FILE)" >&2
@@ -133,11 +138,24 @@ if $notarize; then
   zip="$out/Trayzero-notarize.zip"
   rm -f "$zip"
   ditto -c -k --keepParent "$app" "$zip"
-  xcrun notarytool submit "$zip" --key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" \
-    --issuer "$ASC_ISSUER_ID" --wait --timeout 30m
+  result="$out/notarization.json"
+  echo "Submitting to Apple (result: $result)"
+  submit_status=0
+  xcrun notarytool submit "$zip" "${notary_auth[@]}" --output-format json \
+    --wait --timeout 30m >"$result" || submit_status=$?
   rm -f "$zip"
-  # Fails unless the submission was accepted.
+  submission="$(plutil -extract id raw "$result" 2>/dev/null || true)"
+  status="$(plutil -extract status raw "$result" 2>/dev/null || true)"
+  echo "Notarization: ${status:-unknown} (submission ${submission:-unknown})"
+  if [ "$submit_status" -ne 0 ] || [ "$status" != Accepted ] || [ -z "$submission" ]; then
+    if [ -n "$submission" ]; then
+      log="$out/notarization-$submission.json"
+      xcrun notarytool log "$submission" "$log" "${notary_auth[@]}" && echo "Apple log: $log" >&2
+    fi
+    exit 1
+  fi
   xcrun stapler staple "$app"
+  xcrun stapler validate "$app"
   spctl --assess --type execute --verbose "$app"
 
   # The download Sparkle installs from (ADR 0026), for the GitHub release.
@@ -154,6 +172,6 @@ if $notarize; then
   echo "Sparkle update: $update_zip"
   echo "  sparkle:version=\"$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")\"" \
     "sparkle:shortVersionString=\"$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")\""
-  echo "  $("$sparkle_bin/sign_update" -f "$sparkle_key" "$update_zip")"
+  "$sparkle_bin/sign_update" -f "$sparkle_key" "$update_zip"
 fi
 echo "Ready: $app"

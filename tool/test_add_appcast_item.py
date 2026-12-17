@@ -14,7 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import add_appcast_item as tool  # noqa: E402
 
-REPO_FEED = tool.DEFAULT_APPCAST
 URL = "https://github.com/roman10/trayzero/releases/download/v{v}/{name}"
 
 
@@ -23,7 +22,7 @@ class AddAppcastItemTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
         self.feed = self.dir / "appcast.xml"
-        shutil.copy(REPO_FEED, self.feed)
+        tool.write_feed(tool.empty_feed(), self.feed)
 
     def add(self, os_name, version, build, *extra, sig="sig=="):
         name = {"macos": "Trayzero.zip", "windows": "Setup.exe", "linux": "a.deb"}[os_name]
@@ -109,13 +108,23 @@ class AddAppcastItemTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             tool.parse_sign_output("error: no key")
 
-    def test_repo_feed_is_a_valid_empty_channel(self):
-        root = ET.parse(REPO_FEED).getroot()
+    def test_repo_feed_is_a_valid_channel(self):
+        root = ET.parse(tool.DEFAULT_APPCAST).getroot()
         channel = root.find("channel")
         self.assertEqual(root.tag, "rss")
         self.assertEqual(channel.findtext("link"), "https://trayzero.app")
         self.assertEqual(channel.findtext("language"), "en")
-        self.assertEqual(channel.findall("item"), [])
+        seen = set()
+        for item in channel.findall("item"):
+            key = tool.item_key(item)
+            self.assertNotIn(key, seen)
+            seen.add(key)
+            self.assertIn(key[0], ("macos", "windows", "linux"))
+            self.assertGreater(key[1], 0)
+            enclosure = item.find("enclosure")
+            self.assertTrue(enclosure.get("url").startswith("https://github.com/roman10/trayzero/releases/download/"))
+            self.assertTrue(enclosure.get(tool.sp("edSignature")))
+            self.assertGreater(int(enclosure.get("length")), 0)
 
 
 if __name__ == "__main__":

@@ -40,11 +40,15 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) async {
+        // The desktop can quit while the first window is opening. Commit the
+        // schema and version together so another launch never sees half a
+        // schema with user_version = 0 and tries to recreate its indexes.
+        onCreate: (m) => transaction(() async {
           await m.createAll();
           await _createInboxWidgetTriggers();
           await _createAssistantTriggers();
-        },
+          await customStatement('PRAGMA user_version = $schemaVersion');
+        }),
         onUpgrade: (m, from, to) => transaction(() async {
           // v20 → v21: per-project sequential mode. Pure additive column
           // with a `false` default, so every existing project stays parallel.

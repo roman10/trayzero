@@ -4,13 +4,25 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 bundle=${1:-build/linux/x64/release/bundle}
 version=$(awk '/^version:/ { print $2 }' pubspec.yaml)
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]; then
+  echo "Expected x.y.z+build in pubspec.yaml" >&2
+  exit 1
+fi
 test -x "$bundle/trayzero"
 test -x "$bundle/trayzero-mcp"
+# A stale bundle would make the in-app updater report the wrong build.
+python3 - "$bundle/data/flutter_assets/version.json" "$version" <<'PY'
+import json, sys
+with open(sys.argv[1]) as file:
+    info = json.load(file)
+if f"{info['version']}+{info['build_number']}" != sys.argv[2]:
+    sys.exit("Bundle version does not match pubspec.yaml")
+PY
 # The bundle may have been built on a different machine.
 machine=$(LC_ALL=C readelf -h "$bundle/trayzero" | awk -F ': *' '$1 ~ /^[[:space:]]*Machine$/ { print $2 }')
 case "$machine" in
-  'Advanced Micro Devices X86-64') arch=amd64 ;;
-  'AArch64') arch=arm64 ;;
+  'Advanced Micro Devices X86-64') arch=amd64; cpu=x86_64 ;;
+  'AArch64') arch=arm64; cpu=aarch64 ;;
   *) printf 'Unsupported Trayzero ELF architecture: %s\n' "$machine" >&2; exit 1 ;;
 esac
 
@@ -32,8 +44,8 @@ Section: office
 Priority: optional
 Architecture: $arch
 Maintainer: Trayzero <support@trayzero.app>
-Depends: libgtk-3-0t64, libstdc++6, libsqlite3-0, libcurl4t64, libgl1, libegl1, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav, xdg-desktop-portal, xdg-desktop-portal-gtk
-Recommends: libayatana-appindicator3-1
+Depends: libgtk-3-0t64, libstdc++6, libsqlite3-0, libcurl4t64, libsecret-1-0, libgl1, libegl1, libgles2, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav, xdg-desktop-portal, xdg-desktop-portal-gtk
+Recommends: libayatana-appindicator3-1, gnome-keyring
 Homepage: https://trayzero.app
 Description: Local-first GTD task manager
  Capture, organize, and review tasks and Projects offline.
@@ -61,5 +73,12 @@ EOF
 chmod 0755 "$package_dir/DEBIAN/prerm"
 
 mkdir -p build/desktop
-dpkg-deb --root-owner-group --build "$package_dir" \
-  "build/desktop/trayzero_${version}_${arch}.deb"
+deb="trayzero_${version}_${arch}.deb"
+archive="trayzero-${version/+/-}-linux-${cpu}.tar.gz"
+dpkg-deb --root-owner-group --build "$package_dir" "build/desktop/$deb"
+# Arch uses the same installed tree, without Debian control scripts.
+tar --sort=name --owner=0 --group=0 --numeric-owner \
+  -czf "build/desktop/$archive" -C "$package_dir" opt usr
+cd build/desktop
+sha256sum "$deb" "$archive" > SHA256SUMS-linux.txt
+sha256sum -c SHA256SUMS-linux.txt

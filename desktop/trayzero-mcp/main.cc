@@ -20,6 +20,13 @@ using std::chrono::milliseconds;
 using std::chrono::seconds;
 
 constexpr seconds kStartTimeout(15);
+// How long a copy that is starting may take to listen: one this helper
+// started and that still runs, or one another helper is starting (it holds
+// the launch lock). A first start after an install or update loads files the
+// system has not seen yet: Windows scans them, and on a busy computer that
+// alone can pass 15 s. A copy that hangs is given up on then, before MCP
+// clients that wait about half a minute give up themselves.
+constexpr seconds kSlowStartTimeout(30);
 // How long the app gets to flush its replies once the client has finished.
 constexpr seconds kLinger(5);
 // Starts that end for no known reason before giving up.
@@ -45,13 +52,20 @@ constexpr char kUnavailable[] =
 // failed. The app decides what a start means: it exits with a
 // TrayzeroExitCode when assistants are off or another copy is running.
 std::string ConnectToApp() {
-  const auto deadline = Clock::now() + kStartTimeout;
-  auto next_start = Clock::now();
+  const auto began = Clock::now();
+  auto next_start = began;
   bool starting = false;
   bool already_running = false;
+  bool locked_out = false;  // Another helper is starting a copy.
   int failures = 0;
 
-  while (Clock::now() < deadline) {
+  for (;;) {
+    // Past kStartTimeout, only a copy that is starting gets more time.
+    const auto waited = Clock::now() - began;
+    if (waited >= kSlowStartTimeout ||
+        (waited >= kStartTimeout && !starting && !locked_out)) {
+      break;
+    }
     if (ConnectToSocket()) return "";
     int code = 0;
     if (starting && StartedAppEnded(&code)) {
@@ -68,11 +82,14 @@ std::string ConnectToApp() {
       // room for a new one. Ask again until one of them happens.
       next_start = Clock::now() + milliseconds(already_running ? 400 : 800);
     }
-    if (!starting && Clock::now() >= next_start && TryLaunchLock()) {
-      // The helper that held the lock may have just finished.
-      if (ConnectToSocket()) return "";
-      if (!StartApp()) return kCouldNotStart;
-      starting = true;
+    if (!starting && Clock::now() >= next_start) {
+      locked_out = !TryLaunchLock();
+      if (!locked_out) {
+        // The helper that held the lock may have just finished.
+        if (ConnectToSocket()) return "";
+        if (!StartApp()) return kCouldNotStart;
+        starting = true;
+      }
     }
     std::this_thread::sleep_for(milliseconds(100));
   }

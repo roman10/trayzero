@@ -100,6 +100,28 @@ void main() {
     return ProviderScope.containerOf(tester.element(find.byType(SyncScreen)));
   }
 
+  testWidgets(
+    'Linux starts shared-folder sync without LAN pairing',
+    (tester) async {
+      final container = await pumpScreen(tester);
+      expect(find.text('Use a shared folder'), findsNothing);
+      expect(find.byIcon(Icons.qr_code_scanner), findsNothing);
+      await tester.enterText(find.byType(TextField), 'Ubuntu laptop');
+      await tester.tap(find.text('Choose sync folder'));
+      await settle(tester);
+      await tester.tap(find.text('Start syncing'));
+      await settle(tester);
+      expect(find.byType(SyncKeyQr), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      expect(
+        container.read(syncControllerProvider).membership?.deviceName,
+        'Ubuntu laptop',
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+
   testWidgets('starts a sync in an empty folder and offers the key', (
     tester,
   ) async {

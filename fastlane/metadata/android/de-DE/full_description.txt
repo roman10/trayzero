@@ -1,6 +1,9 @@
-Den Kopf frei bekommen und wissen, was als Nächstes ansteht: Trayzero ist deine persönliche GTD-Aufgabenverwaltung. Sammle Gedanken im Posteingang, kläre die nächsten Schritte und plane deinen Tag mit der Getting-Things-Done-Methode (GTD).
+Was kannst du als Nächstes tun? Mit Trayzero machst du aus einem vollen Posteingang eine übersichtliche Aufgabenliste. Der quelloffene Aufgabenplaner führt dich nach der Methode Getting Things Done (GTD) durch den Posteingang und den Wochenrückblick.
 
-Deine Aufgaben, Notizen und Anhänge bleiben auf deinem Gerät. Du kannst offline arbeiten und brauchst kein Trayzero-Konto. Alle Funktionen sind ohne Kauf nutzbar. Es gibt keine Werbung.
+Offline arbeiten und Geräte abgleichen
+Deine Aufgaben, Notizen und Anhänge werden auf deinem Gerät gespeichert. Auf Wunsch synchronisierst du Aufgaben und Anhänge verschlüsselt über WLAN oder einen Ordner deiner Wahl.
+
+Du brauchst kein Trayzero-Konto. Alle Funktionen sind ohne Abo verfügbar und es gibt keine Werbung.
 
 Gedanken festhalten
 Erfasse Aufgaben von überall in der App, teile Texte und Links mit Trayzero oder nutze das Widget. Halte Gedanken per Spracherkennung fest und ergänze Fotos oder Sprachnotizen.
@@ -24,10 +27,10 @@ Bestehende Aufgaben mitnehmen
 Importiere unterstützte Exporte aus Todoist, TickTick, Nirvana, Google Tasks, Things 3 und OmniFocus oder füge eine Textliste ein. Microsoft To Do lässt sich für einen einmaligen Import verbinden. Prüfe die Vorschau und mache einen Import bei Bedarf rückgängig. Unterstützte Felder hängen von der Quelle ab.
 
 Sicherungen selbst verwalten
-Exportiere JSON-Sicherungen inklusive Anhängen und stelle sie wieder her, oder sichere automatisch in einen gewählten Ordner. Die Dateien sind unverschlüsselt. Wählst du einen Cloud-Ordner, übernimmt dessen Anbieter die Synchronisierung. Auf Wunsch synchronisierst du Aufgaben und Anhänge verschlüsselt über WLAN oder einen Ordner deiner Wahl.
+Exportiere JSON-Sicherungen inklusive Anhängen und stelle sie wieder her, oder sichere automatisch in einen gewählten Ordner. Die Dateien sind unverschlüsselt. Wählst du einen Cloud-Ordner, übernimmt dessen Anbieter die Synchronisierung.
 
 Datenschutz mit klaren Entscheidungen
-Aufgabeninhalte werden nicht an einen Trayzero-Server übertragen. Optionale Importe, Kalenderverbindung, Spracherkennung und Cloud-Ordner nutzen die von dir gewählten Dienste. Käufe laufen über Google Play Billing und werden auf deinem Gerät geprüft; Aufgabeninhalte sind daran nicht beteiligt. Details stehen in der Datenschutzerklärung.
+Aufgabeninhalte werden nicht an einen Trayzero-Server übertragen. Optionale Importe, Kalenderverbindung, Spracherkennung und Cloud-Ordner nutzen die von dir gewählten Dienste. Käufe laufen über Google Play Billing und werden auf deinem Gerät geprüft. Ein Server kann Trinkgelder auch bei geschlossener App verbuchen. Dabei werden keine Aufgabeninhalte übertragen. Details stehen in der Datenschutzerklärung.
 
 Offener Quellcode, freiwillige Unterstützung
 Helles und dunkles Design, anpassbare Darstellung und Bedienungshilfen sind enthalten. Freiwillige Trinkgelder und ein Unterstützerabo finanzieren die Entwicklung; sie schalten keine Funktionen frei. Quellcode: github.com/roman10/trayzero.
