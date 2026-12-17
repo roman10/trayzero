@@ -21,6 +21,34 @@ import '../support/pre_sync_schema.dart';
 
 /// Opens older SQLite schemas through the same Drift migration used by the app.
 void main() {
+  test('failed first launch rolls back the schema and can retry', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    // Force a failure after creation has already written tables.
+    raw.execute('CREATE TABLE unrelated (value TEXT)');
+    raw.execute('CREATE INDEX items_project_id ON unrelated (value)');
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    final first = open();
+    await expectLater(
+      first.customSelect('SELECT 1').get(),
+      throwsA(isA<SqliteException>()),
+    );
+    await first.close();
+    expect(raw.userVersion, 0);
+    expect(
+      raw.select("SELECT name FROM sqlite_master WHERE name = 'items'"),
+      isEmpty,
+    );
+    raw.execute('DROP INDEX items_project_id');
+    final retry = open();
+    addTearDown(retry.close);
+    expect(await retry.select(retry.items).get(), isEmpty);
+    expect(raw.userVersion, retry.schemaVersion);
+    expect(raw.select('SELECT * FROM unrelated'), isEmpty);
+  });
+
   test(
     'v14 upgrade adds Item Areas, indexes, widget receipts, sequential '
     'projects and project sections and preserves user data',
@@ -470,6 +498,13 @@ void main() {
       'a': now.add(const Duration(minutes: 1)),
     });
     await seed.close();
+    // The capture triggers name every column; opening reinstalls them.
+    for (final row in raw.select(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+      "AND name LIKE 'sync_capture_%'",
+    )) {
+      raw.execute('DROP TRIGGER "${row['name']}"');
+    }
     raw.execute('ALTER TABLE items DROP COLUMN focus_rank');
     raw.execute('PRAGMA user_version = 29');
 

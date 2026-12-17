@@ -70,7 +70,7 @@ an explicitly empty value disables this importer. See
 
 ## Tech stack
 
-- **Flutter 3.44.0** (bundles Dart 3.12.0)
+- **Flutter 3.44.9** (bundles Dart 3.12.2)
 - **Riverpod** for state management + DI
 - **Drift** over SQLite for local persistence
 - **go_router** for navigation
@@ -79,7 +79,7 @@ an explicitly empty value disables this importer. See
 
 ## Build from source
 
-Install [Flutter 3.44.0](https://docs.flutter.dev/install/archive) and run these
+Install [Flutter 3.44.9](https://docs.flutter.dev/install/archive) and run these
 commands from the directory containing `pubspec.yaml`.
 
 ```bash
@@ -115,6 +115,27 @@ xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
   ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
 ```
+
+### Linux preview
+
+On Ubuntu 24.04 x86-64, run the Flutter setup above, then run
+`flutter build linux --release` and `bash tool/package_linux_desktop.sh`
+to create a Debian package in `build/desktop/`.
+
+Ubuntu builds need a JDK, binutils,
+Clang, CMake, Ninja, pkg-config, `libgtk-3-dev`, `libgstreamer1.0-dev`,
+`libgstreamer-plugins-base1.0-dev`, `libsqlite3-dev`, `libcurl4-openssl-dev`, `libsecret-1-dev`, and Python 3.
+On Ubuntu, Open and Save use the desktop portal and require a D-Bus session.
+Encrypted sync on Linux needs an unlocked Secret Service keyring. In
+Settings → Sync devices, choose a folder that a separate sync service
+replicates to your phone. On the phone, expand Use a shared folder.
+Linux does not offer nearby pairing.
+
+Linux packaging also emits a versioned filesystem archive for
+[experimental Arch packaging](packaging/arch/README.md) and
+`SHA256SUMS-linux.txt`. To check the installed Ubuntu package in an isolated
+Docker container, run `bash tool/check_linux_container.sh` from the Flutter
+project root. Screenshots go to `build/linux-screenshots/`.
 
 ## Testing
 

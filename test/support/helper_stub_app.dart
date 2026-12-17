@@ -6,8 +6,8 @@ import 'dart:io';
 ///
 /// `plan.json` beside it says what each start does, in order (the last one
 /// repeats): `{"exit": 41}`, `{"hang": true}`, or `{"serve": "/socket"}` to
-/// echo every line after the hello. Each start adds its arguments to
-/// `starts.log`.
+/// echo every line after the hello, listening after `"delay"` ms (500 if
+/// not given). Each start adds its arguments to `starts.log`.
 Future<void> main(List<String> arguments) async {
   final folder = File(Platform.resolvedExecutable).parent.path;
   final log = File('$folder/starts.log')
@@ -20,7 +20,8 @@ Future<void> main(List<String> arguments) async {
           as Map<String, Object?>;
   if (step['exit'] case final int code) exit(code);
   if (step['serve'] case final String path) {
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final delay = step['delay'] as int? ?? 500;
+    await Future<void>.delayed(Duration(milliseconds: delay));
     final server = await ServerSocket.bind(
       InternetAddress(path, type: InternetAddressType.unix),
       0,

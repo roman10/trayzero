@@ -196,7 +196,11 @@ not from the helper.
   `{clients}` in `inUse` is replaced by the client names joined with ", ".
 
 **Linux and Windows.** The channel, the hello, the 10 s, 15 s and 60 s limits
-and the texts are the same. Without an App Sandbox the rest is simpler:
+and the texts are the same, except that a copy that is starting gets up to
+30 s to listen: one the helper started and that still runs, or one another
+helper is starting. The first start of a new build loads files that Windows
+has not scanned yet, and a CI run saw that pass 15 s. Without an App Sandbox
+the rest is simpler:
 
 - The helper runs the app beside it with `--assistant-background` and reads
   its exit code (`app_contract.h`): 40 assistants are off, 41 another copy has

@@ -31,6 +31,10 @@ enum UpdateOs {
   };
 }
 
+/// Packages managed outside the Ubuntu installer use the release notes
+/// for upgrade instructions instead of offering the appcast's .deb.
+final packageManagedUpdatesProvider = Provider<bool>((ref) => false);
+
 /// One release for one system, as the appcast lists it.
 @immutable
 class AppRelease {

@@ -1,0 +1,24 @@
+# Generated from the Trayzero Linux release bundle by packaging/arch/test-container.sh
+pkgname=trayzero-bin
+pkgver=@VERSION@+@BUILD@
+pkgrel=1
+pkgdesc='Local-first GTD task manager'
+arch=('x86_64')
+url='https://trayzero.app'
+license=('GPL-3.0-only')
+depends=('gtk3' 'libsecret' 'libglvnd' 'gcc-libs' 'sqlite' 'curl'
+         'gst-plugins-base' 'gst-plugins-good' 'gst-libav' 'xdg-desktop-portal')
+optdepends=('libayatana-appindicator: tray icon for background sessions'
+            'gnome-keyring: Secret Service provider for encrypted sync'
+            'xdg-desktop-portal-gtk: file dialogs on GTK desktops')
+provides=("trayzero=$pkgver")
+conflicts=('trayzero')
+options=('!strip' '!debug')
+source=('https://github.com/roman10/trayzero/releases/download/linux-v@VERSION@-@BUILD@/trayzero-@VERSION@-@BUILD@-linux-x86_64.tar.gz')
+sha256sums=('@SHA256@')
+
+package() {
+  cp -a "$srcdir"/{opt,usr} "$pkgdir/"
+  # The desktop updater uses this marker to open the Arch upgrade instructions.
+  install -Dm644 /dev/null "$pkgdir/opt/trayzero/.arch-package"
+}

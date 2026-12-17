@@ -91,6 +91,7 @@ List<Override> defaultInfrastructureOverrides() => [
   ),
   if (isDesktop) ...[
     // Desktop update checks: Sparkle on macOS, the appcast elsewhere.
+    packageManagedUpdatesProvider.overrideWith((ref) => isArchPackage()),
     installedAppProvider.overrideWithValue(readInstalledApp),
     if (defaultTargetPlatform == TargetPlatform.macOS)
       nativeUpdaterProvider.overrideWithValue(
