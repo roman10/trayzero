@@ -1,3 +1,4 @@
+import '../calendar_slot.dart';
 import '../entities/entities.dart';
 
 /// Pure domain function: given a completed recurring item, produce the next
@@ -6,6 +7,11 @@ import '../entities/entities.dart';
 /// [Item.recurrenceCount]), and when the item has no anchor date —
 /// recurrence shifts the due/defer date forward, so with neither there is
 /// nothing to advance and the series cannot meaningfully continue.
+///
+/// An item completed late skips the repeats that were missed: the next one is
+/// the first in the rule's pattern that is not already late at [completedAt]
+/// (ADR 0030). Skipped repeats do not count towards [Item.recurrenceCount].
+/// With [catchUp] false the series advances exactly one occurrence.
 ///
 /// The date math itself lives in [Item.recurrenceRule]
 /// ([RecurrenceRule.nextAfter]); this function owns only the rollover
@@ -16,6 +22,7 @@ Item? nextRecurrenceOf(
   Item completed, {
   required DateTime completedAt,
   required String newId,
+  bool catchUp = true,
 }) {
   final rule = completed.recurrenceRule;
   if (rule == null) return null;
@@ -25,11 +32,19 @@ Item? nextRecurrenceOf(
   final cap = completed.recurrenceCount;
   if (cap != null && completed.recurrenceDoneCount + 1 >= cap) return null;
 
-  final nextDueAt =
-      completed.dueAt == null ? null : rule.nextAfter(completed.dueAt!);
-  final nextDeferUntil = completed.deferUntil == null
-      ? null
-      : rule.nextAfter(completed.deferUntil!);
+  // Both dates move by the same number of repeats, so a start date keeps its
+  // distance from the due date.
+  final anchor = completed.dueAt ?? completed.deferUntil;
+  final anchorIsDate = completed.dueAt != null
+      ? completed.dueIsDate
+      : completed.deferIsDate;
+  final steps = anchor == null || !catchUp
+      ? 1
+      : _stepsToOpenDate(rule, anchor, completedAt, anchorIsDate);
+  DateTime? advance(DateTime? date) =>
+      date == null ? null : rule.nextAfter(date, steps: steps);
+  final nextDueAt = advance(completed.dueAt);
+  final nextDeferUntil = advance(completed.deferUntil);
 
   // No anchor: recurrence works by shifting the due (else defer) date
   // forward. With neither, there is nothing to advance — a spawned clone
@@ -68,8 +83,20 @@ Item? nextRecurrenceOf(
     sectionId: completed.sectionId,
     areaId: completed.areaId,
     contextId: completed.contextId,
+    // Dates keep what they are: a date stays a date, a moment a moment
+    // (ADR 0032), even one that falls on midnight here.
     dueAt: fromCapture ? null : nextDueAt,
+    dueDateOnly: fromCapture || nextDueAt == null ? null : completed.dueIsDate,
     deferUntil: fromCapture ? (nextDeferUntil ?? nextDueAt) : nextDeferUntil,
+    deferDateOnly: fromCapture
+        ? (nextDeferUntil != null
+              ? completed.deferIsDate
+              : nextDueAt != null
+              ? completed.dueIsDate
+              : null)
+        : nextDeferUntil == null
+        ? null
+        : completed.deferIsDate,
     waitingOn: completed.waitingOn,
     priority: completed.priority,
     energy: completed.energy,
@@ -92,9 +119,46 @@ Item? nextRecurrenceOf(
     recurrenceByWeekdays: completed.recurrenceByWeekdays,
     recurrenceMonthlyWeek: completed.recurrenceMonthlyWeek,
     recurrenceMonthlyWeekday: completed.recurrenceMonthlyWeekday,
+    // Carried by the rule rather than read back from the new dates, which a
+    // short month may have shortened.
+    recurrenceMonthDay:
+        rule.monthDayAfter([completed.dueAt, completed.deferUntil]),
     // Keep the mirrored calendar series with the live instance: the system
     // calendar already holds the whole recurring event, so the next
     // instance must update that same event rather than spawn a duplicate.
     calendarEventId: completed.calendarEventId,
   );
+}
+
+/// How many repeats after [anchor] the first one that is not late at [now]
+/// lies. Always 1 for an on-time or early completion: the next repeat is on a
+/// later day. Doubles, then bisects, so a very old date costs no more than a
+/// recent one.
+int _stepsToOpenDate(
+  RecurrenceRule rule,
+  DateTime anchor,
+  DateTime now,
+  bool dateOnly,
+) {
+  // Malformed data: such a rule never moves forward.
+  if (rule.interval < 1) return 1;
+  bool late(int steps) => isLateDate(
+    rule.nextAfter(anchor, steps: steps),
+    now,
+    dateOnly: dateOnly,
+  );
+  var open = 1;
+  while (late(open)) {
+    open *= 2;
+  }
+  var lastLate = open ~/ 2;
+  while (open - lastLate > 1) {
+    final middle = (open + lastLate) ~/ 2;
+    if (late(middle)) {
+      lastLate = middle;
+    } else {
+      open = middle;
+    }
+  }
+  return open;
 }

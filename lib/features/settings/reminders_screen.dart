@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -87,8 +89,7 @@ class RemindersScreen extends ConsumerWidget {
                 title: l10n.remindBeforeDue,
                 subtitle: leadTime == 0
                     ? l10n.remindBeforeDueOff
-                    : '${_leadTimeLabel(l10n, leadTime)} · '
-                          '${l10n.remindBeforeDueSuffix}',
+                    : _leadTimeLabel(l10n, leadTime),
                 onTap: () async {
                   final picked = await showAdaptiveSheet<int>(
                     context: context,
@@ -113,6 +114,7 @@ class RemindersScreen extends ConsumerWidget {
                   );
                   if (picked == null) return;
                   await ref.read(reminderLeadTimeProvider.notifier).set(picked);
+                  unawaited(_moveReminders(ref));
                   if (picked > 0 && context.mounted) {
                     await ensureReminderDeliveryReachable(context, ref);
                   }
@@ -136,6 +138,7 @@ class RemindersScreen extends ConsumerWidget {
                   await ref
                       .read(deferSurfaceMinutesProvider.notifier)
                       .set(picked.hour * 60 + picked.minute);
+                  unawaited(_moveReminders(ref));
                   if (context.mounted) {
                     await ensureReminderDeliveryReachable(context, ref);
                   }
@@ -229,5 +232,14 @@ class _NotificationPermissionTile extends ConsumerWidget {
         ),
       ],
     );
+  }
+}
+
+/// Existing items follow a new setting now, not only at the next launch.
+Future<void> _moveReminders(WidgetRef ref) async {
+  try {
+    await ref.read(rearmOnSettingChangeProvider).call();
+  } catch (e, st) {
+    debugPrint('[notif] re-arm after a setting change FAILED: $e\n$st');
   }
 }

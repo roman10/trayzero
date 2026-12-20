@@ -7,6 +7,7 @@ import 'package:drift/drift.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/import/import_plan.dart';
 import '../db/database.dart';
+import '../db/migrate_date_only_values.dart' show datePairColumns;
 
 /// A snapshot of one successful import, kept so the latest import from each
 /// source can still be undone after its result screen closes (ADR 0008).
@@ -84,6 +85,10 @@ enum ImportRowGroup {
   final String table;
 }
 
+final _dayColumns = {
+  for (final pairs in datePairColumns.values) ...pairs.values,
+};
+
 /// Hash the persisted representation rather than the input: e.g. SQLite
 /// timestamp precision can differ from a CSV's timestamps. Include edits
 /// outside the item row (labels, attachments, and section filings).
@@ -138,6 +143,19 @@ Future<Map<ImportRowGroup, Map<String, String>>> importRowHashes(
           ..removeWhere((column, _) => ignoring.contains(column));
         // Rows imported before sections existed hash without the column.
         if (fields['section_id'] == null) fields.remove('section_id');
+        // Likewise Projects from before default contexts (ADR 0027).
+        if (fields['default_context_id'] == null) {
+          fields.remove('default_context_id');
+        }
+        // Keep pre-v35 import and assistant Undo receipts valid. A real
+        // change to either execution setting must still invalidate Undo.
+        if (fields['phased'] == 0) fields.remove('phased');
+        if (fields['one_at_a_time'] == 0) fields.remove('one_at_a_time');
+        // The v37 upgrade fills in the day columns (ADR 0032), so older
+        // receipts must hash without them. Edits still count: another day
+        // has another instant, and saving stamps updated_at (a capture's
+        // digest ignores that, so misses a day becoming its 12:00 AM).
+        _dayColumns.forEach(fields.remove);
         final encoded = jsonEncode([fields, links[id]]);
         hashes[id] = sha256.convert(utf8.encode(encoded)).toString();
       }

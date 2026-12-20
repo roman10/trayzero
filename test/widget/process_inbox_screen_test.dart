@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cleartray/app/router.dart';
 import 'package:cleartray/application/providers.dart';
+import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
@@ -14,6 +15,7 @@ import 'package:cleartray/features/process/process_inbox_screen.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -25,6 +27,15 @@ class _FailingItems extends ItemRepository {
 
   @override
   Future<void> upsert(Item item) => throw StateError('disk full');
+}
+
+class _BrokenScheduler extends FakeNotificationScheduler {
+  @override
+  Future<List<PendingNotification>> getPendingNotifications() =>
+      throw StateError('plugin boom');
+
+  @override
+  Future<void> cancel(int id) => throw StateError('plugin boom');
 }
 
 /// Holds every write until [gate] completes, to observe a decision mid-save.
@@ -52,7 +63,7 @@ Future<void> _keepDateOnCalendar(
   WidgetTester tester, {
   bool allDay = false,
 }) async {
-  await _tapStep(tester, find.text('Schedule on the calendar'));
+  await _tapStep(tester, find.text('On a specific day or time'));
   await _tapStep(tester, find.text('OK'));
   if (!allDay) await _tapStep(tester, find.text('OK'));
 }
@@ -341,7 +352,7 @@ void main() {
     await tester.pumpAndSettle();
     await _reachTimingStep(tester);
 
-    await _tapStep(tester, find.text('Schedule on the calendar'));
+    await _tapStep(tester, find.text('On a specific day or time'));
     await _tapStep(tester, find.text('OK'));
     await _tapStep(tester, find.text('OK'));
     await _tapStep(tester, find.text('Weekly'));
@@ -371,32 +382,187 @@ void main() {
     expect(env.scheduler.scheduled.map((reminder) => reminder.at), [due]);
   });
 
-  testWidgets('Just show up files the Calendar item as an appointment', (
-    tester,
-  ) async {
-    await items.upsert(
-      anItem(
-        id: 'a',
-        title: 'Dentist checkup',
-      ).copyWith(dueAt: DateTime(2026, 5, 19, 10)),
-    );
+  testWidgets('the appointment door files a Calendar appointment with its '
+      'date and length', (tester) async {
+    await items.upsert(anItem(id: 'a', title: 'Dentist checkup'));
     await pumpApp(tester, const ProcessInboxScreen(), env: env);
     await tester.pumpAndSettle();
-    await _reachTimingStep(tester);
-    await _keepDateOnCalendar(tester);
 
-    final toggle = find.byKey(const Key('process-appointment-switch'));
-    expect(toggle, findsOneWidget);
+    // With Yes, above the "No" answers.
+    final door = find.text('Appointment or event to attend');
+    expect(
+      tester.getTopLeft(door).dy,
+      lessThan(tester.getTopLeft(find.byType(Divider).first).dy),
+    );
+    await _tapStep(tester, door);
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text("Doesn't repeat"));
+
+    expect(find.text('Add details'), findsOneWidget);
+    expect(find.text('Step 2 of 2'), findsOneWidget);
+    // Clarify says what happens; the switch is only in the item editor.
+    expect(find.byKey(const Key('process-appointment-switch')), findsNothing);
+    expect(find.byKey(const Key('process-appointment-note')), findsOneWidget);
     expect(find.text('Done when it’s over'), findsOneWidget);
-    // Time estimate stays available under More details.
+    // The length sits with the date, as Calendar lengths.
+    final length = find.byKey(const Key('process-calendar-length'));
+    expect(
+      find.descendant(of: length, matching: find.text('3 h')),
+      findsOneWidget,
+    );
+    await _tapStep(
+      tester,
+      find.descendant(of: length, matching: find.text('30 min')),
+    );
+    // Energy and Priority aren't offered for an appointment.
     await _tapStep(tester, find.byKey(const Key('more-details-toggle')));
-    expect(find.widgetWithText(ChoiceChip, '15 min'), findsOneWidget);
-    await _tapStep(tester, toggle);
+    expect(find.text('Energy'), findsNothing);
+    expect(find.text('Time estimate'), findsOneWidget);
     await _tapStep(tester, find.text('File to calendar'));
 
     final filed = (await items.getById('a'))!;
     expect(filed.status, ItemStatus.calendar);
     expect(filed.isAppointment, isTrue);
+    // The time picker offers the next whole hour after the 9:00 clock.
+    expect(filed.dueAt, DateTime(2026, 5, 14, 10));
+    expect(filed.timeEstimateMinutes, 30);
+    expect(filed.energy, isNull);
+  });
+
+  testWidgets('an appointment keeps an Energy it arrived with', (tester) async {
+    await items.upsert(
+      anItem(id: 'a', title: 'Dentist checkup').copyWith(energy: Energy.low),
+    );
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _tapStep(tester, find.text('Appointment or event to attend'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text("Doesn't repeat"));
+
+    final low = find.widgetWithText(ChoiceChip, 'Low');
+    await tester.ensureVisible(low);
+    expect(tester.widget<ChoiceChip>(low).selected, isTrue);
+    await _tapStep(tester, find.text('File to calendar'));
+    final filed = (await items.getById('a'))!;
+    expect(filed.isAppointment, isTrue);
+    expect(filed.energy, Energy.low);
+  });
+
+  testWidgets('Back from appointment details is the first question; the '
+      'day path then files a day-specific action', (tester) async {
+    await items.upsert(anItem(id: 'a', title: 'Call the venue'));
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _tapStep(tester, find.text('Appointment or event to attend'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text('OK'));
+    await _tapStep(tester, find.text("Doesn't repeat"));
+    await _tapStep(tester, find.byTooltip('Previous step'));
+
+    expect(find.text('Is this actionable?'), findsOneWidget);
+    expect(find.text('Step 1 of 6'), findsOneWidget);
+    await _reachTimingStep(tester);
+    expect(find.text('Step 5 of 6'), findsOneWidget);
+    await _keepDateOnCalendar(tester);
+    await _tapStep(tester, find.text("Doesn't repeat"));
+    expect(find.byKey(const Key('process-appointment-note')), findsNothing);
+    await _tapStep(tester, find.text('File to calendar'));
+
+    final filed = (await items.getById('a'))!;
+    expect(filed.status, ItemStatus.calendar);
+    expect(filed.isAppointment, isFalse);
+  });
+
+  testWidgets('Length Other takes a number of minutes in Clarify', (
+    tester,
+  ) async {
+    await items.upsert(anItem(id: 'a', title: 'Workshop'));
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _keepDateOnCalendar(tester);
+    await _tapStep(tester, find.text("Doesn't repeat"));
+
+    await _tapStep(tester, find.byKey(const Key('calendar-length-other')));
+    await tester.enterText(
+      find.byKey(const Key('calendar-length-minutes')),
+      '150',
+    );
+    await tester.pump();
+    await _tapStep(tester, find.widgetWithText(FilledButton, 'OK'));
+    expect(find.widgetWithText(ChoiceChip, '2 h 30 min'), findsOneWidget);
+    await _tapStep(tester, find.text('File to calendar'));
+    expect((await items.getById('a'))!.timeEstimateMinutes, 150);
+  });
+
+  testWidgets('the next action Repeat row needs a date, then repeats it', (
+    tester,
+  ) async {
+    await items.upsert(anItem(id: 'a', title: 'Water the plants'));
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.text('Available now'));
+
+    final repeat = find.byKey(const Key('process-repeat'));
+    expect(tester.widget<ListTile>(repeat).enabled, isFalse);
+    expect(
+      find.descendant(
+        of: repeat,
+        matching: find.textContaining('Add a Due or Defer date above'),
+      ),
+      findsOneWidget,
+    );
+
+    await _tapStep(tester, find.text('Due by'));
+    await _tapStep(tester, find.text('15'));
+    await _tapStep(tester, find.text('OK'));
+    expect(tester.widget<ListTile>(repeat).enabled, isTrue);
+    await _tapStep(tester, repeat);
+    await _tapStep(tester, find.text('Weekly'));
+    expect(
+      find.descendant(of: repeat, matching: find.text('Weekly')),
+      findsOneWidget,
+    );
+    await _tapStep(tester, find.text('File as next action'));
+
+    final filed = (await items.getById('a'))!;
+    expect(filed.status, ItemStatus.nextAction);
+    expect(filed.dueAt, DateTime(2026, 5, 15));
+    expect(filed.recurrence, Recurrence.weekly);
+  });
+
+  testWidgets('clearing the last date turns the Repeat row off', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(id: 'a', title: 'Water the plants', dueAt: DateTime(2026, 5, 22)),
+    );
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.text('Available now'));
+
+    final repeat = find.byKey(const Key('process-repeat'));
+    await _tapStep(tester, repeat);
+    await _tapStep(tester, find.text('Monthly'));
+    // Dismissing the sheet changes nothing.
+    await _tapStep(tester, repeat);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: repeat, matching: find.text('Monthly')),
+      findsOneWidget,
+    );
+
+    await _tapStep(tester, find.byTooltip('Clear date'));
+    expect(tester.widget<ListTile>(repeat).enabled, isFalse);
+    await _tapStep(tester, find.text('File as next action'));
+    final filed = (await items.getById('a'))!;
+    expect(filed.dueAt, isNull);
+    expect(filed.recurrence, isNull);
   });
 
   testWidgets('All day files the captured Calendar date as all day', (
@@ -456,7 +622,8 @@ void main() {
 
       final filed = (await items.getById('a'))!;
       expect(filed.status, ItemStatus.calendar);
-      expect(filed.dueAt, due);
+      // The day had no time, so the next whole hour was offered.
+      expect(filed.dueAt, DateTime(2026, 5, 22, 10));
       expect(filed.recurrence, Recurrence.weekly);
       expect(filed.recurrenceInterval, 2);
       expect(filed.timeEstimateMinutes, isNull);
@@ -517,7 +684,7 @@ void main() {
     await tester.pumpAndSettle();
     await _reachTimingStep(tester);
 
-    await _tapStep(tester, find.text('Schedule on the calendar'));
+    await _tapStep(tester, find.text('On a specific day or time'));
     // The picker opens on the imported day.
     await _tapStep(tester, find.text('25'));
     await _tapStep(tester, find.text('OK'));
@@ -590,21 +757,57 @@ void main() {
     await _tapStep(tester, find.text('Due by'));
     await _tapStep(tester, find.text('15'));
     await _tapStep(tester, find.text('OK'));
-    await _tapStep(tester, find.text('OK'));
     await _tapStep(tester, find.byKey(const Key('more-details-toggle')));
     await _tapStep(tester, find.widgetWithText(ChoiceChip, '30 min'));
     await _tapStep(tester, find.text('File as next action'));
 
     final filed = (await items.getById('a'))!;
     expect(filed.status, ItemStatus.nextAction);
-    // The time picker offers the next whole hour after the 9:00 clock.
-    expect(filed.dueAt, DateTime(2026, 5, 15, 10));
+    // A day is enough; it reminds at the morning hour.
+    expect(filed.dueAt, DateTime(2026, 5, 15));
+    expect(filed.dueIsDate, isTrue);
     expect(filed.deferUntil, isNull);
     expect(filed.timeEstimateMinutes, 30);
-    expect(
-      env.scheduler.scheduled.map((reminder) => reminder.at),
-      contains(filed.dueAt),
+    expect(env.scheduler.scheduled.map((reminder) => reminder.at), [
+      DateTime(2026, 5, 15, 9),
+    ]);
+  });
+
+  testWidgets('choosing a project shows its default context, clearable', (
+    tester,
+  ) async {
+    for (final id in ['errands', 'phone']) {
+      await ContextRepository(
+        env.db,
+      ).upsert(GtdContext(id: id, name: '@$id', icon: 'label', color: 1));
+    }
+    await ProjectRepository(env.db).upsert(
+      Project(
+        id: 'p',
+        title: 'Hallway',
+        status: ProjectStatus.active,
+        defaultContextId: 'errands',
+        createdAt: env.clock.now(),
+        updatedAt: env.clock.now(),
+      ),
     );
+    bool selected() => tester
+        .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '@errands'))
+        .selected;
+
+    await items.upsert(anItem(id: 'a', title: 'Buy masking tape'));
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.text('Available now'));
+    expect(selected(), isFalse);
+    await _tapStep(tester, find.widgetWithText(ChoiceChip, 'Hallway'));
+    expect(selected(), isTrue);
+    await _tapStep(tester, find.widgetWithText(ChoiceChip, '@errands'));
+    expect(selected(), isFalse);
+    await _tapStep(tester, find.text('File as next action'));
+    final filed = (await items.getById('a'))!;
+    expect((filed.projectId, filed.contextId), ('p', null));
   });
 
   testWidgets('Clarify names a new context inline and files with it', (
@@ -718,6 +921,48 @@ void main() {
     expect(tester.widget<ChoiceChip>(project).selected, isFalse);
     await _tapStep(tester, find.text('File as next action'));
     expect((await items.getById('new'))!.projectId, isNull);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('New project starts with the Area chosen in Clarify', (
+    tester,
+  ) async {
+    final areas = AreaRepository(env.db);
+    await areas.upsert(const Area(id: 'home', name: 'Home'));
+    await areas.upsert(const Area(id: 'school', name: 'School'));
+    await items.upsert(
+      anItem(id: 'a', title: 'Plan trip').copyWith(areaId: 'home'),
+    );
+    await pumpApp(tester, const ProcessInboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await _reachTimingStep(tester);
+    await _tapStep(tester, find.text('Available now'));
+
+    String? chosenArea() => tester
+        .state<FormFieldState<String?>>(
+          find.byType(DropdownButtonFormField<String?>),
+        )
+        .value;
+    final newProject = find.widgetWithText(ActionChip, 'New project');
+    await _tapStep(tester, newProject);
+    expect(chosenArea(), 'home');
+    await _tapStep(tester, find.text('Cancel'));
+
+    // Changed here, and not saved on the item yet.
+    await _tapStep(tester, find.widgetWithText(ListTile, 'Area of focus'));
+    await _tapStep(tester, find.text('School').last);
+    expect((await items.getById('a'))!.areaId, 'home');
+    await _tapStep(tester, newProject);
+    expect(chosenArea(), 'school');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Project name'),
+      'Offsite',
+    );
+    await _tapStep(tester, find.widgetWithText(FilledButton, 'Create'));
+    await _tapStep(tester, find.text('File as next action'));
+    final item = (await items.getById('a'))!;
+    final project = await ProjectRepository(env.db).getById(item.projectId!);
+    expect((project!.areaId, item.areaId), ('school', 'school'));
     await tester.pump(const Duration(seconds: 6));
   });
 
@@ -1396,6 +1641,150 @@ void main() {
       final back = (await items.getById('a'))!;
       expect(back.status, ItemStatus.inbox);
       expect(back.completedAt, isNull);
+      await drain(tester);
+    });
+
+    final due = DateTime(2026, 5, 20, 9);
+    final dueA = notificationIdFor('a', 1);
+
+    /// Two dated captures, 'a' first.
+    Future<void> seedDated() async {
+      for (final (i, id) in ['a', 'b'].indexed) {
+        await items.upsert(
+          anItem(
+            id: id,
+            title: 'Item $id',
+            dueAt: due,
+            createdAt: DateTime(2026, 5, 14, 8 - i),
+          ),
+        );
+        env.scheduler.pending[notificationIdFor(id, 1)] = null;
+      }
+    }
+
+    testWidgets('the next item and Undo do not wait for reminders; Undo sets '
+        'them after', (tester) async {
+      await seedDated();
+      final gate = Completer<void>();
+      env.scheduler.gate = gate.future;
+      await pumpApp(tester, const ProcessInboxScreen(), env: env);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Trash'));
+      await tester.pumpAndSettle();
+      expect(find.text('Item b'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+      expect(env.scheduler.pending, contains(dueA));
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect((await items.getById('a'))!.status, ItemStatus.inbox);
+      expect(find.text('Item a'), findsOneWidget);
+      expect(env.scheduler.scheduled, isEmpty);
+
+      env.scheduler.gate = null;
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(env.scheduler.cancelled, [dueA]);
+      expect(env.scheduler.scheduled.map((s) => s.id), contains(dueA));
+      expect(env.scheduler.pending, contains(dueA));
+      await drain(tester);
+    });
+
+    testWidgets('a second decision can be made while the first one\'s '
+        'reminders are pending', (tester) async {
+      await seedDated();
+      final gate = Completer<void>();
+      env.scheduler.gate = gate.future;
+      await pumpApp(tester, const ProcessInboxScreen(), env: env);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Trash'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Trash'));
+      await tester.pumpAndSettle();
+      expect(find.text('Inbox zero!'), findsOneWidget);
+      await drain(tester);
+      // The purge waits for the reminders too.
+      expect((await items.getById('a'))!.status, ItemStatus.trashed);
+
+      env.scheduler.gate = null;
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(env.scheduler.pending, isEmpty);
+      expect(await items.getById('a'), isNull);
+      expect(await items.getById('b'), isNull);
+    });
+
+    testWidgets('reminders follow when Clarify is left mid-save', (
+      tester,
+    ) async {
+      await seedDated();
+      final gated = _GatedItems(env.db, env.clock);
+      await pumpApp(
+        tester,
+        const ProcessInboxScreen(),
+        env: env,
+        extraOverrides: [itemRepositoryProvider.overrideWithValue(gated)],
+      );
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(ProcessInboxScreen));
+      await tester.tap(find.text('Trash'));
+      await tester.pump();
+      unawaited(
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      gated.gate.complete();
+      await tester.pumpAndSettle();
+      expect(await items.getById('a'), isNull);
+      expect(env.scheduler.pending.keys, [notificationIdFor('b', 1)]);
+    });
+
+    testWidgets('a reminder failure shows no error and keeps Undo; one haptic '
+        'at the tap', (tester) async {
+      await seedDated();
+      final haptics = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            haptics.add(call.arguments);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await pumpApp(
+        tester,
+        const ProcessInboxScreen(),
+        env: env,
+        extraOverrides: [
+          notificationSchedulerProvider.overrideWithValue(_BrokenScheduler()),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('No — keep as reference'));
+      expect(haptics, hasLength(1));
+      await tester.tap(find.text('No — keep as reference'));
+      await tester.pumpAndSettle();
+      expect(haptics, hasLength(1));
+      expect(find.text('Filed.'), findsOneWidget);
+      expect(find.text('Item b'), findsOneWidget);
+      expect((await items.getById('b'))!.status, ItemStatus.inbox);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect((await items.getById('a'))!.status, ItemStatus.inbox);
       await drain(tester);
     });
 

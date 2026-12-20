@@ -9,6 +9,7 @@ import '../../core/platform_capabilities.dart';
 import '../../data/seed.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/readable_page_body.dart';
+import '../common/window_title_bar.dart';
 import '../settings/backup_io.dart';
 import '../settings/settings_controller.dart';
 
@@ -147,137 +148,141 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final pages = _pagesFor(l);
     final isLast = _page == pages.length;
     return Scaffold(
-      body: ReadablePageBody(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      l.appName,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.primary,
-                        letterSpacing: -0.4,
+      body: TitleBarStrip(
+        child: ReadablePageBody(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l.appName,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.primary,
+                          letterSpacing: -0.4,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  if (!isLast)
-                    Flexible(
-                      child: TextButton(
-                        onPressed: _finishing || _restoringBackup
-                            ? null
-                            : () => _finish(seed: false),
-                        child: Text(l.skip),
+                    const SizedBox(width: 12),
+                    if (!isLast)
+                      Flexible(
+                        child: TextButton(
+                          onPressed: _finishing || _restoringBackup
+                              ? null
+                              : () => _finish(seed: false),
+                          child: Text(l.skip),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: PageView(
-                controller: _controller,
-                onPageChanged: (i) => setState(() => _page = i),
-                children: [
-                  for (var i = 0; i < pages.length; i++)
-                    _PageView(
-                      page: pages[i],
-                      // Inside the scrollable page so large text never pushes
-                      // the Next button off a small screen.
-                      footer: i == 0
-                          ? Padding(
-                              padding: const EdgeInsets.only(top: 20),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  TextButton.icon(
-                                    key: const ValueKey('onboarding_import'),
-                                    icon: const Icon(
-                                      Icons.file_download_outlined,
+              Expanded(
+                child: PageView(
+                  controller: _controller,
+                  onPageChanged: (i) => setState(() => _page = i),
+                  children: [
+                    for (var i = 0; i < pages.length; i++)
+                      _PageView(
+                        page: pages[i],
+                        // Inside the scrollable page so large text never pushes
+                        // the Next button off a small screen.
+                        footer: i == 0
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: 20),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    TextButton.icon(
+                                      key: const ValueKey('onboarding_import'),
+                                      icon: const Icon(
+                                        Icons.file_download_outlined,
+                                      ),
+                                      label: Text(l.importFromApp),
+                                      onPressed: _restoringBackup
+                                          ? null
+                                          : () => context.push(
+                                              '/settings/import?onboarding=1',
+                                            ),
                                     ),
-                                    label: Text(l.importFromApp),
-                                    onPressed: _restoringBackup
-                                        ? null
-                                        : () => context.push(
-                                            '/settings/import?onboarding=1',
-                                          ),
-                                  ),
-                                  TextButton.icon(
-                                    key: const ValueKey('onboarding_restore'),
-                                    icon: const Icon(Icons.restore),
-                                    label: Text(l.onboardingRestoreAction),
-                                    onPressed: isDesktop
-                                        ? _restoringBackup
-                                              ? null
-                                              : _restoreDesktopBackup
-                                        : () => context.push(
-                                            '/settings/backup/restore?onboarding=1',
-                                          ),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : null,
+                                    TextButton.icon(
+                                      key: const ValueKey('onboarding_restore'),
+                                      icon: const Icon(Icons.restore),
+                                      label: Text(l.onboardingRestoreAction),
+                                      onPressed: isDesktop
+                                          ? _restoringBackup
+                                                ? null
+                                                : _restoreDesktopBackup
+                                          : () => context.push(
+                                              '/settings/backup/restore?onboarding=1',
+                                            ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : null,
+                      ),
+                    _SeedView(
+                      seedSample: _seedSample,
+                      existingProjects: _existingProjects,
+                      onChange: (v) => setState(() => _seedSample = v),
                     ),
-                  _SeedView(
-                    seedSample: _seedSample,
-                    existingProjects: _existingProjects,
-                    onChange: (v) => setState(() => _seedSample = v),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < pages.length + 1; i++)
-                  Container(
-                    width: 8,
-                    height: 8,
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    decoration: BoxDecoration(
-                      color: i == _page
-                          ? scheme.primary
-                          : scheme.outlineVariant,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              child: Row(
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Expanded(
-                    child: _page == pages.length
-                        ? FilledButton.icon(
-                            icon: const Icon(Icons.check),
-                            label: Text(l.onboardingFinish),
-                            onPressed: _finishing
-                                ? null
-                                : () => _finish(seed: _seedSample),
-                          )
-                        : FilledButton.icon(
-                            icon: const Icon(Icons.arrow_forward),
-                            label: Text(l.next),
-                            onPressed: _restoringBackup
-                                ? null
-                                : () => _controller.nextPage(
-                                    duration: const Duration(milliseconds: 300),
-                                    curve: Curves.easeOut,
-                                  ),
-                          ),
-                  ),
+                  for (var i = 0; i < pages.length + 1; i++)
+                    Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: i == _page
+                            ? scheme.primary
+                            : scheme.outlineVariant,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 20),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _page == pages.length
+                          ? FilledButton.icon(
+                              icon: const Icon(Icons.check),
+                              label: Text(l.onboardingFinish),
+                              onPressed: _finishing
+                                  ? null
+                                  : () => _finish(seed: _seedSample),
+                            )
+                          : FilledButton.icon(
+                              icon: const Icon(Icons.arrow_forward),
+                              label: Text(l.next),
+                              onPressed: _restoringBackup
+                                  ? null
+                                  : () => _controller.nextPage(
+                                      duration: const Duration(
+                                        milliseconds: 300,
+                                      ),
+                                      curve: Curves.easeOut,
+                                    ),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -120,7 +120,7 @@ def smoke(work, previous):
         run("ditto", current, app)
         contents = app / "Contents"
         # Without the helper the assistant host never accesses the shared group.
-        (contents / "Helpers/trayzero-mcp").unlink()
+        (contents / "Helpers/trayzero-mcp-qa").unlink()
         sparkle = contents / "Frameworks/Sparkle.framework"
         for part in ("XPCServices/Installer.xpc", "XPCServices/Downloader.xpc", "Autoupdate", "Updater.app"):
             run(*sign, "--preserve-metadata=entitlements", sparkle / "Versions/B" / part)

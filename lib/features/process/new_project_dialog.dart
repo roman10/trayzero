@@ -6,6 +6,7 @@ import '../../application/convert_to_project.dart';
 import '../../core/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/calendar_aware_date_picker.dart';
+import '../common/localized_dates.dart';
 import '../projects/project_detail_screen.dart' show projectDueDatePickerRange;
 
 /// The New project dialog's answer: what to create, and whether to open the
@@ -104,7 +105,9 @@ class _NewProjectDialogState extends ConsumerState<_NewProjectDialog> {
             leading: Icon(Icons.event_outlined, color: scheme.primary),
             title: Text(l10n.dueDate),
             subtitle: Text(
-              due == null ? l10n.notSet : DateFormat.yMMMEd().format(due),
+              due == null
+                  ? l10n.notSet
+                  : DateFormat.yMMMEd(l10n.dateLocaleName).format(due),
             ),
             trailing: due == null
                 ? Icon(Icons.add, color: scheme.onSurfaceVariant)

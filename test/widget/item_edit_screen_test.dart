@@ -205,6 +205,53 @@ void main() {
     },
   );
 
+  testWidgets("a project created in the picker starts with the item's Area", (
+    tester,
+  ) async {
+    await AreaRepository(
+      env.db,
+    ).upsert(const Area(id: 'school', name: 'School'));
+    final projects = ProjectRepository(env.db);
+    for (var i = 0; i < 16; i++) {
+      await projects.upsert(
+        Project(
+          id: 'p$i',
+          title: 'Semester project number $i',
+          status: ProjectStatus.active,
+          createdAt: env.clock.now(),
+          updatedAt: env.clock.now(),
+        ),
+      );
+    }
+    await items.upsert(anItem(id: 'a').copyWith(areaId: 'school'));
+    await pumpApp(tester, const ItemEditScreen(itemId: 'a'), env: env);
+    await tester.pumpAndSettle();
+    final row = find.widgetWithText(ListTile, 'Project');
+    await tester.scrollUntilVisible(
+      row,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    // Named by the find field's text.
+    await tester.enterText(
+      find.byKey(const Key('project-picker-find')),
+      'Thesis',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('project-picker-create')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .state<FormFieldState<String?>>(
+            find.byType(DropdownButtonFormField<String?>),
+          )
+          .value,
+      'school',
+    );
+  });
+
   testWidgets('long project lists use a picker next to the task Area', (
     tester,
   ) async {
@@ -441,7 +488,7 @@ void main() {
     // The time estimate is beside Scheduled, not folded under More details.
     final hint = find.text('Also sets how long it lasts. 1 hour when not set.');
     await reveal(tester, hint);
-    await tester.tap(find.widgetWithText(ChoiceChip, '120 min'));
+    await tester.tap(find.widgetWithText(ChoiceChip, '2 h'));
     await tester.pump(const Duration(milliseconds: 100));
     expect((await items.getById('cal'))!.timeEstimateMinutes, 120);
 
@@ -468,6 +515,108 @@ void main() {
     expect(saved.isAllDay, isFalse);
     expect(saved.dueAt, DateTime(2026, 5, 20, 10));
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('a timed Calendar item offers lengths and Other minutes', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'cal',
+        title: 'Team workshop',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 20, 10),
+      ),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'cal'), env: env);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final other = find.byKey(const Key('calendar-length-other'));
+    await reveal(tester, other);
+    for (final label in ['15 min', '30 min', '1 h', '2 h', '3 h']) {
+      expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
+    }
+    expect(find.widgetWithText(ChoiceChip, '5 min'), findsNothing);
+
+    await tester.tap(other);
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('calendar-length-minutes'));
+    FilledButton ok() =>
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'OK'));
+    await tester.enterText(field, '0');
+    await tester.pump();
+    expect(ok().onPressed, isNull);
+    expect(find.text('Enter 1 to 1440 minutes'), findsOneWidget);
+    await tester.enterText(field, '2000');
+    await tester.pump();
+    expect(ok().onPressed, isNull);
+    await tester.enterText(field, '90');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'OK'));
+    await tester.pumpAndSettle();
+
+    expect((await items.getById('cal'))!.timeEstimateMinutes, 90);
+    final custom = find.widgetWithText(ChoiceChip, '1 h 30 min');
+    expect(tester.widget<ChoiceChip>(custom).selected, isTrue);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('an appointment hides Energy and Priority unless set', (
+    tester,
+  ) async {
+    await env.prefs.setString('action_priority_mode', 'usualOrder');
+    await items.upsert(
+      anItem(
+        id: 'appt',
+        title: 'Dentist',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 20, 10),
+      ).copyWith(isAppointment: true),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'appt'), env: env);
+    await tester.pumpAndSettle();
+    await openMoreDetails(tester);
+    // Tags stay; Energy and Priority, listed before them, don't.
+    await reveal(tester, find.text('Tags'));
+    expect(find.text('Energy', skipOffstage: false), findsNothing);
+    expect(find.text('Priority', skipOffstage: false), findsNothing);
+
+    // Turning Just show up off brings them back.
+    final toggle = find.byKey(const Key('edit-appointment-switch'));
+    await reveal(tester, toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect((await items.getById('appt'))!.isAppointment, isFalse);
+    // More details is still open.
+    await reveal(tester, find.text('Energy'));
+    await reveal(tester, find.text('Priority'));
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('an appointment keeps Energy and Priority that are set', (
+    tester,
+  ) async {
+    await env.prefs.setString('action_priority_mode', 'usualOrder');
+    await items.upsert(
+      anItem(
+        id: 'appt',
+        title: 'Dentist',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 20, 10),
+      ).copyWith(
+        isAppointment: true,
+        energy: Energy.low,
+        priority: ActionPriority.high,
+      ),
+    );
+    await pumpApp(tester, const ItemEditScreen(itemId: 'appt'), env: env);
+    await tester.pumpAndSettle();
+    // Set, they show above More details.
+    await reveal(tester, find.text('Energy'));
+    await reveal(tester, find.text('Priority'));
+    final saved = (await items.getById('appt'))!;
+    expect(saved.energy, Energy.low);
+    expect(saved.priority, ActionPriority.high);
   });
 
   testWidgets('a next action keeps its time estimate under More details', (

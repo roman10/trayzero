@@ -48,6 +48,7 @@ final class LanSyncHost {
     Future<String?> Function()? hostName,
     Future<String?> Function()? localAddress,
     void Function(String path)? onRemoteWrite,
+    void Function()? onPeersChanged,
     DateTime Function()? now,
   }) : _storage = storage,
        _secrets = secrets,
@@ -55,6 +56,7 @@ final class LanSyncHost {
        _hostName = hostName,
        _localAddress = localAddress,
        _onRemoteWrite = onRemoteWrite,
+       _onPeersChanged = onPeersChanged,
        _now = now ?? DateTime.now;
 
   static const invitationLifetime = Duration(minutes: 2);
@@ -67,11 +69,16 @@ final class LanSyncHost {
   final Future<String?> Function()? _hostName;
   final Future<String?> Function()? _localAddress;
   final void Function(String path)? _onRemoteWrite;
+
+  /// A device was paired or removed, or finished a sync.
+  final void Function()? _onPeersChanged;
   final DateTime Function() _now;
   final Lock _stateLock = Lock();
   final Random _random = Random.secure();
 
-  HttpServer? _server;
+  /// One listener per address, all on the same port, the preferred address
+  /// first. A desktop has a single one on every interface.
+  List<HttpServer> _servers = [];
   LanTlsIdentity? _identity;
   _Invitation? _invitation;
   Map<String, _PeerCredential> _peers = {};
@@ -80,44 +87,162 @@ final class LanSyncHost {
   String get _identityKey => 'sync.lan.identity.$hostId';
   String get _peersKey => 'sync.lan.peers.$hostId';
 
+  bool _live(HttpServer server) => _servers.contains(server);
+
   Future<int> start({InternetAddress? address, int port = 0}) =>
       _stateLock.synchronized(() async {
-        if (_server case final running?) return running.port;
-        final identity = await LanTlsIdentity.loadOrCreate(
-          _secrets,
-          _identityKey,
-        );
-        _peers = await _loadPeers();
-        final server = await HttpServer.bindSecure(
-          address ?? InternetAddress.anyIPv4,
-          port,
-          identity.securityContext,
-        );
-        server.idleTimeout = const Duration(seconds: 15);
-        _server = server;
-        _identity = identity;
-        server.listen(
-          (request) => unawaited(_serve(server, request)),
-          onError: (Object _) {
-            // A peer handshake or disconnect can fail without affecting
-            // the listener. The peer will retry on its next sync.
-          },
-        );
-        return server.port;
+        if (_servers.firstOrNull case final running?) return running.port;
+        final identity = await _loadIdentity();
+        _servers = [
+          await _bind(address ?? InternetAddress.anyIPv4, port, identity),
+        ];
+        return _servers.first.port;
       });
 
-  String? get address => _server?.address.address;
+  /// Listens on exactly [addresses] (never every interface, which on a phone
+  /// would include mobile data), all on one port so that a single QR port
+  /// and Bonjour record serve each network. Listeners on addresses that stay
+  /// keep running with their connections. The port stays while any of them
+  /// does; otherwise [preferredPort] is tried first. An address that can't
+  /// have that port is left out: the host is still reached on the others,
+  /// and the next call tries it again. Returns the port.
+  Future<int> listenOn(
+    List<InternetAddress> addresses, {
+    int preferredPort = 0,
+  }) => _stateLock.synchronized(() async {
+    if (addresses.isEmpty) throw ArgumentError('No address to listen on');
+    final identity = await _loadIdentity();
+    final kept = {
+      for (final server in _servers)
+        if (addresses.contains(server.address)) server.address: server,
+    };
+    final previousPort = _servers.firstOrNull?.port;
+    for (final server in _servers) {
+      if (!kept.containsValue(server)) await server.close(force: true);
+    }
+    if (kept.isNotEmpty) {
+      final port = kept.values.first.port;
+      _servers = [
+        for (final address in addresses)
+          ?(kept[address] ?? await _tryBind(address, port, identity)),
+      ];
+      return port;
+    }
+    _servers = [];
+    // A port every address can share: the preferred one, else the one used
+    // so far. Ports the system chooses for the first address are tried a few
+    // times before settling for fewer addresses.
+    final candidates = [
+      ...{if (preferredPort != 0) preferredPort, ?previousPort},
+      0,
+      0,
+      0,
+    ];
+    for (final (index, candidate) in candidates.indexed) {
+      final last = index == candidates.length - 1;
+      final HttpServer first;
+      try {
+        first = await _bind(addresses.first, candidate, identity);
+      } on SocketException {
+        if (last) rethrow;
+        continue;
+      }
+      final bound = [
+        first,
+        for (final address in addresses.skip(1))
+          ?await _tryBind(address, first.port, identity),
+      ];
+      if (bound.length == addresses.length || last) {
+        _servers = bound;
+        return first.port;
+      }
+      for (final server in bound) {
+        await server.close(force: true);
+      }
+    }
+    throw StateError('No port to listen on');
+  });
 
-  Future<LanPairingCode> invite(Uri? endpoint) => _stateLock.synchronized(() {
+  /// The addresses listened on, the preferred one first. Empty on a desktop,
+  /// which listens on every interface and finds its address another way.
+  List<String> get addresses => [
+    for (final server in _servers)
+      if (server.address != InternetAddress.anyIPv4) server.address.address,
+  ];
+
+  Future<LanTlsIdentity> _loadIdentity() async {
+    if (_identity case final identity?) return identity;
+    final identity = await LanTlsIdentity.loadOrCreate(_secrets, _identityKey);
+    _peers = await _loadPeers();
+    return _identity = identity;
+  }
+
+  Future<HttpServer?> _tryBind(
+    InternetAddress address,
+    int port,
+    LanTlsIdentity identity,
+  ) async {
+    try {
+      return await _bind(address, port, identity);
+    } on SocketException {
+      return null;
+    }
+  }
+
+  Future<HttpServer> _bind(
+    InternetAddress address,
+    int port,
+    LanTlsIdentity identity,
+  ) async {
+    final server = await HttpServer.bindSecure(
+      address,
+      port,
+      identity.securityContext,
+    );
+    server.idleTimeout = const Duration(seconds: 15);
+    server.listen(
+      (request) => unawaited(_serve(server, request)),
+      onError: (Object _) {
+        // A peer handshake or disconnect can fail without affecting
+        // the listener. The peer will retry on its next sync.
+      },
+    );
+    return server;
+  }
+
+  /// Ends an invitation that no one has used, when the addresses its code
+  /// lists are no longer the ones listened on. The person is shown a new one.
+  Future<void> dropUnusedInvitation() => _stateLock.synchronized(() {
+    if (_invitation?.peerId == null) _invitation = null;
+  });
+
+  Future<LanPairingCode> invite(
+    Uri? endpoint, {
+    List<Uri> alternates = const [],
+  }) => _stateLock.synchronized(() {
     final identity = _identity;
-    final server = _server;
+    final server = _servers.firstOrNull;
     if (identity == null ||
         server == null ||
         (endpoint != null && server.port != endpoint.port)) {
       throw const LanHostUnavailable();
     }
+    // The listeners can have moved since the caller read their addresses.
+    // A listener on every interface (desktops) answers any of them.
+    final listening = addresses;
+    final everywhere = _servers.length > listening.length;
+    final endpoints = pairingEndpoints([
+      for (final candidate in [?endpoint, ...alternates])
+        if (candidate.port == server.port &&
+            (everywhere || listening.contains(candidate.host)))
+          candidate,
+    ]);
+    if (endpoint != null && endpoints.isEmpty) {
+      throw const LanHostUnavailable();
+    }
     final code = LanPairingCode(
-      endpoint: endpoint,
+      endpoint: endpoints.firstOrNull,
+      alternates: endpoints.skip(1).toList(),
       fingerprint: identity.fingerprint,
       hostId: hostId,
       token: _newToken(32),
@@ -148,12 +273,12 @@ final class LanSyncHost {
   });
 
   Future<List<LanSyncPeer>> peers() => _stateLock.synchronized(() async {
-    final peers = _server == null ? await _loadPeers() : _peers;
+    final peers = _servers.isEmpty ? await _loadPeers() : _peers;
     return [for (final entry in peers.entries) entry.value.view(entry.key)];
   });
 
   Future<void> revoke(String peerId) => _stateLock.synchronized(() async {
-    final peers = _server == null ? await _loadPeers() : _peers;
+    final peers = _servers.isEmpty ? await _loadPeers() : _peers;
     if (!peers.containsKey(peerId)) return;
     final updated = Map.of(peers)..remove(peerId);
     await _savePeers(updated);
@@ -172,19 +297,23 @@ final class LanSyncHost {
   });
 
   Future<void> _close() async {
-    final server = _server;
-    _server = null;
+    final servers = _servers;
+    _servers = [];
     _identity = null;
     _invitation = null;
-    if (server != null) await server.close(force: true);
+    for (final server in servers) {
+      await server.close(force: true);
+    }
   }
 
   Future<void> _serve(HttpServer server, HttpRequest request) async {
     final response = request.response;
-    // Bluetooth proxies are loopback connections. Keep their TLS session
-    // alive across sync files instead of opening a radio channel per file.
-    response.persistentConnection =
-        request.connectionInfo?.remoteAddress.isLoopback ?? false;
+    // A client that asks keeps its connection across a sync's requests: on
+    // Wi-Fi a new TLS connection costs far more than the request, and over
+    // the Bluetooth relay (loopback) a new one opens a radio channel. Each
+    // request is still authorized on its own, so a device removed meanwhile
+    // is refused on its next one. Idle connections close after 15 seconds.
+    response.persistentConnection = request.persistentConnection;
     try {
       final status = await _dispatch(server, request);
       if (response.statusCode != status) response.statusCode = status;
@@ -206,7 +335,7 @@ final class LanSyncHost {
   }
 
   Future<int> _dispatch(HttpServer server, HttpRequest request) async {
-    if (!identical(_server, server)) return HttpStatus.serviceUnavailable;
+    if (!_live(server)) return HttpStatus.serviceUnavailable;
     final remote = request.connectionInfo?.remoteAddress;
     if (remote == null ||
         !isLanSyncEndpoint(Uri(scheme: 'https', host: remote.address))) {
@@ -227,7 +356,7 @@ final class LanSyncHost {
         return HttpStatus.notFound;
       }
       final address = await _localAddress?.call();
-      if (address == null || !identical(_server, server)) {
+      if (address == null || !_live(server)) {
         return HttpStatus.notFound;
       }
       if (_authorize(credential) != peerId) return HttpStatus.unauthorized;
@@ -261,7 +390,7 @@ final class LanSyncHost {
       };
       if (name == null) return HttpStatus.badRequest;
       return _stateLock.synchronized(() async {
-        if (!identical(_server, server) || _authorize(credential) != peerId) {
+        if (!_live(server) || _authorize(credential) != peerId) {
           return HttpStatus.unauthorized;
         }
         await _savePeers({
@@ -331,11 +460,11 @@ final class LanSyncHost {
           contentLength: request.contentLength,
         );
         // The host can close or revoke the peer during an upload.
-        if (!identical(_server, server) || _authorize(credential) == null) {
+        if (!_live(server) || _authorize(credential) == null) {
           return HttpStatus.unauthorized;
         }
         await _storage.write(path, bytes);
-        if (identical(_server, server)) _onRemoteWrite?.call(path);
+        if (_live(server)) _onRemoteWrite?.call(path);
       case LanOperation.delete:
         await _storage.delete(path);
       case LanOperation.pair:
@@ -365,15 +494,21 @@ final class LanSyncHost {
       final name = cleanDeviceName(rawName);
       if (name == null) return HttpStatus.badRequest;
       return _stateLock.synchronized(() async {
-        if (!identical(_server, server) || !_validInvitation(token)) {
+        if (!_live(server) || !_validInvitation(token)) {
           return HttpStatus.unauthorized;
         }
         final key = await _syncKey();
         final hostName = await _hostName?.call();
         final id = _newToken(16);
         final credential = '$id.${_newToken(32)}';
+        // A device that left while this host was away proves which entry was
+        // its own. Anything else in this field must not fail the pairing.
+        final replaced = switch (json['replaces']) {
+          final String old => _authorize(old),
+          _ => null,
+        };
         await _savePeers({
-          ..._peers,
+          ...Map.of(_peers)..remove(replaced),
           id: _PeerCredential(name, _credentialDigest(credential)),
         });
         // The invitation can be reused after a storage failure but never
@@ -454,6 +589,7 @@ final class LanSyncHost {
       }),
     );
     _peers = updated;
+    _onPeersChanged?.call();
   }
 
   static String _credentialDigest(String value) =>

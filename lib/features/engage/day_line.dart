@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
+import '../../core/platform_capabilities.dart';
 import '../../app/theme.dart';
 import '../../core/due_status.dart';
 import '../../domain/day_horizon.dart';
@@ -353,19 +354,36 @@ class _FitRow extends ConsumerWidget {
         : l.dayLineFitButton(duration, next.item.title);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // Desktop keeps the line quiet until it filters: plain text, with the
+    // action in the accent colour. Both strings start with the same words in
+    // every language, so what follows them is the action.
+    final quiet = isDesktop && !active;
+    final free = l.dayLineFreeUntil(duration, next.item.title);
+    final rest = quiet && label.startsWith(free)
+        ? RegExp(r'^([.。]\s*)(.+)$').firstMatch(label.substring(free.length))
+        : null;
+    final action = rest?.group(2);
     final style = ButtonStyle(
       visualDensity: VisualDensity.compact,
       textStyle: WidgetStatePropertyAll(
         theme.textTheme.labelLarge?.copyWith(
           fontSize: 12.5,
-          fontWeight: FontWeight.w600,
+          fontWeight: quiet ? FontWeight.w400 : FontWeight.w600,
         ),
       ),
       backgroundColor: WidgetStatePropertyAll(
-        active ? scheme.primary : scheme.secondaryContainer,
+        quiet
+            ? Colors.transparent
+            : active && !isDesktop
+            ? scheme.primary
+            : scheme.secondaryContainer,
       ),
       foregroundColor: WidgetStatePropertyAll(
-        active ? scheme.onPrimary : scheme.onSecondaryContainer,
+        quiet
+            ? scheme.onSurfaceVariant
+            : active && !isDesktop
+            ? scheme.onPrimary
+            : scheme.onSecondaryContainer,
       ),
     );
     final button = Semantics(
@@ -375,8 +393,8 @@ class _FitRow extends ConsumerWidget {
         style: flat
             ? style.copyWith(
                 minimumSize: const WidgetStatePropertyAll(Size(0, 28)),
-                padding: const WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: 10),
+                padding: WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: quiet ? 4 : 10),
                 ),
                 shape: WidgetStatePropertyAll(
                   RoundedRectangleBorder(
@@ -387,7 +405,27 @@ class _FitRow extends ConsumerWidget {
             : style,
         onPressed: () =>
             ref.read(engageFilterProvider.notifier).setFitNextEvent(!active),
-        child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+        child: Text.rich(
+          TextSpan(
+            text: action == null ? label : '$free${rest!.group(1)}',
+            // Without an action part of its own, the whole line is the link.
+            style: quiet && action == null
+                ? TextStyle(color: scheme.primary)
+                : null,
+            children: [
+              if (action != null)
+                TextSpan(
+                  text: action,
+                  style: TextStyle(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+            ],
+          ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
     );
     if (flat) return button;
@@ -517,7 +555,7 @@ class _Ruler extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final calendar = context.gtd.calendar;
     final hourFormat = DateFormat.j(l.dateLocaleName);
-    final timeFormat = DateFormat.jm(l.dateLocaleName);
+    final timeFormat = localizedTimeFormat(l, use24h: use24HourOf(context));
     final span = horizon.rangeEndMinutes - horizon.rangeStartMinutes;
     double xOf(int minutes) =>
         ((minutes - horizon.rangeStartMinutes) / span * width).clamp(

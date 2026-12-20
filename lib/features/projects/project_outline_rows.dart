@@ -7,9 +7,11 @@ import 'package:intl/intl.dart';
 import '../../app/theme.dart';
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/next_action_draft.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/item_list_tile.dart';
 import '../common/localized_dates.dart';
+import 'typed_context.dart';
 
 /// What a step's badge says in the project outline.
 enum ProjectBadgeKind { next, queued, waiting }
@@ -62,7 +64,7 @@ class ProjectStepBadge extends StatelessWidget {
 class ProjectStepRow extends StatefulWidget {
   const ProjectStepRow({required this.index, required this.child, super.key});
 
-  /// The row's index in the enclosing [ReorderableListView].
+  /// The row's index in the enclosing `ProjectStepsSliver`.
   final int index;
   final Widget child;
 
@@ -140,55 +142,43 @@ class ProjectOutlineGroupHeader extends StatelessWidget {
   }
 }
 
-/// A group of rows that collapses behind its header: Scheduled, Someday,
-/// Completed and the like. Collapsed by default, the count stays visible.
-class ProjectOutlineGroup extends StatefulWidget {
-  const ProjectOutlineGroup({
+/// The header of a group of rows that collapses behind it: Scheduled,
+/// Someday, Completed and the like. The count stays visible.
+class ProjectOutlineGroupToggle extends StatelessWidget {
+  const ProjectOutlineGroupToggle({
     required this.label,
-    required this.children,
+    required this.count,
+    required this.expanded,
+    required this.onToggle,
     super.key,
   });
 
   final String label;
-  final List<Widget> children;
-
-  @override
-  State<ProjectOutlineGroup> createState() => _ProjectOutlineGroupState();
-}
-
-class _ProjectOutlineGroupState extends State<ProjectOutlineGroup> {
-  bool _expanded = false;
+  final int count;
+  final bool expanded;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        InkWell(
-          onTap: () => setState(() => _expanded = !_expanded),
-          borderRadius: BorderRadius.circular(7),
-          child: Row(
-            children: [
-              Expanded(
-                child: ItemListHeader(
-                  label: widget.label,
-                  count: widget.children.length,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsetsDirectional.only(top: 11, end: 8),
-                child: Icon(
-                  _expanded ? Icons.expand_less : Icons.expand_more,
-                  size: 18,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+    return InkWell(
+      onTap: onToggle,
+      borderRadius: BorderRadius.circular(7),
+      child: Row(
+        children: [
+          Expanded(
+            child: ItemListHeader(label: label, count: count),
           ),
-        ),
-        if (_expanded) ...widget.children,
-      ],
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: 11, end: 8),
+            child: Icon(
+              expanded ? Icons.expand_less : Icons.expand_more,
+              size: 18,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -320,25 +310,38 @@ String _fileSize(int bytes, String locale) {
 
 /// The stalled project's prompt: what is missing, and a field to add it
 /// without opening a dialog.
-class ProjectNoNextAction extends StatefulWidget {
+class ProjectNoNextAction extends ConsumerStatefulWidget {
   const ProjectNoNextAction({
     required this.onAdd,
     this.alarming = true,
     super.key,
   });
 
-  final Future<void> Function(String title) onAdd;
+  final Future<void> Function(NextActionDraft draft) onAdd;
 
   /// Tinted as a warning (a stalled project) rather than neutral.
   final bool alarming;
 
   @override
-  State<ProjectNoNextAction> createState() => _ProjectNoNextActionState();
+  ConsumerState<ProjectNoNextAction> createState() =>
+      _ProjectNoNextActionState();
 }
 
-class _ProjectNoNextActionState extends State<ProjectNoNextAction> {
+class _ProjectNoNextActionState extends ConsumerState<ProjectNoNextAction>
+    with AutomaticKeepAliveClientMixin {
   final _controller = TextEditingController();
   bool _busy = false;
+  bool _failed = false;
+
+  /// What was typed stays when the page scrolls past the field.
+  @override
+  bool get wantKeepAlive => _controller.text.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(updateKeepAlive);
+  }
 
   @override
   void dispose() {
@@ -347,12 +350,17 @@ class _ProjectNoNextActionState extends State<ProjectNoNextAction> {
   }
 
   Future<void> _submit() async {
-    final title = _controller.text.trim();
-    if (title.isEmpty || _busy) return;
-    setState(() => _busy = true);
+    final draft = readNextActionDraft(ref, _controller.text);
+    if (draft.title.isEmpty || _busy) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
     try {
-      await widget.onAdd(title);
-      _controller.clear();
+      await widget.onAdd(draft);
+      if (mounted) _controller.clear();
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -360,6 +368,7 @@ class _ProjectNoNextActionState extends State<ProjectNoNextAction> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     final background = widget.alarming
@@ -421,6 +430,8 @@ class _ProjectNoNextActionState extends State<ProjectNoNextAction> {
                     filled: true,
                     fillColor: scheme.surface,
                     hintText: l10n.addNextActionHint,
+                    errorText: _failed ? l10n.saveError : null,
+                    errorMaxLines: 3,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: BorderSide.none,
@@ -435,6 +446,11 @@ class _ProjectNoNextActionState extends State<ProjectNoNextAction> {
                 child: Text(l10n.add),
               ),
             ],
+          ),
+          TypedContextLabel(
+            controller: _controller,
+            padding: const EdgeInsets.only(top: 6),
+            color: foreground,
           ),
         ],
       ),

@@ -423,6 +423,7 @@ final Map<String, List<Map<String, Object?>>> reads = {
       {'limit': 1},
     ],
   'review_summary': [{}],
+  'get_capabilities': [{}],
 };
 
 /// Arguments for every tool that writes.
@@ -473,6 +474,26 @@ final Map<String, List<Map<String, Object?>>> writes = {
         {'type': 'complete', 'id': 'weekly'},
       ],
     },
+  ],
+  'plan_project': [
+    for (final id in ['kitchen', 'zqx-project-active', 'missing'])
+      {
+        'projectId': id,
+        'requestId': 'append-$id',
+        'reason': 'Prepare',
+        'actions': [
+          {'title': 'Bring brushes'},
+        ],
+      },
+    for (final id in ['walls', 'zqx-section', 'missing'])
+      {
+        'projectId': 'kitchen',
+        'requestId': 'section-$id',
+        'reason': 'Prepare',
+        'actions': [
+          {'title': 'Measure', 'sectionId': id},
+        ],
+      },
   ],
   'create_project': [
     for (final area in [null, ..._areaRefs])

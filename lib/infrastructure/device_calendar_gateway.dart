@@ -1,5 +1,6 @@
 import 'package:device_calendar/device_calendar.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../core/calendar_gateway.dart';
@@ -28,6 +29,10 @@ import '../core/calendar_gateway.dart';
 
 class DeviceCalendarGateway implements CalendarGateway {
   final DeviceCalendarPlugin _plugin = DeviceCalendarPlugin();
+
+  /// Android only, see `CalendarEventsChannel.kt`.
+  @visibleForTesting
+  static const eventsChannel = MethodChannel('app.cleartray/calendar_events');
 
   @override
   Future<bool> hasPermissions() async {
@@ -103,7 +108,7 @@ class DeviceCalendarGateway implements CalendarGateway {
       status: EventStatus.Confirmed,
       recurrenceRule: draft.recurrence == null
           ? null
-          : _toDeviceRecurrence(draft.recurrence!, draft.start),
+          : toDeviceRecurrence(draft.recurrence!, draft.start),
     );
     final res = await _plugin.createOrUpdateEvent(event);
     if (res?.isSuccess ?? false) return res!.data;
@@ -113,7 +118,8 @@ class DeviceCalendarGateway implements CalendarGateway {
   /// Translate the platform-agnostic [CalendarRecurrence] into a
   /// `device_calendar` RRULE. [start] supplies the day-of-month / weekday
   /// anchor when the recurrence doesn't specify one explicitly.
-  RecurrenceRule _toDeviceRecurrence(CalendarRecurrence r, DateTime start) {
+  @visibleForTesting
+  RecurrenceRule toDeviceRecurrence(CalendarRecurrence r, DateTime start) {
     final freq = switch (r.frequency) {
       CalendarFrequency.daily => RecurrenceFrequency.Daily,
       CalendarFrequency.weekly => RecurrenceFrequency.Weekly,
@@ -125,6 +131,7 @@ class DeviceCalendarGateway implements CalendarGateway {
 
     List<DayOfWeek>? daysOfWeek;
     int? dayOfMonth;
+    MonthOfYear? monthOfYear;
     WeekNumber? weekOfMonth;
 
     switch (r.frequency) {
@@ -139,10 +146,19 @@ class DeviceCalendarGateway implements CalendarGateway {
               : WeekNumber.values[r.monthlyWeek! - 1];
           daysOfWeek = [dow(r.monthlyWeekday!)];
         } else {
-          dayOfMonth = start.day;
+          // Neither platform takes a list of days or BYSETPOS here, so only
+          // the 31st is exact: -1 is the month's last day, as the app clamps.
+          // A 29th/30th skips months too short for it in the calendar.
+          final day = r.monthDay ?? start.day;
+          dayOfMonth = day == 31 ? -1 : day;
+        }
+      case CalendarFrequency.yearly:
+        // 29 Feb: the last day of February, which is what the app lands on.
+        if (r.monthDay == 29) {
+          monthOfYear = MonthOfYear.Feburary;
+          dayOfMonth = -1;
         }
       case CalendarFrequency.daily:
-      case CalendarFrequency.yearly:
         break;
     }
 
@@ -153,8 +169,40 @@ class DeviceCalendarGateway implements CalendarGateway {
       totalOccurrences: r.count,
       daysOfWeek: daysOfWeek,
       dayOfMonth: dayOfMonth,
+      monthOfYear: monthOfYear,
       weekOfMonth: weekOfMonth,
     );
+  }
+
+  @override
+  Future<Set<String>?> existingEventIds({
+    required String calendarId,
+    required Iterable<String> eventIds,
+  }) async {
+    final ids = eventIds.toList();
+    if (ids.isEmpty) return {};
+    // On Android the plugin reads every occurrence of a repeating event there
+    // will ever be, which takes minutes; on iOS it looks each id up.
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final found = await eventsChannel.invokeListMethod<String>('existing', {
+          'calendarId': calendarId,
+          'eventIds': ids,
+        });
+        return found?.toSet();
+      } on PlatformException {
+        return null;
+      }
+    }
+    final res = await _plugin.retrieveEvents(
+      calendarId,
+      RetrieveEventsParams(eventIds: ids),
+    );
+    if (!res.isSuccess || res.data == null) return null;
+    return {
+      for (final e in res.data!)
+        if (e.eventId != null) e.eventId!,
+    };
   }
 
   @override
@@ -166,13 +214,11 @@ class DeviceCalendarGateway implements CalendarGateway {
     if (res.isSuccess && (res.data ?? false)) return true;
     // Users can remove the event in their calendar app. Confirm absence;
     // unsuccessful lookups still retain ownership for a later retry.
-    final remaining = await _plugin.retrieveEvents(
-      calendarId,
-      RetrieveEventsParams(eventIds: [eventId]),
+    final remaining = await existingEventIds(
+      calendarId: calendarId,
+      eventIds: [eventId],
     );
-    return remaining.isSuccess &&
-        remaining.data != null &&
-        remaining.data!.isEmpty;
+    return remaining != null && remaining.isEmpty;
   }
 
   @override

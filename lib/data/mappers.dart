@@ -2,10 +2,29 @@ import 'package:drift/drift.dart' show Value;
 
 import '../core/search_text.dart';
 import '../domain/entities/entities.dart';
+import 'date_columns.dart';
 import 'db/database.dart';
+import 'recurrence_month_day_column.dart';
 
 extension ItemRowMapper on ItemRow {
-  Item toEntity() => Item(
+  Item toEntity() {
+    final monthly = readMonthlyWeekdayColumn(
+      recurrenceMonthlyWeek,
+      recurrenceMonthlyWeekday,
+    );
+    // An all-day Calendar item is a day, however the row came to be.
+    final due = readStoredDate(
+      dueAt,
+      dueDate,
+      snapToDay: isAllDay && Item.isFromCalendar(status, previousStatus),
+    );
+    final defer = readStoredDate(deferUntil, deferDate);
+    final until = readStoredDate(
+      recurrenceUntil,
+      recurrenceUntilDate,
+      snapToDay: true,
+    );
+    return Item(
         id: id,
         title: title,
         notes: notes,
@@ -14,8 +33,10 @@ extension ItemRowMapper on ItemRow {
         sectionId: sectionId,
         areaId: areaId,
         contextId: contextId,
-        dueAt: dueAt,
-        deferUntil: deferUntil,
+        dueAt: due.at,
+        dueDateOnly: due.dateOnly,
+        deferUntil: defer.at,
+        deferDateOnly: defer.dateOnly,
         waitingOn: waitingOn,
         priority: priority,
         energy: energy,
@@ -31,17 +52,19 @@ extension ItemRowMapper on ItemRow {
         projectSortOrder: projectSortOrder,
         recurrence: recurrence,
         recurrenceInterval: recurrenceInterval,
-        recurrenceUntil: recurrenceUntil,
+        recurrenceUntil: until.at,
         recurrenceCount: recurrenceCount,
         recurrenceDoneCount: recurrenceDoneCount,
         recurrenceByWeekdays: _weekdaysFromCsv(recurrenceByWeekdays),
         recurrenceMonthlyWeek: recurrenceMonthlyWeek,
-        recurrenceMonthlyWeekday: recurrenceMonthlyWeekday,
+        recurrenceMonthlyWeekday: monthly.monthlyWeekday,
+        recurrenceMonthDay: monthly.monthDay,
         calendarEventId: calendarEventId,
         focusedAt: focusedAt,
         focusRank: focusRank,
         addedBy: addedBy,
       );
+  }
 }
 
 /// Weekly by-weekday is stored as a CSV of ints ("1,3,5"); null/empty CSV
@@ -55,7 +78,12 @@ String? _weekdaysToCsv(List<int> days) =>
     days.isEmpty ? null : days.join(',');
 
 extension ItemMapper on Item {
-  ItemsCompanion toCompanion() => ItemsCompanion(
+  ItemsCompanion toCompanion() {
+    final due = storedDateOf(dueAt, dueIsDate);
+    final defer = storedDateOf(deferUntil, deferIsDate);
+    // A repeat ends after a day, never at a moment.
+    final until = storedDateOf(recurrenceUntil, true);
+    return ItemsCompanion(
         id: Value(id),
         title: Value(title),
         notes: Value(notes),
@@ -64,8 +92,10 @@ extension ItemMapper on Item {
         sectionId: Value(sectionId),
         areaId: Value(areaId),
         contextId: Value(contextId),
-        dueAt: Value(dueAt),
-        deferUntil: Value(deferUntil),
+        dueAt: Value(due.instant),
+        dueDate: Value(due.day),
+        deferUntil: Value(defer.instant),
+        deferDate: Value(defer.day),
         waitingOn: Value(waitingOn),
         priority: Value(priority),
         energy: Value(energy),
@@ -81,12 +111,13 @@ extension ItemMapper on Item {
         projectSortOrder: Value(projectSortOrder),
         recurrence: Value(recurrence),
         recurrenceInterval: Value(recurrenceInterval),
-        recurrenceUntil: Value(recurrenceUntil),
+        recurrenceUntil: Value(until.instant),
+        recurrenceUntilDate: Value(until.day),
         recurrenceCount: Value(recurrenceCount),
         recurrenceDoneCount: Value(recurrenceDoneCount),
         recurrenceByWeekdays: Value(_weekdaysToCsv(recurrenceByWeekdays)),
         recurrenceMonthlyWeek: Value(recurrenceMonthlyWeek),
-        recurrenceMonthlyWeekday: Value(recurrenceMonthlyWeekday),
+        recurrenceMonthlyWeekday: Value(monthlyWeekdayColumn(this)),
         calendarEventId: Value(calendarEventId),
         focusedAt: Value(focusedAt),
         focusRank: Value(focusRank),
@@ -95,38 +126,51 @@ extension ItemMapper on Item {
         // never drift from title/notes. See core/search_text.dart.
         searchText: Value(searchTextFor(title, notes)),
       );
+  }
 }
 
 extension ProjectRowMapper on ProjectRow {
-  Project toEntity() => Project(
+  Project toEntity() {
+    final due = readStoredDate(dueAt, dueDate);
+    return Project(
         id: id,
         title: title,
         outcome: outcome,
         areaId: areaId,
         status: status,
-        dueAt: dueAt,
+        dueAt: due.at,
+        dueDateOnly: due.dateOnly,
         createdAt: createdAt,
         updatedAt: updatedAt,
         lastReviewedAt: lastReviewedAt,
         sequential: sequential,
+        phased: sequential && phased,
         addedBy: addedBy,
+        defaultContextId: defaultContextId,
       );
+  }
 }
 
 extension ProjectMapper on Project {
-  ProjectsCompanion toCompanion() => ProjectsCompanion(
+  ProjectsCompanion toCompanion() {
+    final due = storedDateOf(dueAt, dueIsDate);
+    return ProjectsCompanion(
         id: Value(id),
         title: Value(title),
         outcome: Value(outcome),
         areaId: Value(areaId),
         status: Value(status),
-        dueAt: Value(dueAt),
+        dueAt: Value(due.instant),
+        dueDate: Value(due.day),
         createdAt: Value(createdAt),
         updatedAt: Value(updatedAt),
         lastReviewedAt: Value(lastReviewedAt),
         sequential: Value(sequential),
+        phased: Value(phased),
         addedBy: Value(addedBy),
+        defaultContextId: Value(defaultContextId),
       );
+  }
 }
 
 extension ProjectSectionRowMapper on ProjectSectionRow {
@@ -134,6 +178,7 @@ extension ProjectSectionRowMapper on ProjectSectionRow {
         id: id,
         projectId: projectId,
         title: title,
+        oneAtATime: oneAtATime,
         sortOrder: sortOrder,
       );
 }
@@ -143,6 +188,7 @@ extension SectionMapper on Section {
         id: id,
         projectId: projectId,
         title: title,
+        oneAtATime: oneAtATime,
         sortOrder: sortOrder,
       );
 }

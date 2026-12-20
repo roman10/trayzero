@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/delete_with_undo.dart';
@@ -70,6 +73,36 @@ void main() {
     // Closing after Undo must not purge the restored item.
     await drainSnackBar(tester);
     expect(await items.getById('a'), isNotNull);
+  });
+
+  testWidgets('Undo shows before the reminder cleanup and waits for it', (
+    tester,
+  ) async {
+    await items.upsert(
+      anItem(
+        id: 'a',
+        status: ItemStatus.nextAction,
+        dueAt: DateTime(2026, 5, 20, 9),
+      ),
+    );
+    final due = notificationIdFor('a', 1);
+    env.scheduler.pending[due] = null;
+    final gate = Completer<void>();
+    env.scheduler.gate = gate.future;
+    await pumpApp(tester, const _Host('a'), env: env);
+
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect((await items.getById('a'))!.status, ItemStatus.nextAction);
+    expect(env.scheduler.scheduled, isEmpty);
+
+    env.scheduler.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(env.scheduler.pending.keys, contains(due));
+    await drainSnackBar(tester);
   });
 
   testWidgets('the row is permanently deleted once the snackbar closes', (

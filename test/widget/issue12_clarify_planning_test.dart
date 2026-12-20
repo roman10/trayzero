@@ -41,8 +41,8 @@ void main() {
   });
   tearDown(() => env.dispose());
 
-  testWidgets('a Calendar filing shows its date, All day and Just show up '
-      'above Context', (tester) async {
+  testWidgets('a Calendar filing shows its date, All day and length above '
+      'Context, and no Just show up switch', (tester) async {
     await ContextRepository(env.db).upsert(
       const GtdContext(id: 'phone', name: '@phone', icon: 'phone', color: 0),
     );
@@ -54,7 +54,7 @@ void main() {
       'No — keep clarifying',
       "No — it's on me",
       'Yes — single next action',
-      'Schedule on the calendar',
+      'On a specific day or time',
     ]) {
       await _tap(tester, find.text(label));
     }
@@ -63,13 +63,16 @@ void main() {
     await _tap(tester, find.text("Doesn't repeat"));
 
     final date = find.byKey(const Key('process-calendar-date'));
-    final showUp = find.byKey(const Key('process-appointment-switch'));
+    final allDay = find.byKey(const Key('process-all-day-switch'));
+    final length = find.byKey(const Key('process-calendar-length'));
     final context = find.text('Context');
-    expect(tester.getTopLeft(date).dy, lessThan(tester.getTopLeft(context).dy));
-    expect(
-      tester.getTopLeft(showUp).dy,
-      lessThan(tester.getTopLeft(context).dy),
-    );
+    for (final above in [date, allDay, length]) {
+      expect(
+        tester.getTopLeft(above).dy,
+        lessThan(tester.getTopLeft(context).dy),
+      );
+    }
+    expect(find.byKey(const Key('process-appointment-switch')), findsNothing);
   });
 
   testWidgets('a next action keeps Context first', (tester) async {

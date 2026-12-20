@@ -58,6 +58,9 @@ pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
 set(TRAYZERO_MCP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../desktop/trayzero-mcp")
 add_subdirectory("${TRAYZERO_MCP_DIR}" trayzero-mcp)
 
+# The `trayzero` command (ADR 0028).
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../desktop/trayzero-cli" trayzero-cli)
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
@@ -100,6 +103,9 @@ install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
 
 install(TARGETS trayzero-mcp RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
+
+install(PROGRAMS "${TRAYZERO_CLI}" DESTINATION "${CMAKE_INSTALL_PREFIX}"
+  RENAME trayzero-cli COMPONENT Runtime)
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   COMPONENT Runtime)

@@ -19,6 +19,8 @@ import '../common/item_row_labels.dart';
 import '../common/localized_dates.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/localized_recurrence.dart';
+import '../common/calendar_length_chips.dart';
+import '../common/localized_duration.dart';
 import '../common/priority_selector.dart';
 import '../common/reference_section_field.dart';
 import '../common/tag_picker.dart';
@@ -45,6 +47,9 @@ enum ItemSaveState {
 
 /// The time estimates offered in a menu, as the phone form's chips.
 const _estimatePresets = [5, 15, 30, 60, 120];
+
+/// The time menu's "Other" choice, which asks for a Calendar length.
+const _otherLength = -1;
 
 /// The item editor as the desktop inspector shows it beside a list (the
 /// desktop workspace proposal's inspector): the title and notes edited in
@@ -162,8 +167,12 @@ class _ItemInspectorViewState extends ConsumerState<ItemInspectorView> {
         status == ItemStatus.someday ||
         isCalendar ||
         isProjectCapture;
+    // Energy and Priority choose among actions; an appointment is attended,
+    // not chosen, so they only show when already set (ADR 0016).
+    final isAppointment = isCalendar && item.isAppointment;
     final showPriority =
         (status == ItemStatus.nextAction || isCalendar || isProjectCapture) &&
+        (!isAppointment || item.priority != null) &&
         ref.watch(actionPriorityModeProvider) != ActionPriorityMode.disabled;
     final canComplete = status != ItemStatus.done && !isProjectCapture;
     final areaLabel = taskAreaLabel(
@@ -218,7 +227,10 @@ class _ItemInspectorViewState extends ConsumerState<ItemInspectorView> {
           onChanged: _edits.setAppointment,
         ),
       ],
-      if (showContext) ...[_timeRow(l10n), _energyRow(l10n)],
+      if (showContext) ...[
+        _timeRow(l10n),
+        if (!isAppointment || item.energy != null) _energyRow(l10n),
+      ],
       if (shown.contains(_Optional.defer)) _deferRow(l10n),
       _repeatRow(l10n),
       if (_repeatOpen)
@@ -559,13 +571,21 @@ class _ItemInspectorViewState extends ConsumerState<ItemInspectorView> {
     final due = _item.dueAt;
     final now = ref.watch(currentTimeProvider);
     final isCalendar = _item.status == ItemStatus.calendar;
-    // A date-only due (local midnight) reads as the day alone.
+    // A due day without a time reads as the day alone.
     return InspectorPropertyRow(
       key: const Key('inspector-row-due'),
       label: _dueLabel(l10n),
       empty: due == null,
       value: Text(
-        due == null ? l10n.none : localizedDeferLabel(due, l10n, now: now),
+        due == null
+            ? l10n.none
+            : localizedDeferLabel(
+                due,
+                l10n,
+                now: now,
+                alwaysShowTime: !_item.dueIsDate,
+                use24h: use24HourOf(context),
+              ),
         style:
             due != null &&
                 itemRowDateTone(_item, due, now) == ItemRowDateTone.late
@@ -573,19 +593,7 @@ class _ItemInspectorViewState extends ConsumerState<ItemInspectorView> {
             : null,
       ),
       onOpen: (_) async {
-        final picked = isAllDayCalendarItem(_item)
-            ? await pickDateOnly(
-                context,
-                ref,
-                initial: due,
-                excludeId: _item.id,
-              )
-            : await pickDateTime(
-                context,
-                ref,
-                initial: due,
-                excludeId: _item.id,
-              );
+        final picked = await pickItemDue(context, ref, _item);
         if (picked == null || !mounted) return;
         await _edits.setDue(context, picked);
       },
@@ -634,8 +642,18 @@ class _ItemInspectorViewState extends ConsumerState<ItemInspectorView> {
       // A timed Calendar item's estimate is its length (ADR 0019).
       tooltip: isTimedCalendar ? l10n.calendarLengthHint : null,
       empty: estimate == null,
-      value: Text(estimate == null ? l10n.none : l10n.minutesShort(estimate)),
+      value: Text(
+        estimate == null
+            ? l10n.none
+            : isTimedCalendar
+            ? localizedDurationShort(estimate, l10n)
+            : l10n.minutesShort(estimate),
+      ),
       onOpen: (anchor) async {
+        // A timed Calendar item offers lengths, and any number of minutes.
+        final presets = isTimedCalendar
+            ? calendarLengthPresets
+            : _estimatePresets;
         final picked = await showInspectorMenu<_Choice<int?>>(anchor, [
           _option(
             const _Choice<int?>(null),
@@ -643,18 +661,30 @@ class _ItemInspectorViewState extends ConsumerState<ItemInspectorView> {
             checked: estimate == null,
           ),
           for (final mins in [
-            ..._estimatePresets,
-            if (estimate != null && !_estimatePresets.contains(estimate))
-              estimate,
+            ...presets,
+            if (estimate != null && !presets.contains(estimate)) estimate,
           ])
             _option(
               _Choice<int?>(mins),
-              l10n.minutesShort(mins),
+              isTimedCalendar
+                  ? localizedDurationShort(mins, l10n)
+                  : l10n.minutesShort(mins),
               checked: mins == estimate,
+            ),
+          if (isTimedCalendar)
+            _option(
+              const _Choice<int?>(_otherLength),
+              l10n.calendarLengthOther,
             ),
         ]);
         if (picked == null || picked.value == estimate) return;
-        await _edits.setTimeEstimate(picked.value);
+        var minutes = picked.value;
+        if (minutes == _otherLength) {
+          if (!mounted) return;
+          minutes = await askCalendarLengthMinutes(context, estimate);
+          if (minutes == null || minutes == estimate) return;
+        }
+        await _edits.setTimeEstimate(minutes);
       },
     );
   }
@@ -704,7 +734,12 @@ class _ItemInspectorViewState extends ConsumerState<ItemInspectorView> {
       empty: defer == null,
       value: Text(
         defer != null
-            ? localizedDeferLabel(defer, l10n, now: now)
+            ? localizedDeferLabel(
+                defer,
+                l10n,
+                now: now,
+                use24h: use24HourOf(context),
+              )
             : _item.status == ItemStatus.nextAction
             ? l10n.deferAsap
             : l10n.none,
@@ -853,7 +888,11 @@ class _ItemInspectorViewState extends ConsumerState<ItemInspectorView> {
   }
 
   Future<void> _chooseProject() async {
-    final pick = await showProjectPicker(context, currentId: _item.projectId);
+    final pick = await showProjectPicker(
+      context,
+      currentId: _item.projectId,
+      newProjectAreaId: _item.areaId,
+    );
     if (pick == null || !mounted) return;
     final id = switch (pick) {
       ProjectPickNone() => null,

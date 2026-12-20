@@ -114,12 +114,31 @@ void main() {
       expect(actual.remove('somedaySections'), isEmpty);
       for (final project in actual['projects'] as List) {
         expect((project as Map).remove('addedBy'), isNull);
+        expect(project.remove('defaultContextId'), isNull);
+        expect(project.remove('phased'), isFalse);
+      }
+      // Phases (v15) are off in a project from an older backup.
+      for (final section in actual['projectSections'] as List) {
+        expect((section as Map).remove('oneAtATime'), isFalse);
       }
       for (final item in actual['items'] as List) {
         final row = item as Map;
         expect(row.remove('addedBy'), isNull);
         expect(row.remove('focusRank'), isNull);
         expect(row.remove('somedaySectionId'), isNull);
+      }
+      // Format 16 (ADR 0032): a date is its day, a moment its UTC instant.
+      // Build 69 wrote both as local time, a date as midnight.
+      for (final item in expected['items'] as List) {
+        final row = item as Map;
+        final allDay = row['status'] == 'calendar' && row['isAllDay'] == true;
+        final timed = row['status'] == 'calendar' && !allDay;
+        row['dueAt'] = _format16(row['dueAt'], midnightIsDate: !timed);
+        row['deferUntil'] = _format16(row['deferUntil']);
+        row['recurrenceUntil'] = _format16(row['recurrenceUntil']);
+      }
+      for (final project in expected['projects'] as List) {
+        (project as Map)['dueAt'] = _format16(project['dueAt']);
       }
       for (final section in expected.keys) {
         expect(
@@ -130,4 +149,12 @@ void main() {
       }
     },
   );
+}
+
+String? _format16(Object? local, {bool midnightIsDate = true}) {
+  if (local == null) return null;
+  final text = local as String;
+  return midnightIsDate && text.endsWith('T00:00:00.000')
+      ? text.substring(0, 10)
+      : DateTime.parse(text).toUtc().toIso8601String();
 }

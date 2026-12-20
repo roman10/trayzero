@@ -27,6 +27,9 @@ final class CreateProject {
   final Clock _clock;
   final IdGenerator _ids;
 
+  /// Shared with planning so approved actions keep their preview ids.
+  IdGenerator get ids => _ids;
+
   Future<({Project project, List<Item> actions})> call({
     required String title,
     String? outcome,

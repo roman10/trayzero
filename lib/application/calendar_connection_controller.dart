@@ -394,6 +394,8 @@ String calendarPublicationFingerprint(List<Item> items) {
                 i.recurrenceByWeekdays,
                 i.recurrenceMonthlyWeek,
                 i.recurrenceMonthlyWeekday,
+                // Appended only when set, so other series keep their hash.
+                if (i.recurrenceMonthDay != null) i.recurrenceMonthDay,
               ],
           ]),
         ),

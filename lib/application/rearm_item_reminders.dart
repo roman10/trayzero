@@ -2,11 +2,13 @@ import '../core/clock.dart';
 import '../core/notification_scheduler.dart';
 import '../core/notification_strings.dart';
 import '../data/repositories/item_repository.dart';
+import '../domain/due_reminder_times.dart';
 import '../domain/entities/entities.dart';
 import 'calendar_sync_service.dart';
 import 'migrate_item_reminder_ids.dart';
 import 'reconcile_item_reminders.dart';
 import 'reminder_inputs.dart';
+import 'reminder_overflow.dart';
 import 'pending_snoozed_reminders.dart';
 import 'notification_canceller.dart';
 
@@ -49,12 +51,14 @@ final class RearmItemReminders {
     required int leadTimeMinutes,
     required int deferSurfaceMinutes,
     NotificationStrings strings = NotificationStrings.english,
+    ReminderOverflow? overflow,
   }) : _items = items,
        _scheduler = scheduler,
        _clock = clock,
        _leadTimeMinutes = leadTimeMinutes,
        _deferSurfaceMinutes = deferSurfaceMinutes,
-       _strings = strings;
+       _strings = strings,
+       _overflow = overflow;
 
   final ItemRepository _items;
   final NotificationScheduler _scheduler;
@@ -66,7 +70,13 @@ final class RearmItemReminders {
   /// reaches reminders that are already scheduled.
   final NotificationStrings _strings;
 
-  Future<void> call() async {
+  /// Set where the platform limits pending reminders (iOS).
+  final ReminderOverflow? _overflow;
+
+  Future<void> call() =>
+      _overflow?.duringFullPass(_rearmAll) ?? _rearmAll();
+
+  Future<void> _rearmAll() async {
     await migrateItemReminderIds(
       pending: await _scheduler.getPendingNotifications(),
       items: _items,
@@ -161,7 +171,12 @@ final class RearmItemReminders {
         itemId: item.id,
       );
       if (fromSync) {
-        if (item.dueAt?.isAfter(now) ?? false) {
+        final dueTimes = dueReminderTimes(
+          item,
+          leadTimeMinutes: _leadTimeMinutes,
+          morningMinutes: _deferSurfaceMinutes,
+        );
+        if (dueTimes?.due.isAfter(now) ?? false) {
           snoozed.remove(notificationIdFor(item.id, 1));
         }
         if (item.deferUntil?.isAfter(now) ?? false) {

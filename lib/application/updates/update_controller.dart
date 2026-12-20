@@ -263,13 +263,22 @@ class UpdateController extends StateNotifier<UpdateState> {
     );
   }
 
-  /// "Later": no automatic notice for a day.
+  /// "Later": no automatic notice until the next daily check.
   Future<void> snoozeNotice() async {
     final release = state.notice;
     if (release == null || release.critical) return;
     state = state.copyWith(notice: () => null);
+    final saved = preferences.load();
+    // End the snooze at the next daily check. Counting a full day from the
+    // click would outlast it, and that check would be suppressed too.
+    final now = clock.now();
+    final nextCheck = saved.lastCheck?.add(checkInterval);
     await preferences.save(
-      preferences.load().copyWith(snoozedUntil: clock.now().add(snoozeFor)),
+      saved.copyWith(
+        snoozedUntil: nextCheck != null && nextCheck.isAfter(now)
+            ? nextCheck
+            : now.add(snoozeFor),
+      ),
     );
   }
 

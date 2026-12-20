@@ -77,6 +77,7 @@ class MacMenuCommands {
     required this.sections,
     required this.search,
     required this.commandPalette,
+    required this.toggleKeyHints,
     required this.help,
     required this.feedback,
   });
@@ -103,6 +104,9 @@ class MacMenuCommands {
   final List<VoidCallback?> sections;
   final VoidCallback? search;
   final VoidCallback? commandPalette;
+
+  /// Shows or hides the key hints (see `showKeyHintsProvider`).
+  final VoidCallback? toggleKeyHints;
   final VoidCallback? help;
   final VoidCallback? feedback;
 }
@@ -119,6 +123,7 @@ List<PlatformMenuItem> macMenus(
   AppLocalizations l10n,
   MacMenuCommands commands, {
   required bool reviewInProgress,
+  required bool keyHintsShown,
 }) {
   PlatformMenuItem item(
     String label,
@@ -219,6 +224,16 @@ List<PlatformMenuItem> macMenus(
           l10n.commandPaletteTitle,
           commands.commandPalette,
           commandPaletteShortcut(TargetPlatform.macOS),
+        ),
+        // Flutter's menu items have no check mark, so the item says what it
+        // will do, as AppKit's own Show/Hide Toolbar does.
+        PlatformMenuItemGroup(
+          members: [
+            item(
+              keyHintsShown ? l10n.hideKeyHints : l10n.showKeyHints,
+              commands.toggleKeyHints,
+            ),
+          ],
         ),
         PlatformMenuItemGroup(
           members: [provided(PlatformProvidedMenuItemType.toggleFullScreen)],

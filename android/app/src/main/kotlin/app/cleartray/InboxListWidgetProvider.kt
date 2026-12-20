@@ -401,7 +401,14 @@ class InboxListActionReceiver : BroadcastReceiver() {
         val uri = intent.data ?: return
         val id = uri.getQueryParameter("id")?.takeIf { it.isNotEmpty() } ?: return
         runCatching {
-            if (InboxListActions.enqueue(context, id, uri.getQueryParameter("token"))) {
+            val token = uri.getQueryParameter("token")
+            val now = System.currentTimeMillis()
+            if (InboxListActions.enqueue(context, id, token, now)) {
+                if (token == null) {
+                    WidgetTapReminders.completed(this, context, id, now)
+                } else {
+                    WidgetTapReminders.undone(this, context, id, now)
+                }
                 CleartrayInboxWidgetProvider.refresh(context)
                 LaunchLinks.notifyQueueChanged()
             }

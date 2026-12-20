@@ -28,6 +28,8 @@ class NotificationPayload {
     required this.title,
     required this.body,
     this.snoozedUntil,
+    this.firesAt,
+    this.next,
   });
 
   final NotificationKind kind;
@@ -43,6 +45,27 @@ class NotificationPayload {
   /// Item dates and recurrence anchors remain unchanged.
   final DateTime? snoozedUntil;
 
+  /// When the OS delivers this request. Written only where the number of
+  /// pending requests is limited, since the OS plugin does not report it.
+  final DateTime? firesAt;
+
+  /// On a repeating item's Due and Soon reminders: what a Done tapped while
+  /// the app is not running needs to set the next occurrence's reminders,
+  /// with no database (ADR 0031). Opaque here; the application layer writes
+  /// and reads it. Null on other reminders and on requests scheduled by
+  /// builds before it, whose Done leaves the next reminders to the app.
+  final Map<String, Object?>? next;
+
+  NotificationPayload firingAt(DateTime at) => NotificationPayload(
+    kind: kind,
+    itemId: itemId,
+    title: title,
+    body: body,
+    snoozedUntil: snoozedUntil,
+    firesAt: at,
+    next: next,
+  );
+
   String encode() => jsonEncode({
     'k': _kindWire[kind],
     if (itemId != null) 'id': itemId,
@@ -50,6 +73,8 @@ class NotificationPayload {
     'b': body,
     if (snoozedUntil != null)
       'snoozedUntil': snoozedUntil!.toUtc().toIso8601String(),
+    if (firesAt != null) 'at': firesAt!.toUtc().toIso8601String(),
+    if (next != null) 'nx': next,
   });
 
   /// Decodes a payload string, returning null for anything malformed or
@@ -76,6 +101,12 @@ class NotificationPayload {
         snoozedUntil: decoded['snoozedUntil'] is String
             ? DateTime.tryParse(decoded['snoozedUntil'] as String)
             : null,
+        firesAt: decoded['at'] is String
+            ? DateTime.tryParse(decoded['at'] as String)
+            : null,
+        next: decoded['nx'] is Map
+            ? Map<String, Object?>.from(decoded['nx'] as Map)
+            : null,
       );
     } catch (_) {
       return null;
@@ -99,7 +130,9 @@ enum NotificationAction {
   /// The background isolate can't safely run [CompleteItem] itself (no
   /// DI / DB), so it journals the tap; the next foreground launch
   /// drains the journal and runs the full use case (recurrence
-  /// rollover, reminder teardown) for each entry. The in-app undo
+  /// rollover, reminder teardown) for each entry, as of the tap. Meanwhile
+  /// a repeating item's next reminders are set from the payload
+  /// ([NotificationPayload.next], ADR 0031). The in-app undo
   /// snackbar doesn't fire on a journaled completion — there's no UI
   /// alive when the tap happens — but Reopen from the completed list
   /// still works because `previousStatus` is captured the same way.
@@ -307,6 +340,7 @@ NotificationDecision decideNotificationResponse({
           title: payload.title,
           body: payload.body,
           snoozedUntil: at,
+          next: payload.next,
         ),
         at,
       );

@@ -212,10 +212,11 @@ class _SharedReading extends StatelessWidget {
   }
 }
 
-/// Buttons in this flow meet the 48dp touch target at any text size.
-const _tallButton = ButtonStyle(
-  minimumSize: WidgetStatePropertyAll(Size(64, 48)),
-);
+/// Buttons in this flow meet the 48dp touch target at any text size; desktop
+/// keeps its own size.
+ButtonStyle? get _tallButton => isDesktop
+    ? null
+    : const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(64, 48)));
 
 String _errorText(AppImportState state, AppLocalizations l10n) =>
     switch (state.error!) {

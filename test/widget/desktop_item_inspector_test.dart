@@ -267,12 +267,26 @@ void main() {
       expect(inProperty('due', find.text('Thu, May 21')), findsOneWidget);
       expect(inProperty('due', find.textContaining('12:00')), findsNothing);
 
-      // The value opens the editor's date and time picker.
+      // The value opens the editor's picker, where a day is enough.
       await tapAndSettle(tester, property('due'));
       await pickDay(tester, 22);
-      await tapAndSettle(tester, find.text('OK'));
       expect((await stored('sweep')).dueAt, DateTime(2026, 5, 22));
+      expect((await stored('sweep')).dueIsDate, isTrue);
       expect(inProperty('due', find.text('Fri, May 22')), findsOneWidget);
+
+      // A time can be added, and 12:00 AM is one.
+      await items.upsert((await stored('sweep')).copyWith(dueDateOnly: false));
+      await tester.pumpAndSettle();
+      await open(tester, 'Call Sam');
+      await open(tester, 'Sweep porch');
+      expect(inProperty('due', find.textContaining('12:00')), findsOneWidget);
+      await tapAndSettle(tester, property('due'));
+      await tapAndSettle(tester, find.byTooltip('Remove time'));
+      await tapAndSettle(tester, find.byKey(const Key('date-picker-time')));
+      await tapAndSettle(tester, find.text('OK').last);
+      await tapAndSettle(tester, find.text('OK'));
+      expect((await stored('sweep')).dueAt, DateTime(2026, 5, 22, 10));
+      expect((await stored('sweep')).dueIsDate, isFalse);
 
       // A timed due shows its time.
       await items.upsert(
@@ -340,6 +354,30 @@ void main() {
 
       await tapAndSettle(tester, property('repeat'));
       expect(find.byKey(const Key('inspector-repeat-editor')), findsNothing);
+      await finish(tester);
+    }, variant: mac);
+
+    testWidgets("a project created in the picker has the item's Area", (
+      tester,
+    ) async {
+      final c = await boot(tester);
+      await items.upsert((await stored('call')).copyWith(areaId: 'personal'));
+      await tester.pumpAndSettle();
+      await open(tester, 'Call Sam');
+
+      await tapAndSettle(tester, property('project'));
+      await tapAndSettle(tester, find.text('New project'));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Project name'),
+        'Paint the hallway',
+      );
+      await tapAndSettle(tester, find.text('Create'));
+
+      final item = await stored('call');
+      final project = await c
+          .read(projectRepositoryProvider)
+          .getById(item.projectId!);
+      expect((project!.areaId, item.areaId), ('personal', 'personal'));
       await finish(tester);
     }, variant: mac);
 

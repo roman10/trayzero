@@ -20,7 +20,9 @@ class ProjectOutlineHeader extends StatelessWidget {
     required this.done,
     required this.total,
     required this.onPickStatus,
-    required this.onSetSequential,
+    required this.onSetMode,
+    required this.sectionCount,
+    required this.currentPhase,
     required this.onPickDue,
     required this.onClearDue,
     required this.onEdit,
@@ -42,7 +44,9 @@ class ProjectOutlineHeader extends StatelessWidget {
   final int total;
   final String? areaName;
   final VoidCallback onPickStatus;
-  final ValueChanged<bool> onSetSequential;
+  final ValueChanged<ProjectMode> onSetMode;
+  final int sectionCount;
+  final int? currentPhase;
   final VoidCallback onPickDue;
   final VoidCallback onClearDue;
   final VoidCallback onEdit;
@@ -74,32 +78,38 @@ class ProjectOutlineHeader extends StatelessWidget {
           label: project.status.localizedLabel(l10n),
           onTap: onPickStatus,
         ),
-        PopupMenuButton<bool>(
+        PopupMenuButton<ProjectMode>(
           key: const Key('project-outline-mode'),
-          tooltip: project.sequential
-              ? l10n.projectSequentialHint
+          tooltip: project.phased
+              ? l10n.projectPhasesHint
+              : project.sequential
+              ? sectionCount == 0
+                    ? l10n.projectSequentialHint
+                    : l10n.projectSequentialSectionsHint
               : l10n.projectModeParallel,
-          onSelected: onSetSequential,
+          onSelected: onSetMode,
           position: PopupMenuPosition.under,
           itemBuilder: (_) => [
-            appCheckedMenuItem(
-              value: false,
-              checked: !project.sequential,
-              child: Text(l10n.projectModeParallel),
-            ),
-            appCheckedMenuItem(
-              value: true,
-              checked: project.sequential,
-              child: Text(l10n.projectModeSequential),
-            ),
+            for (final mode in ProjectMode.values)
+              if (mode != ProjectMode.phases ||
+                  sectionCount >= 2 ||
+                  project.phased)
+                appCheckedMenuItem(
+                  value: mode,
+                  checked: project.mode == mode,
+                  child: Text(projectModeLabel(l10n, mode)),
+                ),
           ],
           child: _Pill(
-            label: project.sequential
-                ? l10n.projectModeSequential
-                : l10n.projectModeParallel,
+            label: projectModeLabel(l10n, project.mode),
             trailing: Icons.expand_more,
           ),
         ),
+        if (currentPhase case final number?)
+          Text(
+            l10n.projectPhaseProgress(number, sectionCount),
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
         if (areaName != null) _Pill(label: areaName!, onTap: onEdit),
         _Pill(
           key: const Key('project-outline-due'),
@@ -345,3 +355,10 @@ class _Pill extends StatelessWidget {
     );
   }
 }
+
+String projectModeLabel(AppLocalizations l10n, ProjectMode mode) =>
+    switch (mode) {
+      ProjectMode.parallel => l10n.projectModeParallel,
+      ProjectMode.sequential => l10n.projectModeSequential,
+      ProjectMode.phases => l10n.projectModePhases,
+    };

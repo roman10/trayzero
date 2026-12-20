@@ -1,3 +1,4 @@
+import '../../core/platform_capabilities.dart';
 import '../../domain/share/share_link.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -210,7 +211,7 @@ class _ShareProjectSheetState extends ConsumerState<ShareProjectSheet> {
               Builder(
                 builder: (buttonContext) => FilledButton.icon(
                   key: const Key('share-project-send'),
-                  style: _tall,
+                  style: _buttonStyle,
                   onPressed: _busy ? null : () => _sendTo(buttonContext),
                   icon: Icon(Icons.adaptive.share),
                   label: Text(l10n.projectShareAction),
@@ -219,7 +220,7 @@ class _ShareProjectSheetState extends ConsumerState<ShareProjectSheet> {
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 key: const Key('share-project-copy'),
-                style: _tall,
+                style: _buttonStyle,
                 onPressed: _busy ? null : _copy,
                 icon: const Icon(Icons.copy),
                 label: Text(l10n.projectShareCopy),
@@ -232,5 +233,7 @@ class _ShareProjectSheetState extends ConsumerState<ShareProjectSheet> {
   }
 }
 
-/// Meets the 48dp touch target at any text size.
-const _tall = ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(64, 48)));
+/// Meets the 48dp touch target at any text size; desktop keeps its own size.
+ButtonStyle? get _buttonStyle => isDesktop
+    ? null
+    : const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(64, 48)));

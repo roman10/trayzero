@@ -40,8 +40,8 @@ final class LanDiscoveryChannel: NSObject, NetServiceDelegate {
     case "stop":
       withdraw()
       result(nil)
-    case "localAddress":
-      result(Self.localAddress())
+    case "localAddresses":
+      result(Self.localAddresses())
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -143,32 +143,45 @@ final class LanDiscoveryChannel: NSObject, NetServiceDelegate {
     for result in results { result(value) }
   }
 
-  private static func localAddress() -> String? {
+  /// IPv4 addresses for Dart's pickLocalAddresses: Wi-Fi (en*) and Personal
+  /// Hotspot (bridge*), which devices that join this one reach it through.
+  /// Mobile data (pdp_ip*) and VPN (utun*, ipsec*) are never listed.
+  private static func localAddresses() -> [[String: Any]] {
     var addresses: UnsafeMutablePointer<ifaddrs>?
-    guard getifaddrs(&addresses) == 0, let addresses else { return nil }
+    guard getifaddrs(&addresses) == 0, let addresses else { return [] }
     defer { freeifaddrs(addresses) }
 
-    var candidates: [(interface: String, host: String)] = []
+    var listed: [[String: Any]] = []
     var current: UnsafeMutablePointer<ifaddrs>? = addresses
     while let interface = current?.pointee {
       current = interface.ifa_next
       let name = String(cString: interface.ifa_name)
+      let wifi = name.hasPrefix("en")
+      let flags = interface.ifa_flags
       let active = UInt32(IFF_UP | IFF_RUNNING)
-      guard name.hasPrefix("en"), interface.ifa_flags & active == active,
+      guard wifi || name.hasPrefix("bridge"), flags & active == active,
         let address = interface.ifa_addr, address.pointee.sa_family == AF_INET,
         let host = privateIPv4(address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
           $0.pointee
         })
       else { continue }
-      candidates.append((name, host))
+      listed.append([
+        "address": host,
+        "interface": name,
+        "wifi": wifi,
+        "broadcast": flags & UInt32(IFF_BROADCAST) != 0,
+        "pointToPoint": flags & UInt32(IFF_POINTOPOINT) != 0,
+      ])
     }
-
-    return candidates.sorted {
-      let firstLinkLocal = $0.host.hasPrefix("169.254.")
-      let secondLinkLocal = $1.host.hasPrefix("169.254.")
-      if firstLinkLocal != secondLinkLocal { return !firstLinkLocal }
-      return $0.interface < $1.interface
-    }.first?.host
+    // en0 is Wi-Fi; keep a stable order within each kind.
+    return listed.sorted {
+      let first = $0["interface"] as? String ?? ""
+      let second = $1["interface"] as? String ?? ""
+      let firstWifi = $0["wifi"] as? Bool ?? false
+      let secondWifi = $1["wifi"] as? Bool ?? false
+      if firstWifi != secondWifi { return firstWifi }
+      return first < second
+    }
   }
 
   private static func privateIPv4(_ data: Data) -> String? {

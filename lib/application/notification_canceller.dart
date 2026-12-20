@@ -49,6 +49,11 @@ class NotificationCanceller {
     }
   }
 
+  /// Cancels the Due, Ready and Soon reminders of item [itemId].
+  Future<void> cancelItem(String itemId) => cancelAll([
+    for (final salt in [1, 2, 3]) notificationIdFor(itemId, salt),
+  ]);
+
   /// Records an id scheduled during the pass, so a later cancel reaches it.
   void scheduled(int id) => _live?.add(id);
 }

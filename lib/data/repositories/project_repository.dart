@@ -1,10 +1,13 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/assistant/assistant_limits.dart';
+import '../../domain/calendar_date.dart';
 import '../../domain/entities/entities.dart';
+import '../date_columns.dart';
 import '../db/database.dart';
 import '../mappers.dart';
 import '../db/distinct_rows.dart';
+import '../db/keep_date_instants.dart';
 import 'assistant_limits_repository.dart';
 
 class ProjectRepository {
@@ -63,7 +66,10 @@ class ProjectRepository {
     await _db.into(_db.projects).insert(
       companion,
       onConflict: DoUpdate(
-        (_) => companion.copyWith(lastReviewedAt: const Value.absent()),
+        (_) => keepingDateInstants(
+          _db.projects,
+          companion.copyWith(lastReviewedAt: const Value.absent()),
+        ),
       ),
     );
   }
@@ -84,15 +90,22 @@ class ProjectRepository {
   }
 
   /// Save the fields from Edit project without rewriting the inline outcome.
+  /// The default context is written only when [defaultContextId] is given.
   Future<void> updateDetails(
     String id, {
     required String title,
     required String? areaId,
     required DateTime? dueAt,
     required DateTime now,
+    String? Function()? defaultContextId,
+    bool? dueDateOnly,
   }) async {
-    // The edit sheet may predate an Area deletion; clear it as the task save
-    // does instead of writing a dangling reference.
+    final due = storedDateOf(
+      dueAt,
+      dueAt != null && (dueDateOnly ?? isLocalMidnight(dueAt)),
+    );
+    // The edit sheet may predate an Area or context deletion; clear it as the
+    // task save does instead of writing a dangling reference.
     final count = await _db.transaction(() async {
       var safeAreaId = areaId;
       if (safeAreaId != null) {
@@ -101,12 +114,26 @@ class ProjectRepository {
             .getSingleOrNull();
         if (area == null) safeAreaId = null;
       }
+      var safeContextId = defaultContextId?.call();
+      if (safeContextId != null) {
+        final ctx = await (_db.select(_db.contexts)
+              ..where((t) => t.id.equals(safeContextId!)))
+            .getSingleOrNull();
+        if (ctx == null) safeContextId = null;
+      }
       return (_db.update(_db.projects)..where((t) => t.id.equals(id))).write(
-        ProjectsCompanion(
-          title: Value(title),
-          areaId: Value(safeAreaId),
-          dueAt: Value(dueAt),
-          updatedAt: Value(now),
+        keepingDateInstants(
+          _db.projects,
+          ProjectsCompanion(
+            title: Value(title),
+            areaId: Value(safeAreaId),
+            defaultContextId: defaultContextId == null
+                ? const Value.absent()
+                : Value(safeContextId),
+            dueAt: Value(due.instant),
+            dueDate: Value(due.day),
+            updatedAt: Value(now),
+          ),
         ),
       );
     });
@@ -115,11 +142,15 @@ class ProjectRepository {
 
   /// Switch between parallel and sequential mode without rewriting any
   /// other field. Item statuses never change: the mode is a read-time rule.
-  Future<void> setSequential(String id, bool sequential, DateTime now) async {
+  Future<void> setSequential(String id, bool sequential, DateTime now) =>
+      setMode(id, sequential ? ProjectMode.sequential : ProjectMode.parallel, now);
+
+  Future<void> setMode(String id, ProjectMode mode, DateTime now) async {
     final count = await (_db.update(_db.projects)..where((t) => t.id.equals(id)))
         .write(
           ProjectsCompanion(
-            sequential: Value(sequential),
+            sequential: Value(mode != ProjectMode.parallel),
+            phased: Value(mode == ProjectMode.phases),
             updatedAt: Value(now),
           ),
         );
@@ -139,16 +170,23 @@ class ProjectRepository {
   Future<void> upsertAll(List<Project> rows) async {
     if (rows.isEmpty) return;
     await _db.batch((b) {
-      b.insertAllOnConflictUpdate(
-        _db.projects,
-        rows.map((r) => r.toCompanion()).toList(),
-      );
+      for (final row in rows) {
+        final companion = row.toCompanion();
+        b.insert(
+          _db.projects,
+          companion,
+          onConflict: DoUpdate(
+            (_) => keepingDateInstants(_db.projects, companion),
+          ),
+        );
+      }
     });
   }
 
   Future<void> delete(String id) async {
     await _db.transaction(() async {
       await _keepHiddenArea(id);
+      await _settleOriginalCapture(id);
       // The Project's sections go with it; their Items keep no section.
       await (_db.update(_db.items)..where((t) => t.projectId.equals(id))).write(
         const ItemsCompanion(projectId: Value(null), sectionId: Value(null)),
@@ -158,6 +196,33 @@ class ProjectRepository {
       )..where((s) => s.projectId.equals(id))).go();
       await (_db.delete(_db.projects)..where((t) => t.id.equals(id))).go();
     });
+  }
+
+  /// The Inbox capture a Project was converted from (status `project`) is the
+  /// Project's own record, and has no other home once the Project is gone, so
+  /// it goes with it. One that carries attachments returns to the Inbox
+  /// instead: deleting rows here would strand their files on disk.
+  Future<void> _settleOriginalCapture(String id) async {
+    final captures = await (_db.select(_db.items)..where(
+          (t) =>
+              t.projectId.equals(id) & t.status.equalsValue(ItemStatus.project),
+        ))
+        .get();
+    for (final capture in captures) {
+      final attached = await (_db.select(_db.attachments)
+            ..where((a) => a.itemId.equals(capture.id))
+            ..limit(1))
+          .get();
+      if (attached.isNotEmpty) {
+        await (_db.update(_db.items)..where((t) => t.id.equals(capture.id)))
+            .write(const ItemsCompanion(status: Value(ItemStatus.inbox)));
+        continue;
+      }
+      await (_db.delete(
+        _db.itemTags,
+      )..where((t) => t.itemId.equals(capture.id))).go();
+      await (_db.delete(_db.items)..where((t) => t.id.equals(capture.id))).go();
+    }
   }
 
   /// Items in a Project whose Area is hidden from AI assistants are hidden

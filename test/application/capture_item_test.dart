@@ -38,7 +38,7 @@ void main() {
     expect(item.notes, 'detail');
   });
 
-  test('keeps parsed fields on the Inbox Item, due at the reminder hour',
+  test('keeps parsed fields on the Inbox Item, due on its day without a time',
       () async {
     final reconciled = <Item>[];
     final dated = CaptureItem(
@@ -46,7 +46,6 @@ void main() {
       clock: FakeClock(DateTime(2026, 5, 14, 9)),
       ids: FixedIdGenerator(['cap-2']),
       reconcileReminders: (item) async => reconciled.add(item),
-      dueMinutesOfDay: 8 * 60 + 30,
     );
     final item = await dated(
       title: 'Submit report',
@@ -58,10 +57,11 @@ void main() {
     expect(item.status, ItemStatus.inbox);
     expect(item.contextId, 'c-office');
     expect(item.projectId, 'p-q3');
-    expect(item.dueAt, DateTime(2026, 5, 15, 8, 30));
+    expect((item.dueAt, item.dueIsDate), (DateTime(2026, 5, 15), true));
     expect(item.deferUntil, isNull);
     expect(reconciled.single.id, 'cap-2');
-    expect((await items.getById('cap-2'))!.dueAt, DateTime(2026, 5, 15, 8, 30));
+    final saved = (await items.getById('cap-2'))!;
+    expect((saved.dueAt, saved.dueIsDate), (DateTime(2026, 5, 15), true));
   });
 
   test('a failed reminder reconcile still returns the saved Item', () async {

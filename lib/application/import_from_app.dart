@@ -89,7 +89,7 @@ final class ImportFromApp {
     required Clock clock,
     required BatchDeleteItems deleteItems,
     Future<void> Function(Item item)? reconcileReminders,
-    int dueMinutesOfDay = 540,
+    int morningMinutes = 540,
   }) : _database = database,
        _thingsReader = thingsReader,
        _areas = AreaRepository(database),
@@ -102,7 +102,7 @@ final class ImportFromApp {
        _clock = clock,
        _deleteItems = deleteItems,
        _reconcileReminders = reconcileReminders,
-       _dueMinutesOfDay = dueMinutesOfDay;
+       _morningMinutes = morningMinutes;
 
   final AppDatabase _database;
   final ThingsSnapshotReader? _thingsReader;
@@ -116,7 +116,7 @@ final class ImportFromApp {
   final Clock _clock;
   final BatchDeleteItems _deleteItems;
   final Future<void> Function(Item item)? _reconcileReminders;
-  final int _dueMinutesOfDay;
+  final int _morningMinutes;
 
   /// Upper bound on a ZIP's uncompressed CSV content; a Todoist backup is
   /// far smaller, so anything larger is treated as unreadable.
@@ -290,6 +290,7 @@ final class ImportFromApp {
         lastReminderAt = _latestReminder(
           lastReminderAt,
           item.dueAt,
+          item.dueIsDate,
           item.deferUntil,
         );
       }
@@ -319,11 +320,13 @@ final class ImportFromApp {
   DateTime? _latestReminder(
     DateTime? latest,
     DateTime? dueAt,
+    bool dueIsDate,
     DateTime? deferUntil,
   ) {
     for (final at in [
-      ?dueAt,
-      if (deferUntil != null) deferReminderAt(deferUntil, _dueMinutesOfDay),
+      if (dueAt != null)
+        deferReminderAt(dueAt, _morningMinutes, dateOnly: dueIsDate),
+      if (deferUntil != null) deferReminderAt(deferUntil, _morningMinutes),
     ]) {
       if (latest == null || at.isAfter(latest)) latest = at;
     }
@@ -348,6 +351,7 @@ final class ImportFromApp {
         lastReminderAt = _latestReminder(
           lastReminderAt,
           dates.dueAt,
+          dates.dueIsDate,
           dates.deferUntil,
         );
       }
@@ -425,7 +429,8 @@ final class ImportFromApp {
         }
       }
       for (final id in unchanged(ImportRowGroup.contexts, receipt.contextIds)) {
-        if (!await _items.anyReferencing(contextId: id)) {
+        if (!await _items.anyReferencing(contextId: id) &&
+            !(await _projects.all()).any((p) => p.defaultContextId == id)) {
           await _contexts.delete(id);
         }
       }
@@ -466,7 +471,6 @@ final class ImportFromApp {
       existingTags: await _tags.all(),
       newId: _ids.newId,
       now: _clock.now(),
-      dueMinutesOfDay: _dueMinutesOfDay,
     );
   }
 

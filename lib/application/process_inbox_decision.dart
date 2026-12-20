@@ -84,6 +84,7 @@ class ToNextActionDecision extends ProcessingDecision {
     this.details = const InboxActionDetails(),
     this.deferUntil,
     this.dueAt,
+    this.dueDateOnly,
     this.clearDueAt = false,
     this.recurrence,
     this.replaceRecurrence = false,
@@ -92,6 +93,9 @@ class ToNextActionDecision extends ProcessingDecision {
   final DateTime? deferUntil;
 
   final DateTime? dueAt;
+
+  /// Whether [dueAt] is a day without a time (see [Item.dueDateOnly]).
+  final bool? dueDateOnly;
   final bool clearDueAt;
 
   /// Quick-pick cadence chosen in triage.
@@ -159,25 +163,42 @@ final class ProcessInboxDecisionUseCase {
   final CompleteItem _completeItem;
   final ConvertToProject _convertToProject;
 
+  /// [write], then [reconcileReminders].
   Future<ProcessingResult> call(
+    Item current,
+    ProcessingDecision decision,
+  ) async {
+    final result = await write(current, decision);
+    await reconcileReminders(current, result);
+    return result;
+  }
+
+  /// Makes the reminders of a decision that [write] saved match the database:
+  /// the clarified item's, and those of the next occurrence it created.
+  Future<void> reconcileReminders(Item current, ProcessingResult result) =>
+      _saveItem.reconcileStored([current.id, ?result.spawnedRecurrenceId]);
+
+  /// Saves the decision without touching reminders. Call
+  /// [reconcileReminders] with the result afterwards.
+  Future<ProcessingResult> write(
     Item current,
     ProcessingDecision decision,
   ) async {
     switch (decision) {
       case TrashDecision():
         // Soft delete: the Process screen offers Undo; PurgeTrash finishes it.
-        await _trashItem(current.id);
+        await _trashItem.writeMany([current.id]);
       case ReferenceDecision():
-        await _saveItem.saveSectionFiling(
+        await _saveItem.writeSectionFiling(
           current.copyWith(status: ItemStatus.reference),
           SectionedList.reference,
           decision.sectionId,
           newSection: decision.newSection,
         );
       case SomedayDecision(sectionId: null, newSection: null):
-        await _saveItem(current.copyWith(status: ItemStatus.someday));
+        await _saveItem.write(current.copyWith(status: ItemStatus.someday));
       case SomedayDecision(:final sectionId, :final newSection):
-        await _saveItem.saveSectionFiling(
+        await _saveItem.writeSectionFiling(
           current.copyWith(status: ItemStatus.someday),
           SectionedList.someday,
           sectionId,
@@ -186,19 +207,20 @@ final class ProcessInboxDecisionUseCase {
       case DoItNowDecision():
         // Mark done via CompleteItem so recurrence rollover + reminder
         // cancellation are honoured even for two-min items.
-        await _saveItem(current.copyWith(isTwoMin: true));
+        await _saveItem.write(current.copyWith(isTwoMin: true));
+        final completion = await _completeItem.write(current.id);
         return (
-          spawnedRecurrenceId: await _completeItem(current.id),
+          spawnedRecurrenceId: completion?.successor?.id,
           projectId: null,
         );
       case WaitingDecision(:final waitingOn):
-        await _saveItem(current.copyWith(
+        await _saveItem.write(current.copyWith(
           status: ItemStatus.waiting,
           waitingOn: waitingOn,
           clearWaitingOn: waitingOn == null,
         ));
       case ToProjectDecision(:final draft):
-        final project = await _convertToProject(current.id, draft: draft);
+        final project = await _convertToProject.write(current.id, draft: draft);
         return (spawnedRecurrenceId: null, projectId: project.id);
       case ToCalendarDecision(
         :final dueAt,
@@ -219,7 +241,7 @@ final class ProcessInboxDecisionUseCase {
             recurrenceInterval: 1,
           );
         }
-        await _saveItem(
+        await _saveItem.write(
           updated.copyWith(
             status: ItemStatus.calendar,
             dueAt: effectiveDue,
@@ -233,6 +255,7 @@ final class ProcessInboxDecisionUseCase {
         :final details,
         :final deferUntil,
         :final dueAt,
+        :final dueDateOnly,
         :final clearDueAt,
         :final recurrence,
         :final replaceRecurrence,
@@ -246,12 +269,13 @@ final class ProcessInboxDecisionUseCase {
                 recurrenceInterval: 1,
               )
             : detailsApplied;
-        await _saveItem(
+        await _saveItem.write(
           updated.copyWith(
             status: ItemStatus.nextAction,
             deferUntil: deferUntil,
             clearDeferUntil: deferUntil == null,
             dueAt: deadline,
+            dueDateOnly: dueAt == null ? current.dueDateOnly : dueDateOnly,
             clearDueAt: deadline == null,
             recurrence: hasDate ? recurrence : null,
           ),

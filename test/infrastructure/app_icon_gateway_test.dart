@@ -18,7 +18,11 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
     messenger.setMockMethodCallHandler(channel, null);
   });
-  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+  for (final platform in [
+    TargetPlatform.iOS,
+    TargetPlatform.android,
+    TargetPlatform.macOS,
+  ]) {
     test('$platform loads native state and passes stable icon id', () async {
       debugDefaultTargetPlatformOverride = platform;
       messenger.setMockMethodCallHandler(channel, (call) async {
@@ -76,6 +80,22 @@ void main() {
       );
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(androidNotificationIconPaletteKey), 'cyan');
+    },
+  );
+  test(
+    'Mac uses system artwork until selected and supports Finder export',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'copyIcon') return true;
+        return {'supported': true, 'icon': 'system'};
+      });
+      expect((await gateway.load()).followsSystem, isTrue);
+      expect(await gateway.copyIconAndOpenFinder(), isTrue);
+      expect((await gateway.resetDockIcon()).followsSystem, isTrue);
+      expect(calls, ['getState', 'copyIcon', 'resetDockIcon']);
     },
   );
   test('unsupported platforms do not call native channel', () async {

@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show TableUpdateQuery;
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/clock.dart';
+import '../../core/platform_capabilities.dart';
 import '../../core/sync_location.dart';
 import '../../domain/sync/lan_pairing_code.dart';
 import '../../data/providers.dart';
@@ -45,6 +47,19 @@ enum SyncIssue {
   lanBluetoothOff,
   lanIdentityMismatch,
 
+  /// The system needs the person's OK before this device can use the local
+  /// network, and can still ask for it...
+  lanPermission,
+
+  /// ...or only its settings can give it now.
+  lanPermissionBlocked,
+
+  /// This device is on no Wi-Fi.
+  lanNoWifi,
+
+  /// The code scanned to reconnect belongs to another host.
+  lanWrongCode,
+
   /// The Mac no longer authorizes this device.
   lanAccessRevoked,
 
@@ -77,6 +92,8 @@ final class SyncStatus {
     this.reidentified = false,
     this.pendingLocalChanges = false,
     this.usingBluetooth = false,
+    this.looking = false,
+    this.requested = false,
   });
 
   /// False until the first read of the database.
@@ -92,6 +109,13 @@ final class SyncStatus {
   final bool pendingLocalChanges;
   final bool usingBluetooth;
 
+  /// The running sync follows one that could not find the host, and the host
+  /// has not answered yet. Until then [issue] still holds.
+  final bool looking;
+
+  /// Whether the person asked for the running sync.
+  final bool requested;
+
   /// Whether this device found it had been copied and now syncs under a new
   /// id (ADR 0020 §5). Stays until sync is turned off.
   final bool reidentified;
@@ -101,6 +125,8 @@ final class SyncStatus {
     DateTime? Function()? lastSuccess,
     bool? pendingLocalChanges,
     bool? usingBluetooth,
+    bool? looking,
+    bool? requested,
     SyncIssue? Function()? issue,
     bool? reidentified,
     SyncMembership? membership,
@@ -111,6 +137,9 @@ final class SyncStatus {
     lastSuccess: lastSuccess == null ? this.lastSuccess : lastSuccess(),
     pendingLocalChanges: pendingLocalChanges ?? this.pendingLocalChanges,
     usingBluetooth: usingBluetooth ?? this.usingBluetooth,
+    // Only a running sync looks for its host.
+    looking: (running ?? this.running) && (looking ?? this.looking),
+    requested: requested ?? this.requested,
     issue: issue == null ? this.issue : issue(),
     reidentified: reidentified ?? this.reidentified,
   );
@@ -118,7 +147,8 @@ final class SyncStatus {
 
 /// Runs device sync while the app is in front (ADR 0020 §8): at launch and
 /// resume, a few seconds after local edits (at most a minute while editing
-/// goes on), every few minutes for other devices' changes, and on request.
+/// goes on), every few minutes for other devices' changes, sooner while a
+/// nearby host can't be found, when the network changes, and on request.
 /// One sync at a time; a request while one runs is served by one more right
 /// after it. Leaving goes through here too, so it never overlaps a sync.
 class SyncController extends StateNotifier<SyncStatus> {
@@ -130,15 +160,20 @@ class SyncController extends StateNotifier<SyncStatus> {
     required Stream<void> localChanges,
     Future<void> Function(LanHostLocation)? prepareHost,
     void Function()? prepareClient,
+    Future<bool> Function(SyncLocation)? hasWifi,
+    Future<List<String>> Function()? localAddresses,
     SyncHistory? history,
     this.settle = const Duration(seconds: 5),
     this.settleAtMost = const Duration(minutes: 1),
     this.pollEvery = const Duration(minutes: 5),
+    this.checkNetworkEvery = const Duration(seconds: 3),
   }) : _store = store,
        _run = run,
        _leave = leave,
        _prepareHost = prepareHost,
        _prepareClient = prepareClient,
+       _hasWifi = hasWifi,
+       _localAddresses = localAddresses,
        _history = history,
        _clock = clock,
        super(const SyncStatus()) {
@@ -155,22 +190,57 @@ class SyncController extends StateNotifier<SyncStatus> {
   /// How often to look for other devices' changes.
   final Duration pollEvery;
 
+  /// How soon to look again for a Mac that was not found, before going back
+  /// to [pollEvery]. A phone host is open only for a while, so its clients
+  /// keep to the first of these.
+  static const retryAfter = [
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+  ];
+
+  /// How often to look whether this device moved to another network or is
+  /// back on Wi-Fi. Nothing is sent to find out.
+  final Duration checkNetworkEvery;
+
   final SyncStore _store;
   final RunSync Function() _run;
   final Future<void> Function() _leave;
   final Future<void> Function(LanHostLocation)? _prepareHost;
   final void Function()? _prepareClient;
+  final Future<bool> Function(SyncLocation)? _hasWifi;
+
+  /// Reads this device's local addresses (Wi-Fi, its own hotspot), empty
+  /// without any; throws when they can't be told. Null where a new address
+  /// needs no sync: desktops listen on every interface.
+  final Future<List<String>> Function()? _localAddresses;
   final SyncHistory? _history;
   final Clock _clock;
   late final StreamSubscription<void> _subscription;
   void Function()? _cancelSettle;
   DateTime? _firstUnsettled;
   void Function()? _cancelPoll;
+  void Function()? _cancelNetworkCheck;
   void Function()? _cancelRemote;
   bool _active = false;
   Future<void>? _current;
   bool _again = false;
   bool _leaving = false;
+
+  /// Whether the person asked for a sync since the running ones began.
+  bool _requested = false;
+
+  /// How many of [retryAfter] were used since the host could last be found,
+  /// or there was a reason to start over.
+  int _retries = 0;
+
+  bool _checkingNetwork = false;
+
+  /// The addresses last read, once [_addressKnown], and how many reads since
+  /// then found none.
+  Set<String> _addresses = const {};
+  bool _addressKnown = false;
+  int _missingReads = 0;
 
   /// Reads membership again: after creating, joining or leaving a space.
   Future<void> refresh() async {
@@ -216,7 +286,8 @@ class SyncController extends StateNotifier<SyncStatus> {
   /// The app came to the front (or launched): sync, then keep polling.
   Future<void> resume() {
     _active = true;
-    return syncNow();
+    _retries = 0;
+    return _sync();
   }
 
   /// The app went to the back: no more timers until [resume].
@@ -225,15 +296,25 @@ class SyncController extends StateNotifier<SyncStatus> {
     _cancelTimers();
   }
 
-  /// Syncs now; resolves once a sync that started after this call is done.
+  /// Syncs now because the person asked; resolves once a sync that started
+  /// after this call is done.
   Future<void> syncNow() {
+    if (!mounted || _leaving) return Future.value();
+    _retries = 0;
+    _requested = true;
+    if (state.running) state = state.copyWith(requested: true);
+    return _sync();
+  }
+
+  /// A [quick] sync looks for the host on Wi-Fi only.
+  Future<void> _sync({bool quick = false}) {
     if (!mounted || _leaving) return Future.value();
     final current = _current;
     if (current != null) {
       _again = true;
       return current;
     }
-    return _current = _loop();
+    return _current = _loop(quick);
   }
 
   /// Takes this device out of its space (`LeaveSyncSpace`), after one last
@@ -255,13 +336,14 @@ class SyncController extends StateNotifier<SyncStatus> {
     await refresh();
   }
 
-  Future<void> _loop() async {
+  Future<void> _loop(bool quick) async {
     try {
-      do {
-        _again = false;
+      await _once(quick: quick);
+      while (_again && mounted && !_leaving) {
         await _once();
-      } while (_again && mounted && !_leaving);
+      }
     } finally {
+      _requested = false;
       // Before this future completes, so a request arriving next starts a
       // new run instead of joining a finished one.
       _current = null;
@@ -276,18 +358,44 @@ class SyncController extends StateNotifier<SyncStatus> {
     }
   }
 
-  Future<void> _once() async {
+  /// The paired host answered the running sync.
+  void hostAnswered(String hostId) {
+    if (!mounted || !state.looking) return;
+    final location = state.membership?.location;
+    if (location is LanClientLocation && location.hostId == hostId) {
+      state = state.copyWith(looking: false);
+    }
+  }
+
+  /// Whether the last sync could not find the host this device is paired
+  /// with. Without Bluetooth it wasn't found on Wi-Fi either.
+  bool get _hostNotFound =>
+      state.membership?.location is LanClientLocation &&
+      switch (state.issue) {
+        SyncIssue.lanUnavailable ||
+        SyncIssue.lanBluetoothPermission ||
+        SyncIssue.lanBluetoothOff => true,
+        _ => false,
+      };
+
+  Future<void> _once({bool quick = false}) async {
+    _again = false;
     _cancelSettle?.call();
     _cancelSettle = null;
     _firstUnsettled = null;
     try {
       await refresh();
       if (!mounted || state.membership == null) return;
-      state = state.copyWith(running: true, usingBluetooth: false);
+      state = state.copyWith(
+        running: true,
+        usingBluetooth: false,
+        looking: _hostNotFound,
+        requested: _requested,
+      );
       final location = state.membership!.location;
       if (location is LanHostLocation) await _prepareHost?.call(location);
       if (location is LanClientLocation) _prepareClient?.call();
-      final result = await _run()();
+      final result = await _run()(wifiOnly: quick);
       if (!mounted) return;
       if (result == null) {
         state = state.copyWith(running: false);
@@ -297,6 +405,7 @@ class SyncController extends StateNotifier<SyncStatus> {
       final reidentified = result.identity == IdentityCheck.reidentified;
       if (reidentified) await refresh();
       if (!mounted) return;
+      _retries = 0;
       final completed = result.awaitingSnapshot ? null : _clock.now().toUtc();
       final member = state.membership;
       if (completed != null && member != null) {
@@ -314,7 +423,11 @@ class SyncController extends StateNotifier<SyncStatus> {
       );
     } on Object catch (error) {
       if (!mounted) return;
-      state = state.copyWith(running: false, issue: () => issueOf(error));
+      final issue = issueOf(error);
+      // Without Bluetooth, not finding the host is no news, and would hide
+      // what Bluetooth needs.
+      final known = quick && issue == SyncIssue.lanUnavailable;
+      state = state.copyWith(running: false, issue: known ? null : () => issue);
       try {
         if (state.membership?.location is LanClientLocation) {
           final pending = await _store.hasLocalChanges();
@@ -349,7 +462,7 @@ class SyncController extends StateNotifier<SyncStatus> {
       _clock.now().add(const Duration(seconds: 1)),
       () {
         _cancelRemote = null;
-        unawaited(syncNow());
+        unawaited(_sync());
       },
     );
   }
@@ -375,32 +488,128 @@ class SyncController extends StateNotifier<SyncStatus> {
   Future<void> _syncIfLocalChanges() async {
     if (!mounted || !_active) return;
     final pending = await _store.hasLocalChanges();
-    if (pending && mounted && _active) await syncNow();
+    if (pending && mounted && _active) await _sync();
   }
 
   void _schedulePoll() {
     _cancelPoll?.call();
-    final location = state.membership?.location;
-    final usesPhoneHost = switch (location) {
-      LanHostLocation(:final hostId) ||
-      LanClientLocation(:final hostId) => isPhoneLanHost(hostId),
-      _ => false,
-    };
-    final recovering = usesPhoneHost && state.issue == SyncIssue.lanUnavailable;
-    final interval = recovering ? const Duration(seconds: 15) : pollEvery;
-    _cancelPoll = location == null
+    final retry = _retryDelay;
+    _cancelPoll = state.membership == null
         ? null
-        : _clock.scheduleAt(_clock.now().add(interval), () {
+        : _clock.scheduleAt(_clock.now().add(retry ?? pollEvery), () {
             _cancelPoll = null;
-            if (_active) unawaited(syncNow());
+            // A running sync schedules the next one when it ends.
+            if (!_active || _current != null) return;
+            if (retry != null) _retries++;
+            unawaited(_sync(quick: retry != null));
           });
+    _watchNetwork();
+  }
+
+  /// How long until the next quick look for the host, or null when the
+  /// regular poll is next.
+  Duration? get _retryDelay => switch (state.membership?.location) {
+    LanHostLocation(:final hostId)
+        when isPhoneLanHost(hostId) &&
+            state.issue == SyncIssue.lanUnavailable =>
+      retryAfter.first,
+    LanClientLocation(:final hostId) when _hostNotFound =>
+      isPhoneLanHost(hostId)
+          ? retryAfter.first
+          : retryAfter.elementAtOrNull(_retries),
+    _ => null,
+  };
+
+  /// Where this device syncs, when that depends on its local network.
+  SyncLocation? get _nearby => switch (state.membership?.location) {
+    final LanHostLocation location => location,
+    final LanClientLocation location => location,
+    _ => null,
+  };
+
+  void _watchNetwork() {
+    if (_checkingNetwork || _cancelNetworkCheck != null) return;
+    // Read the first address before the sync uses it, so that any later one
+    // is noticed.
+    if (_localAddresses != null && !_addressKnown) {
+      unawaited(_checkNetwork());
+    } else {
+      _scheduleNetworkCheck();
+    }
+  }
+
+  void _scheduleNetworkCheck() {
+    if (_nearby == null) return;
+    if (_localAddresses == null && !_awaitingWifi) return;
+    _cancelNetworkCheck = _clock.scheduleAt(
+      _clock.now().add(checkNetworkEvery),
+      () {
+        _cancelNetworkCheck = null;
+        unawaited(_checkNetwork());
+      },
+    );
+  }
+
+  bool get _awaitingWifi =>
+      _hasWifi != null && state.issue == SyncIssue.lanNoWifi;
+
+  Future<void> _checkNetwork() async {
+    final location = _nearby;
+    if (location == null) return;
+    final awaitingWifi = _awaitingWifi;
+    _checkingNetwork = true;
+    var addresses = const <String>[];
+    var connected = false;
+    var known = false;
+    try {
+      addresses = await _localAddresses?.call() ?? const [];
+      connected = awaitingWifi && await _hasWifi!(location);
+      known = true;
+    } on Object {
+      // Not known is not changed.
+    } finally {
+      _checkingNetwork = false;
+    }
+    if (!mounted || !_active || _leaving) return;
+    if (known) {
+      final moved = _addressChanged(addresses.toSet());
+      // A sync that is running finds out by itself whether there is Wi-Fi.
+      if (moved || connected && _awaitingWifi && _current == null) {
+        _retries = 0;
+        unawaited(_sync());
+      }
+    }
+    _scheduleNetworkCheck();
+  }
+
+  /// Takes in the [addresses] just read. Whether they call for a sync: one
+  /// came or went (a phone host on Wi-Fi turned its hotspot on or off), they
+  /// are back after none, or a host lost them all and must say so.
+  bool _addressChanged(Set<String> addresses) {
+    if (_localAddresses == null) return false;
+    final known = _addressKnown;
+    _addressKnown = true;
+    if (addresses.isEmpty) {
+      // Two in a row: a brief drop is not worth a word.
+      return ++_missingReads == 2 &&
+          state.membership?.location is LanHostLocation &&
+          state.issue != SyncIssue.lanNoWifi;
+    }
+    final changed =
+        known && (!setEquals(addresses, _addresses) || _missingReads > 0);
+    _addresses = addresses;
+    _missingReads = 0;
+    return changed;
   }
 
   void _cancelTimers() {
     _cancelSettle?.call();
     _cancelPoll?.call();
-    _cancelSettle = _cancelPoll = null;
+    _cancelNetworkCheck?.call();
+    _cancelSettle = _cancelPoll = _cancelNetworkCheck = null;
     _firstUnsettled = null;
+    _addressKnown = false;
+    _missingReads = 0;
   }
 
   @override
@@ -423,6 +632,10 @@ SyncIssue issueOf(Object error) => switch (error) {
   LanBluetoothOff() => SyncIssue.lanBluetoothOff,
   LanIdentityMismatch() => SyncIssue.lanIdentityMismatch,
   LanAccessRevoked() => SyncIssue.lanAccessRevoked,
+  LanPermissionDenied(blocked: false) => SyncIssue.lanPermission,
+  LanPermissionDenied(blocked: true) => SyncIssue.lanPermissionBlocked,
+  LanNoWifi() => SyncIssue.lanNoWifi,
+  LanWrongCode() => SyncIssue.lanWrongCode,
   _ => SyncIssue.failed,
 };
 
@@ -436,9 +649,11 @@ final syncControllerProvider =
       final synced = SyncSchema.of(db).tables.keys.toSet();
       StreamSubscription<void>? remoteChanges;
       StreamSubscription<String>? bluetooth;
+      StreamSubscription<String>? answers;
       ref.onDispose(() {
         unawaited(remoteChanges?.cancel());
         unawaited(bluetooth?.cancel());
+        unawaited(answers?.cancel());
       });
       late final SyncController controller;
       controller = SyncController(
@@ -455,11 +670,17 @@ final syncControllerProvider =
           await host.prepare(location);
         },
         prepareClient: () {
-          bluetooth ??= ref
-              .read(lanSyncLocationsProvider)
-              .bluetoothUsed
-              .listen(controller._usingBluetooth);
+          final locations = ref.read(lanSyncLocationsProvider);
+          bluetooth ??= locations.bluetoothUsed.listen(
+            controller._usingBluetooth,
+          );
+          answers ??= locations.hostAnswered.listen(controller.hostAnswered);
         },
+        hasWifi: (location) =>
+            ref.read(lanSyncLocationsProvider).hasWifi(location),
+        localAddresses: isPhonePlatform
+            ? () => ref.read(lanSyncLocationsProvider).readLocalAddresses()
+            : null,
         localChanges: db
             .tableUpdates(
               TableUpdateQuery.onAllTables([

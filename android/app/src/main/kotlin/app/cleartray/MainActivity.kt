@@ -76,6 +76,7 @@ class MainActivity : FlutterActivity() {
     private var syncFolder: SyncFolderChannel? = null
     private var lanDiscovery: LanDiscoveryChannel? = null
     private var bluetoothSync: BluetoothSyncChannel? = null
+    private var calendarEvents: CalendarEventsChannel? = null
     private var hapticsChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -85,6 +86,7 @@ class MainActivity : FlutterActivity() {
         syncFolder = SyncFolderChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         lanDiscovery = LanDiscoveryChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         bluetoothSync = BluetoothSyncChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        calendarEvents = CalendarEventsChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         hapticsChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "app.cleartray/haptics"
@@ -184,9 +186,14 @@ class MainActivity : FlutterActivity() {
                 }
             }
     }
+    override fun onPause() {
+        super.onPause()
+        lanDiscovery?.onPause()
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         if (bluetoothSync?.onRequestPermissionsResult(requestCode) == true) return
-        if (lanDiscovery?.onRequestPermissionsResult(requestCode) == true) return
+        if (lanDiscovery?.onRequestPermissionsResult(requestCode, grantResults) == true) return
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
@@ -206,6 +213,8 @@ class MainActivity : FlutterActivity() {
         lanDiscovery = null
         bluetoothSync?.dispose()
         bluetoothSync = null
+        calendarEvents?.dispose()
+        calendarEvents = null
         hapticsChannel?.setMethodCallHandler(null)
         hapticsChannel = null
         LaunchLinks.channel = null

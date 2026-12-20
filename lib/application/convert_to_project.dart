@@ -1,5 +1,3 @@
-import 'dart:developer' as developer;
-
 import '../core/clock.dart';
 import '../core/id_generator.dart';
 import '../data/db/database.dart';
@@ -7,6 +5,7 @@ import '../data/repositories/item_repository.dart';
 import '../data/repositories/project_repository.dart';
 import '../domain/entities/entities.dart';
 import 'save_item.dart';
+import 'settle_reminders.dart';
 
 /// What the user chose for a new Project while clarifying: its name and
 /// optional due date (issue #12). Replaces the capture's title and date.
@@ -38,7 +37,15 @@ final class ConvertToProject {
   final IdGenerator _ids;
 
   Future<Project> call(String itemId, {ProjectDraft? draft}) async {
-    final (project, capture) = await _database.transaction(() async {
+    final project = await write(itemId, draft: draft);
+    await settleReminders(() => _saveItem.reconcileStored([itemId]));
+    return project;
+  }
+
+  /// Converts the capture without cancelling its reminders. Call
+  /// [SaveItem.reconcileStored] with [itemId] afterwards.
+  Future<Project> write(String itemId, {ProjectDraft? draft}) {
+    return _database.transaction(() async {
       final original = await _items.getById(itemId);
       if (original == null) throw StateError('Capture no longer exists');
       final sourceId = original.projectId;
@@ -47,7 +54,7 @@ final class ConvertToProject {
           : await _projects.getById(sourceId);
       // A repeated conversion should reuse the Project already linked here.
       if (original.status == ItemStatus.project && source != null) {
-        return (source, original);
+        return source;
       }
       if (original.status != ItemStatus.inbox) {
         throw StateError('Capture is no longer in the Inbox');
@@ -60,28 +67,16 @@ final class ConvertToProject {
         outcome: original.notes,
         areaId: original.areaId ?? source?.areaId,
         dueAt: draft == null ? original.dueAt : draft.dueAt,
+        dueDateOnly: draft == null ? original.dueIsDate : null,
         status: ProjectStatus.active,
         createdAt: now,
         updatedAt: now,
       );
       await _projects.upsert(project);
-      final capture = await _saveItem.write(
+      await _saveItem.write(
         original.copyWith(status: ItemStatus.project, projectId: project.id),
       );
-      return (project, capture);
+      return project;
     });
-    try {
-      await _saveItem.reconcileReminders(capture);
-    } catch (error, stackTrace) {
-      // The conversion is already durable. The next reminder re-arm can
-      // reconcile the archived capture without blocking project setup.
-      developer.log(
-        'Could not cancel reminders for converted capture',
-        name: 'ConvertToProject',
-        error: error,
-        stackTrace: stackTrace,
-      );
-    }
-    return project;
   }
 }

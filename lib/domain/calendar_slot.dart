@@ -44,3 +44,14 @@ Duration calendarSlotLength(Item item) {
 
 /// [d]'s local date at midnight.
 DateTime startOfDay(DateTime d) => DateTime(d.year, d.month, d.day);
+
+/// Whether something dated [due] is late at [now]: its day has passed, or it
+/// was timed earlier today and that time has passed. A [dateOnly] date (an
+/// all-day item, a due or start date without a time) is not late until its
+/// day is over; neither is one at 12:00 AM.
+bool isLateDate(DateTime due, DateTime now, {bool dateOnly = false}) {
+  final day = startOfDay(due);
+  final today = startOfDay(now);
+  if (day.isBefore(today)) return true;
+  return day == today && !dateOnly && !isStartOfDay(due) && !due.isAfter(now);
+}

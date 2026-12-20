@@ -1,11 +1,14 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/core/search_text.dart';
+import 'package:cleartray/core/sync_location.dart';
 import 'package:cleartray/data/db/database.dart';
+import 'package:cleartray/data/db/migrate_date_only_values.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/assistant_client_repository.dart';
 import 'package:cleartray/data/repositories/assistant_limits_repository.dart';
@@ -15,6 +18,7 @@ import 'package:cleartray/data/repositories/list_section_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/data/repositories/review_repository.dart';
 import 'package:cleartray/data/repositories/tag_repository.dart';
+import 'package:cleartray/data/sync/sync_store.dart';
 import 'package:cleartray/domain/assistant/assistant_client.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import '../support/pre_sync_schema.dart';
@@ -197,6 +201,24 @@ void main() {
         // v31: everything already there was added by the person (ADR 0023).
         expect(item, containsPair('added_by', null));
         item.remove('added_by');
+        // v37: each date-only value gets its day, read here (ADR 0032).
+        final allDay = item['is_all_day'] == 1;
+        final onCalendar = item['status'] == 'calendar';
+        expect(
+          item.remove('due_date'),
+          _expectedDay(
+            item['due_at'],
+            (local) => allDay || (!onCalendar && _isMidnight(local)),
+          ),
+        );
+        expect(
+          item.remove('defer_date'),
+          _expectedDay(item['defer_until'], _isMidnight),
+        );
+        expect(
+          item.remove('recurrence_until_date'),
+          _expectedDay(item['recurrence_until'], (_) => true),
+        );
       }
       for (final batch in rowsAfter['import_batches']!) {
         expect(batch, containsPair('mindwtr_receipt', null));
@@ -218,6 +240,14 @@ void main() {
         project.remove('sequential');
         expect(project, containsPair('added_by', null));
         project.remove('added_by');
+        // v34: no project has a default context.
+        expect(project, containsPair('default_context_id', null));
+        project.remove('default_context_id');
+        expect(project.remove('phased'), 0);
+        expect(
+          project.remove('due_date'),
+          _expectedDay(project['due_at'], _isMidnight),
+        );
       }
       expect(rowsAfter, rowsBefore);
       final schemaAfter = schemaOf(raw);
@@ -560,7 +590,9 @@ void main() {
     }
     raw
       ..execute('ALTER TABLE items DROP COLUMN added_by')
+      ..execute('ALTER TABLE projects DROP COLUMN phased')
       ..execute('ALTER TABLE projects DROP COLUMN added_by')
+      ..execute('ALTER TABLE projects DROP COLUMN default_context_id')
       ..execute('DROP TABLE assistant_clients')
       ..execute('PRAGMA user_version = 30');
 
@@ -577,7 +609,16 @@ void main() {
     );
     // Same column order as a fresh install.
     expect(raw.select('PRAGMA table_info(items)').last['name'], 'added_by');
-    expect(raw.select('PRAGMA table_info(projects)').last['name'], 'added_by');
+    // default_context_id (v34) follows it, as on a fresh install.
+    expect(
+      raw
+          .select('PRAGMA table_info(projects)')
+          .map((c) => c['name'])
+          .toList()
+          .reversed
+          .take(3),
+      ['phased', 'default_context_id', 'added_by'],
+    );
   });
 
   test('v31 → v32 adds assistant limits and activity; approved apps keep '
@@ -692,6 +733,317 @@ void main() {
     expect(await sections.watchFilings().first, {'s': 'music'});
   });
 
+  test('v33 → v34 adds the default context; every project has none',
+      () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    List<Object?> columns() => [
+      for (final row in raw.select('PRAGMA table_info(projects)')) row['name'],
+    ];
+    final seed = open();
+    final now = DateTime(2026, 12, 17, 9);
+    await ContextRepository(seed).upsert(const GtdContext(
+      id: 'errands',
+      name: '@errands',
+      icon: 'label',
+      color: 1,
+    ));
+    await ProjectRepository(seed).upsert(Project(
+      id: 'p',
+      title: 'Paint the hallway',
+      status: ProjectStatus.active,
+      addedBy: 'Claude Code',
+      createdAt: now,
+      updatedAt: now,
+    ));
+    await seed.close();
+    final fresh = columns();
+    for (final row in raw.select(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+      "AND name LIKE 'sync_capture_%'",
+    )) {
+      raw.execute('DROP TRIGGER "${row['name']}"');
+    }
+    raw
+      ..execute('ALTER TABLE projects DROP COLUMN due_date')
+      ..execute('ALTER TABLE projects DROP COLUMN phased')
+      ..execute('ALTER TABLE project_sections DROP COLUMN one_at_a_time')
+      ..execute('ALTER TABLE projects DROP COLUMN default_context_id')
+      ..execute('PRAGMA user_version = 33');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final projects = ProjectRepository(migrated);
+    final project = (await projects.getById('p'))!;
+    expect(project.title, 'Paint the hallway');
+    expect(project.addedBy, 'Claude Code');
+    expect(project.phased, isFalse);
+    expect(project.defaultContextId, isNull);
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+    expect(columns(), fresh);
+    await projects.upsert(project.copyWith(defaultContextId: 'errands'));
+    expect((await projects.getById('p'))!.defaultContextId, 'errands');
+  });
+
+  test('v35 → v36 records when changes are made, keeping those waiting to '
+      'sync', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    List<Object?> columns() => [
+      for (final row in raw.select('PRAGMA table_info(sync_outbox)'))
+        row['name'],
+    ];
+    final now = DateTime(2026, 12, 20, 9);
+    final seed = open();
+    Map<String, String?> triggers() => {
+      for (final row in raw.select(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' "
+        "AND name LIKE 'sync_capture_%'",
+      ))
+        row['name'] as String: row['sql'] as String?,
+    };
+    await SyncStore(seed).enable(
+      deviceId: 'phone',
+      spaceId: 'space',
+      deviceName: 'Phone',
+      location: const FolderLocation(handle: 'h', label: 'Sync'),
+    );
+    final fresh = columns();
+    final freshTriggers = triggers();
+    await seed.close();
+    // As v35 left it: triggers without the time, and changes waiting.
+    for (final name in freshTriggers.keys) {
+      raw.execute('DROP TRIGGER "$name"');
+    }
+    raw
+      ..execute('DELETE FROM sync_outbox')
+      ..execute('ALTER TABLE sync_outbox DROP COLUMN changed_at')
+      ..execute(
+        'INSERT INTO sync_outbox (table_name, row_id, kind, changed_columns) '
+        "VALUES ('items', 'i1', 'insert', NULL), "
+        "('items', 'i1', 'update', 'title')",
+      )
+      ..execute('PRAGMA user_version = 35');
+
+    final before = DateTime.now().millisecondsSinceEpoch;
+    final migrated = open();
+    addTearDown(migrated.close);
+    final waiting = await (migrated.select(
+      migrated.syncOutbox,
+    )..orderBy([(o) => OrderingTerm.asc(o.seq)])).get();
+    final after = DateTime.now().millisecondsSinceEpoch;
+    expect(
+      waiting.map((o) => (o.entity, o.rowId, o.kind, o.changedColumns)),
+      [('items', 'i1', 'insert', null), ('items', 'i1', 'update', 'title')],
+    );
+    for (final o in waiting) {
+      expect(o.changedAt, inInclusiveRange(before, after));
+    }
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+    expect(columns(), fresh);
+    expect(triggers(), freshTriggers);
+
+    // The reinstalled triggers record the time.
+    await ItemRepository(
+      migrated,
+      FakeClock(now),
+    ).upsert(Item(
+      id: 'i2',
+      title: 'After the update',
+      status: ItemStatus.inbox,
+      createdAt: now,
+      updatedAt: now,
+    ));
+    final recorded = await (migrated.select(
+      migrated.syncOutbox,
+    )..where((o) => o.rowId.equals('i2'))).getSingle();
+    expect(recorded.changedAt, greaterThanOrEqualTo(before));
+  });
+
+  test('v36 → v37 gives each date-only value its day, read in this zone, '
+      'and keeps every instant', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    List<Object?> columns(String table) => [
+      for (final row in raw.select('PRAGMA table_info($table)')) row['name'],
+    ];
+    final seed = open();
+    await SyncStore(seed).enable(
+      deviceId: 'phone',
+      spaceId: 'space',
+      deviceName: 'Phone',
+      location: const FolderLocation(handle: 'h', label: 'Sync'),
+    );
+    final freshItems = columns('items');
+    final freshProjects = columns('projects');
+    await seed.close();
+    for (final row in raw.select(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+      "AND name LIKE 'sync_capture_%'",
+    )) {
+      raw.execute('DROP TRIGGER "${row['name']}"');
+    }
+    raw
+      ..execute('DELETE FROM sync_outbox')
+      ..execute('ALTER TABLE items DROP COLUMN due_date')
+      ..execute('ALTER TABLE items DROP COLUMN defer_date')
+      ..execute('ALTER TABLE items DROP COLUMN recurrence_until_date')
+      ..execute('ALTER TABLE projects DROP COLUMN due_date');
+    int s(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
+    final created = s(DateTime(2026, 5, 1, 9));
+    // As v36 stored them: local midnight where saved, read off the value.
+    final rows = <String, (String, int, int?, int?, int?)>{
+      'all-day': ('calendar', 1, s(DateTime(2026, 5, 10)), null, null),
+      // Moved by an earlier trip: kept on the day it shows.
+      'all-day-moved': ('calendar', 1, s(DateTime(2026, 5, 9, 17)), null, null),
+      'timed-midnight': ('calendar', 0, s(DateTime(2026, 5, 10)), null, null),
+      'dates': (
+        'nextAction',
+        0,
+        s(DateTime(2026, 5, 10)),
+        s(DateTime(2026, 5, 8)),
+        s(DateTime(2026, 6, 30)),
+      ),
+      'times': (
+        'nextAction',
+        0,
+        s(DateTime(2026, 5, 10, 15)),
+        s(DateTime(2026, 5, 8, 8)),
+        s(DateTime(2026, 6, 30, 13)),
+      ),
+      // All day is dormant off Calendar: the time must survive.
+      'was-all-day': (
+        'nextAction', 1, s(DateTime(2026, 5, 10, 15)), null, null,
+      ),
+      'none': ('inbox', 0, null, null, null),
+    };
+    for (final MapEntry(key: id, value: (status, allDay, due, defer, until))
+        in rows.entries) {
+      raw.execute(
+        'INSERT INTO items (id, title, status, is_all_day, due_at, '
+        'defer_until, recurrence, recurrence_until, created_at, updated_at) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          id, id, status, allDay, due, defer,
+          until == null ? null : 'daily', until, created, created,
+        ],
+      );
+    }
+    raw.execute(
+      'INSERT INTO projects (id, title, status, due_at, created_at, '
+      "updated_at) VALUES ('p-date', 'Move', 'active', ?, ?, ?), "
+      "('p-time', 'Launch', 'active', ?, ?, ?)",
+      [
+        s(DateTime(2026, 5, 10)), created, created,
+        s(DateTime(2026, 5, 10, 15)), created, created,
+      ],
+    );
+    raw
+      ..execute(
+        'INSERT INTO sync_rows (table_name, row_id, hlc, deleted, '
+        "field_clocks) VALUES ('items', 'dates', 'h0', 0, "
+        """'{"due_at":"h2","defer_until":"h3","title":"h4"}'), """
+        "('projects', 'p-date', 'h0', 0, '{\"due_at\":\"h5\"}')",
+      )
+      ..execute('PRAGMA user_version = 36');
+    Map<String, Object?> instants() => {
+      for (final row in raw.select(
+        'SELECT id, due_at, defer_until, recurrence_until FROM items',
+      ))
+        row['id'] as String: [
+          row['due_at'], row['defer_until'], row['recurrence_until'],
+        ],
+    };
+    final instantsBefore = instants();
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final items = ItemRepository(migrated, FakeClock(DateTime(2026, 5, 1)));
+    await items.getById('none');
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+    expect(columns('items'), freshItems);
+    expect(columns('projects'), freshProjects);
+    Map<String, List<Object?>> days() => {
+      for (final row in raw.select(
+        'SELECT id, due_date, defer_date, recurrence_until_date FROM items',
+      ))
+        row['id'] as String: [
+          row['due_date'], row['defer_date'], row['recurrence_until_date'],
+        ],
+    };
+    final expected = {
+      'all-day': ['2026-05-10', null, null],
+      'all-day-moved': ['2026-05-09', null, null],
+      'timed-midnight': [null, null, null],
+      'dates': ['2026-05-10', '2026-05-08', '2026-06-30'],
+      'times': [null, null, '2026-06-30'],
+      'was-all-day': [null, null, null],
+      'none': [null, null, null],
+    };
+    expect(days(), expected);
+    expect(
+      {
+        for (final row in raw.select('SELECT id, due_date FROM projects'))
+          row['id']: row['due_date'],
+      },
+      {'p-date': '2026-05-10', 'p-time': null},
+    );
+    // Instants are untouched, so nothing is sent for the conversion.
+    expect(instants(), instantsBefore);
+    expect(raw.select('SELECT * FROM sync_outbox'), isEmpty);
+    // A day takes its instant's field clock.
+    expect(
+      {
+        for (final row in raw.select(
+          'SELECT row_id, field_clocks FROM sync_rows',
+        ))
+          row['row_id']: row['field_clocks'],
+      },
+      {
+        'dates':
+            '{"due_at":"h2","defer_until":"h3","title":"h4",'
+            '"due_date":"h2","defer_date":"h3"}',
+        'p-date': '{"due_at":"h5","due_date":"h5"}',
+      },
+    );
+    // What the app reads is what it showed before.
+    final moved = (await items.getById('all-day-moved'))!;
+    expect(moved.dueAt, DateTime(2026, 5, 9));
+    final timed = (await items.getById('timed-midnight'))!;
+    expect(timed.dueAt, DateTime(2026, 5, 10));
+    expect(timed.dueIsDate, isFalse);
+    final dates = (await items.getById('dates'))!;
+    expect(dates.dueIsDate && dates.deferIsDate, isTrue);
+    final wasAllDay = (await items.getById('was-all-day'))!;
+    expect(wasAllDay.dueAt, DateTime(2026, 5, 10, 15));
+    expect(wasAllDay.dueIsDate, isFalse);
+    final times = (await items.getById('times'))!;
+    expect(times.dueIsDate || times.deferIsDate, isFalse);
+    expect(times.dueAt, DateTime(2026, 5, 10, 15));
+
+    // Running it again changes nothing.
+    await migrateDateOnlyValues(migrated);
+    expect(days(), expected);
+  });
+
   test('v22 → v23 merges contexts listed twice by a restore', () async {
     final raw = sqlite3.openInMemory();
     addTearDown(raw.dispose);
@@ -732,12 +1084,25 @@ void main() {
       item('sweep', 'garage'),
       item('loose', null),
     ]);
+    await ProjectRepository(seed).upsert(Project(
+      id: 'hall',
+      title: 'Paint the hallway',
+      status: ProjectStatus.active,
+      createdAt: edited,
+      updatedAt: edited,
+    ));
     await seed.close();
     dropSyncEngine(raw);
+    // The merge also repoints Projects' default contexts, a column v22 did
+    // not have.
+    raw.execute('ALTER TABLE projects DROP COLUMN default_context_id');
     raw.execute('PRAGMA user_version = 22');
 
     final migrated = open();
     addTearDown(migrated.close);
+    final hall = await ProjectRepository(migrated).getById('hall');
+    expect(hall!.title, 'Paint the hallway');
+    expect(hall.defaultContextId, isNull);
     final contexts = {
       for (final c in await ContextRepository(migrated).all()) c.id: c,
     };
@@ -1208,4 +1573,17 @@ void main() {
     expect(raw.select('PRAGMA foreign_key_check'), isEmpty);
     expect(raw.select('PRAGMA integrity_check').single.values.single, 'ok');
   });
+}
+
+bool _isMidnight(DateTime d) =>
+    d.hour == 0 && d.minute == 0 && d.second == 0 && d.millisecond == 0;
+
+/// The day the v37 upgrade gives a stored instant (Unix seconds) when
+/// [isDate] says the value is a date, read in this process's zone.
+String? _expectedDay(Object? seconds, bool Function(DateTime) isDate) {
+  if (seconds == null) return null;
+  final local = DateTime.fromMillisecondsSinceEpoch((seconds as int) * 1000);
+  if (!isDate(local)) return null;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${local.year}-${two(local.month)}-${two(local.day)}';
 }

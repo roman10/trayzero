@@ -22,7 +22,7 @@ internal object TodayWidgetPage {
 
     // Earliest time a candidate is available, using the same criteria as DailyPlanSuggestions.
     // Recheck calendar and waiting dates at local midnight, and deferred actions at their due instant.
-    fun nextPlanCandidate(context: Context, data: SharedPreferences, midnight: Long): Long? {
+    fun nextPlanCandidate(context: Context, data: SharedPreferences, midnight: Long, today: String): Long? {
         val completed = ExternalQueue.pendingCompletionIds(context).toMutableSet()
         val restored = mutableSetOf<String>()
         val queue = JSONArray(TodayWidgetActions.read(data))
@@ -38,21 +38,46 @@ internal object TodayWidgetPage {
             }
         }
         fun ids(values: Set<String>) = values.joinToString(",") { DatabaseUtils.sqlEscapeString(it) }
-        val query = """
+        // A date-only value is its day (due_date/defer_date, YYYY-MM-DD, ADR 0032):
+        // its instant is midnight where it was saved, maybe in another zone. The
+        // day is available today when it is not after today's date, else at the
+        // next midnight at the earliest. Empty or null: the instant decides.
+        val dated = """
+            WHEN status = 'nextAction' AND defer_date > '' THEN CASE WHEN defer_date <= :today THEN 0 ELSE :end END
+            WHEN status = 'nextAction' THEN COALESCE(defer_until, 0)
+            WHEN status = 'waiting' AND CASE
+                WHEN defer_until IS NOT NULL AND defer_date > '' THEN defer_date <= :today
+                WHEN defer_until IS NOT NULL THEN defer_until < :end
+                WHEN due_date > '' THEN due_date <= :today
+                ELSE due_at < :end END THEN 0
+            WHEN status = 'calendar' AND CASE
+                WHEN due_date > '' THEN due_date <= :today ELSE due_at < :end END THEN 0
+        """
+        // A database from before schema v37 (the app not opened since the update).
+        val instants = """
+            WHEN status = 'nextAction' THEN COALESCE(defer_until, 0)
+            WHEN status = 'waiting' AND COALESCE(defer_until, due_at) < :end THEN 0
+            WHEN status = 'calendar' AND due_at < :end THEN 0
+        """
+        fun query(cases: String) = """
             SELECT MIN(CASE
                 WHEN id IN (${ids(restored)}) THEN 0
                 WHEN focused_at IS NOT NULL THEN 0
-                WHEN status = 'nextAction' THEN COALESCE(defer_until, 0)
-                WHEN status = 'waiting' AND COALESCE(defer_until, due_at) < CAST(? AS INTEGER) THEN 0
-                WHEN status = 'calendar' AND due_at < CAST(? AS INTEGER) THEN 0
+                $cases
             END) FROM items
             WHERE (completed_at IS NULL AND status IN ('nextAction','waiting','calendar')
                    AND (id NOT IN (${ids(completed)}) OR recurrence IS NOT NULL))
                OR (id IN (${ids(restored)}) AND status = 'done')
         """.trimIndent()
-        val end = (midnight / 1000).toString()
+            .replace(":end", "CAST(${midnight / 1000} AS INTEGER)")
+            .replace(":today", DatabaseUtils.sqlEscapeString(today))
         return open(context)?.use { db ->
-            db.rawQuery(query, arrayOf(end, end)).use { result ->
+            val cursor = try {
+                db.rawQuery(query(dated), null)
+            } catch (error: android.database.sqlite.SQLiteException) {
+                db.rawQuery(query(instants), null)
+            }
+            cursor.use { result ->
                 result.moveToFirst()
                 if (result.isNull(0)) midnight else result.getLong(0) * 1000
             }

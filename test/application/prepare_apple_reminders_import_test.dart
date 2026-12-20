@@ -288,7 +288,9 @@ void main() {
       Item byTitle(String title) =>
           imported.singleWhere((item) => item.title == title);
       expect(byTitle('Midnight').dueAt, DateTime(2026, 11, 5));
-      expect(byTitle('Date only').dueAt, DateTime(2026, 11, 6, 9));
+      expect(byTitle('Date only').dueAt, DateTime(2026, 11, 6));
+      expect(byTitle('Date only').isAllDay, isTrue);
+      expect(byTitle('Midnight').isAllDay, isFalse);
       expect(
         byTitle('Timed').dueAt,
         DateTime.parse('2026-11-07T12:15:00+08:00').toLocal(),

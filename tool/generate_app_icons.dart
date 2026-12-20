@@ -46,7 +46,18 @@ void main(List<String> arguments) {
         if (file.path.endsWith('.png')) file.deleteSync();
       }
     }
-    File('${set.path}/icon.png').writeAsBytesSync(img.encodePng(base));
+    final artwork = File('${set.path}/icon.png')
+      ..writeAsBytesSync(img.encodePng(base));
+    final dock = Directory(
+      'macos/Runner/Assets.xcassets/Dock-${entry.key}.imageset',
+    )..createSync(recursive: true);
+    artwork.copySync('${dock.path}/icon.png');
+    File('${dock.path}/Contents.json').writeAsStringSync('''
+{
+  "images": [{"filename": "icon.png", "idiom": "mac", "scale": "1x"}],
+  "info": {"author": "xcode", "version": 1}
+}
+''');
     File(
       '${set.path}/icon-dark.png',
     ).writeAsBytesSync(img.encodePng(render(entry.value, dark: true)));

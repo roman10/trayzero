@@ -188,6 +188,30 @@ void main() {
     expect(env.scheduler.cancelled, contains(notificationIdFor('r1', 2)));
   });
 
+  for (final status in [
+    ItemStatus.done,
+    ItemStatus.trashed,
+    ItemStatus.project,
+  ]) {
+    test('Move to Next Actions leaves a ${status.name} item alone', () async {
+      final c = env.container();
+      final items = c.read(itemRepositoryProvider);
+      final done = status == ItemStatus.done;
+      await items.upsert(
+        anItem(
+          id: 'x',
+          title: 'Stale',
+          status: status,
+          completedAt: done ? DateTime(2026, 5, 18) : null,
+        ),
+      );
+      await c.read(moveItemToNextActionsProvider).call('x');
+      final after = await items.getById('x');
+      expect(after!.status, status);
+      expect(after.completedAt, done ? DateTime(2026, 5, 18) : isNull);
+    });
+  }
+
   group('Move to Next Actions on an item with a deadline', () {
     Future<void> tapMove(String id) {
       final c = env.container();

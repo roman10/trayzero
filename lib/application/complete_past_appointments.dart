@@ -41,7 +41,13 @@ final class CompletePastAppointments {
       var progressed = false;
       for (final item in started.where((i) => isEndedAppointment(i, now))) {
         final ended = calendarSlotEnd(item)!;
-        if (await _completeItem.complete(item.id, at: ended) != null) {
+        // Every occurrence took place, so none is skipped as missed.
+        final completion = await _completeItem.complete(
+          item.id,
+          at: ended,
+          catchUp: false,
+        );
+        if (completion != null) {
           completed++;
           progressed = true;
         }

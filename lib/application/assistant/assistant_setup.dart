@@ -6,8 +6,11 @@ import 'package:flutter/foundation.dart';
 // What each AI app needs to start the `trayzero-mcp` helper (ADR 0023 §2),
 // built from the helper's path in the running app.
 
-/// The name Trayzero gets in every app's MCP settings.
-const assistantServerName = 'trayzero';
+/// The signed macOS QA helper is installed alongside the everyday server.
+String _serverName(String helper) =>
+    helper.endsWith('/Contents/Helpers/trayzero-mcp-qa')
+    ? 'trayzero_qa'
+    : 'trayzero';
 
 /// A command line the person may paste into.
 enum SetupShell {
@@ -47,18 +50,18 @@ enum SetupShell {
 }
 
 String claudeCodeCommand(String helper, SetupShell shell) =>
-    'claude mcp add --scope user $assistantServerName '
+    'claude mcp add --scope user ${_serverName(helper)} '
     '${shell._endOfOptions} ${shell.quote(helper)}';
 
 String codexCommand(String helper, SetupShell shell) =>
-    'codex mcp add $assistantServerName '
+    'codex mcp add ${_serverName(helper)} '
     '${shell._endOfOptions} ${shell.quote(helper)}';
 
 /// The `mcpServers` entry that apps with a JSON settings file read.
 String mcpServersJson(String helper) =>
     const JsonEncoder.withIndent('  ').convert({
       'mcpServers': {
-        assistantServerName: {'command': helper},
+        _serverName(helper): {'command': helper},
       },
     });
 
@@ -82,7 +85,7 @@ Uri cursorInstallLink(String helper) {
     host: 'anysphere.cursor-deeplink',
     path: '/mcp/install',
     queryParameters: {
-      'name': assistantServerName,
+      'name': _serverName(helper),
       'config': base64Encode(ascii.encode(config)),
     },
   );
@@ -107,8 +110,10 @@ Map<String, Object?> claudeDesktopManifest({
   required TargetPlatform platform,
 }) => {
   'manifest_version': '0.3',
-  'name': assistantServerName,
-  'display_name': 'Trayzero',
+  'name': _serverName(helper),
+  'display_name': _serverName(helper) == 'trayzero'
+      ? 'Trayzero'
+      : 'Trayzero QA',
   'version': version,
   'description':
       'Read your Trayzero lists, capture to your Inbox, and suggest changes '

@@ -21,13 +21,31 @@ abstract interface class SyncStorage {
   Future<void> delete(String path);
 }
 
+/// An error that means the whole location is out of reach (folder gone,
+/// host away or revoked), as opposed to one file failing. A loop over many
+/// files stops on it instead of trying every file.
+abstract interface class SyncStorageGone implements Exception {}
+
+/// One segment of a sync path: plain names only (ADR 0020 §5).
+final syncPathSegment = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
+
+extension SyncStorageListing on SyncStorage {
+  /// [SyncStorage.list] without the names that cannot be sync paths: copies
+  /// left by folder tools (spaces, brackets, `~`) and other foreign files.
+  /// Readers and pruners never see them, and never touch them.
+  Future<List<String>> listSyncNames(String folder) async => [
+    for (final name in await list(folder))
+      if (syncPathSegment.hasMatch(name)) name,
+  ];
+}
+
 /// A transport that can tell its host that this device finished a sync.
 abstract interface class SyncCompletionReporter {
   Future<void> reportSyncCompletion(String deviceName);
 }
 
 /// A [SyncStorage] in memory: for tests and simulations.
-final class MemorySyncStorage implements SyncStorage {
+class MemorySyncStorage implements SyncStorage {
   final Map<String, Uint8List> files = {};
 
   @override

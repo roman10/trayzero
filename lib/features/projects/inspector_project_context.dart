@@ -116,7 +116,12 @@ class InspectorProjectContext extends ConsumerWidget {
             _StepRow(
               key: ValueKey('inspector-step-${step.item.id}'),
               step: step,
-              label: projectStepLabel(step, now, l),
+              label: projectStepLabel(
+                step,
+                now,
+                l,
+                use24h: use24HourOf(context),
+              ),
             ),
           if (others.length > shown.length)
             Padding(
@@ -154,7 +159,11 @@ List<ProjectInspectorStep> projectInspectorSteps(
       if (row is StepListItem) row.item,
   ];
   final states = project.sequential
-      ? projectStepStates(sequenced, allSteps: true)
+      ? projectStepStates(
+          sequenced,
+          allSteps: true,
+          phases: project.phased ? sections : null,
+        )
       : const <String, ProjectStepState>{};
   final inList = {for (final step in sequenced) step.id};
   bool outside(Item i, ItemStatus status) =>
@@ -175,21 +184,22 @@ List<ProjectInspectorStep> projectInspectorSteps(
 String projectStepLabel(
   ProjectInspectorStep step,
   DateTime now,
-  AppLocalizations l,
-) {
+  AppLocalizations l, {
+  bool use24h = false,
+}) {
   final item = step.item;
   switch (item.status) {
     case ItemStatus.waiting:
       final who = item.waitingOn?.trim() ?? '';
       return who.isEmpty ? l.waitingFor : l.waitingOnPerson(who);
     case ItemStatus.calendar:
-      return itemRowWhen(item, now, l);
+      return itemRowWhen(item, now, l, use24h: use24h);
     default:
       if (step.state == ProjectStepState.queued) return l.projectStepQueued;
       final start = item.deferUntil;
       if (start != null && start.isAfter(now)) {
         return l.startsOnDate(
-          localizedDeferLabel(start.toLocal(), l, now: now),
+          localizedDeferLabel(start.toLocal(), l, now: now, use24h: use24h),
         );
       }
       return l.projectStepNext;

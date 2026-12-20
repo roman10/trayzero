@@ -1,3 +1,5 @@
+import '../../core/assistant_protocol.dart';
+
 /// What an approved AI assistant app may do (ADR 0023 §3). Ordered: each
 /// level includes the ones before it.
 enum AssistantAccess {
@@ -53,6 +55,7 @@ final class AssistantClientKey {
         'codex-mcp-client': 'Codex',
         'cursor-vscode': 'Cursor',
         'gemini-cli-mcp-client': 'Gemini CLI',
+        trayzeroCliName: 'Trayzero CLI',
       }[name] ??
       name;
 

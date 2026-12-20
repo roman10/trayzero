@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-05
+- Amended by: ADR 0032 (a date without a time is a day)
 
 ## Context
 
@@ -30,19 +31,26 @@ published event's end and when an appointment clears. No new field: the time
 estimate keeps its label and presets, and the Today total and Daily Plan keep
 reading it. In the item editor, a timed Calendar item shows the time estimate
 under Scheduled, with a hint that it sets the length, instead of under More
-details. Other lists keep it under More details. Calendar import saves an
+details. Other lists keep it under More details.
+Amended 2026-12-19: Clarify's details show it the same way, in the date card
+of a timed Calendar filing. There, in the item editor and in the desktop
+inspector, a timed Calendar item offers lengths rather than task estimates:
+15 min, 30 min, 1 h, 2 h, 3 h and **Other**, which takes 1 to 1440 minutes.
+Every other place keeps the task presets (5 to 120 min). Calendar import saves an
 event's length as the time estimate, except for one-hour events, which the
 default already covers.
 
 **All day.** `Item.isAllDay` (schema v25, default `false`) marks a Calendar
-item for a day. Its due date is kept at local midnight (`enforceItemInvariants`).
-It reminds at the same morning hour as a date-only defer, has no "Soon"
-reminder, is not overdue until its day has passed (already true of every due
-date), lasts until the next midnight, and is published as an all-day event.
-Imported all-day events keep the flag. The switch, **All day**, sits under the
-date in the item editor and in Clarify's Calendar details. Turning it off asks
-for a time on the same day. Like Just show up, the flag only acts while the
-Item is on Calendar, and filing to Calendar with a newly picked time clears it.
+item for a day. Its due date is kept at local midnight
+(`enforceItemInvariants`). It reminds at the same morning hour as a date-only
+defer, has a "Soon" reminder only for a lead of a day or more (amended
+2026-12-20, ADR 0032), is not overdue until its day has passed (already true
+of every due date), lasts until the next midnight, and is published as an all-
+day event. Imported all-day events keep the flag. The switch, **All day**,
+sits under the date in the item editor and in Clarify's Calendar details.
+Turning it off asks for a time on the same day. Like Just show up, the flag
+only acts while the Item is on Calendar, and filing to Calendar with a newly
+picked time clears it.
 
 The gateway hands the device calendar plugin the item's local midnight as both
 start and end. The plugin reads an all-day end as the event's last day and

@@ -20,6 +20,7 @@ import '../common/leave_guard.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/play_haptic.dart';
 import '../common/localized_dates.dart';
+import '../projects/add_next_action_dialog.dart';
 import '../shell/desktop_toolbar.dart' show DesktopShellScope, ShellAppBar;
 import 'open_weekly_review.dart';
 import 'weekly_review_controller.dart';
@@ -671,15 +672,8 @@ class _ReviewProjectCardState extends ConsumerState<_ReviewProjectCard> {
     () => ref.read(markProjectReviewedProvider).call(widget.entry.project.id),
   );
 
-  Future<void> _addAction() async {
-    final add = ref.read(addProjectNextActionProvider);
-    final projectId = widget.entry.project.id;
-    await showDialog<void>(
-      context: context,
-      builder: (_) =>
-          _NextActionDialog(onSave: (title) => add(projectId, title)),
-    );
-  }
+  Future<void> _addAction() =>
+      showAddNextActionDialog(context, projectId: widget.entry.project.id);
 
   @override
   Widget build(BuildContext context) {
@@ -809,79 +803,6 @@ class _ReviewProjectCardState extends ConsumerState<_ReviewProjectCard> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _NextActionDialog extends StatefulWidget {
-  const _NextActionDialog({required this.onSave});
-  final Future<void> Function(String title) onSave;
-  @override
-  State<_NextActionDialog> createState() => _NextActionDialogState();
-}
-
-class _NextActionDialogState extends State<_NextActionDialog> {
-  final _title = TextEditingController();
-  bool _saving = false;
-  bool _failed = false;
-  bool _saved = false;
-  @override
-  void dispose() {
-    _title.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final title = _title.text.trim();
-    if (_saving || title.isEmpty) return;
-    setState(() {
-      _saving = true;
-      _failed = false;
-    });
-    try {
-      await widget.onSave(title);
-      if (!mounted) return;
-      setState(() => _saved = true);
-      await WidgetsBinding.instance.endOfFrame;
-      if (mounted) Navigator.of(context).pop();
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    return PopScope(
-      canPop: !_saving || _saved,
-      child: AlertDialog(
-        title: Text(l.addNextActionTitle),
-        content: TextField(
-          controller: _title,
-          enabled: !_saving,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(
-            hintText: l.addNextActionHint,
-            errorText: _failed ? l.weeklyReviewActionError : null,
-            errorMaxLines: 3,
-          ),
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => _submit(),
-        ),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : () => Navigator.pop(context),
-            child: Text(l.cancel),
-          ),
-          FilledButton(
-            onPressed: _saving || _title.text.trim().isEmpty ? null : _submit,
-            child: Text(l.add),
-          ),
-        ],
       ),
     );
   }

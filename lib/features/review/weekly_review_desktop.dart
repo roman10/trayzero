@@ -7,11 +7,13 @@ import 'package:go_router/go_router.dart';
 import '../../app/theme.dart';
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/new_action_context.dart';
 import '../../domain/project_movement.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/desktop_menu.dart';
 import '../common/error_view.dart';
 import '../common/project_display_labels.dart';
+import '../projects/typed_context.dart';
 import 'weekly_review_controller.dart';
 import 'weekly_review_labels.dart';
 import 'weekly_review_project_actions.dart';
@@ -588,8 +590,8 @@ class _ProjectRowState extends ConsumerState<_ProjectRow> {
   }
 
   Future<void> _addNextAction() async {
-    final title = _nextAction.text.trim();
-    if (_saving || title.isEmpty) return;
+    final draft = readNextActionDraft(ref, _nextAction.text);
+    if (_saving || draft.title.isEmpty) return;
     setState(() {
       _saving = true;
       _addFailed = false;
@@ -597,7 +599,13 @@ class _ProjectRowState extends ConsumerState<_ProjectRow> {
     try {
       await ref
           .read(addProjectNextActionProvider)
-          .call(widget.entry.project.id, title);
+          .call(
+            widget.entry.project.id,
+            draft.title,
+            context: const NewActionContext.byDefault().orTyped(
+              draft.contextId,
+            ),
+          );
       if (mounted) _nextAction.clear();
     } catch (_) {
       if (mounted) setState(() => _addFailed = true);
@@ -883,6 +891,10 @@ class _InlineNextAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final typed = TypedContextLabel(
+      controller: controller,
+      padding: const EdgeInsets.only(top: 4),
+    );
     final field = TextField(
       controller: controller,
       enabled: !saving,
@@ -914,6 +926,7 @@ class _InlineNextAction extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               field,
+              typed,
               const SizedBox(height: 8),
               Align(alignment: AlignmentDirectional.centerEnd, child: button),
             ],
@@ -922,7 +935,12 @@ class _InlineNextAction extends StatelessWidget {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: field),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [field, typed],
+              ),
+            ),
             const SizedBox(width: 8),
             Padding(padding: const EdgeInsets.only(top: 2), child: button),
           ],

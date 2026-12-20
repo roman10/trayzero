@@ -121,11 +121,11 @@ void main() {
       expect(l10n.repeatEveryWeeks(5), 'Co 5 tygodni');
       final now = DateTime(2026, 5, 16, 12);
       expect(
-        localizedDueChipLabel(DateTime(2026, 5, 15), now, l10n),
+        localizedDueChipLabel(DateTime(2026, 5, 15), now, l10n, dateOnly: true),
         'Po terminie · 1 dzień',
       );
       expect(
-        localizedDueChipLabel(DateTime(2026, 5, 14), now, l10n),
+        localizedDueChipLabel(DateTime(2026, 5, 14), now, l10n, dateOnly: true),
         'Po terminie · 2 dni',
       );
     },
@@ -146,27 +146,71 @@ void main() {
       );
       final now = DateTime(2026, 5, 16, 12);
       expect(
-        localizedDueChipLabel(DateTime(2026, 5, 14), now, l10n),
+        localizedDueChipLabel(DateTime(2026, 5, 14), now, l10n, dateOnly: true),
         'Überfällig · 2 T.',
       );
       expect(
-        localizedDueChipLabel(DateTime(2026, 5, 16), now, l10n),
+        localizedDueChipLabel(DateTime(2026, 5, 16), now, l10n, dateOnly: true),
         'Heute fällig',
       );
       expect(
-        localizedDueChipLabel(DateTime(2026, 5, 16, 8, 30), now, l10n),
+        localizedDueChipLabel(
+          DateTime(2026, 5, 16, 8, 30),
+          now,
+          l10n,
+          dateOnly: false,
+        ),
         'Heute fällig, 08:30',
       );
       expect(
-        localizedDueChipLabel(DateTime(2026, 5, 20), now, l10n),
+        localizedDueChipLabel(DateTime(2026, 5, 20), now, l10n, dateOnly: true),
         '20. Mai',
       );
       expect(
-        localizedDueChipLabel(DateTime(2026, 5, 20, 9, 5), now, l10n),
+        localizedDueChipLabel(
+          DateTime(2026, 5, 20, 9, 5),
+          now,
+          l10n,
+          dateOnly: false,
+        ),
         '20. Mai 09:05',
       );
     },
   );
+
+  test('a repeating item two or more days late says since when', () {
+    final l10n = labels('en');
+    final now = DateTime(2026, 12, 19, 10);
+    String? label(DateTime due, {Recurrence? recurrence}) =>
+        localizedLatenessLabel(
+          anItem(
+            status: ItemStatus.calendar,
+            dueAt: due,
+            recurrence: recurrence,
+          ),
+          now,
+          l10n,
+        );
+    const daily = Recurrence.daily;
+    expect(
+      label(DateTime(2026, 12, 10, 8), recurrence: daily),
+      'Missed since Dec 10',
+    );
+    expect(
+      label(DateTime(2025, 12, 10), recurrence: daily),
+      'Missed since Dec 10, 2025',
+    );
+    expect(
+      label(DateTime(2025, 12, 28), recurrence: daily),
+      'Missed since Dec 28',
+    );
+    expect(label(DateTime(2026, 12, 18), recurrence: daily), 'since yesterday');
+    expect(
+      label(DateTime(2026, 12, 19, 9), recurrence: daily),
+      startsWith('since 9:00'),
+    );
+    expect(label(DateTime(2026, 12, 10, 8)), '9 days late');
+  });
 
   for (final locale in AppLocalizations.supportedLocales) {
     test('all cadences and summaries resolve in $locale', () {

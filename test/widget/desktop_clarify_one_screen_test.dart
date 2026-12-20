@@ -4,6 +4,7 @@ import 'package:cleartray/app/app.dart';
 import 'package:cleartray/app/router.dart';
 import 'package:cleartray/app/theme.dart';
 import 'package:cleartray/data/db/database.dart' hide ItemRow;
+import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -76,7 +77,7 @@ Future<ProviderContainer> _pump(
         supportedLocales: AppLocalizations.supportedLocales,
         builder: (context, child) => AppUndoShortcuts(child: child!),
         // One-screen Clarify shows only in the desktop shell beside the
-        // sidebar, whose scope its list footer reads.
+        // sidebar.
         home: DesktopCaptureScope(
           active: true,
           focusField: () {},
@@ -103,6 +104,9 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 
 Future<void> _tapText(WidgetTester tester, String text) =>
     _tap(tester, find.text(text).last);
+
+/// The items left to clarify, in the queue.
+Finder get _queueRows => find.byType(ItemRow);
 
 /// The title of the item being clarified.
 String _clarifying(WidgetTester tester) => tester
@@ -291,6 +295,31 @@ Future<void> _stepsToTiming(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    "a project created on one screen starts with the item's Area",
+    (tester) async {
+      final env = await TestEnv.create(now: _now);
+      addTearDown(env.dispose);
+      await AreaRepository(env.db).upsert(const Area(id: 'home', name: 'Home'));
+      await ItemRepository(
+        env.db,
+        env.clock,
+      ).upsert(_seed('a', 'Plan trip').copyWith(areaId: 'home'));
+      await _pump(tester, env);
+      await _key(tester, LogicalKeyboardKey.keyN);
+      await _tap(tester, find.widgetWithText(ActionChip, 'New project'));
+      expect(
+        tester
+            .state<FormFieldState<String?>>(
+              find.byType(DropdownButtonFormField<String?>),
+            )
+            .value,
+        'home',
+      );
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+  );
+
   group('the same result as the step-by-step flow', () {
     testWidgets('Trash', (tester) async {
       final result = await _expectSameAsSteps(
@@ -584,7 +613,7 @@ void main() {
         seed: seed,
         steps: () async {
           await _stepsToTiming(tester);
-          await _tapText(tester, 'Schedule on the calendar');
+          await _tapText(tester, 'On a specific day or time');
           await _tapText(tester, 'OK');
           await _tapText(tester, 'OK');
           await _tapText(tester, 'Weekly');
@@ -643,7 +672,7 @@ void main() {
         seed: seed,
         steps: () async {
           await _stepsToTiming(tester);
-          await _tapText(tester, 'Schedule on the calendar');
+          await _tapText(tester, 'On a specific day or time');
           await _tapText(tester, 'OK');
           await _tapText(tester, 'File to calendar');
         },
@@ -659,6 +688,70 @@ void main() {
         result.item,
         containsAll([ItemStatus.calendar, day, true, Recurrence.yearly]),
       );
+    }, variant: _mac);
+
+    testWidgets('A files an appointment, as the appointment door does', (
+      tester,
+    ) async {
+      final result = await _expectSameAsSteps(
+        tester,
+        seed: _seedOne,
+        steps: () async {
+          await _tapText(tester, 'Appointment or event to attend');
+          await _tapText(tester, 'OK');
+          await _tapText(tester, 'OK');
+          await _tapText(tester, "Doesn't repeat");
+          await _tap(tester, find.widgetWithText(ChoiceChip, '2 h'));
+          await _tapText(tester, 'File to calendar');
+        },
+        oneScreen: () async {
+          expect(
+            find.descendant(
+              of: find.byKey(const ValueKey(ClarifyOutcome.appointment)),
+              matching: find.text('A'),
+            ),
+            findsOneWidget,
+          );
+          // A asks for the day straight away.
+          await _key(tester, LogicalKeyboardKey.keyA);
+          await _tapText(tester, 'OK');
+          await _tapText(tester, 'OK');
+          await _tapText(tester, "Doesn't repeat");
+          expect(find.text('Done when it’s over'), findsOneWidget);
+          expect(find.text('Energy'), findsNothing);
+          await _tap(tester, find.widgetWithText(ChoiceChip, '2 h'));
+          await _key(tester, LogicalKeyboardKey.enter);
+        },
+      );
+      expect(
+        result.item,
+        containsAll([ItemStatus.calendar, DateTime(2026, 5, 14, 10), 120]),
+      );
+      expect(result.item[14], isTrue, reason: 'isAppointment');
+    }, variant: _mac);
+
+    testWidgets('C after A keeps the day and files a day-specific action', (
+      tester,
+    ) async {
+      final env = await TestEnv.create(now: _now);
+      addTearDown(env.dispose);
+      await _seedOne(env);
+      await _pump(tester, env, size: _wide);
+      await _key(tester, LogicalKeyboardKey.keyA);
+      await _tapText(tester, 'OK');
+      await _tapText(tester, 'OK');
+      await _tapText(tester, "Doesn't repeat");
+      expect(find.text('Done when it’s over'), findsOneWidget);
+      // The day stays; only the appointment line goes.
+      await _key(tester, LogicalKeyboardKey.keyC);
+      expect(find.text('Repeat?'), findsNothing);
+      expect(find.text('Done when it’s over'), findsNothing);
+      await _key(tester, LogicalKeyboardKey.enter);
+      final filed = (await ItemRepository(env.db, env.clock).getById('a'))!;
+      expect(filed.status, ItemStatus.calendar);
+      expect(filed.dueAt, DateTime(2026, 5, 14, 10));
+      expect(filed.isAppointment, isFalse);
+      await tester.pumpAndSettle(const Duration(seconds: 6));
     }, variant: _mac);
 
     testWidgets('Next action keeps an imported date as its deadline (#16)', (
@@ -753,7 +846,7 @@ void main() {
       );
       await _pump(tester, env);
 
-      expect(find.text('3 items to clarify'), findsOneWidget);
+      expect(_queueRows, findsNWidgets(3));
       // Newest first, the first one being clarified.
       expect(
         tester.getTopLeft(find.text('Buy milk')).dy,
@@ -991,7 +1084,7 @@ void main() {
       await _key(tester, LogicalKeyboardKey.keyS);
       expect((await items.getById('c'))!.status, ItemStatus.someday);
       expect(_clarifying(tester), 'Alpha');
-      expect(find.text('1 item to clarify'), findsOneWidget);
+      expect(_queueRows, findsNWidgets(1));
       await tester.pumpAndSettle(const Duration(seconds: 6));
     }, variant: _mac);
 
@@ -1008,7 +1101,7 @@ void main() {
       await items.upsert(_seed('new', 'Renew parking permit'));
       await tester.pumpAndSettle();
       expect(find.text('Renew parking permit'), findsOneWidget);
-      expect(find.text('4 items to clarify'), findsOneWidget);
+      expect(_queueRows, findsNWidgets(4));
       expect(_clarifying(tester), 'Alpha');
       expect(
         tester
@@ -1217,7 +1310,7 @@ void main() {
       await commandZ(tester);
       expect((await items.getById('a'))!.status, ItemStatus.inbox);
       expect(_clarifying(tester), 'Alpha');
-      expect(find.text('2 items to clarify'), findsOneWidget);
+      expect(_queueRows, findsNWidgets(2));
       await tester.pumpAndSettle(const Duration(seconds: 6));
       // Undone, so never purged.
       expect(await items.getById('a'), isNotNull);

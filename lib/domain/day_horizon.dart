@@ -162,10 +162,7 @@ bool hasTimeOfDay(Item item) =>
 bool isLateCalendarItem(Item item, DateTime now) {
   final due = item.dueAt;
   if (due == null || item.status == ItemStatus.done) return false;
-  final day = startOfDay(due);
-  final today = startOfDay(now);
-  if (day.isBefore(today)) return true;
-  return day == today && hasTimeOfDay(item) && !due.isAfter(now);
+  return isLateDate(due, now, dateOnly: item.dueIsDate);
 }
 
 /// Which pinned row the Due group leads with.

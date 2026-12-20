@@ -146,6 +146,26 @@ void main() {
     },
   );
 
+  test('a missed series is completed once per occurrence, whatever its '
+      'length', () async {
+    // Each lasts 26 hours, so it ends after the next one has started.
+    await items.upsert(
+      calendarItem(
+        'shift',
+        DateTime(2026, 12, 4, 8),
+        recurrence: Recurrence.daily,
+        minutes: 26 * 60,
+      ).copyWith(recurrenceCount: 10),
+    );
+
+    // 4, 5, 6 and 7 December have ended by 9 December 09:00.
+    expect(await run(), 4);
+
+    final open = (await items.allActive()).single;
+    expect(open.dueAt, DateTime(2026, 12, 8, 8));
+    expect(open.recurrenceDoneCount, 4);
+  });
+
   test(
     'the Weekly Review looks back at last week\'s done Calendar items',
     () async {

@@ -55,4 +55,25 @@ void main() {
     );
     expect(Hlc.receive(local, remote, 400), const Hlc(400, 0, 'a'));
   });
+
+  test('rows held before sync are stamped before any sync, earlier the '
+      'later sync is turned on', () {
+    final syncReleased = DateTime.utc(2026, 12).millisecondsSinceEpoch;
+    final created = DateTime.utc(2026, 12, 20).millisecondsSinceEpoch;
+    final joined = DateTime.utc(2027, 3, 1).millisecondsSinceEpoch;
+    final first = Hlc.heldBeforeSyncMillis(created);
+    final later = Hlc.heldBeforeSyncMillis(joined);
+    expect(first, lessThan(syncReleased));
+    expect(later, lessThan(first));
+    expect(
+      Hlc.heldBeforeSyncMillis(0),
+      DateTime.utc(2026).millisecondsSinceEpoch,
+    );
+    expect(
+      Hlc.heldBeforeSyncMillis(DateTime.utc(2100).millisecondsSinceEpoch),
+      0,
+    );
+    // A device's clock starts at zero, so such rows keep that time.
+    expect(Hlc.send(const Hlc.zero('d'), later), Hlc(later, 0, 'd'));
+  });
 }

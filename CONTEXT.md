@@ -29,14 +29,24 @@ Use these terms exactly; they match the code.
   `Item.projectId`.
 - **Appointment** — a Calendar Item with `isAppointment` ("Just show up"):
   attendance is the whole action, so it completes itself once its slot has
-  ended and keeps its published event (ADR 0016). Other Calendar Items are
-  day-specific actions that turn overdue until checked off.
+  ended and keeps its published event (ADR 0016). Clarify files one through
+  its "Appointment or event to attend" door; the editor's switch changes it
+  later. Other Calendar Items are day-specific actions that turn overdue
+  until checked off.
 - **Calendar slot** — how long a Calendar Item lasts: its time estimate, or
   one hour without one; an **All day** Item (`isAllDay`, due at local
   midnight) lasts its whole day (ADR 0019). The slot sets a published event's
   end and when an Appointment clears.
+- **Date and moment** — a date without a time (an all-day Item, a due or start
+  date, a Project's due date, a repeat's end) is a calendar day, the same day
+  in every time zone; a value with a time is a moment. `dueIsDate` and
+  `deferIsDate` say which, and only `data/date_columns.dart` converts stored
+  values (ADR 0032).
 - **Project** — a multi-step outcome. **ProjectStatus**: `active`, `onHold`,
   `someday`, `done`, `dropped`.
+- **Default context** — the GtdContext a Project gives to next actions added
+  to it (`Project.defaultContextId`), copied when the action is created and
+  beaten by any context chosen or typed (ADR 0027).
 - **Section** — a named group of one Project's Items (`Item.sectionId`),
   unrelated to Reference sections. In a sequential Project each Section, and
   the Items in none, is its own sequence (ADR 0015).
@@ -63,13 +73,17 @@ Use these terms exactly; they match the code.
   `Recurrence` is the cadence (`daily`/`weekly`/`monthly`/`yearly`); the rule
   carries interval, end condition (until date / count), and structured
   patterns (by-weekday, monthly Nth-weekday). On completion a recurring Item
-  is cloned with shifted dates by the policy.
+  is cloned with shifted dates by the policy; completed late, it skips the
+  missed repeats (ADR 0030).
 - **Energy** — `low` / `medium` / `high`, for filtering "what can I do now".
 - **Sync space** — a folder or WebDAV location the user chose, shared by
   their devices (ADR 0020). Each device publishes its changes there as
   numbered **segments** of **sync changes** (`SyncOp`: an insert, update or
-  delete of one row, stamped with a hybrid logical clock, `Hlc`). Fields
-  merge by stamp; a delete wins over edits. Trayzero runs no sync server.
+  delete of one row, stamped with a hybrid logical clock, `Hlc`, at the
+  time the change was made). Fields merge by stamp; a delete wins over
+  edits. What a device held before it turned sync on is stamped earlier than
+  anything in the space, so the space's copy wins when it joins with
+  **Merge**. Trayzero runs no sync server.
 - **Join request / pairing code** — how a device joins a sync space without
   typing its key: it asks through the shared folder, a device already in the
   space (a **member**) answers, both show the same six-digit **pairing

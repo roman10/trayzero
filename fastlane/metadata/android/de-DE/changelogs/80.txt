@@ -1,0 +1,6 @@
+• Für Fälligkeiten ohne Uhrzeit kommt die Erinnerung morgens statt um Mitternacht.
+• Termine haben beim Leeren des Posteingangs einen eigenen Schritt.
+• Lege pro Projekt einen Standardkontext fest und füge mehrere Aktionen nacheinander hinzu.
+• Die Synchronisierung funktioniert über deinen Hotspot und setzt nach einem Netzwechsel wieder ein.
+• Erinnerungen passen sich der Zeitzone an.
+• Große Projekte öffnen sich schneller. Nach Sammelaktionen erscheint „Rückgängig“ früher.

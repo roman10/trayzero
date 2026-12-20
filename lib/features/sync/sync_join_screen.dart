@@ -3,24 +3,29 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../application/backup_service.dart';
 import '../../application/sync/join_sync_space.dart';
+import '../../application/sync/merge_join_reports.dart';
 import '../../application/sync/request_to_join.dart';
 import '../../application/sync/safety_backup.dart';
+import '../../application/sync/sync_controller.dart';
 import '../../application/sync/sync_providers.dart';
 import '../../core/platform_capabilities.dart';
 import '../../core/sync_location.dart';
 import '../../domain/sync/sync_key.dart';
 import '../../domain/sync/sync_problem.dart';
 import '../../l10n/gen/app_localizations.dart';
-import '../settings/backup_io.dart';
+import '../common/window_title_bar.dart';
+import 'merge_join_summary.dart';
 import 'pairing_code_text.dart';
+import 'safety_backup_prompt.dart';
 import 'sync_key_scan_screen.dart';
 
 /// Asks the devices already syncing through [location] to let this one in
 /// (ADR 0020 §7), or takes the sync key instead. A device that holds data of
 /// its own first chooses what happens to it (§9): merge it with the others',
-/// or replace it with theirs after a backup. Pops `true` once joined.
+/// or replace it with theirs; either way a backup is saved first. After a
+/// Merge it runs the first sync and says what it did here. Pops `true` once
+/// joined.
 class SyncJoinScreen extends ConsumerStatefulWidget {
   const SyncJoinScreen({
     super.key,
@@ -68,8 +73,15 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
   bool _replace = false;
   bool _decided = false;
 
-  /// Where the backup made before replacing went.
+  /// Where the backup made before joining went.
   BackupPlace? _backedUpTo;
+
+  /// Whether the first sync after a Merge is running here, and what it did.
+  bool _firstSync = false;
+  JoinCounts? _counts;
+
+  /// Whether this device merges data of its own into the others'.
+  bool get _merging => _holdsData == true && !_replace;
 
   @override
   void initState() {
@@ -149,60 +161,32 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
         false;
   }
 
-  /// What joining does with this device's data: nothing special to merge it
-  /// (the default), or the backup then replacing.
+  /// What joining does with this device's data, the backup included.
   JoinMode get _mode => _holdsData == true && _replace
-      ? JoinMode.replace(backUp: _backUp)
-      : const JoinMode.merge();
+      ? JoinMode.replace(backUp: _backUpReplacing)
+      : JoinMode.merge(backUp: _backUpMerging);
 
-  /// Saves this device's data before it is replaced: to the backup folder
-  /// when there is one, else where the person chooses. Throws when that did
+  /// Saves this device's data before it is replaced. Throws when that did
   /// not happen, so nothing is replaced.
-  Future<void> _backUp() async {
+  Future<void> _backUpReplacing() async {
     if (!mounted) throw const BackupNotSaved();
-    final place = await ref.read(safetyBackupProvider)(
-      saveAsFile: () async {
-        if (isDesktop) {
-          return saveDesktopBackup(context, ref, includeTrash: true);
-        }
-        final box = context.findRenderObject() as RenderBox?;
-        final origin = box != null && box.hasSize
-            ? box.localToGlobal(Offset.zero) & box.size
-            : null;
-        return ref
-            .read(backupServiceProvider)
-            .shareBackup(sharePositionOrigin: origin, includeTrash: true);
-      },
-      confirmSaved: isDesktop ? null : _confirmSaved,
+    _backedUpTo = await saveSafetyBackup(
+      context,
+      ref,
+      savedBody: AppLocalizations.of(context).syncReplaceSavedBody,
     );
-    _backedUpTo = place;
   }
 
-  /// Asks whether the shared backup really was saved: the share sheet
-  /// cannot tell, and what follows removes the only other copy.
-  Future<bool> _confirmSaved() async {
-    if (!mounted) return false;
-    final l10n = AppLocalizations.of(context);
-    return await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (context) => AlertDialog(
-            scrollable: true,
-            title: Text(l10n.syncReplaceSavedTitle),
-            content: Text(l10n.syncReplaceSavedBody),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(l10n.syncReplaceSavedNo),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(l10n.syncReplaceSavedYes),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+  /// Saves this device's data before it merges, where the space's copy wins
+  /// for the rows it holds. Throws when that did not happen, so nothing
+  /// changes.
+  Future<void> _backUpMerging() async {
+    if (!mounted) throw const BackupNotSaved();
+    _backedUpTo = await saveSafetyBackup(
+      context,
+      ref,
+      savedBody: AppLocalizations.of(context).syncSafetyBackupSavedBody,
+    );
   }
 
   /// Withdraws the current request. True when this device joined anyway.
@@ -254,6 +238,23 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
     if (mounted) Navigator.pop(context, true);
   }
 
+  /// After a Merge, the first sync runs here so the person sees what it did
+  /// to this device's items. They can leave at any time; it goes on.
+  Future<void> _syncFirst() async {
+    if (!_merging || _firstSync) return;
+    setState(() => _firstSync = true);
+    try {
+      await ref.read(syncControllerProvider.notifier).syncNow();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _firstSync = false;
+          _counts = ref.read(mergeJoinReportsProvider).take();
+        });
+      }
+    }
+  }
+
   Future<void> _poll() async {
     final request = _request;
     if (request == null) return;
@@ -267,6 +268,7 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
         _progress = progress;
         _joined = progress is JoinedSpaceNow;
       });
+      if (progress is JoinedSpaceNow) unawaited(_syncFirst());
     } on Object catch (error) {
       _timer?.cancel();
       if (mounted) setState(() => _failure = _failureOf(error));
@@ -292,12 +294,14 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
       ),
     );
     if (joined == true) {
-      // Replacing says where the backup went before it lets the person go.
-      if (_backedUpTo == null) return _done();
+      // Says where the backup went, and after a Merge what the first sync
+      // did, before it lets the person go.
+      if (_backedUpTo == null && !_merging) return _done();
       setState(() {
         _joined = true;
         _progress = const JoinedSpaceNow();
       });
+      unawaited(_syncFirst());
     } else if (mounted) {
       unawaited(_start());
     }
@@ -340,7 +344,15 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l10n.syncJoined, style: theme.textTheme.bodyLarge),
-          if (_backedUpTo case final place?) ...[
+          if (_merging) ...[
+            if (_firstSync) ...[
+              const SizedBox(height: 16),
+              const LinearProgressIndicator(),
+              const SizedBox(height: 8),
+              Text(l10n.syncLanFirstSync),
+            ],
+            MergeJoinSummary(counts: _counts, backup: _backedUpTo),
+          ] else if (_backedUpTo case final place?) ...[
             const SizedBox(height: 16),
             Text(switch (place) {
               BackupInFolder(:final label) => l10n.syncReplacedInFolder(label),
@@ -352,7 +364,7 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
     };
     final settled = failure != null || progress is JoinDeclined;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.syncJoinTitle)),
+      appBar: AppBar(title: Text(l10n.syncJoinTitle)).inTitleBar(context),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
@@ -379,7 +391,7 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.syncJoinTitle)),
+      appBar: AppBar(title: Text(l10n.syncJoinTitle)).inTitleBar(context),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
@@ -410,6 +422,15 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
                 ],
               ),
             ),
+            if (!_replace) ...[
+              const SizedBox(height: 8),
+              Text(
+                safetyBackupWhere(l10n, ref.read(safetyBackupProvider).folder),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
             FilledButton(onPressed: _decide, child: Text(l10n.next)),
           ],

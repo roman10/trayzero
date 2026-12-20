@@ -106,9 +106,10 @@ class SettingsScreen extends ConsumerWidget {
       backupSubtitle = l10n.folderBackupNever;
     } else {
       backupSubtitle = l10n.folderBackupLastSuccess(
-        DateFormat.yMMMd(
-          l10n.dateLocaleName,
-        ).add_jm().format(folderBackup.settings.lastSuccess!.toLocal()),
+        dayWithTime(
+          DateFormat.yMMMd(l10n.dateLocaleName),
+          use24h: use24HourOf(context),
+        ).format(folderBackup.settings.lastSuccess!.toLocal()),
       );
     }
 
@@ -358,9 +359,15 @@ class SettingsScreen extends ConsumerWidget {
                     trailingText: switch (sync) {
                       SyncStatus(loaded: false) => null,
                       SyncStatus(membership: null) => l10n.syncSetUp,
-                      SyncStatus(running: true) => l10n.syncSyncing,
+                      SyncStatus(running: true, looking: false) =>
+                        l10n.syncSyncing,
                       SyncStatus(
-                        issue: SyncIssue.lanUnavailable,
+                        issue: SyncIssue.lanPermission ||
+                            SyncIssue.lanPermissionBlocked,
+                      ) =>
+                        l10n.syncLanNeedsAccess,
+                      SyncStatus(
+                        issue: SyncIssue.lanUnavailable || SyncIssue.lanNoWifi,
                         membership: SyncMembership(
                           location: LanClientLocation(:final hostName),
                         ),

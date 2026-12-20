@@ -73,3 +73,31 @@ unsectioned first.
 
 - Section order is changed from the header menu rather than by dragging
   headers, which keeps the single reorderable list simple.
+
+## Update on 18 December 2026 — Phases
+
+Projects with at least two sections offer **Phases** in the existing mode
+picker. Parallel and Sequential keep the behavior described above. A project
+already using Phases keeps the picker even if sections are deleted.
+
+In Phases, the first section in display order with an open step is active.
+Its steps run **All at once** by default. Choose **One at a time** from that
+section’s menu to run them in project order. For example, three preparation
+actions can run together, followed by three ordered test steps, followed by
+three independent rollout actions. On mobile, later sections start folded.
+Expanding a section has no effect on availability.
+
+- An open next action, waiting-for, or calendar step holds its phase open,
+  even when deferred. Empty sections are skipped. Recurring and unsectioned
+  actions run independently. Inbox, Someday and reference items do not block.
+- Adding or reopening an earlier step or reordering sections can change
+  which phase is active. Section order and membership are sufficient to
+  recompute availability. There is no persisted cursor or automatic status
+  change. Explicit Today focus keeps the same override as in Sequential.
+- Schema v35 stores Phases as a sequenced project with `phased` enabled.
+  A section’s `one_at_a_time` preference survives mode changes. Both fields
+  default to false, sync with their rows and are included in backup v15.
+  Use updated clients on all devices to get consistent phase behavior.
+- MCP reads use only visible steps. `get_project` includes mode, section
+  membership, and current or queued state before pagination. The Next view
+  also applies availability filters such as deferred start dates.

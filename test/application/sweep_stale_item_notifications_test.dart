@@ -65,6 +65,20 @@ void main() {
     expect(env.scheduler.cancelled, isEmpty);
   });
 
+  test('keeps a "Soon" on a due day until its morning reminder', () async {
+    await upsert(anItem(id: 'a', dueAt: DateTime(2026, 5, 20)));
+    env.scheduler.active = [
+      active(itemId: 'a', kind: NotificationKind.soon, salt: 3),
+    ];
+    final sweep = await build();
+    env.clock.setTo(DateTime(2026, 5, 20, 8, 59));
+    await sweep();
+    expect(env.scheduler.cancelled, isEmpty);
+    env.clock.setTo(DateTime(2026, 5, 20, 9));
+    await sweep();
+    expect(env.scheduler.cancelled, [notificationIdFor('a', 3)]);
+  });
+
   test('cancels a "Soon" for an item that lost its dueAt entirely', () async {
     await upsert(anItem(id: 'i1'));
     env.scheduler.active = [

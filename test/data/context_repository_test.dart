@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
+import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 
 void main() {
@@ -84,5 +85,31 @@ void main() {
     expect(fetched?.icon, 'computer');
     expect(fetched?.color, 0xFFAB47BC);
     expect(fetched?.sortOrder, 3);
+  });
+
+  test('delete takes it off the items and projects that use it', () async {
+    final now = DateTime(2026, 5, 14);
+    final projects = ProjectRepository(db);
+    await repo.upsert(ctx('a', name: '@errands'));
+    await repo.upsert(ctx('b', name: '@phone'));
+    for (final id in ['a', 'b']) {
+      await projects.upsert(
+        Project(
+          id: 'p-$id',
+          title: id,
+          status: ProjectStatus.active,
+          defaultContextId: id,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
+
+    await repo.delete('a');
+
+    final cleared = (await projects.getById('p-a'))!;
+    expect(cleared.defaultContextId, isNull);
+    expect(cleared.updatedAt, now);
+    expect((await projects.getById('p-b'))!.defaultContextId, 'b');
   });
 }

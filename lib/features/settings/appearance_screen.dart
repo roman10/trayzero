@@ -11,6 +11,7 @@ import '../common/desktop_readable_width.dart';
 import '../shell/desktop_toolbar.dart' show ShellAppBar;
 import 'app_color_picker.dart';
 import 'app_icon_picker.dart';
+import 'dock_icon_picker.dart';
 import 'settings_controller.dart';
 import 'settings_tiles.dart';
 import 'widget_color_settings.dart';
@@ -78,9 +79,7 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final appearance = ref.watch(appearanceProvider);
-    final iconState = isDesktop
-        ? null
-        : ref.watch(appIconControllerProvider).valueOrNull;
+    final iconState = ref.watch(appIconControllerProvider).valueOrNull;
     final haptics = isDesktop ? null : ref.watch(hapticsEnabledProvider);
     final widgetText = hasHomeScreenWidgets
         ? ref.watch(widgetTextSizeProvider)
@@ -157,6 +156,11 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
                 ),
               ],
             ),
+            if (isDesktop && iconState?.supported == true)
+              SettingsGroup(
+                label: l10n.dockIcon,
+                children: const [DockIconPicker()],
+              ),
             if (haptics != null)
               SettingsGroup(
                 children: [

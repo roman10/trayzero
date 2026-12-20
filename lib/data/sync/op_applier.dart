@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../domain/sync/sync_op.dart';
+import '../date_columns.dart' show fromOlderVersion;
 import '../db/database.dart';
 import 'alias_moves.dart';
 import 'column_values.dart';
@@ -53,6 +54,14 @@ final class OpApplier {
         unreadable.add(column);
       }
     }
+    // A date's instant without its day comes from a version before the day
+    // column (ADR 0032): its day is read from the instant, as that version
+    // reads it, until this device saves the row again.
+    for (final MapEntry(key: instant, value: day) in table.datePairs.entries) {
+      if (storable.containsKey(instant) && !op.fields.containsKey(day)) {
+        storable[day] = storable[instant] == null ? null : fromOlderVersion;
+      }
+    }
 
     final state = await _states.get(op.table, op.rowId);
     final exists = await _rows.exists(table, op.rowId);
@@ -95,11 +104,20 @@ final class OpApplier {
           );
           changes.wrote(op.table, op.rowId);
         } else {
+          // A row held without a state (moved by a merge, or restored)
+          // takes the insert's stamp, even if no field of it wins. So does
+          // one held with an older stamp: it was made again elsewhere
+          // (Undo, links saved again), and a delete older than that must
+          // not remove it here while devices that saw the delete first
+          // bring it back. Only an insert that carries every column, as
+          // this version and every later one send it, so no field's clock
+          // moves past a value it did not bring.
           final current = state == null || state.deleted
               ? RowState(hlc: op.hlc, deleted: false)
+              : op.hlc > state.hlc &&
+                    table.syncedColumns.every(op.fields.containsKey)
+              ? state.insertedAgain(op.hlc)
               : state;
-          // A row held without a state (moved by a merge, or restored)
-          // takes the insert's stamp, even if no field of it wins.
           if (current != state) {
             await _states.put(op.table, op.rowId, current);
           }

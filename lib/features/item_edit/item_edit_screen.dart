@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../review/someday_sections.dart';
-import '../../application/complete_item.dart' show ItemCompletion;
+import '../../application/complete_item.dart' show WrittenCompletion;
 import '../../application/providers.dart';
+import '../../application/settle_reminders.dart';
 import '../../core/clock.dart';
-import '../../core/haptic_feedback.dart';
 import '../../core/notification_scheduler.dart';
 import '../../core/platform_capabilities.dart';
 import '../../domain/calendar_slot.dart';
@@ -23,6 +23,7 @@ import '../common/complete_with_undo.dart';
 import '../common/desktop_menu.dart';
 import '../common/desktop_readable_width.dart';
 import '../common/error_view.dart';
+import '../common/calendar_length_chips.dart';
 import '../common/priority_selector.dart';
 import '../common/project_section_field.dart';
 import '../common/reference_section_field.dart';
@@ -434,9 +435,14 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     }
   }
 
+  /// As [completeWithUndo]: the haptic plays with the tap, the editor leaves
+  /// as soon as the completion is saved, and its reminders follow.
   Future<void> _onComplete() async {
+    if (_changingStatus) return;
+    playCompletionHaptic(ref);
     // Resolved before the screen pops: the snackbar and the next-step prompt
     // outlive this widget.
+    final complete = ref.read(completeItemProvider);
     final undo = ref.read(undoCompleteProvider);
     final findNextProjectStep = ref.read(findNextProjectStepProvider);
     final findProjectNeedingNextStep = ref.read(
@@ -446,14 +452,22 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     final navigator = Navigator.of(context);
     final l10n = AppLocalizations.of(context);
     final id = widget.itemId;
-    ItemCompletion? completed;
+    WrittenCompletion? completed;
+    var reminders = Future<void>.value();
     String? closedProjectId;
     Future<void> onUndo() async {
-      await undo(id, spawnedRecurrenceId: completed?.spawnedRecurrenceId);
-      // The step is open again, so the project the prompt closed is not.
-      final projectId = closedProjectId;
-      if (projectId != null) {
-        await changeProjectStatus(projectId, ProjectStatus.active);
+      final reopened = await undo.writeMany({id: completed?.successor?.id});
+      try {
+        // The step is open again, so the project the prompt closed is not.
+        final projectId = closedProjectId;
+        if (projectId != null) {
+          await changeProjectStatus(projectId, ProjectStatus.active);
+        }
+      } finally {
+        await settleReminders(() async {
+          await reminders;
+          await undo.reconcileReminders(reopened);
+        });
       }
     }
 
@@ -467,10 +481,15 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
       final completion = await n.complete();
       if (completion == null) return null;
       completed = completion;
-      final nextUp = await nextStep();
-      if (!mounted) return snackBar;
-      playHaptic(ref, HapticCue.taskCompleted);
-      return nextUp == null
+      Item? nextUp;
+      try {
+        nextUp = await nextStep();
+      } catch (e) {
+        // Only the snackbar's wording is at stake; the completion is saved.
+        debugPrint('[complete] next step lookup FAILED: $e');
+      }
+      reminders = settleReminders(() => complete.reconcileReminders(completion));
+      return nextUp == null || !mounted
           ? snackBar
           : undoSnackBar(
               context,
@@ -480,7 +499,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     }, onError: l10n.completeError);
     // A recurring step just spawned its next occurrence: still an open step.
     final completion = completed;
-    if (completion == null || completion.spawnedRecurrenceId != null) return;
+    if (completion == null || completion.successor != null) return;
     closedProjectId = await promptForNextStep(
       navigator,
       null,
@@ -744,10 +763,14 @@ class _ItemEditView extends ConsumerWidget {
         item.status == ItemStatus.someday ||
         isCalendarItem ||
         isProjectCapture;
+    // Energy and Priority choose among actions; an appointment is attended,
+    // not chosen, so they only show when already set (ADR 0016).
+    final isAppointment = isCalendarItem && item.isAppointment;
     final showPriority =
         (item.status == ItemStatus.nextAction ||
             isCalendarItem ||
             isProjectCapture) &&
+        (!isAppointment || item.priority != null) &&
         ref.watch(actionPriorityModeProvider) != ActionPriorityMode.disabled;
     final tagIds =
         ref.watch(itemTagIdsProvider).valueOrNull?[item.id] ?? const [];
@@ -762,8 +785,16 @@ class _ItemEditView extends ConsumerWidget {
       icon: Icons.snooze,
       dateOnly: true,
       value: item.deferUntil,
-      excludeId: item.id,
-      onChange: edits.setDefer,
+      onPick: () async {
+        final picked = await pickDateOnly(
+          context,
+          ref,
+          initial: item.deferUntil,
+          excludeId: item.id,
+        );
+        if (picked != null && context.mounted) await edits.setDefer(picked);
+      },
+      onClear: () => edits.setDefer(null),
     );
     final timeChips = Wrap(
       spacing: 8,
@@ -790,29 +821,30 @@ class _ItemEditView extends ConsumerWidget {
       key: ValueKey('more-details-${item.id}-${item.status.name}-$isAllDay'),
       fields: [
         if (showContext) ...[
-          DetailField(
-            id: 'energy',
-            label: l10n.energySection,
-            hasValue: item.energy != null,
-            child: labelled(
-              l10n.energySection,
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final e in Energy.values)
-                    ChoiceChip(
-                      label: Text(switch (e) {
-                        Energy.low => l10n.energyLow,
-                        Energy.medium => l10n.energyMedium,
-                        Energy.high => l10n.energyHigh,
-                      }),
-                      selected: item.energy == e,
-                      onSelected: (sel) => edits.setEnergy(sel ? e : null),
-                    ),
-                ],
+          if (!isAppointment || item.energy != null)
+            DetailField(
+              id: 'energy',
+              label: l10n.energySection,
+              hasValue: item.energy != null,
+              child: labelled(
+                l10n.energySection,
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final e in Energy.values)
+                      ChoiceChip(
+                        label: Text(switch (e) {
+                          Energy.low => l10n.energyLow,
+                          Energy.medium => l10n.energyMedium,
+                          Energy.high => l10n.energyHigh,
+                        }),
+                        selected: item.energy == e,
+                        onSelected: (sel) => edits.setEnergy(sel ? e : null),
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
           if (!timeWithDates)
             DetailField(
               id: 'time',
@@ -1051,6 +1083,7 @@ class _ItemEditView extends ConsumerWidget {
                 key: ValueKey(item.id),
                 projects: projects,
                 currentId: item.projectId,
+                itemAreaId: item.areaId,
                 onChanged: edits.setProject,
               ),
               // A Reference item has Reference sections (the field above), and
@@ -1076,12 +1109,17 @@ class _ItemEditView extends ConsumerWidget {
                 },
                 icon: Icons.event,
                 value: item.dueAt,
-                excludeId: item.id,
-                dateOnly: isAllDay,
+                dateOnly: item.dueIsDate,
                 // A Calendar item needs its date, so clearing it takes the
                 // item off the calendar (issue #18).
                 clearTooltip: isCalendarItem ? l10n.unscheduleTooltip : null,
-                onChange: (date) => edits.setDue(context, date),
+                onPick: () async {
+                  final picked = await pickItemDue(context, ref, item);
+                  if (picked != null && context.mounted) {
+                    await edits.setDue(context, picked);
+                  }
+                },
+                onClear: () => edits.setDue(context, null),
               ),
               if (isCalendarItem)
                 AllDaySwitch(
@@ -1096,7 +1134,10 @@ class _ItemEditView extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SectionHeader(l10n.timeEstimateSection),
-                      timeChips,
+                      CalendarLengthChips(
+                        value: estimate,
+                        onChanged: edits.setTimeEstimate,
+                      ),
                       const SizedBox(height: 6),
                       Text(
                         l10n.calendarLengthHint,

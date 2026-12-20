@@ -1,0 +1,6 @@
+• Set a due date without a time. Your reminder arrives that morning instead of at midnight.
+• Process appointments in their own Inbox step.
+• Set a default context for a project and add several actions in a row.
+• Nearby sync works on Android 17 and over your hotspot and reconnects when you switch networks.
+• Reminders adjust when you change time zones. Mark tasks done even when the app is closed.
+• Large projects open faster, and Undo appears sooner after batch changes.

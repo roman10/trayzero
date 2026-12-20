@@ -82,6 +82,14 @@ after signing breaks the seal. On Linux and Windows it is C++
 toolchain is already there and the result needs no runtime. Both share the
 logic; only a thin platform file differs.
 
+On macOS, register the everyday helper at
+`/Applications/Trayzero.app/Contents/Helpers/trayzero-mcp`. A signed QA
+build uses the helper name `trayzero-mcp-qa`, server name `trayzero_qa`
+and a separate App Group named `<TeamID>.app.cleartray.mac.qa`. This
+separates the socket, launch markers and lock even when both apps run.
+The helper takes the group from its own signed entitlement before trying
+to connect. The host and helper identities are checked at build time.
+
 **Local socket**, readable by the current user only:
 
 - macOS: a Unix domain socket in an App Group container shared by the app
@@ -337,11 +345,18 @@ of `get_project`. `review_summary` takes no cursor: each of its lists stops at
 
 Read (MCP annotation `readOnlyHint: true`):
 
+- `get_capabilities()` reports the effective grant, available tools, review
+  policy, sharing settings, limits and how to refresh stale discovery.
 - `list_items(view, context?, area?, project?, limit?, cursor?)` —
   `view` is `inbox`, `next`, `today`, `scheduled`, `waiting`, `someday`.
 - `search(query, limit?)` — the app's search.
 - `get_item(id)`, `list_projects(status?, area?)`, `get_project(id)` (with
-  sections and actions).
+  sections and actions). Use `mode` to distinguish Parallel, Sequential and
+  Phases (ADR 0015). Positions start at one within visible sections and open
+  items, computed before paging. `stepState` describes sequencing.
+  `availableNow` agrees with Next including deferred starts and Today.
+  Look for `planningHint`, `blockedReason`, `blockedBySectionId` or
+  `blockedByItemId` when a project appears stalled.
 - `list_contexts()`, `list_areas()`, `list_tags()`.
 - `review_summary()` — Inbox count, projects without a next action, stale
   Waiting for items, overdue dates. Reflect help, not the Weekly Review
@@ -362,10 +377,52 @@ Change (`destructiveHint: false`, since every change can be undone):
 - `create_project(title, outcome?, area?, actions?[], reason?)` — an active
   Project with up to 20 next actions, given as titles in order.
 
-A field left out stays as it is; `null` clears a context, project, date or
+- `plan_project(projectId, requestId, reason, mode?, sections?, actions?)`
+  proposes one atomic change to an existing active project. The same per-client
+  review setting applies to project plans and ordinary changes. Up to 20
+  sections and 20 actions total. Check `get_project` first. For example
+
+  ```json
+  {
+    "projectId": "existing-project-id",
+    "requestId": "experiment-1",
+    "reason": "Prepare both variants before running the test.",
+    "mode": "phases",
+    "sections": [
+      {"title": "Prepare", "actions": [{"title": "Instrument"}, {"title": "Design"}]},
+      {"title": "Run", "oneAtATime": true, "actions": [{"title": "Test"}, {"title": "Review"}]}
+    ]
+  }
+  ```
+
+  Supply section IDs to reuse sections. Listed sections come first, with
+  unlisted sections following in their previous order. Supply an action ID
+  to move an existing next action, or a title and optional notes to create
+  one with the project's default context. Actions append in order. Use
+  top-level `actions` with `sectionId` for an existing destination without
+  reordering sections. Omitting that ID places the action outside sections.
+  Omit `mode` to keep it. Phases needs at least two sections on entry.
+  While Areas are hidden only additions to visible Parallel and Sequential
+  projects are allowed. The review shows changes to Next and the active phase.
+  If the reviewed state changes, refresh the project and propose again.
+
+  Retry a lost response on the same desktop with the identical arguments.
+  A second call with the same client, project and request ID while review or
+  application is pending receives an in-progress error, even across sessions.
+  A device-local receipt keyed by client, project and request returns the
+  saved IDs after visibility checks. Reusing a committed key with different
+  arguments fails. Undo checks for intervening edits and retires the key.
+  For additions alone, Undo checks all the added items together. Completing
+  unrelated work does not prevent Undo. Structural plans also check the
+  project, section membership and order.
+  Receipts outlive activity history and store hashes and result metadata
+  without task text. Decline leaves no items. Never resubmit a declined
+  proposal unless the person asks.
+
+For `change_items`, a field left out stays as it is; `null` clears a context, project, date or
 notes. `due` and `defer` take a day or a day and time. A `due` day without a
-time makes a Calendar Item all day (ADR 0019) and is due at the reminder hour
-elsewhere, as in quick capture.
+time makes a Calendar Item all day (ADR 0019) and stays a day elsewhere (ADR
+0032), as in quick capture.
 
 Each change is checked before the person sees it, and a bad one gets its own
 error while the others go on: unknown ids, trashed (reported as unknown) or

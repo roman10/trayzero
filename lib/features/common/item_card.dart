@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' show DateFormat;
 
 import '../../app/theme.dart';
 import '../../application/providers.dart';
@@ -614,7 +613,13 @@ class ItemCard extends ConsumerWidget {
       out.add(
         _chip(
           context,
-          _shortDate(item.dueAt!, now, l10n),
+          localizedDeferLabel(
+            item.dueAt!,
+            l10n,
+            now: now,
+            alwaysShowTime: !item.dueIsDate,
+            use24h: use24HourOf(context),
+          ),
           scheme.onSurfaceVariant,
           icon: Icons.event_available,
           maxWidth: maxWidth,
@@ -629,7 +634,9 @@ class ItemCard extends ConsumerWidget {
             item.dueAt!,
             now,
             l10n,
+            dateOnly: item.dueIsDate,
             deadline: item.status == ItemStatus.nextAction,
+            use24h: use24HourOf(context),
           ),
           scheme.error,
           icon: overdue ? Icons.event_busy : Icons.event,
@@ -643,7 +650,14 @@ class ItemCard extends ConsumerWidget {
       out.add(
         _chip(
           context,
-          l10n.startsOnDate(_shortDate(defer, now, l10n)),
+          l10n.startsOnDate(
+            localizedDeferLabel(
+              defer,
+              l10n,
+              now: now,
+              use24h: use24HourOf(context),
+            ),
+          ),
           scheme.secondary,
           icon: Icons.schedule_send_outlined,
           maxWidth: maxWidth,
@@ -775,15 +789,6 @@ class ItemCard extends ConsumerWidget {
       for (final t in all)
         if (t.id != hiddenTagId && ids.contains(t.id)) t,
     ];
-  }
-
-  /// A terse future date: "Fri, Oct 30", with the time when one was set.
-  static String _shortDate(DateTime at, DateTime now, AppLocalizations l10n) {
-    final format = at.year == now.year
-        ? DateFormat.MMMEd(l10n.dateLocaleName)
-        : DateFormat.yMMMEd(l10n.dateLocaleName);
-    final hasTime = at.hour != 0 || at.minute != 0;
-    return (hasTime ? format.add_jm() : format).format(at);
   }
 
   Widget _chip(

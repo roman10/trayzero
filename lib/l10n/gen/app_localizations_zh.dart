@@ -9,6 +9,18 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get assistantsPlanPhase => '当前阶段';
+
+  @override
+  String get assistantsPlanLeaving => '移出下一步行动';
+
+  @override
+  String get assistantsPlanEntering => '加入下一步行动';
+
+  @override
+  String get assistantsPlanEnd => '末尾';
+
+  @override
   String get appName => 'Trayzero';
 
   @override
@@ -561,6 +573,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get listKeysMoveHint => '移动';
 
   @override
+  String get showKeyHints => '显示按键提示';
+
+  @override
+  String get hideKeyHints => '隐藏按键提示';
+
+  @override
   String get keySpace => '空格';
 
   @override
@@ -714,6 +732,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addNextActionHint => '例如：把时间表邮件发给小李';
 
   @override
+  String projectActionAdded(String title) {
+    return '已添加：$title';
+  }
+
+  @override
   String get addExistingActions => '加入已有的行动';
 
   @override
@@ -744,6 +767,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get areaOfFocusOptional => '职责范围（可选）';
+
+  @override
+  String get projectDefaultContext => '新行动的默认情境';
 
   @override
   String get unfiledOption => '— 未归类 —';
@@ -1042,6 +1068,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sidebarActiveProjects => '进行中的项目';
 
   @override
+  String get sidebarWidth => '侧边栏宽度';
+
+  @override
   String get calendarSyncLabel => '日历同步';
 
   @override
@@ -1060,13 +1089,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remindBeforeDueOff => '关闭 · 仅在到期时提醒';
 
   @override
-  String get remindBeforeDueSuffix => '仅对此后保存的事项生效';
+  String get deferSurfaceLabel => '未设时间的事项提醒时间';
 
   @override
-  String get deferSurfaceLabel => '延迟事项的提醒时间';
-
-  @override
-  String get deferSurfaceDescription => '未设具体时间的延迟事项会全天留在清单里，并在此时段提醒';
+  String get deferSurfaceDescription => '适用于开始日期、截止日期和全天事项';
 
   @override
   String get checkingNotificationStatus => '正在检查通知状态…';
@@ -1687,6 +1713,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarSelectionUnavailable => '之前选择的日历已不可用。请选择其他日历。';
 
   @override
+  String get dockIconAmber => '琥珀色';
+
+  @override
+  String get dockIconSystem => '系统';
+
+  @override
+  String get dockIcon => '程序坞图标';
+
+  @override
+  String get dockIconDescription =>
+      '选择 Trayzero 运行时在程序坞中显示的图标。更新后，这台 Mac 上的选择会保留。';
+
+  @override
+  String get finderIcon => '在访达和搜索中也使用此图标';
+
+  @override
+  String get finderIconInstructions =>
+      '复制图标并打开访达。选中 Trayzero 后按 ⌘I，点按左上角的小图标，再按 ⌘V。更新后可能需要重复此操作。';
+
+  @override
+  String get finderIconCopyFailed => '无法复制图标。请重试。';
+
+  @override
+  String get copyIconAndOpenFinder => '复制图标并打开访达';
+
+  @override
   String get appIcon => '应用图标';
 
   @override
@@ -1816,7 +1868,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deferAsap => '现在可做';
 
   @override
-  String get deferCalendar => '安排到日历';
+  String get deferCalendar => '在特定日期或时间';
 
   @override
   String get deferChooseDate => '延迟到指定日期';
@@ -1843,11 +1895,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String deferredUntilSummary(String date) {
     return '延迟到 $date';
-  }
-
-  @override
-  String deferredRepeatingSummary(String date, String recurrence) {
-    return '延迟到 $date · 重复：$recurrence';
   }
 
   @override
@@ -3479,6 +3526,23 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get projectModePhases => '分阶段';
+
+  @override
+  String projectPhaseProgress(int number, int total) {
+    return '第 $number 阶段，共 $total 个阶段';
+  }
+
+  @override
+  String get projectPhasesHint => '完成当前分区后才会开始下一个。未分区的行动保持独立。';
+
+  @override
+  String get projectAllAtOnce => '同时进行';
+
+  @override
+  String get projectOneAtATime => '逐个进行';
+
+  @override
   String get projectModeParallel => '并行';
 
   @override
@@ -4231,6 +4295,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sendFeedback => '发送反馈';
 
   @override
+  String get feedbackEmailSubject => 'Trayzero 反馈';
+
+  @override
   String get referenceBrowse => '查看全部';
 
   @override
@@ -4381,6 +4448,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appointmentSwitchHelp => '结束后自动完成';
 
   @override
+  String get clarifyAppointmentDoor => '要参加的约会或活动';
+
+  @override
+  String get clarifyAppointmentQuestion => '是要参加的约会或活动吗？';
+
+  @override
+  String get clarifyAppointment => '约会';
+
+  @override
+  String get calendarLengthOther => '其他';
+
+  @override
+  String get calendarLengthOtherTitle => '时长（分钟）';
+
+  @override
+  String calendarLengthOtherError(int max) {
+    return '请输入 1 到 $max 分钟';
+  }
+
+  @override
   String get allDaySwitch => '全天';
 
   @override
@@ -4426,6 +4513,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get datePickerShowLess => '收起';
+
+  @override
+  String get datePickerAddTime => '添加时间';
+
+  @override
+  String datePickerNoTimeHelp(String time) {
+    return '不设时间则在 $time 提醒';
+  }
+
+  @override
+  String get datePickerRemoveTime => '移除时间';
 
   @override
   String get projectSetupFirstActionHint => '添加第一个下一步行动。每个步骤都可以有自己的完成期限。';
@@ -4526,6 +4624,38 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get syncSidebarNeedsAttention => '同步需要处理';
+
+  @override
+  String syncSidebarDeviceLastSynced(String device, String date) {
+    return '“$device”上次同步：$date';
+  }
+
+  @override
+  String syncSidebarDevicesSilent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 台设备已有一段时间未同步',
+      one: '$count 台设备已有一段时间未同步',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMissingChanges(String device, String date) {
+    return '可能缺少“$device”自 $date以来的更改。';
+  }
+
+  @override
+  String syncMissingChangesDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '可能缺少 $count 台设备的近期更改。',
+      one: '可能缺少 $count 台设备的近期更改。',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get syncNow => '立即同步';
@@ -4687,7 +4817,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncJoinMerge => '合并';
 
   @override
-  String get syncJoinMergeHelp => '保留这里的所有内容，并与其他设备的列表合并。在各设备上分别创建的项目仍保持独立。';
+  String get syncJoinMergeHelp =>
+      '将这里的内容添加到其他设备的列表中。如果其他设备已有相同的项目，则保留它们的版本。在各设备上分别创建的项目仍保持独立。会先保存一份备份。';
 
   @override
   String get syncJoinReplace => '替换此设备的数据';
@@ -4751,7 +4882,58 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncReplaceSavedYes => '是，已保存';
 
   @override
-  String get syncReplaceChanged => '备份之后此设备上有内容发生了变化，因此没有替换任何内容。请重试以创建新的备份。';
+  String get syncReplaceChanged => '备份之后此设备上有内容被编辑，因此没有任何改动。请重试以创建新的备份。';
+
+  @override
+  String syncSafetyBackupFolder(String folder) {
+    return '备份会保存到你的备份文件夹“$folder”。';
+  }
+
+  @override
+  String get syncSafetyBackupShare =>
+      'Trayzero 会打开分享面板，让你把备份保存到安全的地方。若未保存就关闭，则不会有任何改动。';
+
+  @override
+  String get syncSafetyBackupStillGood => '刚才保存的备份仍是最新的，无需再次备份。';
+
+  @override
+  String get syncSafetyBackupFile => 'Trayzero 会询问把备份保存在哪里。若取消，则不会有任何改动。';
+
+  @override
+  String get syncSafetyBackupSavedBody =>
+      '分享面板无法确认文件是否已保存。请仅在你已保存备份并能再次打开它时继续。';
+
+  @override
+  String syncMergeAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '此设备上的 $count 个项目已添加到你其他设备的列表中。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMergeReplaced(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '这里有 $count 个项目与其他设备上的不同，现在使用其他设备的版本。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMergeBackupInFolder(String folder) {
+    return '加入前的备份在你的备份文件夹“$folder”中。可在“更多”→“备份与恢复”中找回。';
+  }
+
+  @override
+  String get syncMergeBackupSaved => '请保管好加入前保存的备份：可在“更多”→“备份与恢复”中找回。';
+
+  @override
+  String get syncRestoreAllDevices =>
+      '同步已开启，因此此次恢复会作用于你所有已同步的设备：备份中每个项目的版本会替换它们上面的版本。会先保存此设备的备份。';
 
   @override
   String get syncSetupIntro => '在不同设备上同步你的 Trayzero 清单。请选择设备的连接方式。';
@@ -4774,9 +4956,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get syncBluetoothPermissionHelp =>
       '允许 Trayzero 使用蓝牙以与 Mac 同步，或将两台设备连接到同一 Wi-Fi。';
-
-  @override
-  String get syncBluetoothAllow => '允许“附近的设备”';
 
   @override
   String get syncBluetoothOffHelp => '请在两台设备上打开蓝牙，或将它们重新连接到同一 Wi-Fi。';
@@ -4850,10 +5029,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '无法在这台 Mac 上启动 Wi-Fi 同步。请检查网络连接，并在“系统设置”中允许 Trayzero 访问本地网络。';
 
   @override
-  String get syncLanUnavailable =>
-      '无法通过 Wi-Fi 连接到 Mac。请让 Mac 保持唤醒并打开 Trayzero，同时确认两台设备连接到同一 Wi-Fi。如果 Mac 的地址已更改，请扫描新的配对码。';
-
-  @override
   String get syncLanAccessRevoked =>
       '这台 Android 设备已失去访问权限。请先在此设备上停止同步，然后扫描 Mac 上的新配对码。';
 
@@ -4914,7 +5089,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncLanFirstSyncHelp => '移动设备和 Mac 交换清单期间，请保持 Trayzero 打开。';
 
   @override
-  String get syncLanMergeHelp => '保留两台设备上的清单并一起同步。分别创建的事项仍各自保留。';
+  String get syncLanMergeHelp =>
+      '保留两台设备上的清单并一起同步。如果两台设备有相同的事项，则保留另一台设备的版本。分别创建的事项仍各自保留。会先保存此设备的备份。';
 
   @override
   String get syncLanPairAndSync => '配对并同步';
@@ -5018,6 +5194,115 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get syncLanWaitingHelp =>
       '让 Mac 保持唤醒并打开 Trayzero。连接到同一 Wi-Fi，或打开蓝牙让两台设备靠近。';
+
+  @override
+  String syncLanAccessTitle(String device) {
+    return '允许访问以与“$device”同步';
+  }
+
+  @override
+  String get syncLanAccessTitleAny => '允许访问以进行同步';
+
+  @override
+  String syncLanAccessHelp(String device) {
+    return 'Android 需要你的同意，Trayzero 才能通过 Wi-Fi 连接“$device”。';
+  }
+
+  @override
+  String get syncLanAccessHostHelp => 'Android 需要你的同意，其他设备才能通过 Wi-Fi 连接这台设备。';
+
+  @override
+  String get syncLanAccessBlockedHelp => '请在设置中为 Trayzero 打开“附近的设备”。';
+
+  @override
+  String get syncLanAllowAccess => '允许访问';
+
+  @override
+  String get syncLanAccessHintMac =>
+      'Android 会询问附近设备的权限。Trayzero 用它通过 Wi-Fi 连接你的 Mac。';
+
+  @override
+  String get syncLanAccessHintDevice =>
+      'Android 会询问附近设备的权限。Trayzero 用它通过 Wi-Fi 连接另一台设备。';
+
+  @override
+  String get syncLanNeedsAccess => '需要访问权限';
+
+  @override
+  String get syncLanNoWifiTitle => '连接 Wi-Fi 以进行同步';
+
+  @override
+  String syncLanNoWifiHelp(String device) {
+    return '请使用与“$device”相同的 Wi-Fi。连接后会自动开始同步。';
+  }
+
+  @override
+  String get syncLanNoWifiHostHelp =>
+      '连接 Wi-Fi，或打开这台设备的热点，再让其他设备连接它。之后会自动开始同步。';
+
+  @override
+  String get syncLanNoWifiHostStartHelp => '连接 Wi-Fi，或打开这台设备的热点，再让另一台设备连接它。';
+
+  @override
+  String get syncLanNoWifiPairHelp => '请使用与显示配对码的设备相同的 Wi-Fi。';
+
+  @override
+  String get syncLanOpenWifiSettings => '打开 Wi-Fi 设置';
+
+  @override
+  String syncLanNotFound(String device) {
+    return '找不到“$device”';
+  }
+
+  @override
+  String get syncLanNotFoundHelp =>
+      '请在该设备上打开 Trayzero，并确认它连接的是同一 Wi-Fi。只要 Trayzero 开着，这台设备就会继续查找。';
+
+  @override
+  String syncLanLookingFor(String device) {
+    return '正在查找“$device”…';
+  }
+
+  @override
+  String get syncLanTryAgain => '重试';
+
+  @override
+  String get syncLanBluetoothAllowHelp => '你也可以允许使用蓝牙，在没有 Wi-Fi 时同步。';
+
+  @override
+  String get syncLanBluetoothOffHelp => '你也可以在两台设备上打开蓝牙，在没有 Wi-Fi 时同步。';
+
+  @override
+  String get syncLanOpenBluetoothSettings => '打开蓝牙设置';
+
+  @override
+  String syncLanRemovedTitle(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'phone': '这台手机已断开连接',
+      'other': '这台设备已断开连接',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String syncLanRemovedHelp(String device, String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'phone': '你的清单仍在这台手机上。',
+      'other': '你的清单仍在这台设备上。',
+    });
+    return '它已在“$device”上被移除。$_temp0';
+  }
+
+  @override
+  String get syncLanWrongCodeTitle => '这是另一台设备的码';
+
+  @override
+  String syncLanWrongCodeHelp(String device) {
+    return '请扫描“$device”上显示的码。';
+  }
+
+  @override
+  String get syncLanScanSameAgain => '重新扫描';
 
   @override
   String get syncLanChangesSaved => '你的更改已保存在这台设备上。';
@@ -5302,7 +5587,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get assistantsPhoneStepInstall => '在电脑上安装 Trayzero';
 
   @override
-  String get assistantsPhoneStepInstallBody => '支持 Mac、Windows 和 Linux。';
+  String get assistantsPhoneStepInstallBody => '支持 Mac 和 Linux（免费预览版）。';
 
   @override
   String get assistantsPhoneStepTurnOn => '在电脑上打开 AI 助手';
@@ -5635,6 +5920,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncLanNearbyConnecting => '正在连接另一台设备…';
 
   @override
+  String get syncLanSavingBackup => '正在先保存备份…';
+
+  @override
   String get syncLanNearbyConnectHelp => '请在显示配对码的设备上保持 Trayzero 打开。';
 
   @override
@@ -5669,18 +5957,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncLanOtherPhone => '显示配对码的手机';
 
   @override
-  String syncLanPhoneWaitingHelp(String device) {
-    return '在“$device”上打开 Trayzero，并将两台手机连接到同一 Wi-Fi 以同步最新内容。';
-  }
-
-  @override
-  String get syncLanNearbyDisconnected => '已与另一台设备断开连接';
-
-  @override
   String get syncLanPhoneRemoveHelp => '这台设备将不再通过这台手机同步。它会保留已有的清单。';
-
-  @override
-  String get syncLanNearbyAccessRevoked => '这台设备已无访问权限。重新配对即可继续同步。';
 
   @override
   String get syncLanNearbyPairAgainHelp => '你的清单会留在这台设备上。打开设置页面，扫描你要同步的设备上的新码。';
@@ -6060,6 +6337,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String dueMissedSince(String date) {
+    return '$date起未完成';
+  }
+
+  @override
   String get dueSinceYesterday => '自昨天起';
 
   @override
@@ -6186,6 +6468,18 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, using the Han script (`zh_Hant`).
 class AppLocalizationsZhHant extends AppLocalizationsZh {
   AppLocalizationsZhHant() : super('zh_Hant');
+
+  @override
+  String get assistantsPlanPhase => '目前階段';
+
+  @override
+  String get assistantsPlanLeaving => '移出下一步行動';
+
+  @override
+  String get assistantsPlanEntering => '加入下一步行動';
+
+  @override
+  String get assistantsPlanEnd => '末尾';
 
   @override
   String get appName => 'Trayzero';
@@ -6740,6 +7034,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get listKeysMoveHint => '移動';
 
   @override
+  String get showKeyHints => '顯示按鍵提示';
+
+  @override
+  String get hideKeyHints => '隱藏按鍵提示';
+
+  @override
   String get keySpace => '空白鍵';
 
   @override
@@ -6893,6 +7193,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get addNextActionHint => '例如：把時程表郵件寄給小李';
 
   @override
+  String projectActionAdded(String title) {
+    return '已新增：$title';
+  }
+
+  @override
   String get addExistingActions => '加入已有的行動';
 
   @override
@@ -6923,6 +7228,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get areaOfFocusOptional => '職責範圍（選填）';
+
+  @override
+  String get projectDefaultContext => '新行動的預設情境';
 
   @override
   String get unfiledOption => '— 未歸類 —';
@@ -7221,6 +7529,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get sidebarActiveProjects => '進行中的專案';
 
   @override
+  String get sidebarWidth => '側邊欄寬度';
+
+  @override
   String get calendarSyncLabel => '行事曆同步';
 
   @override
@@ -7239,13 +7550,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get remindBeforeDueOff => '關閉 · 僅在到期時提醒';
 
   @override
-  String get remindBeforeDueSuffix => '僅對此後儲存的事項生效';
+  String get deferSurfaceLabel => '未設時間的事項提醒時間';
 
   @override
-  String get deferSurfaceLabel => '延遲事項的提醒時間';
-
-  @override
-  String get deferSurfaceDescription => '未設具體時間的延遲事項會全天留在清單裡，並在此時段提醒';
+  String get deferSurfaceDescription => '適用於開始日期、截止日期和全天事項';
 
   @override
   String get checkingNotificationStatus => '正在檢查通知狀態…';
@@ -7867,6 +8175,32 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get calendarSelectionUnavailable => '先前選擇的行事曆已無法使用。請選擇其他行事曆。';
 
   @override
+  String get dockIconAmber => '琥珀色';
+
+  @override
+  String get dockIconSystem => '系統';
+
+  @override
+  String get dockIcon => 'Dock 圖示';
+
+  @override
+  String get dockIconDescription =>
+      '選擇 Trayzero 執行時在 Dock 中顯示的圖示。更新後，這台 Mac 會保留你的選擇。';
+
+  @override
+  String get finderIcon => '在 Finder 和搜尋中也使用此圖示';
+
+  @override
+  String get finderIconInstructions =>
+      '拷貝圖示並打開 Finder。選取 Trayzero 後按 ⌘I，點一下左上角的小圖示，再按 ⌘V。更新後可能需要重複此操作。';
+
+  @override
+  String get finderIconCopyFailed => '無法拷貝圖示。請再試一次。';
+
+  @override
+  String get copyIconAndOpenFinder => '拷貝圖示並打開 Finder';
+
+  @override
   String get appIcon => '應用程式圖示';
 
   @override
@@ -7996,7 +8330,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get deferAsap => '現在可做';
 
   @override
-  String get deferCalendar => '排入行事曆';
+  String get deferCalendar => '在特定日期或時間';
 
   @override
   String get deferChooseDate => '延後到指定日期';
@@ -8023,11 +8357,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String deferredUntilSummary(String date) {
     return '延後到 $date';
-  }
-
-  @override
-  String deferredRepeatingSummary(String date, String recurrence) {
-    return '延後到 $date · 重複：$recurrence';
   }
 
   @override
@@ -9659,6 +9988,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
+  String get projectModePhases => '分階段';
+
+  @override
+  String projectPhaseProgress(int number, int total) {
+    return '第 $number 階段，共 $total 個階段';
+  }
+
+  @override
+  String get projectPhasesHint => '完成目前分區後才會開始下一個。未分區的行動保持獨立。';
+
+  @override
+  String get projectAllAtOnce => '同時進行';
+
+  @override
+  String get projectOneAtATime => '逐一進行';
+
+  @override
   String get projectModeParallel => '並行';
 
   @override
@@ -10412,6 +10758,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get sendFeedback => '傳送意見';
 
   @override
+  String get feedbackEmailSubject => 'Trayzero 意見';
+
+  @override
   String get referenceBrowse => '檢視全部';
 
   @override
@@ -10562,6 +10911,26 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get appointmentSwitchHelp => '結束後自動完成';
 
   @override
+  String get clarifyAppointmentDoor => '要參加的約會或活動';
+
+  @override
+  String get clarifyAppointmentQuestion => '是要參加的約會或活動嗎？';
+
+  @override
+  String get clarifyAppointment => '約會';
+
+  @override
+  String get calendarLengthOther => '其他';
+
+  @override
+  String get calendarLengthOtherTitle => '時長（分鐘）';
+
+  @override
+  String calendarLengthOtherError(int max) {
+    return '請輸入 1 到 $max 分鐘';
+  }
+
+  @override
   String get allDaySwitch => '全天';
 
   @override
@@ -10607,6 +10976,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get datePickerShowLess => '收合';
+
+  @override
+  String get datePickerAddTime => '新增時間';
+
+  @override
+  String datePickerNoTimeHelp(String time) {
+    return '不設時間則在 $time 提醒';
+  }
+
+  @override
+  String get datePickerRemoveTime => '移除時間';
 
   @override
   String get projectSetupFirstActionHint => '新增第一個下一步行動。每個步驟都可以有自己的完成期限。';
@@ -10707,6 +11087,38 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get syncSidebarNeedsAttention => '同步需要處理';
+
+  @override
+  String syncSidebarDeviceLastSynced(String device, String date) {
+    return '「$device」上次同步：$date';
+  }
+
+  @override
+  String syncSidebarDevicesSilent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 台裝置已有一段時間未同步',
+      one: '$count 台裝置已有一段時間未同步',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMissingChanges(String device, String date) {
+    return '可能缺少「$device」自 $date以來的變更。';
+  }
+
+  @override
+  String syncMissingChangesDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '可能缺少 $count 台裝置的近期變更。',
+      one: '可能缺少 $count 台裝置的近期變更。',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get syncNow => '立即同步';
@@ -10868,7 +11280,8 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get syncJoinMerge => '合併';
 
   @override
-  String get syncJoinMergeHelp => '保留這裡的所有內容，並與其他裝置的清單合併。在各裝置上分別建立的項目仍保持獨立。';
+  String get syncJoinMergeHelp =>
+      '將這裡的內容加入其他裝置的清單。如果其他裝置已有相同的項目，則保留它們的版本。在各裝置上分別建立的項目仍保持獨立。會先儲存一份備份。';
 
   @override
   String get syncJoinReplace => '取代此裝置的資料';
@@ -10932,7 +11345,57 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get syncReplaceSavedYes => '是，已儲存';
 
   @override
-  String get syncReplaceChanged => '備份之後此裝置上有內容發生變化，因此沒有取代任何內容。請重試以建立新的備份。';
+  String get syncReplaceChanged => '備份之後此裝置上有內容被編輯，因此沒有任何變更。請重試以建立新的備份。';
+
+  @override
+  String syncSafetyBackupFolder(String folder) {
+    return '備份會儲存到你的備份資料夾「$folder」。';
+  }
+
+  @override
+  String get syncSafetyBackupShare =>
+      'Trayzero 會開啟分享面板，讓你把備份儲存到安全的地方。若未儲存就關閉，則不會有任何變更。';
+
+  @override
+  String get syncSafetyBackupStillGood => '剛才儲存的備份仍是最新的，無需再次備份。';
+
+  @override
+  String get syncSafetyBackupFile => 'Trayzero 會詢問要把備份儲存在哪裡。若取消，則不會有任何變更。';
+
+  @override
+  String get syncSafetyBackupSavedBody => '分享面板無法確認檔案是否已儲存。請僅在你已儲存備份並能再次開啟時繼續。';
+
+  @override
+  String syncMergeAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '此裝置上的 $count 個項目已加入你其他裝置的清單。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMergeReplaced(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '這裡有 $count 個項目與其他裝置上的不同，現在使用其他裝置的版本。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMergeBackupInFolder(String folder) {
+    return '加入前的備份在你的備份資料夾「$folder」中。可在「更多」→「備份與還原」中找回。';
+  }
+
+  @override
+  String get syncMergeBackupSaved => '請妥善保管加入前儲存的備份：可在「更多」→「備份與還原」中找回。';
+
+  @override
+  String get syncRestoreAllDevices =>
+      '同步已開啟，因此這次還原會套用到你所有已同步的裝置：備份中每個項目的版本會取代它們上面的版本。會先儲存此裝置的備份。';
 
   @override
   String get syncSetupIntro => '在不同裝置上同步你的 Trayzero 清單。請選擇裝置的連線方式。';
@@ -10956,9 +11419,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get syncBluetoothPermissionHelp =>
       '允許 Trayzero 使用藍牙以與 Mac 同步，或將兩台裝置連上同一個 Wi-Fi。';
-
-  @override
-  String get syncBluetoothAllow => '允許「鄰近裝置」';
 
   @override
   String get syncBluetoothOffHelp => '請在兩台裝置上開啟藍牙，或將它們重新連上同一個 Wi-Fi。';
@@ -11033,10 +11493,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '無法在這台 Mac 上啟動 Wi-Fi 同步。請檢查網路連線，並在「系統設定」中允許 Trayzero 存取區域網路。';
 
   @override
-  String get syncLanUnavailable =>
-      '無法透過 Wi-Fi 連線至 Mac。請讓 Mac 保持喚醒並開啟 Trayzero，確認兩台裝置都連上相同的 Wi-Fi。如果 Mac 的位址已變更，請掃描新的配對碼。';
-
-  @override
   String get syncLanAccessRevoked =>
       '這台 Android 裝置已失去存取權。請先在這台裝置上停止同步，再掃描 Mac 上的新配對碼。';
 
@@ -11097,7 +11553,8 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get syncLanFirstSyncHelp => '行動裝置和 Mac 交換清單期間，請保持 Trayzero 開啟。';
 
   @override
-  String get syncLanMergeHelp => '保留兩台裝置上的清單並一起同步。分別建立的事項仍會各自保留。';
+  String get syncLanMergeHelp =>
+      '保留兩台裝置上的清單並一起同步。如果兩台裝置有相同的事項，則保留另一台裝置的版本。分別建立的事項仍會各自保留。會先儲存此裝置的備份。';
 
   @override
   String get syncLanPairAndSync => '配對並同步';
@@ -11201,6 +11658,115 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get syncLanWaitingHelp =>
       '讓 Mac 保持喚醒並開啟 Trayzero。連上同一個 Wi-Fi，或開啟藍牙讓兩台裝置靠近。';
+
+  @override
+  String syncLanAccessTitle(String device) {
+    return '允許存取以與「$device」同步';
+  }
+
+  @override
+  String get syncLanAccessTitleAny => '允許存取以進行同步';
+
+  @override
+  String syncLanAccessHelp(String device) {
+    return 'Android 需要你的同意，Trayzero 才能透過 Wi-Fi 連線至「$device」。';
+  }
+
+  @override
+  String get syncLanAccessHostHelp => 'Android 需要你的同意，其他裝置才能透過 Wi-Fi 連線至這台裝置。';
+
+  @override
+  String get syncLanAccessBlockedHelp => '請在設定中為 Trayzero 開啟「鄰近裝置」。';
+
+  @override
+  String get syncLanAllowAccess => '允許存取';
+
+  @override
+  String get syncLanAccessHintMac =>
+      'Android 會詢問鄰近裝置的權限。Trayzero 用它透過 Wi-Fi 連線至你的 Mac。';
+
+  @override
+  String get syncLanAccessHintDevice =>
+      'Android 會詢問鄰近裝置的權限。Trayzero 用它透過 Wi-Fi 連線至另一台裝置。';
+
+  @override
+  String get syncLanNeedsAccess => '需要存取權限';
+
+  @override
+  String get syncLanNoWifiTitle => '連上 Wi-Fi 以進行同步';
+
+  @override
+  String syncLanNoWifiHelp(String device) {
+    return '請使用與「$device」相同的 Wi-Fi。連線後會自動開始同步。';
+  }
+
+  @override
+  String get syncLanNoWifiHostHelp =>
+      '連上 Wi-Fi，或開啟這台裝置的熱點，再讓其他裝置連上它。之後會自動開始同步。';
+
+  @override
+  String get syncLanNoWifiHostStartHelp => '連上 Wi-Fi，或開啟這台裝置的熱點，再讓另一台裝置連上它。';
+
+  @override
+  String get syncLanNoWifiPairHelp => '請使用與顯示配對碼的裝置相同的 Wi-Fi。';
+
+  @override
+  String get syncLanOpenWifiSettings => '開啟 Wi-Fi 設定';
+
+  @override
+  String syncLanNotFound(String device) {
+    return '找不到「$device」';
+  }
+
+  @override
+  String get syncLanNotFoundHelp =>
+      '請在該裝置上開啟 Trayzero，並確認它連上同一個 Wi-Fi。只要 Trayzero 開著，這台裝置就會繼續尋找。';
+
+  @override
+  String syncLanLookingFor(String device) {
+    return '正在尋找「$device」…';
+  }
+
+  @override
+  String get syncLanTryAgain => '重試';
+
+  @override
+  String get syncLanBluetoothAllowHelp => '你也可以允許使用藍牙，在沒有 Wi-Fi 時同步。';
+
+  @override
+  String get syncLanBluetoothOffHelp => '你也可以在兩台裝置上開啟藍牙，在沒有 Wi-Fi 時同步。';
+
+  @override
+  String get syncLanOpenBluetoothSettings => '開啟藍牙設定';
+
+  @override
+  String syncLanRemovedTitle(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'phone': '這支手機已中斷連線',
+      'other': '這台裝置已中斷連線',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String syncLanRemovedHelp(String device, String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'phone': '你的清單仍在這支手機上。',
+      'other': '你的清單仍在這台裝置上。',
+    });
+    return '它已在「$device」上被移除。$_temp0';
+  }
+
+  @override
+  String get syncLanWrongCodeTitle => '這是另一台裝置的碼';
+
+  @override
+  String syncLanWrongCodeHelp(String device) {
+    return '請掃描「$device」上顯示的碼。';
+  }
+
+  @override
+  String get syncLanScanSameAgain => '重新掃描';
 
   @override
   String get syncLanChangesSaved => '你的變更已儲存在這台裝置上。';
@@ -11485,7 +12051,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get assistantsPhoneStepInstall => '在電腦上安裝 Trayzero';
 
   @override
-  String get assistantsPhoneStepInstallBody => '支援 Mac、Windows 和 Linux。';
+  String get assistantsPhoneStepInstallBody => '支援 Mac 和 Linux（免費預覽版）。';
 
   @override
   String get assistantsPhoneStepTurnOn => '在電腦上開啟 AI 助理';
@@ -11818,6 +12384,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get syncLanNearbyConnecting => '正在連線到另一台裝置…';
 
   @override
+  String get syncLanSavingBackup => '正在先儲存備份…';
+
+  @override
   String get syncLanNearbyConnectHelp => '請在顯示配對碼的裝置上保持 Trayzero 開啟。';
 
   @override
@@ -11852,18 +12421,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get syncLanOtherPhone => '顯示配對碼的手機';
 
   @override
-  String syncLanPhoneWaitingHelp(String device) {
-    return '在「$device」上開啟 Trayzero，並將兩支手機連上同一個 Wi-Fi 以同步最新內容。';
-  }
-
-  @override
-  String get syncLanNearbyDisconnected => '已與另一台裝置中斷連線';
-
-  @override
   String get syncLanPhoneRemoveHelp => '這台裝置將不再透過這支手機同步。它會保留現有的清單。';
-
-  @override
-  String get syncLanNearbyAccessRevoked => '這台裝置已無存取權限。重新配對即可繼續同步。';
 
   @override
   String get syncLanNearbyPairAgainHelp => '你的清單會留在這台裝置上。開啟設定畫面，掃描你要同步的裝置上的新碼。';
@@ -12240,6 +12798,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       other: '逾期 $count 天',
     );
     return '$_temp0';
+  }
+
+  @override
+  String dueMissedSince(String date) {
+    return '$date起未完成';
   }
 
   @override

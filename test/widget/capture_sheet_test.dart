@@ -844,7 +844,8 @@ void main() {
       expect(captured!.status, ItemStatus.inbox);
       expect(captured!.contextId, 'c-phone');
       expect(captured!.projectId, 'p-garage');
-      expect(captured!.dueAt, DateTime(2026, 5, 15, 9));
+      expect(captured!.dueAt, DateTime(2026, 5, 15));
+      expect(captured!.dueIsDate, isTrue);
       expect(captured!.deferUntil, isNull);
     });
 

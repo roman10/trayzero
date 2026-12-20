@@ -3,6 +3,7 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../../application/current_time.dart';
 import '../../application/providers.dart';
+import '../../application/sync/stale_devices.dart';
 import '../../application/sync/sync_controller.dart';
 import '../../application/sync/sync_providers.dart';
 import '../../core/clock.dart';
@@ -216,12 +217,26 @@ final sidebarWeeklyReviewProvider = Provider.autoDispose<SidebarWeeklyReview>((
   );
 });
 
-/// Device sync, as the sidebar's foot reports it.
-enum SidebarSyncState { synced, syncing, notYet, attention, ready }
+/// Device sync, as the sidebar's foot reports it. [stale]: sync works here,
+/// but another device has not synced for days.
+enum SidebarSyncState { synced, syncing, notYet, attention, stale, ready }
 
 /// When [state] is [SidebarSyncState.synced], [at] is when the last sync
-/// finished and [since] how long ago that was.
-typedef SidebarSync = ({SidebarSyncState state, DateTime? at, Duration? since});
+/// finished and [since] how long ago that was. [stale] are the devices
+/// [SidebarSyncState.stale] is about.
+typedef SidebarSync = ({
+  SidebarSyncState state,
+  DateTime? at,
+  Duration? since,
+  List<DeviceContact> stale,
+});
+
+SidebarSync _sidebarSync(
+  SidebarSyncState state, {
+  DateTime? at,
+  Duration? since,
+  List<DeviceContact> stale = const [],
+}) => (state: state, at: at, since: since, stale: stale);
 
 String sidebarSyncLabel(AppLocalizations l, SidebarSync sync) {
   final since = sync.since;
@@ -231,6 +246,14 @@ String sidebarSyncLabel(AppLocalizations l, SidebarSync sync) {
     SidebarSyncState.syncing => l.syncSyncing,
     SidebarSyncState.notYet => l.syncNotYet,
     SidebarSyncState.ready => l.syncLanReady,
+    SidebarSyncState.stale => switch (sync.stale) {
+      [final device] => l.syncSidebarDeviceLastSynced(
+        device.name,
+        DateFormat.MMMd(l.dateLocaleName).format(device.lastSynced.toLocal()),
+      ),
+      // Naming one would hide the others.
+      final devices => l.syncSidebarDevicesSilent(devices.length),
+    },
     SidebarSyncState.synced =>
       since == null || since.inMinutes < 1
           ? l.syncSyncedJustNow
@@ -258,24 +281,23 @@ final sidebarSyncProvider = Provider.autoDispose<SidebarSync?>((ref) {
   if (status == null || !status.loaded || status.membership == null) {
     return null;
   }
-  if (status.running) {
-    return (state: SidebarSyncState.syncing, at: null, since: null);
-  }
-  if (status.issue != null) {
-    return (state: SidebarSyncState.attention, at: null, since: null);
+  // Watched whatever shows now, so a sync does not make it start over.
+  final stale = ref.watch(staleSyncDevicesProvider);
+  if (status.running) return _sidebarSync(SidebarSyncState.syncing);
+  if (status.issue != null) return _sidebarSync(SidebarSyncState.attention);
+  if (stale.isNotEmpty) {
+    return _sidebarSync(SidebarSyncState.stale, stale: stale);
   }
   if (status.membership?.location is LanHostLocation) {
-    return (state: SidebarSyncState.ready, at: null, since: null);
+    return _sidebarSync(SidebarSyncState.ready);
   }
   final last = status.lastSuccess;
-  if (last == null) {
-    return (state: SidebarSyncState.notYet, at: null, since: null);
-  }
+  if (last == null) return _sidebarSync(SidebarSyncState.notYet);
   final clock = ref.watch(clockProvider);
   final since = clock.now().difference(last);
   final next = since < const Duration(hours: 1)
       ? last.add(Duration(minutes: since.inMinutes + 1))
       : last.add(Duration(hours: since.inHours + 1));
   ref.onDispose(clock.scheduleAt(next, ref.invalidateSelf));
-  return (state: SidebarSyncState.synced, at: last, since: since);
+  return _sidebarSync(SidebarSyncState.synced, at: last, since: since);
 });

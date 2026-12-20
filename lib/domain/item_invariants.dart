@@ -13,6 +13,7 @@ Item changeItemStatus(Item item, ItemStatus status, {DateTime? dueAt}) {
     item.copyWith(
       status: status,
       dueAt: dueAt,
+      dueDateOnly: dueAt == null ? null : false,
       clearDeferUntil:
           status == ItemStatus.calendar && item.status != ItemStatus.calendar,
       // A newly picked date and time is a timed slot (ADR 0019).
@@ -50,6 +51,7 @@ Item restoreSchedule(Item current, Item before) => enforceItemInvariants(
   current.copyWith(
     status: before.status,
     dueAt: before.dueAt,
+    dueDateOnly: before.dueDateOnly,
     clearDueAt: before.dueAt == null,
     clearDeferUntil: true,
     isAllDay: before.isAllDay,
@@ -66,6 +68,8 @@ Item restoreSchedule(Item current, Item before) => enforceItemInvariants(
     recurrenceMonthlyWeek: before.recurrenceMonthlyWeek,
     recurrenceMonthlyWeekday: before.recurrenceMonthlyWeekday,
     clearRecurrenceMonthlyNth: before.recurrenceMonthlyWeek == null,
+    recurrenceMonthDay: before.recurrenceMonthDay,
+    clearRecurrenceMonthDay: before.recurrenceMonthDay == null,
   ),
 );
 
@@ -74,7 +78,8 @@ Item restoreSchedule(Item current, Item before) => enforceItemInvariants(
 /// focus rule (ADR 0007): moving an Item to Inbox, Someday, Reference, Trash,
 /// or a Project row drops its focus, so it can never linger in Today. An
 /// Item without a Project has no section (ADR 0015). An all-day Calendar
-/// Item's date is local midnight (ADR 0019).
+/// Item's date is local midnight (ADR 0019), which is how its day is read
+/// in any zone (ADR 0032).
 Item enforceItemInvariants(Item item) {
   final focused = item.focusedAt != null && !canHoldFocus(item.status)
       ? item.copyWith(clearFocusedAt: true)

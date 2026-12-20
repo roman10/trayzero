@@ -15,17 +15,28 @@ class AppIconController extends StateNotifier<AsyncValue<AppIconState>> {
     if (mounted) state = loaded;
   }
 
-  Future<bool> select(AppPalette palette) async {
+  Future<bool> select(AppPalette palette) => _change(palette);
+
+  Future<bool> followSystem() => _change(null);
+
+  Future<bool> _change(AppPalette? palette) async {
+    final gateway = _gateway;
+    if (palette == null && gateway is! DockIconGateway) return false;
     final previous = state.valueOrNull;
     if (state.isLoading || previous == null || !previous.supported) {
       return false;
     }
-    if (previous.palette == palette) return true;
+    bool matches(AppIconState icon) => palette == null
+        ? icon.followsSystem
+        : !icon.followsSystem && icon.palette == palette;
+    if (matches(previous)) return true;
     state = const AsyncLoading<AppIconState>().copyWithPrevious(state);
     try {
-      final actual = await _gateway.setIcon(palette);
+      final actual = palette == null
+          ? await (gateway as DockIconGateway).resetDockIcon()
+          : await _gateway.setIcon(palette);
       if (mounted) state = AsyncData(actual);
-      return actual.supported && actual.palette == palette;
+      return actual.supported && matches(actual);
     } catch (_) {
       if (mounted) state = AsyncData(previous);
       return false;

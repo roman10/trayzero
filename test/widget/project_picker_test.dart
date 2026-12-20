@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:cleartray/application/providers.dart';
+import 'package:cleartray/data/repositories/area_repository.dart';
+import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/projects/project_picker.dart';
 import 'package:cleartray/features/projects/projects_controller.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -206,6 +209,112 @@ void main() {
       expect(projectPickerGroups(picks, areas, others: all).map(describe), [
         'unfiled: live',
       ]);
+    });
+  });
+
+  group('Area of a project created for an item', () {
+    late TestEnv env;
+    setUp(() async {
+      env = await TestEnv.create(idQueue: ['new-project']);
+      final areas = AreaRepository(env.db);
+      await areas.upsert(const Area(id: 'home', name: 'Home'));
+      await areas.upsert(const Area(id: 'work', name: 'Work'));
+    });
+    tearDown(() => env.dispose());
+
+    /// Opens "Move to project" for [item] and, in it, the new-project form.
+    Future<void> openForm(WidgetTester tester, Item item) async {
+      await ItemRepository(env.db, env.clock).upsert(item);
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: Consumer(
+            builder: (context, ref, _) => TextButton(
+              onPressed: () => pickAndMoveToProject(context, ref, item),
+              child: const Text('Move'),
+            ),
+          ),
+        ),
+        env: env,
+      );
+      await tester.tap(find.text('Move'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New project'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Project name'),
+        'Paint the hallway',
+      );
+    }
+
+    String? chosenArea(WidgetTester tester) => tester
+        .state<FormFieldState<String?>>(
+          find.byType(DropdownButtonFormField<String?>),
+        )
+        .value;
+
+    /// Creates the project; returns the Areas of it and of the item in it.
+    Future<(String?, String?)> create(WidgetTester tester) async {
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      final item = await ItemRepository(env.db, env.clock).getById('a');
+      final project = await ProjectRepository(env.db).getById(item!.projectId!);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      return (project!.areaId, item.areaId);
+    }
+
+    testWidgets("starts as the item's", (tester) async {
+      await openForm(tester, anItem(id: 'a').copyWith(areaId: 'home'));
+      expect(chosenArea(tester), 'home');
+      expect(await create(tester), ('home', 'home'));
+    });
+
+    testWidgets('can be changed, leaving the item its own', (tester) async {
+      await openForm(tester, anItem(id: 'a').copyWith(areaId: 'home'));
+      await tester.tap(find.byType(DropdownButtonFormField<String?>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Work').last);
+      await tester.pumpAndSettle();
+      expect(await create(tester), ('work', 'home'));
+    });
+
+    testWidgets('stays unset for an item without one', (tester) async {
+      await openForm(tester, anItem(id: 'a'));
+      expect(chosenArea(tester), isNull);
+      expect(await create(tester), (null, null));
+    });
+
+    testWidgets('an Area that is gone counts as none', (tester) async {
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: Consumer(
+            builder: (context, ref, _) {
+              ref.watch(areasProvider);
+              return TextButton(
+                onPressed: () =>
+                    showNewProjectSheet(context, ref, initialAreaId: 'gone'),
+                child: const Text('New'),
+              );
+            },
+          ),
+        ),
+        env: env,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(chosenArea(tester), isNull);
+    });
+
+    test('several items share one only when all have it', () {
+      Item item(String? area) => anItem().copyWith(areaId: area);
+      expect(sharedAreaId([item('home'), item('home')]), 'home');
+      expect(sharedAreaId([item('home'), item('work')]), isNull);
+      expect(sharedAreaId([item('home'), item(null)]), isNull);
+      expect(sharedAreaId([item(null), item(null)]), isNull);
+      expect(sharedAreaId(const []), isNull);
     });
   });
 

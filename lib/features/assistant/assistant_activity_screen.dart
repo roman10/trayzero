@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../application/assistant/assistant_controller.dart';
 import '../../application/current_time.dart';
@@ -167,7 +166,10 @@ class _AssistantActivityTileState extends ConsumerState<AssistantActivityTile> {
           ? null
           : ref.watch(_itemTitleProvider(id)).valueOrNull,
     );
-    final time = DateFormat.jm(l10n.dateLocaleName).format(entry.at);
+    final time = localizedTimeFormat(
+      l10n,
+      use24h: use24HourOf(context),
+    ).format(entry.at);
     final day = itemRowDay(entry.at, now, l10n);
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16),
@@ -175,7 +177,7 @@ class _AssistantActivityTileState extends ConsumerState<AssistantActivityTile> {
         switch (entry.tool) {
           'capture' => Icons.inbox_outlined,
           'change_items' => Icons.edit_outlined,
-          'create_project' => Icons.folder_outlined,
+          'plan_project' || 'create_project' => Icons.folder_outlined,
           'search' => Icons.search,
           _ => Icons.visibility_outlined,
         },
@@ -255,6 +257,9 @@ String assistantActivityText(
       return made
           ? l10n.assistantsActivityProject(title)
           : l10n.assistantsActivityWantedProject(title);
+    case 'get_capabilities':
+      return l10n.assistantsAccessFor(entry.key.displayName);
+    case 'plan_project':
     case 'change_items':
       final text = one
           ? made

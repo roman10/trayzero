@@ -5,8 +5,11 @@ import 'package:cleartray/data/repositories/project_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/complete_circle.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
+import 'package:cleartray/features/projects/project_slivers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 
 import '../support/harness.dart';
 
@@ -36,7 +39,16 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
+/// Room for every row: the page builds only the ones near the viewport.
+void _tall(WidgetTester tester) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(800, 1200);
+  addTearDown(tester.view.reset);
+}
+
 void main() {
+  setUpAll(() async => initializeDateFormatting());
+  group('audit fixes', _auditFixTests);
   late TestEnv env;
   late ItemRepository items;
   late ProjectRepository projects;
@@ -195,7 +207,7 @@ void main() {
     // The drag→persist→reorder behaviour is covered deterministically by
     // project_reorder_logic_test, reorder_project_actions_test and the
     // item_repository ordering tests. This only asserts the section is
-    // wired as a ReorderableListView with a handle per action — driving
+    // wired as a ProjectStepsSliver with a handle per action — driving
     // onReorder + pumpAndSettle here is flaky because flutter_slidable
     // keeps animation controllers alive (hence the fixed-pump _settle).
     await projects.upsert(_project());
@@ -218,12 +230,12 @@ void main() {
         env: env);
     await _settle(tester);
 
-    expect(find.byType(ReorderableListView), findsOneWidget);
+    expect(find.byType(ProjectStepsSliver), findsOneWidget);
     expect(find.byIcon(Icons.drag_handle), findsNWidgets(2));
     expect(find.text('First action'), findsOneWidget);
     expect(find.text('Second action'), findsOneWidget);
     final list =
-        tester.widget<ReorderableListView>(find.byType(ReorderableListView));
+        tester.widget<ProjectStepsSliver>(find.byType(ProjectStepsSliver));
     expect(list.onReorderItem, isNotNull);
   });
 
@@ -364,6 +376,7 @@ void main() {
 
     testWidgets('a parallel project groups actions under their headers',
         (tester) async {
+      _tall(tester);
       await seed();
       await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
           env: env);
@@ -379,8 +392,34 @@ void main() {
       expect(find.byType(ReorderableDragStartListener), findsNWidgets(5));
     });
 
+    testWidgets('phases fold upcoming work and let a section run in order', (tester) async {
+      _tall(tester);
+      await seed();
+      await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'), env: env);
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('project-sequence-mode')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Phases'));
+      await _settle(tester);
+      expect(find.text('Phase 1 of 2'), findsOneWidget);
+      expect(find.text('Measure wall'), findsNothing);
+      await tester.ensureVisible(find.byTooltip('Shelves'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Shelves'));
+      await _settle(tester);
+      expect(find.text('Measure wall'), findsOneWidget);
+      await tester.ensureVisible(find.byTooltip('Section options').first);
+      await tester.pumpAndSettle();
+      await openSectionMenu(tester, 0);
+      await tester.tap(find.widgetWithText(CheckedPopupMenuItem<ProjectSectionAction>, 'One at a time'));
+      await _settle(tester);
+      expect((await sections.getForProject('p1')).first.oneAtATime, isTrue);
+      expect(find.text('Queued'), findsNWidgets(3));
+    });
+
     testWidgets('a sequential project marks one Next step per section',
         (tester) async {
+      _tall(tester);
       await seed(sequential: true);
       await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
           env: env);
@@ -397,6 +436,7 @@ void main() {
 
     testWidgets('dragging across a header moves a step into that section',
         (tester) async {
+      _tall(tester);
       await seed(sequential: true);
       await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
           env: env);
@@ -405,7 +445,7 @@ void main() {
       // Rows: Loose end, Paint, Buy paint, Paint walls, Shelves, Measure
       // wall, Mount shelves. Drop "Loose end" between the Shelves steps.
       final list =
-          tester.widget<ReorderableListView>(find.byType(ReorderableListView));
+          tester.widget<ProjectStepsSliver>(find.byType(ProjectStepsSliver));
       list.onReorderItem!(0, 5);
       await _settle(tester);
 
@@ -418,7 +458,7 @@ void main() {
 
       // And back above the first header: no section again.
       final again =
-          tester.widget<ReorderableListView>(find.byType(ReorderableListView));
+          tester.widget<ProjectStepsSliver>(find.byType(ProjectStepsSliver));
       again.onReorderItem!(5, 0);
       await _settle(tester);
       expect(await sectionOf('i0'), isNull);
@@ -427,6 +467,7 @@ void main() {
 
     testWidgets('the header add button adds an action to its section',
         (tester) async {
+      _tall(tester);
       await seed();
       await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
           env: env);
@@ -961,5 +1002,56 @@ void main() {
     expect(future.first, now.subtract(const Duration(days: 1)));
     final none = projectDueDatePickerRange(now, null);
     expect(none.initial, now);
+  });
+}
+
+void _auditFixTests() {
+  late TestEnv env;
+  late ProjectRepository projects;
+
+  setUp(() async {
+    env = await TestEnv.create(now: DateTime(2026, 5, 14, 9));
+    projects = ProjectRepository(env.db);
+  });
+  tearDown(() => env.dispose());
+
+  testWidgets('cancelling Delete closes only the dialog', (tester) async {
+    await projects.upsert(_project());
+    // The screen lives in a nested navigator, as in the desktop shell, so
+    // popping with the screen's context would pop the page, not the dialog.
+    await pumpApp(
+      tester,
+      Navigator(
+        onGenerateRoute: (_) => MaterialPageRoute<void>(
+          builder: (_) => const ProjectDetailScreen(projectId: 'p1'),
+        ),
+      ),
+      env: env,
+    );
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('project-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Launch website'), findsWidgets);
+    expect(await projects.getById('p1'), isNotNull);
+  });
+
+  testWidgets('the due date reads in the app language', (tester) async {
+    final due = DateTime(2026, 6, 1);
+    await projects.upsert(_project().copyWith(dueAt: due));
+    await pumpApp(
+      tester,
+      const ProjectDetailScreen(projectId: 'p1'),
+      env: env,
+      locale: const Locale('de'),
+    );
+    await _settle(tester);
+    expect(find.text(DateFormat.yMMMEd('de').format(due)), findsOneWidget);
   });
 }

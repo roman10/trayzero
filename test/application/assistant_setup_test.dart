@@ -23,6 +23,27 @@ const _awkward = [
 ];
 
 void main() {
+  test('macOS QA setup keeps the everyday server registration intact', () {
+    const qa = '/tmp/Trayzero.app/Contents/Helpers/trayzero-mcp-qa';
+    expect(
+      codexCommand(qa, SetupShell.posix),
+      "codex mcp add trayzero_qa -- '$qa'",
+    );
+    expect(
+      claudeCodeCommand(qa, SetupShell.posix),
+      contains('user trayzero_qa '),
+    );
+    expect(jsonDecode(mcpServersJson(qa))['mcpServers'].keys, ['trayzero_qa']);
+    expect(cursorInstallLink(qa).queryParameters['name'], 'trayzero_qa');
+    final manifest = claudeDesktopManifest(
+      helper: qa,
+      version: '1',
+      platform: TargetPlatform.macOS,
+    );
+    expect(manifest['name'], 'trayzero_qa');
+    expect(manifest['display_name'], 'Trayzero QA');
+  });
+
   group('quoting', () {
     test(
       'a POSIX shell reads each path back as one argument',

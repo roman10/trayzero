@@ -96,7 +96,7 @@ class ItemRowLayout extends InheritedWidget {
 }
 
 /// Row height at 1x text.
-const itemRowHeight = 34.0;
+const itemRowHeight = 30.0;
 
 /// The desktop list row: one line per item, with the title first and
 /// right-aligned columns for the secondary text, time estimate, energy and
@@ -315,7 +315,7 @@ class _ItemRowState extends ConsumerState<ItemRow> {
     final waitingOn = item.waitingOn?.trim() ?? '';
     final (secondaryText, secondaryTone) = switch (widget.secondary) {
       ItemRowSecondary.when when item.dueAt != null => (
-        itemRowWhen(item, now, l10n),
+        itemRowWhen(item, now, l10n, use24h: use24HourOf(context)),
         itemRowDateTone(item, item.dueAt!, now),
       ),
       ItemRowSecondary.waitingOn when waitingOn.isNotEmpty => (
@@ -481,7 +481,8 @@ class _ItemRowState extends ConsumerState<ItemRow> {
                   ...markers,
                 ],
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 13,
+                  height: 1.3,
                   color: scheme.onSurface,
                   fontWeight: highlighted ? FontWeight.w600 : FontWeight.w400,
                 ),
@@ -581,7 +582,9 @@ class _ItemRowState extends ConsumerState<ItemRow> {
                           due,
                           now,
                           l10n,
+                          dateOnly: item.dueIsDate,
                           deadline: item.status == ItemStatus.nextAction,
+                          use24h: use24HourOf(context),
                         ),
                       ),
               ),
@@ -646,7 +649,11 @@ class _ItemRowState extends ConsumerState<ItemRow> {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: itemRowHeight * scale),
           child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(4, 2, 4, 2),
+            // With a second line the row is taller than its minimum: 35px.
+            padding: EdgeInsets.symmetric(
+              horizontal: 4,
+              vertical: detailsBelow && secondaryText.isNotEmpty ? 2 : 1,
+            ),
             child: row,
           ),
         ),
@@ -825,7 +832,14 @@ class _ItemRowState extends ConsumerState<ItemRow> {
       out.add(
         marker(
           Icons.schedule_send_outlined,
-          l10n.startsOnDate(localizedDeferLabel(defer, l10n, now: now)),
+          l10n.startsOnDate(
+            localizedDeferLabel(
+              defer,
+              l10n,
+              now: now,
+              use24h: use24HourOf(context),
+            ),
+          ),
         ),
       );
     }
@@ -942,7 +956,7 @@ class _TitleWithMarkers extends StatelessWidget {
           style: TextStyle(
             fontSize: 11.5,
             height: 1.25,
-            color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
+            color: scheme.onSurfaceVariant,
           ),
         ),
       ],

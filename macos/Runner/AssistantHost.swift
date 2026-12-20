@@ -23,8 +23,8 @@ final class AssistantHost: NSObject {
 
   // Shared with trayzero-mcp (Helpers/trayzero-mcp/main.swift) and the
   // entitlements files.
-  static let groupId = "368WCFCZ65.app.cleartray.assistants"
-  static let teamId = "368WCFCZ65"
+  static let groupId = DesktopIdentity.group(for: Bundle.main.bundleIdentifier ?? "")
+  static let teamId = DesktopIdentity.team
   static let socketName = "mcp.sock"
   static let markerName = "background-launch"
   static let offName = "assistants-off"
@@ -250,7 +250,9 @@ final class AssistantHost: NSObject {
   }
 
   private var helperURL: URL? {
-    let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/trayzero-mcp")
+    let production = Bundle.main.bundleIdentifier == DesktopIdentity.production
+    let helper = production ? "trayzero-mcp" : "trayzero-mcp-qa"
+    let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(helper)")
     return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
   }
 

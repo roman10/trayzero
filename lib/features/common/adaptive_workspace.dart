@@ -4,6 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'window_title_bar.dart';
+
 const _workspaceMinHeight = 480.0;
 const _scrollableKeyboardMinHeight = 320.0;
 
@@ -321,7 +323,10 @@ class AdaptiveWorkspace extends StatelessWidget {
                   sidePane: wide,
                   child: WorkspaceToolbarScope(
                     hostsToolbar: hostsToolbar && !listHostsToolbar,
-                    child: pane(detail),
+                    child: TitleBarPart(
+                      start: wide ? width + 1 : 0,
+                      child: pane(detail),
+                    ),
                   ),
                 ),
               ),

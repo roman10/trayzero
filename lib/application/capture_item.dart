@@ -2,6 +2,7 @@ import '../core/clock.dart';
 import '../core/id_generator.dart';
 import '../data/db/database.dart';
 import '../data/repositories/item_repository.dart';
+import '../domain/calendar_slot.dart';
 import '../domain/entities/entities.dart';
 import 'manage_tags.dart';
 
@@ -23,7 +24,6 @@ final class CaptureItem {
     required Clock clock,
     required IdGenerator ids,
     Future<void> Function(Item item)? reconcileReminders,
-    int dueMinutesOfDay = 540,
     AppDatabase? database,
     ManageTags? tags,
   })  : _database = database,
@@ -31,8 +31,7 @@ final class CaptureItem {
         _items = items,
         _clock = clock,
         _ids = ids,
-        _reconcileReminders = reconcileReminders,
-        _dueMinutesOfDay = dueMinutesOfDay;
+        _reconcileReminders = reconcileReminders;
 
   final AppDatabase? _database;
   final ManageTags? _tags;
@@ -40,10 +39,6 @@ final class CaptureItem {
   final Clock _clock;
   final IdGenerator _ids;
   final Future<void> Function(Item item)? _reconcileReminders;
-
-  /// A parsed due date has no time; it lands at the configured reminder hour
-  /// (the defer "Ready:" hour) so its Due reminder never fires at midnight.
-  final int _dueMinutesOfDay;
 
   Future<Item> call({
     required String title,
@@ -71,15 +66,9 @@ final class CaptureItem {
       contextId: contextId,
       projectId: projectId,
       deferUntil: deferUntil,
-      dueAt: dueAt == null
-          ? null
-          : DateTime(
-              dueAt.year,
-              dueAt.month,
-              dueAt.day,
-              _dueMinutesOfDay ~/ 60,
-              _dueMinutesOfDay % 60,
-            ),
+      // Quick capture parses days, never times.
+      dueAt: dueAt == null ? null : startOfDay(dueAt),
+      dueDateOnly: dueAt == null ? null : true,
       createdAt: capturedAt ?? now,
       updatedAt: now,
       addedBy: addedBy,

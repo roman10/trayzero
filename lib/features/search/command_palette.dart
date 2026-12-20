@@ -185,6 +185,10 @@ Future<void> runPaletteChoice(
       );
     case PaletteCheckForUpdates():
       await runUpdateCheck(context, ref);
+    case PaletteToggleKeyHints():
+      await ref
+          .read(showKeyHintsProvider.notifier)
+          .set(!ref.read(showKeyHintsProvider));
     case PaletteNewProject():
       if (!await readyToLeavePage() || !context.mounted) return;
       final project = await showNewProjectSheet(context, ref);
@@ -319,6 +323,7 @@ class _CommandPaletteState extends ConsumerState<_CommandPalette> {
         canCheckForUpdates: ref.watch(
           updateControllerProvider.select((s) => s.mode != UpdateMode.none),
         ),
+        keyHintsShown: ref.watch(showKeyHintsProvider),
       ),
       _query,
     );
@@ -674,7 +679,7 @@ class _PaletteRow extends StatelessWidget {
                           entry.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13.5),
+                          style: const TextStyle(fontSize: 13),
                         ),
                       ),
                       if (trailing != null) ...[

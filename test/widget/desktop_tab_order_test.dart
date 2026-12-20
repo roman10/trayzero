@@ -103,8 +103,9 @@ void main() {
     variant: const TargetPlatformVariant({TargetPlatform.macOS}),
   );
 
-  // The window's Tab order: the sidebar, the bar, the list, then the inspector
-  // (reading order, the bar before what it heads), and Shift+Tab the reverse.
+  // The window's Tab order: the sidebar, its edge, the bar, the list, then the
+  // inspector (reading order, the bar before what it heads), and Shift+Tab the
+  // reverse.
   // It comes from how the window is built, not from `FocusTraversalOrder`: a
   // page is a focus scope of its own whose edge hands Tab to the shell's scope
   // (the sidebar), so the page's panes are walked in a lap, then the sidebar.
@@ -114,6 +115,7 @@ void main() {
     if (context.findAncestorWidgetOfExactType<DesktopSidebar>() != null) {
       return 'sidebar';
     }
+    if (node?.debugLabel == 'Sidebar divider') return 'divider';
     // The inspector's own bar (its close button) is part of the inspector.
     final side = context
         .findAncestorWidgetOfExactType<WorkspaceDetailScope>()
@@ -198,25 +200,24 @@ void main() {
 
   for (final inspector in [false, true]) {
     final where = inspector ? 'with an inspector open' : 'on a list alone';
-    testWidgets(
-      'Tab goes sidebar, bar, list${inspector ? ', inspector' : ''} $where; '
-      'Shift+Tab is the reverse',
-      (tester) async {
-        await bootTabs(tester, inspector: inspector);
-        final forward = [
-          'sidebar',
-          'bar',
-          'list',
-          if (inspector) 'inspector',
-          'sidebar',
-        ];
-        expect(await lap(tester, shift: false), forward);
-        expect(await lap(tester, shift: true), forward.reversed.toList());
-        // And the lap comes round: Tab on from the sidebar is the bar again.
-        expect(await lap(tester, shift: false), forward);
-      },
-      variant: const TargetPlatformVariant({TargetPlatform.macOS}),
-    );
+    testWidgets('Tab goes sidebar, its edge, bar, list'
+        '${inspector ? ', inspector' : ''} $where; Shift+Tab is the reverse', (
+      tester,
+    ) async {
+      await bootTabs(tester, inspector: inspector);
+      final forward = [
+        'sidebar',
+        'divider',
+        'bar',
+        'list',
+        if (inspector) 'inspector',
+        'sidebar',
+      ];
+      expect(await lap(tester, shift: false), forward);
+      expect(await lap(tester, shift: true), forward.reversed.toList());
+      // And the lap comes round.
+      expect(await lap(tester, shift: false), forward);
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
   }
 
   testWidgets(
@@ -227,6 +228,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(await lap(tester, shift: false), [
         'sidebar',
+        'divider',
         'bar',
         'list',
         'sidebar',
@@ -254,59 +256,50 @@ void main() {
   };
   for (final MapEntry(key: name, value: (route, status, today))
       in scrolledLists.entries) {
-    testWidgets(
-      'in a scrolled $name list, Shift+Tab from a row leaves the list, '
-      'then goes to the bar and the sidebar',
-      (tester) async {
-        await bootTabs(
-          tester,
-          inspector: false,
-          count: 40,
-          route: route,
-          status: status,
-          today: today,
-        );
-        await tester.drag(find.text('Task 3').first, const Offset(0, -600));
-        await tester.pumpAndSettle();
+    testWidgets('in a scrolled $name list, Shift+Tab from a row leaves the list, '
+        'then goes to the bar and the sidebar', (tester) async {
+      await bootTabs(
+        tester,
+        inspector: false,
+        count: 40,
+        route: route,
+        status: status,
+        today: today,
+      );
+      await tester.drag(find.text('Task 3').first, const Offset(0, -600));
+      await tester.pumpAndSettle();
 
-        // Forward: the sidebar, the bar, the list's controls, its rows.
-        for (var i = 0; i < 80; i++) {
-          if (stop(FocusManager.instance.primaryFocus) == 'sidebar') break;
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.pump();
-        }
-        final forward = <String>['sidebar'];
-        for (var i = 0; i < 60 && forward.last != 'rows'; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.pump();
-          final at = stop(FocusManager.instance.primaryFocus);
-          if (forward.last != at) forward.add(at);
-        }
-        expect(forward, [
-          'sidebar',
-          'bar',
-          'controls',
-          'rows',
-        ]);
-        // A few rows on, into the visible part of the list.
-        for (var i = 0; i < 5; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.pump();
-        }
-        expect(stop(FocusManager.instance.primaryFocus), 'rows');
+      // Forward: the sidebar, its edge, the bar, the list's controls, its rows.
+      for (var i = 0; i < 80; i++) {
+        if (stop(FocusManager.instance.primaryFocus) == 'sidebar') break;
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      final forward = <String>['sidebar'];
+      for (var i = 0; i < 60 && forward.last != 'rows'; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final at = stop(FocusManager.instance.primaryFocus);
+        if (forward.last != at) forward.add(at);
+      }
+      expect(forward, ['sidebar', 'divider', 'bar', 'controls', 'rows']);
+      // A few rows on, into the visible part of the list.
+      for (var i = 0; i < 5; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(stop(FocusManager.instance.primaryFocus), 'rows');
 
-        final back = <String>['rows'];
-        for (var i = 0; i < 80 && back.last != 'sidebar'; i++) {
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-          await tester.pump();
-          final at = stop(FocusManager.instance.primaryFocus);
-          if (back.last != at) back.add(at);
-        }
-        expect(back, ['rows', 'controls', 'bar', 'sidebar']);
-      },
-      variant: const TargetPlatformVariant({TargetPlatform.macOS}),
-    );
+      final back = <String>['rows'];
+      for (var i = 0; i < 80 && back.last != 'sidebar'; i++) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        final at = stop(FocusManager.instance.primaryFocus);
+        if (back.last != at) back.add(at);
+      }
+      expect(back, ['rows', 'controls', 'bar', 'divider', 'sidebar']);
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
   }
 }

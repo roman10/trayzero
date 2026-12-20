@@ -69,6 +69,17 @@ Pages that need more adapt inside the content area: a list and its inspector
 show the editor alone, Clarify and the Weekly Review their step-by-step
 pages.
 
+**A sidebar the user can resize** (added 20 December 2026,
+`resizable_sidebar.dart`). The sidebar's edge can be dragged, so long project
+names need not be cut off. It goes from 200 to 400px at the text scale, and
+always leaves the page its 560px. The width rule above still uses 232, the
+default, whatever the user chose: dragging never swaps the sidebar for the
+rail, and the window does so at the same size as before. A narrower window
+takes the extra width first and gives it back when it grows; only the user
+changes the saved width. It is kept on each computer and does not sync.
+`ShellPanes` holds the width below the page and the sidebar, so a drag lays
+them out again without building them.
+
 **Feedback.** On desktop every page shares the shell's `ScaffoldMessenger`,
 so an Undo offered by a page outlives the page closing.
 

@@ -125,7 +125,7 @@ class TodayWidgetProvider : HomeWidgetProvider() {
             val midnight = local.toLocalDate().plusDays(1).atStartOfDay(local.zone).toInstant().toEpochMilli()
             if (snapshot.optString("day") != today) {
                 val candidate = try {
-                    TodayWidgetPage.nextPlanCandidate(context, data, midnight)
+                    TodayWidgetPage.nextPlanCandidate(context, data, midnight, today)
                 } catch (error: android.database.sqlite.SQLiteException) {
                     Log.w("TrayzeroWidget", "Could not read morning plan candidates", error)
                     null
@@ -396,7 +396,8 @@ class TodayWidgetProvider : HomeWidgetProvider() {
 
 /**
  * Not exported: only this app's widget PendingIntents can complete Items.
- * Queues the tap for the app, re-renders optimistically, and pokes a live app.
+ * Queues the tap for the app, re-renders optimistically, and pokes a live app,
+ * or settles the Item's reminders when the app is not running.
  */
 class TodayWidgetActionReceiver : BroadcastReceiver() {
     companion object {
@@ -432,11 +433,14 @@ class TodayWidgetActionReceiver : BroadcastReceiver() {
                     } else window
                     TodayWidgetActions.complete(prefs, snapshot.rows[position], position,
                         TodayWidgetProvider.localDay(now), now, undoWindow)
+                    WidgetTapReminders.completed(this, context, id, now)
                 }
                 ACTION_UNDO -> {
                     val id = intent.data?.getQueryParameter("id") ?: return
                     val token = intent.data?.getQueryParameter("token") ?: return
-                    TodayWidgetActions.undo(prefs, id, token, now)
+                    if (TodayWidgetActions.undo(prefs, id, token, now)) {
+                        WidgetTapReminders.undone(this, context, id, now)
+                    }
                 }
                 else -> return
             }

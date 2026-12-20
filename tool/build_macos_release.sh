@@ -7,8 +7,8 @@
 #                                            then zip for Sparkle and sign it
 #
 # The Xcode project itself stays ad-hoc signed, so anyone can build it. AI
-# assistants (ADR 0023) need the team's signature and only work in builds made
-# here; an ad-hoc build shows them as unavailable.
+# assistants (ADR 0023) need the team's signature. For local testing with
+# assistants use tool/build_macos_qa.sh and its separate container.
 #
 # Do not open a build made here over data an ad-hoc build created: macOS ties
 # the app's container to its signature, and the launch hangs. Back up first.
@@ -60,6 +60,7 @@ flutter build macos --release --config-only ${defines[@]+"${defines[@]}"}
 build() {
   xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner \
     -configuration Release -derivedDataPath "$out" \
+    TRAYZERO_BUNDLE_ID=app.cleartray.mac TRAYZERO_MCP_GROUP="$team.app.cleartray.assistants" \
     CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM="$team" \
     CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="" \
     OTHER_CODE_SIGN_FLAGS="--timestamp" \
@@ -121,7 +122,7 @@ done
 with_timestamp_retry codesign --force --sign "$identity" --options runtime \
   --timestamp --preserve-metadata=identifier,entitlements,requirements,flags "$app"
 
-codesign --verify --deep --strict "$app"
+tool/check_macos_identity.sh "$app" production
 for binary in "$app" "$app/Contents/Helpers/trayzero-mcp" "${sparkle_code[@]}"; do
   info="$(codesign -dvv "$binary" 2>&1)"
   if ! grep -q "^TeamIdentifier=$team$" <<<"$info" || ! grep -q "flags=.*runtime" <<<"$info"; then

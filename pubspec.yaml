@@ -2,7 +2,7 @@
 name: cleartray
 description: "Trayzero — a GTD-method productivity app: capture, clarify, organize, reflect, engage."
 publish_to: 'none'
-version: 1.0.12+79
+version: 1.0.13+80
 
 environment:
   sdk: ^3.12.0
@@ -108,6 +108,10 @@ dependencies:
   synchronized: ^3.4.0+1 # serializes local Wi-Fi pairing and revocation
   # AI assistant connector (ADR 0023): the MCP server inside the desktop app.
   dart_mcp: ^0.5.2
+  # The trayzero command (ADR 0028), a client of that server.
+  args: ^2.7.0
+  json_rpc_2: ^4.1.0
+  stream_channel: ^2.1.4
 
 dependency_overrides:
   # Local sampling fix; see third_party/image_picker_android/PATCH.md.

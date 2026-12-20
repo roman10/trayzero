@@ -3,6 +3,8 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/widgets.dart';
 
+import '../core/desktop_window.dart';
+
 /// The app's binding: runs [beforeExit] once a desktop quit is certain.
 ///
 /// An exit listener cannot do this. Every listener is asked, and a later one
@@ -19,6 +21,11 @@ class TrayzeroBinding extends WidgetsFlutterBinding {
   /// A quit never waits longer than this for [beforeExit].
   static const exitTimeout = Duration(seconds: 3);
 
+  /// Tells the Mac app how a quit was answered, once [beforeExit] is done:
+  /// until then it ignores further quits (`AppDelegate.swift`).
+  Future<void> Function(bool quits) reportAnswer = (quits) =>
+      invokeDesktopWindow(quits ? 'quitAccepted' : 'quitCancelled');
+
   @override
   Future<AppExitResponse> handleRequestAppExit() async {
     final response = await super.handleRequestAppExit();
@@ -28,6 +35,11 @@ class TrayzeroBinding extends WidgetsFlutterBinding {
       } catch (error) {
         debugPrint('[exit] cleanup FAILED: $error');
       }
+    }
+    try {
+      await reportAnswer(response == AppExitResponse.exit);
+    } catch (error) {
+      debugPrint('[exit] answer not reported: $error');
     }
     return response;
   }

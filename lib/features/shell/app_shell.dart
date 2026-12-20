@@ -9,6 +9,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../application/providers.dart';
 import '../../app/router.dart';
+import '../../app/theme.dart';
+import '../../core/desktop_window.dart';
 import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../assistant/assistant_notices.dart';
@@ -16,12 +18,14 @@ import '../assistant/assistant_review_panel.dart';
 import '../common/adaptive_workspace.dart';
 import '../common/desktop_capture_scope.dart';
 import '../common/update_notice.dart';
+import '../common/window_title_bar.dart';
 import '../engage/engage_controller.dart';
 import '../engage/today_controller.dart';
 import '../review/open_weekly_review.dart';
 import '../settings/settings_controller.dart';
 import 'desktop_sidebar.dart';
 import 'desktop_toolbar.dart';
+import 'resizable_sidebar.dart';
 import 'shell_destinations.dart';
 
 /// The localized label of a shell tab.
@@ -69,7 +73,9 @@ const _desktopPageWidth = 560.0;
 ///
 /// * the sidebar when the window has room for it beside a 560px page
 ///   (232 + 560 at 1x text, and at least 480 tall), where the page's one
-///   bar (see `shellAppBar`) holds an always-visible capture field;
+///   bar (see `shellAppBar`) holds an always-visible capture field. The
+///   user can make it wider or narrower (see [ShellPanes]), which never
+///   changes when the window shows it;
 /// * else the labelled rail beside a 560px page (184 + 560);
 /// * else the compact rail, in a window at least 468 by 360;
 /// * else no navigation: a section's page gets the bottom bar, a page over
@@ -112,6 +118,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// would in the capture sheet. Desktop only.
   AppLifecycleListener? _exitGuard;
 
+  /// The discard question is open, so another quit only brings it forward.
+  static bool _confirmingExit = false;
+
   /// Whether the last layout showed the sidebar, and so the capture field.
   bool _sidebarShown = false;
 
@@ -148,7 +157,22 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (!mounted || _desktopShells.last != this || draft.text.trim().isEmpty) {
       return AppExitResponse.exit;
     }
-    final discard = await showDialog<bool>(
+    // The window may be hidden (menu-bar icon): the question must be seen.
+    unawaited(raiseMainWindow());
+    if (_confirmingExit || !mounted) return AppExitResponse.cancel;
+    _confirmingExit = true;
+    final bool? discard;
+    try {
+      discard = await _askDiscard();
+    } finally {
+      _confirmingExit = false;
+    }
+    if (discard != true && mounted) _focusCapture();
+    return discard == true ? AppExitResponse.exit : AppExitResponse.cancel;
+  }
+
+  Future<bool?> _askDiscard() {
+    return showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         final l = AppLocalizations.of(dialogContext);
@@ -171,8 +195,6 @@ class _AppShellState extends ConsumerState<AppShell> {
         );
       },
     );
-    if (discard != true && mounted) _focusCapture();
-    return discard == true ? AppExitResponse.exit : AppExitResponse.cancel;
   }
 
   /// Opens a place the sidebar, rail or bottom bar offers. Compared with
@@ -284,11 +306,15 @@ class _AppShellState extends ConsumerState<AppShell> {
                   railWidth: baseRailWidth,
                   detailWidth: detailWidth,
                 ));
-        final inset = sidebar
-            ? desktopSidebarWidth * scale
-            : rail
-            ? railWidth
-            : 0.0;
+        final railInset = rail ? railWidth : 0.0;
+        // What is left beside the page, by the same sum as the check above.
+        final maxSidebarWidth =
+            ((constraints.maxWidth -
+                            MediaQuery.paddingOf(context).horizontal -
+                            1) /
+                        scale -
+                    _desktopPageWidth)
+                .clamp(desktopSidebarWidth, desktopSidebarMaxWidth);
         final keyboard = MediaQuery.viewInsetsOf(context).bottom;
         // Each page draws its own bar (see `shellAppBar`), with the capture
         // field while the sidebar shows. The scope stays while the window is
@@ -315,48 +341,58 @@ class _AppShellState extends ConsumerState<AppShell> {
           // The bottom tab bar normally reserves this inset for the page.
           // A rail leaves the page beside it exposed to system navigation.
           bottom:
-              rail && !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Padding(
-                padding: EdgeInsetsDirectional.only(start: inset),
-                // Pages are nested under the navigation Scaffold below. Scope
-                // their floating feedback to the page's own FAB; on desktop
-                // every page shares this messenger, so an Undo outlives the
-                // page that offered it. A phone or tablet workspace over a
-                // section has no outer Scaffold and shares the root
-                // messenger with its route-level save/error callbacks.
-                child: detailBodyWidth == null
-                    ? ScaffoldMessenger(
-                        // Changes an assistant wants to make show beside any
-                        // page, and their Undo in the page (ADR 0023 §5).
-                        // The update notice shows over any page, too.
-                        child: desktop
-                            ? UpdateNoticeHost(
-                                child: AssistantNotices(
-                                  child: AssistantReviewPane(child: page),
-                                ),
-                              )
-                            : page,
-                      )
-                    : page,
-              ),
-              // Paint after the nested Navigator so its route semantics
-              // cannot hide the shell destinations from accessibility.
-              PositionedDirectional(
-                start: 0,
-                top: 0,
-                bottom: rail ? math.min(keyboard, constraints.maxHeight) : 0,
-                width: railWidth,
-                child: Offstage(
-                  offstage: !rail,
-                  child: ExcludeFocus(
-                    excluding: !rail,
+              rail &&
+              !kIsWeb &&
+              defaultTargetPlatform == TargetPlatform.android,
+          child: ShellPanes(
+            scale: scale,
+            railInset: railInset,
+            maxSidebarWidth: maxSidebarWidth,
+            // Pages are nested under the navigation Scaffold below. Scope
+            // their floating feedback to the page's own FAB; on desktop
+            // every page shares this messenger, so an Undo outlives the
+            // page that offered it. A phone or tablet workspace over a
+            // section has no outer Scaffold and shares the root
+            // messenger with its route-level save/error callbacks.
+            page: detailBodyWidth == null
+                ? ScaffoldMessenger(
+                    // Changes an assistant wants to make show beside any
+                    // page, and their Undo in the page (ADR 0023 §5).
+                    // The update notice shows over any page, too.
+                    child: desktop
+                        ? TitleBarPart(
+                            // Even the narrowest sidebar is wider
+                            // than the traffic lights.
+                            start: sidebar
+                                ? desktopSidebarMinWidth * scale
+                                : railInset,
+                            dialogs: shellTitleBarDialogs,
+                            child: UpdateNoticeHost(
+                              child: AssistantNotices(
+                                child: AssistantReviewPane(child: page),
+                              ),
+                            ),
+                          )
+                        : page,
+                  )
+                : page,
+            // Painted after the nested Navigator so its route semantics
+            // cannot hide the shell destinations from accessibility.
+            rail: PositionedDirectional(
+              start: 0,
+              top: 0,
+              bottom: rail ? math.min(keyboard, constraints.maxHeight) : 0,
+              width: railWidth,
+              child: Offstage(
+                offstage: !rail,
+                child: ExcludeFocus(
+                  excluding: !rail,
+                  child: TitleBarNavigation(
+                    color: DesktopColors.of(context).sidebar,
                     child: SafeArea(
                       child: NavigationRail(
                         backgroundColor: desktop
-                            ? Theme.of(context).colorScheme.surfaceContainerLow
+                            ? DesktopColors.of(context).sidebar
                             : null,
                         minWidth: railDestinationWidth * scale,
                         minExtendedWidth: desktop ? sidebarWidth * scale : null,
@@ -413,18 +449,15 @@ class _AppShellState extends ConsumerState<AppShell> {
                   ),
                 ),
               ),
-              if (sidebar)
-                PositionedDirectional(
-                  start: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: inset,
-                  child: DesktopSidebar(
-                    selection: selection,
-                    onNavigate: _navigate,
-                  ),
-                ),
-            ],
+            ),
+            sidebar: sidebar
+                ? TitleBarNavigation(
+                    child: DesktopSidebar(
+                      selection: selection,
+                      onNavigate: _navigate,
+                    ),
+                  )
+                : null,
           ),
         );
         final Widget shell;

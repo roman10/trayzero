@@ -30,13 +30,31 @@ import 'sync_setup.dart';
 
 /// Device sync settings (ADR 0020 §10): set up or join, then status,
 /// devices, requests to join, the key, and leaving.
-class SyncScreen extends ConsumerWidget {
+class SyncScreen extends ConsumerStatefulWidget {
   const SyncScreen({super.key, this.invitation});
 
   final LanPairingCode? invitation;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SyncScreen> createState() => _SyncScreenState();
+}
+
+class _SyncScreenState extends ConsumerState<SyncScreen> {
+  /// The pairing link this screen was opened with, until setup takes it. Setup
+  /// is built again after leaving a space, when the link is long used.
+  late LanPairingCode? _invitation = widget.invitation;
+
+  @override
+  void didUpdateWidget(SyncScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A newer link opened over this screen.
+    if (!identical(widget.invitation, oldWidget.invitation)) {
+      _invitation = widget.invitation;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final status = ref.watch(syncControllerProvider);
     return Scaffold(
@@ -46,7 +64,7 @@ class SyncScreen extends ConsumerWidget {
             ? const Center(child: CircularProgressIndicator())
             : status.membership == null
             ? SyncSetup(
-                invitation: invitation,
+                invitation: _takeInvitation(),
                 showPairingCode: (lan, code) async {
                   if (!context.mounted ||
                       ModalRoute.of(context)?.isCurrent == false) {
@@ -69,10 +87,19 @@ class SyncScreen extends ConsumerWidget {
       ),
     );
   }
+
+  LanPairingCode? _takeInvitation() {
+    final invitation = _invitation;
+    _invitation = null;
+    return invitation;
+  }
 }
 
-String _when(AppLocalizations l10n, DateTime time) =>
-    DateFormat.yMMMd(l10n.dateLocaleName).add_jm().format(time.toLocal());
+String _when(BuildContext context, AppLocalizations l10n, DateTime time) =>
+    dayWithTime(
+      DateFormat.yMMMd(l10n.dateLocaleName),
+      use24h: use24HourOf(context),
+    ).format(time.toLocal());
 
 class _SyncOverview extends ConsumerStatefulWidget {
   const _SyncOverview({super.key, required this.status});
@@ -93,6 +120,34 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
   int _peerRevision = 0;
   Future<bool>? _bluetoothHosting;
   String? _error;
+
+  /// Why something the person just tried failed, shown on the card in place
+  /// of the last sync's outcome.
+  SyncIssue? _failure;
+
+  /// The last sync as the card shows it.
+  SyncStatus get _status {
+    final failure = _failure;
+    final status = widget.status;
+    // Looking for the host again by itself doesn't settle the failure yet.
+    final settling = status.running && (!status.looking || status.requested);
+    return failure == null || settling
+        ? status
+        : status.copyWith(running: false, issue: () => failure);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SyncOverview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final now = widget.status;
+    if (identical(now, oldWidget.status)) return;
+    // A newer sync tells more than an older failure. But only a scan can say
+    // these two, so just a sync that worked takes them away.
+    final fromScan =
+        _failure == SyncIssue.lanWrongCode ||
+        _failure == SyncIssue.lanAccessRevoked;
+    if (!fromScan || !now.running && now.issue == null) _failure = null;
+  }
 
   @override
   void initState() {
@@ -138,15 +193,19 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
   Future<void> _run(
     Future<void> Function() action, {
     String? failureMessage,
+    bool failOnCard = false,
   }) async {
     setState(() {
       _busy = true;
       _error = null;
+      _failure = null;
     });
     try {
       await action();
     } on Object catch (error) {
-      if (mounted) {
+      if (mounted && (failOnCard || error is LanWifiProblem)) {
+        setState(() => _failure = issueOf(error));
+      } else if (mounted) {
         final l10n = AppLocalizations.of(context);
         setState(() {
           _error = switch (error) {
@@ -203,10 +262,8 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
       final state = await lan.bluetoothState(request: true);
       if (state == LanBluetoothState.permission) {
         await settings.openAppSettings();
-      } else if (state == LanBluetoothState.ready) {
+      } else {
         await controller.syncNow();
-      } else if (state == LanBluetoothState.off && mounted) {
-        setState(() => _error = l10n.syncBluetoothOffHelp);
       }
     }, failureMessage: l10n.syncBluetoothPermissionHelp);
   }
@@ -238,28 +295,105 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
     );
   }
 
-  Future<void> _retryLocalNetwork() {
+  /// Asks for local network access. The sync after it starts by itself when
+  /// allowed, and otherwise reports what is left to do.
+  Future<void> _allowAccess() {
     final lan = ref.read(lanSyncProvider);
     final controller = ref.read(syncControllerProvider.notifier);
-    final settings = ref.read(systemSettingsProvider);
     return _run(() async {
-      try {
-        await lan.requestLocalNetwork();
-      } on LanHostUnavailable {
-        await settings.openAppSettings();
-        return;
-      }
+      await lan.requestLocalNetwork();
       await controller.syncNow();
     });
   }
 
+  /// The way out of a nearby sync [issue]: the one main button, then what
+  /// else may help. Null for issues that have the general card actions.
+  ({_RepairAction main, List<_RepairAction> others})? _lanRepair(
+    AppLocalizations l10n,
+    SyncIssue? issue,
+    LanSyncScanner? scanner,
+  ) {
+    final controller = ref.read(syncControllerProvider.notifier);
+    final lan = ref.read(lanSyncProvider);
+    final android = defaultTargetPlatform == TargetPlatform.android;
+    final isClient = widget.status.membership!.location is LanClientLocation;
+    final tryAgain = (
+      label: l10n.syncLanTryAgain,
+      onPressed: () => _run(controller.syncNow),
+    );
+    final reconnect = scanner == null || !isClient
+        ? null
+        : (label: l10n.syncLanReconnect, onPressed: () => _reconnect(scanner));
+    return switch (issue) {
+      SyncIssue.lanPermission => (
+        main: (label: l10n.syncLanAllowAccess, onPressed: _allowAccess),
+        others: const [],
+      ),
+      SyncIssue.lanPermissionBlocked => (
+        main: (
+          label: l10n.syncLanOpenSettings,
+          onPressed: () =>
+              _run(ref.read(systemSettingsProvider).openAppSettings),
+        ),
+        others: const [],
+      ),
+      // iOS has no way to open its Wi-Fi settings.
+      SyncIssue.lanNoWifi => (
+        main: android
+            ? (
+                label: l10n.syncLanOpenWifiSettings,
+                onPressed: () => _run(lan.openWifiSettings),
+              )
+            : tryAgain,
+        others: const [],
+      ),
+      SyncIssue.lanUnavailable when isClient => (
+        main: tryAgain,
+        others: [?reconnect],
+      ),
+      SyncIssue.lanBluetoothPermission when isClient => (
+        main: tryAgain,
+        others: [
+          (label: l10n.syncLanAllowAccess, onPressed: _allowBluetooth),
+          ?reconnect,
+        ],
+      ),
+      SyncIssue.lanBluetoothOff when isClient => (
+        main: tryAgain,
+        others: [
+          if (android)
+            (
+              label: l10n.syncLanOpenBluetoothSettings,
+              onPressed: () => _run(lan.openBluetoothSettings),
+            ),
+          ?reconnect,
+        ],
+      ),
+      SyncIssue.lanIdentityMismatch when isClient => (
+        main: reconnect ?? tryAgain,
+        others: [if (reconnect != null) tryAgain],
+      ),
+      SyncIssue.lanWrongCode when scanner != null => (
+        main: (
+          label: l10n.syncLanScanSameAgain,
+          onPressed: () => _reconnect(scanner),
+        ),
+        others: const [],
+      ),
+      SyncIssue.lanAccessRevoked => (
+        main: (label: l10n.syncLanPairAgain, onPressed: _leave),
+        others: const [],
+      ),
+      _ => null,
+    };
+  }
+
   Future<void> _reconnect(LanSyncScanner scan) {
-    final l10n = AppLocalizations.of(context);
-    return _run(() async {
+    return _run(failOnCard: true, () async {
       final code = await scan(context);
       if (code == null || !mounted) return;
       await ref.read(lanSyncProvider).reconnect(code);
-    }, failureMessage: l10n.syncLanNearbyReconnectFailed);
+    });
   }
 
   Future<void> _removePeer(LanSyncPeer peer) async {
@@ -315,7 +449,7 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
 
   Future<void> _leave() async {
     final l10n = AppLocalizations.of(context);
-    final revoked = widget.status.issue == SyncIssue.lanAccessRevoked;
+    final revoked = _status.issue == SyncIssue.lanAccessRevoked;
     final confirmed = await showDialog<bool>(
       context: context,
       useRootNavigator: !isDesktop,
@@ -350,7 +484,7 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final status = widget.status;
+    final status = _status;
     final membership = status.membership!;
     final controller = ref.read(syncControllerProvider.notifier);
     final issue = status.issue;
@@ -361,13 +495,7 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
     final scanner = location is LanClientLocation
         ? ref.watch(lanSyncScannerProvider)
         : null;
-    final repairWifi =
-        isClient &&
-        (issue == SyncIssue.lanUnavailable ||
-            issue == SyncIssue.lanBluetoothOff ||
-            issue == SyncIssue.lanBluetoothPermission ||
-            issue == SyncIssue.lanIdentityMismatch);
-    final canAct = !status.running && !_busy;
+    final repair = isWiFi ? _lanRepair(l10n, issue, scanner) : null;
     final canCheckForUpdates = ref.watch(
       updateControllerProvider.select((s) => s.mode != UpdateMode.none),
     );
@@ -383,33 +511,16 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
         children: [
           _StatusCard(
             status: status,
-            action: repairWifi
-                ? Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (scanner != null)
-                        FilledButton.icon(
-                          onPressed: canAct ? () => _reconnect(scanner) : null,
-                          icon: const Icon(Icons.qr_code_scanner),
-                          label: Text(l10n.syncLanReconnect),
-                        ),
-                      OutlinedButton.icon(
-                        onPressed: !canAct
-                            ? null
-                            : defaultTargetPlatform == TargetPlatform.android
-                            ? _retryLocalNetwork
-                            : controller.syncNow,
-                        icon: const Icon(Icons.sync),
-                        label: Text(l10n.syncLanRetryWifi),
-                      ),
-                      if (issue == SyncIssue.lanBluetoothPermission)
-                        TextButton(
-                          onPressed: canAct ? _allowBluetooth : null,
-                          child: Text(l10n.syncBluetoothAllow),
-                        ),
-                    ],
-                  )
+            action: repair != null
+                // While a sync runs, its outcome decides what can help.
+                ? status.running && !status.looking
+                      ? null
+                      : _RepairActions(
+                          main: repair.main,
+                          others: repair.others,
+                          enabled:
+                              !_busy && !(status.looking && status.requested),
+                        )
                 // Another device writes a newer format: offer the update.
                 : issue == SyncIssue.newerFormat && canCheckForUpdates
                 ? FilledButton.icon(
@@ -422,22 +533,9 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
                 ? FilledButton.icon(
                     onPressed: status.running || _busy
                         ? null
-                        : issue == SyncIssue.lanAccessRevoked
-                        ? _leave
-                        : issue == SyncIssue.lanBluetoothPermission
-                        ? _allowBluetooth
-                        : issue == SyncIssue.lanUnavailable &&
-                              defaultTargetPlatform == TargetPlatform.android
-                        ? _retryLocalNetwork
                         : controller.syncNow,
                     icon: const Icon(Icons.sync),
-                    label: Text(switch (issue) {
-                      SyncIssue.lanAccessRevoked => l10n.syncLanPairAgain,
-                      SyncIssue.lanBluetoothPermission =>
-                        l10n.syncBluetoothAllow,
-                      null => l10n.syncNow,
-                      _ => l10n.retry,
-                    }),
+                    label: Text(issue == null ? l10n.syncNow : l10n.retry),
                   )
                 : null,
           ),
@@ -512,7 +610,7 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
                           subtitle: device.isThisDevice
                               ? l10n.syncThisDevice
                               : l10n.syncLastSeen(
-                                  _when(l10n, device.record.lastSeen),
+                                  _when(context, l10n, device.record.lastSeen),
                                 ),
                           chevron: false,
                         ),
@@ -640,6 +738,38 @@ IconData _platformIcon(String platform) => switch (platform) {
   _ => Icons.smartphone_outlined,
 };
 
+typedef _RepairAction = ({String label, VoidCallback onPressed});
+
+class _RepairActions extends StatelessWidget {
+  const _RepairActions({
+    required this.main,
+    required this.others,
+    required this.enabled,
+  });
+
+  final _RepairAction main;
+  final List<_RepairAction> others;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      FilledButton(
+        onPressed: enabled ? main.onPressed : null,
+        child: Text(main.label, textAlign: TextAlign.center),
+      ),
+      for (final other in others) ...[
+        const SizedBox(height: 4),
+        TextButton(
+          onPressed: enabled ? other.onPressed : null,
+          child: Text(other.label, textAlign: TextAlign.center),
+        ),
+      ],
+    ],
+  );
+}
+
 class _StatusCard extends StatelessWidget {
   const _StatusCard({required this.status, this.action});
   final SyncStatus status;
@@ -649,6 +779,9 @@ class _StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    // While it looks for the host, what the last sync said still stands.
+    final looking = status.looking;
+    final running = status.running && !looking;
     final issue = status.issue;
     final lastSuccess = status.lastSuccess;
     final location = status.membership?.location;
@@ -662,18 +795,27 @@ class _StatusCard extends StatelessWidget {
         ? location.hostName ??
               (phoneHost ? l10n.syncLanOtherPhone : l10n.syncDeviceNameMac)
         : null;
-    final waiting =
-        hostName != null &&
-        (issue == SyncIssue.lanUnavailable ||
-            issue == SyncIssue.lanBluetoothPermission ||
-            issue == SyncIssue.lanBluetoothOff);
+    // What only this device or a moment can put right is no error.
+    final waiting = switch (issue) {
+      SyncIssue.lanPermission ||
+      SyncIssue.lanPermissionBlocked ||
+      SyncIssue.lanNoWifi => true,
+      SyncIssue.lanUnavailable ||
+      SyncIssue.lanBluetoothPermission ||
+      SyncIssue.lanBluetoothOff ||
+      SyncIssue.lanWrongCode => hostName != null,
+      _ => false,
+    };
     final hasError = issue != null && !waiting;
-    final headline = status.running
+    final lanIssue = hostName != null || isHost
+        ? _lanIssueText(context, l10n, issue, hostName)
+        : null;
+    final headline = looking && hostName != null
+        ? l10n.syncLanLookingFor(hostName)
+        : running
         ? (status.usingBluetooth ? l10n.syncBluetoothRunning : l10n.syncSyncing)
-        : waiting
-        ? l10n.syncLanWaitingForMac(hostName)
-        : issue == SyncIssue.lanAccessRevoked
-        ? l10n.syncLanNearbyDisconnected
+        : lanIssue != null
+        ? lanIssue.title
         : isHost && issue == null
         ? l10n.syncLanReady
         : issue != null && (isHost || hostName != null)
@@ -683,10 +825,18 @@ class _StatusCard extends StatelessWidget {
               ? l10n.syncBluetoothSynced
               : l10n.syncLanSyncedWith(hostName))
         : lastSuccess != null
-        ? l10n.syncLastSynced(_when(l10n, lastSuccess))
+        ? l10n.syncLastSynced(_when(context, l10n, lastSuccess))
         : l10n.syncNotYet;
+    // An attempt every few seconds must not be read out each time, nor its
+    // failure, so for a screen reader the headline doesn't change.
+    final announced = looking && !status.requested && lanIssue != null
+        ? lanIssue.title
+        : headline;
     final issueText = switch (issue) {
       null => null,
+      // The running sync is about to say whether it still holds.
+      _ when running && (hostName != null || isHost) => null,
+      _ when lanIssue != null => lanIssue.body,
       SyncIssue.locationUnavailable => l10n.syncIssueLocation,
       SyncIssue.missingKey => l10n.syncIssueMissingKey,
       SyncIssue.differentSpace => l10n.syncIssueDifferentSpace,
@@ -694,22 +844,13 @@ class _StatusCard extends StatelessWidget {
       SyncIssue.damagedFile => l10n.syncIssueDamaged,
       SyncIssue.lanUnavailable =>
         phoneHost
-            ? isHost
-                  ? l10n.syncLanPhoneHostUnavailable
-                  : l10n.syncLanPhoneWaitingHelp(
-                      hostName ?? l10n.syncLanOtherPhone,
-                    )
-            : isHost
-            ? l10n.syncLanHostUnavailable
-            : l10n.syncLanUnavailable,
-      SyncIssue.lanAccessRevoked => l10n.syncLanNearbyAccessRevoked,
-      SyncIssue.lanBluetoothPermission => l10n.syncLanUnavailable,
-      SyncIssue.lanBluetoothOff => l10n.syncBluetoothOffHelp,
+            ? l10n.syncLanPhoneHostUnavailable
+            : l10n.syncLanHostUnavailable,
       SyncIssue.lanIdentityMismatch =>
         phoneHost
             ? l10n.syncLanNearbyReconnectFailed
             : l10n.syncBluetoothIdentityMismatch,
-      SyncIssue.failed => l10n.syncIssueFailed,
+      _ => l10n.syncIssueFailed,
     };
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -726,13 +867,13 @@ class _StatusCard extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  waiting
-                      ? Icons.schedule
+                  looking
+                      ? Icons.search
+                      : lanIssue != null && !running
+                      ? lanIssue.icon
                       : hasError
                       ? Icons.sync_problem_outlined
-                      : hostName != null &&
-                            lastSuccess != null &&
-                            !status.running
+                      : hostName != null && lastSuccess != null && !running
                       ? Icons.check_circle_outline
                       : Icons.sync,
                   color: !hasError
@@ -743,6 +884,8 @@ class _StatusCard extends StatelessWidget {
                 Expanded(
                   child: Semantics(
                     liveRegion: true,
+                    label: announced,
+                    excludeSemantics: true,
                     child: Text(headline, style: theme.textTheme.titleMedium),
                   ),
                 ),
@@ -759,13 +902,13 @@ class _StatusCard extends StatelessWidget {
                 ),
               ),
             ],
-            if (waiting && status.pendingLocalChanges) ...[
+            if (waiting && !running && status.pendingLocalChanges) ...[
               const SizedBox(height: 8),
               Text(l10n.syncLanChangesSaved),
             ],
             if (hostName != null && lastSuccess != null) ...[
               const SizedBox(height: 8),
-              Text(l10n.syncLastSynced(_when(l10n, lastSuccess))),
+              Text(l10n.syncLastSynced(_when(context, l10n, lastSuccess))),
             ],
             if (action != null) ...[const SizedBox(height: 12), action!],
             if (status.reidentified) ...[
@@ -776,5 +919,75 @@ class _StatusCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// What a nearby sync issue says on the card; null for those that keep the
+/// general wording. [hostName] is null on the device that hosts.
+({String title, String body, IconData icon})? _lanIssueText(
+  BuildContext context,
+  AppLocalizations l10n,
+  SyncIssue? issue,
+  String? hostName,
+) {
+  switch (issue) {
+    case SyncIssue.lanPermission:
+      return (
+        title: hostName == null
+            ? l10n.syncLanAccessTitleAny
+            : l10n.syncLanAccessTitle(hostName),
+        body: hostName == null
+            ? l10n.syncLanAccessHostHelp
+            : l10n.syncLanAccessHelp(hostName),
+        icon: Icons.lock_outline,
+      );
+    case SyncIssue.lanPermissionBlocked:
+      return (
+        title: hostName == null
+            ? l10n.syncLanAccessTitleAny
+            : l10n.syncLanAccessTitle(hostName),
+        body: l10n.syncLanAccessBlockedHelp,
+        icon: Icons.lock_outline,
+      );
+    case SyncIssue.lanNoWifi:
+      return (
+        title: l10n.syncLanNoWifiTitle,
+        body: hostName == null
+            ? l10n.syncLanNoWifiHostHelp
+            : l10n.syncLanNoWifiHelp(hostName),
+        icon: Icons.wifi_off,
+      );
+    case SyncIssue.lanUnavailable ||
+            SyncIssue.lanBluetoothPermission ||
+            SyncIssue.lanBluetoothOff
+        when hostName != null:
+      return (
+        title: l10n.syncLanNotFound(hostName),
+        body: [
+          l10n.syncLanNotFoundHelp,
+          if (issue == SyncIssue.lanBluetoothPermission)
+            l10n.syncLanBluetoothAllowHelp,
+          if (issue == SyncIssue.lanBluetoothOff) l10n.syncLanBluetoothOffHelp,
+        ].join('\n\n'),
+        icon: Icons.search_off,
+      );
+    case SyncIssue.lanAccessRevoked when hostName != null:
+      final kind =
+          isPhonePlatform && MediaQuery.sizeOf(context).shortestSide < 600
+          ? 'phone'
+          : 'device';
+      return (
+        title: l10n.syncLanRemovedTitle(kind),
+        body: l10n.syncLanRemovedHelp(hostName, kind),
+        icon: Icons.link_off,
+      );
+    case SyncIssue.lanWrongCode when hostName != null:
+      return (
+        title: l10n.syncLanWrongCodeTitle,
+        body: l10n.syncLanWrongCodeHelp(hostName),
+        icon: Icons.qr_code_scanner,
+      );
+    default:
+      return null;
   }
 }

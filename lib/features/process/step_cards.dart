@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/calendar_length_chips.dart';
 import '../common/localized_dates.dart';
 import '../common/more_details_section.dart';
 import '../projects/adaptive_project_field.dart';
@@ -157,6 +158,7 @@ class StepQuestion extends StatelessWidget {
 class StepActionable extends StatelessWidget {
   const StepActionable({
     required this.onYes,
+    required this.onAppointment,
     required this.onReference,
     required this.onFileIn,
     required this.onSomeday,
@@ -165,6 +167,11 @@ class StepActionable extends StatelessWidget {
     super.key,
   });
   final VoidCallback onYes;
+
+  /// "Appointment or event to attend": asks for the date and time, then
+  /// goes straight to the details of an appointment (ADR 0016). Attending
+  /// is an action, so it sits with Yes, above the "No" answers.
+  final VoidCallback onAppointment;
 
   /// Files the reference unsectioned, without asking.
   final VoidCallback onReference;
@@ -191,6 +198,13 @@ class StepActionable extends StatelessWidget {
           icon: const Icon(Icons.bolt),
           label: Text(l10n.actionableYes),
           onPressed: onYes,
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          key: const Key('process-appointment-door'),
+          icon: const Icon(Icons.event_available_outlined),
+          label: Text(l10n.clarifyAppointmentDoor),
+          onPressed: onAppointment,
         ),
         const SizedBox(height: 12),
         const Divider(),
@@ -242,8 +256,8 @@ class StepActionable extends StatelessWidget {
           onPressed: onSomeday,
         ),
         const SizedBox(height: 8),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
+        TextButton.icon(
+          style: TextButton.styleFrom(
             foregroundColor: Theme.of(context).colorScheme.error,
           ),
           icon: const Icon(Icons.delete_outline),
@@ -440,7 +454,6 @@ class StepDetail extends StatelessWidget {
     required this.energy,
     required this.timeEstimate,
     required this.deferUntil,
-    required this.recurrence,
     required this.onContext,
     required this.onProject,
     required this.onCreateProject,
@@ -464,6 +477,8 @@ class StepDetail extends StatelessWidget {
     this.onChangeDefer,
     this.onClearDefer,
     this.inline = false,
+    this.appointment = false,
+    this.calendarAllDay = false,
     super.key,
   });
 
@@ -479,8 +494,14 @@ class StepDetail extends StatelessWidget {
   final int? timeEstimate;
   final int? capturedTimeEstimate;
   final DateTime? deferUntil;
-  final Recurrence? recurrence;
   final ValueChanged<String?> onContext;
+
+  /// An appointment's details (ADR 0016): Energy and Priority, which say
+  /// how to choose among actions, only show when already set.
+  final bool appointment;
+
+  /// The Calendar filing is all day, so it has no length to set.
+  final bool calendarAllDay;
 
   /// Names a new context and selects it (issue #14); null hides the chip.
   final VoidCallback? onCreateContext;
@@ -495,7 +516,7 @@ class StepDetail extends StatelessWidget {
   /// The "All day" switch under a Calendar filing's date (ADR 0019).
   final Widget? allDayField;
 
-  /// The "Just show up" switch under a Calendar filing's date (ADR 0016).
+  /// What happens to an appointment, under its date (ADR 0016).
   final Widget? appointmentField;
   final Widget? deadlineField;
 
@@ -524,13 +545,18 @@ class StepDetail extends StatelessWidget {
     final estimates = {5, 15, 30, 60, 120, ?capturedTimeEstimate}.toList()
       ..sort();
     final summary = calendarSummary;
+    // A timed Calendar filing's time estimate is how long it lasts
+    // (ADR 0019), so it is chosen with the date.
+    final lengthWithDate = summary != null && !calendarAllDay;
+    // The repeat has its own row under the deadline.
     final availability = deferUntil == null
         ? l10n.deferAsap
-        : recurrence == null
-        ? l10n.deferredUntilSummary(localizedDeferLabel(deferUntil!, l10n))
-        : l10n.deferredRepeatingSummary(
-            localizedDeferLabel(deferUntil!, l10n),
-            recurrence!.localizedLabel(l10n),
+        : l10n.deferredUntilSummary(
+            localizedDeferLabel(
+              deferUntil!,
+              l10n,
+              use24h: use24HourOf(context),
+            ),
           );
     // When the item happens: the date that defines a Calendar filing, or a
     // next action's availability and deadline, together in one card.
@@ -560,6 +586,32 @@ class StepDetail extends StatelessWidget {
               if (allDayField case final field?) ...[
                 const Divider(height: 1),
                 field,
+              ],
+              if (lengthWithDate) ...[
+                const Divider(height: 1),
+                Padding(
+                  key: const Key('process-calendar-length'),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      StepSection(
+                        label: l10n.timeEstimateSection,
+                        child: CalendarLengthChips(
+                          value: timeEstimate,
+                          onChanged: onTime,
+                        ),
+                      ),
+                      Text(
+                        l10n.calendarLengthHint,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
               if (appointmentField case final field?) ...[
                 const Divider(height: 1),
@@ -599,7 +651,8 @@ class StepDetail extends StatelessWidget {
       children: [
         if (!inline) StepQuestion(l10n.processDetailsTitle),
         // A Calendar filing is defined by its date: put that card, with All
-        // day and Just show up, above the fold. Next actions keep Context
+        // day, its length and what happens to an appointment, above the
+        // fold. Next actions keep Context
         // first, since context is how they get done.
         if (summary != null) whenCard,
         StepSection(
@@ -635,44 +688,46 @@ class StepDetail extends StatelessWidget {
         if (summary == null) ...[const SizedBox(height: 8), whenCard],
         MoreDetailsSection(
           fields: [
-            DetailField(
-              id: 'energy',
-              label: l10n.energySection,
-              hasValue: inline || energy != null,
-              child: StepSection(
+            if (!appointment || energy != null)
+              DetailField(
+                id: 'energy',
                 label: l10n.energySection,
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final e in Energy.values)
-                      ChoiceChip(
-                        label: Text(e.localizedLabel(l10n)),
-                        selected: energy == e,
-                        onSelected: (sel) => onEnergy(sel ? e : null),
-                      ),
-                  ],
+                hasValue: inline || energy != null,
+                child: StepSection(
+                  label: l10n.energySection,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final e in Energy.values)
+                        ChoiceChip(
+                          label: Text(e.localizedLabel(l10n)),
+                          selected: energy == e,
+                          onSelected: (sel) => onEnergy(sel ? e : null),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            DetailField(
-              id: 'time',
-              label: l10n.timeEstimateSection,
-              hasValue: inline || timeEstimate != null,
-              child: StepSection(
+            if (!lengthWithDate)
+              DetailField(
+                id: 'time',
                 label: l10n.timeEstimateSection,
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final mins in estimates)
-                      ChoiceChip(
-                        label: Text(l10n.minutesShort(mins)),
-                        selected: timeEstimate == mins,
-                        onSelected: (sel) => onTime(sel ? mins : null),
-                      ),
-                  ],
+                hasValue: inline || timeEstimate != null,
+                child: StepSection(
+                  label: l10n.timeEstimateSection,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final mins in estimates)
+                        ChoiceChip(
+                          label: Text(l10n.minutesShort(mins)),
+                          selected: timeEstimate == mins,
+                          onSelected: (sel) => onTime(sel ? mins : null),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
             if (areaField case final field?)
               DetailField(
                 id: 'area',
@@ -680,7 +735,8 @@ class StepDetail extends StatelessWidget {
                 hasValue: selectedAreaId != null,
                 child: field,
               ),
-            if (prioritySelector case final selector?)
+            if (prioritySelector case final selector?
+                when !appointment || priority != null)
               DetailField(
                 id: 'priority',
                 label: l10n.prioritySection,

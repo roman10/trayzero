@@ -453,11 +453,9 @@ void main() {
     expect(y('Calendar connection'), greaterThan(y('Data')));
   });
 
-  testWidgets('phones hide AI assistants until the desktop app ships', (
-    tester,
-  ) async {
+  testWidgets('phones list AI assistants', (tester) async {
     await boot(tester);
-    expect(find.text('AI assistants'), findsNothing);
+    expect(find.text('AI assistants'), findsOneWidget);
   });
 
   testWidgets(

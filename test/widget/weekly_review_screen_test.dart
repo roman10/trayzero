@@ -1034,4 +1034,37 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a next action added to a stalled project gets its default '
+      'context', (tester) async {
+    final seed = env.container();
+    await seed
+        .read(contextRepositoryProvider)
+        .upsert(
+          const GtdContext(id: 'desk', name: '@desk', icon: 'x', color: 1),
+        );
+    await seed
+        .read(projectRepositoryProvider)
+        .upsert(
+          Project(
+            id: 'p',
+            title: 'Launch',
+            status: ProjectStatus.active,
+            defaultContextId: 'desk',
+            createdAt: env.clock.now(),
+            updatedAt: env.clock.now(),
+          ),
+        );
+    await openReview(tester, step: WeeklyReviewStep.projects);
+    await tester.tap(find.text('Add next action'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputChip, '@desk'), findsOneWidget);
+    expect(find.text('Add & continue'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Email Sara');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    final added = (await c.read(itemRepositoryProvider).allActive()).single;
+    expect((added.title, added.contextId), ('Email Sara', 'desk'));
+  });
 }

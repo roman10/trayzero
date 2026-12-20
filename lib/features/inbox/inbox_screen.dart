@@ -106,37 +106,44 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final showBackupPrompt =
         !_readOnly && ref.watch(backupPromptVisibleProvider);
     final selecting = _selection.active;
-    return Scaffold(
-      appBar: inboxAppBar(
-        context,
-        ref,
-        selection: _selection,
-        items: list,
-        implyLeading: !_readOnly,
-        showActions: !_readOnly,
-      ),
-      floatingActionButton: selecting || _readOnly
-          ? null
-          : CaptureShortcutButton(
-              heroTag: 'inbox-fab',
-              onPressed: () => showCaptureSheet(context),
-              extended: true,
-            ),
-      bottomNavigationBar: selecting
-          ? InboxSelectionActionBar(selection: _selection, items: list)
-          : null,
-      body: SafeArea(
-        top: false,
-        child: WorkspaceListViewport(
-          controller: _scroll,
-          child: _entrance(
-            CustomScrollView(
-              controller: _scroll,
-              slivers: [
-                if (!selecting && showBackupPrompt)
-                  const SliverToBoxAdapter(child: BackupPromptCard()),
-                ..._buildRows(context, items),
-              ],
+    return PopScope(
+      // Back leaves selection first, rather than the app.
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _selection.exit();
+      },
+      child: Scaffold(
+        appBar: inboxAppBar(
+          context,
+          ref,
+          selection: _selection,
+          items: list,
+          implyLeading: !_readOnly,
+          showActions: !_readOnly,
+        ),
+        floatingActionButton: selecting || _readOnly
+            ? null
+            : CaptureShortcutButton(
+                heroTag: 'inbox-fab',
+                onPressed: () => showCaptureSheet(context),
+                extended: true,
+              ),
+        bottomNavigationBar: selecting
+            ? InboxSelectionActionBar(selection: _selection, items: list)
+            : null,
+        body: SafeArea(
+          top: false,
+          child: WorkspaceListViewport(
+            controller: _scroll,
+            child: _entrance(
+              CustomScrollView(
+                controller: _scroll,
+                slivers: [
+                  if (!selecting && showBackupPrompt)
+                    const SliverToBoxAdapter(child: BackupPromptCard()),
+                  ..._buildRows(context, items),
+                ],
+              ),
             ),
           ),
         ),
@@ -287,8 +294,7 @@ class _ProcessHeader extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                   padding: const EdgeInsets.all(10),
-                  child: Icon(Icons.bolt,
-                      color: scheme.onPrimary, size: 22),
+                  child: Icon(Icons.bolt, color: scheme.onPrimary, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -306,16 +312,19 @@ class _ProcessHeader extends StatelessWidget {
                       Text(
                         l10n.inboxItemsToClarify(count),
                         style: TextStyle(
-                          color: scheme.onPrimaryContainer
-                              .withValues(alpha: 0.75),
+                          color: scheme.onPrimaryContainer.withValues(
+                            alpha: 0.75,
+                          ),
                           fontSize: 12.5,
                         ),
                       ),
                     ],
                   ),
                 ),
-                Icon(Icons.arrow_forward_rounded,
-                    color: scheme.onPrimaryContainer),
+                Icon(
+                  Icons.arrow_forward_rounded,
+                  color: scheme.onPrimaryContainer,
+                ),
               ],
             ),
           ),

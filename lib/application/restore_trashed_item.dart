@@ -18,20 +18,41 @@ final class RestoreTrashedItem {
   final SaveItem _saveItem;
 
   Future<bool> call(Item snapshot) async {
-    final row = await _items.getById(snapshot.id);
-    if (row == null || row.status != ItemStatus.trashed) return false;
-    await _saveItem(
-      snapshot.copyWith(
-        // Calendar sync may have removed the mirrored event while trashed;
-        // keep its current bookkeeping rather than the snapshot's.
-        calendarEventId: row.calendarEventId,
-        clearCalendarEventId: row.calendarEventId == null,
-      ),
-    );
-    // Trashing dropped Today focus (it cannot be held in trash); put it back.
-    if (snapshot.focusedAt != null) {
-      await _items.setFocusedAt({snapshot.id: snapshot.focusedAt});
-    }
-    return true;
+    final restored = await writeMany([snapshot]);
+    await reconcileReminders(restored);
+    return restored.isNotEmpty;
   }
+
+  /// Restores all of [snapshots] in one transaction, without their reminders.
+  /// Returns the ids it restored, for [reconcileReminders] once this
+  /// completes; the rest were no longer trashed.
+  Future<List<String>> writeMany(List<Item> snapshots) =>
+      _items.inTransaction(() async {
+        final restored = <String>[];
+        for (final snapshot in snapshots) {
+          final row = await _items.getById(snapshot.id);
+          if (row == null || row.status != ItemStatus.trashed) continue;
+          await _saveItem.write(
+            snapshot.copyWith(
+              // Calendar sync may have removed the mirrored event while
+              // trashed; keep its current bookkeeping rather than the
+              // snapshot's.
+              calendarEventId: row.calendarEventId,
+              clearCalendarEventId: row.calendarEventId == null,
+            ),
+          );
+          restored.add(snapshot.id);
+        }
+        // Trashing dropped Today focus (it cannot be held in trash); put it
+        // back.
+        await _items.setFocusedAt({
+          for (final snapshot in snapshots)
+            if (snapshot.focusedAt != null && restored.contains(snapshot.id))
+              snapshot.id: snapshot.focusedAt,
+        });
+        return restored;
+      });
+
+  Future<void> reconcileReminders(List<String> restored) =>
+      _saveItem.reconcileStored(restored);
 }

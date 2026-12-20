@@ -64,6 +64,20 @@ final class Hlc implements Comparable<Hlc> {
     return Hlc(millis, counter, last.node);
   }
 
+  /// The clock time that stamps the rows a device already holds when it
+  /// turns sync on at [enabledAtMillis] (ADR 0020 §9): earlier than any
+  /// change made under sync can be, and the later sync is turned on, the
+  /// earlier still. So a copy a device brings into a space never wins over
+  /// what the space already holds, the copies of devices that came before
+  /// included, and a device on an older version, which knows nothing of
+  /// this, merges it by the same stamps.
+  static int heldBeforeSyncMillis(int enabledAtMillis) =>
+      (2 * _syncEpochMillis - enabledAtMillis).clamp(0, _syncEpochMillis);
+
+  /// 2026-01-01 UTC, before any build that could sync: every change made
+  /// under sync is stamped later, unless its device's clock is wrong.
+  static const _syncEpochMillis = 1767225600000;
+
   static int _next(int counter) {
     if (counter >= _maxCounter) {
       throw StateError('Sync clock counter overflow');

@@ -14,6 +14,10 @@ final class ItemCompletion {
   final String? spawnedRecurrenceId;
 }
 
+/// A saved completion: the item as it was before, and the next occurrence it
+/// created when the item repeats.
+typedef WrittenCompletion = ({Item original, Item? successor});
+
 /// Marks an item complete, cancels its outstanding reminders, and — when
 /// the completed item is recurring — produces a fresh instance with the
 /// dates advanced by the recurrence interval.
@@ -51,8 +55,15 @@ final class CompleteItem {
       (await complete(id, at: at))?.spawnedRecurrenceId;
 
   /// Returns null for a missing item, a completed item, or a project capture.
-  Future<ItemCompletion?> complete(String id, {DateTime? at}) async {
-    final completion = await write(id, at: at);
+  ///
+  /// A late repeating item skips the repeats that were missed (ADR 0030),
+  /// unless [catchUp] is false.
+  Future<ItemCompletion?> complete(
+    String id, {
+    DateTime? at,
+    bool catchUp = true,
+  }) async {
+    final completion = await write(id, at: at, catchUp: catchUp);
     if (completion == null) return null;
     await reconcileReminders(completion);
     return ItemCompletion(spawnedRecurrenceId: completion.successor?.id);
@@ -60,25 +71,40 @@ final class CompleteItem {
 
   /// [complete] without its reminders, for use in a larger transaction. Call
   /// [reconcileReminders] with the result once that commits.
-  Future<({Item original, Item? successor})?> write(String id, {DateTime? at}) {
+  Future<WrittenCompletion?> write(
+    String id, {
+    DateTime? at,
+    bool catchUp = true,
+  }) {
     final now = _completionTime(at);
     return _items.completeWithSuccessor(
       id,
       now,
-      (item) => _successor(item, now),
+      (item) => _successor(item, now, catchUp: catchUp),
     );
   }
 
-  Future<void> reconcileReminders(
-    ({Item original, Item? successor}) completion,
-  ) async {
-    await NotificationCanceller(_scheduler).cancelAll([
-      for (final salt in [1, 2, 3])
-        notificationIdFor(completion.original.id, salt),
-    ]);
-    final next = completion.successor;
-    if (next != null) await _saveItem.reconcileReminders(next);
-  }
+  /// [write] for all of [ids], in order, in one transaction: either all are
+  /// completed or none. Skips the ids [write] returns null for. Call
+  /// [reconcileManyReminders] with the result afterwards.
+  Future<List<WrittenCompletion>> writeMany(Iterable<String> ids) =>
+      _items.inTransaction(
+        () async => [for (final id in ids) ?await write(id)],
+      );
+
+  Future<void> reconcileReminders(WrittenCompletion completion) =>
+      reconcileManyReminders([completion]);
+
+  /// Retires the reminders of the completed items and sets their next
+  /// occurrences', in one pass.
+  Future<void> reconcileManyReminders(
+    Iterable<WrittenCompletion> completions,
+  ) => _saveItem.reconcileStored([
+    for (final (:original, :successor) in completions) ...[
+      original.id,
+      ?successor?.id,
+    ],
+  ]);
 
   Future<bool> applyWidgetAction(
     QueuedInboxAction command, {
@@ -91,12 +117,19 @@ final class CompleteItem {
       completedAt: now,
       successorOf: (item) => _successor(item, now),
     );
-    for (final id in affected) {
+    // Android settles a widget tap's reminders while the app is closed (ADR
+    // 0031): it cancels the item's and sets its next occurrence's, and an
+    // Undo cancels those again. Whatever this tap did here, applied,
+    // undone or rejected, make both follow the database.
+    final reconcile = {
+      ...affected,
+      command.id,
+      recurrenceSuccessorId(command.id),
+    };
+    for (final id in reconcile) {
       final item = await _items.getById(id);
       if (item == null) {
-        await NotificationCanceller(_scheduler).cancelAll([
-          for (final salt in [1, 2, 3]) notificationIdFor(id, salt),
-        ]);
+        await NotificationCanceller(_scheduler).cancelItem(id);
       } else {
         await _saveItem.reconcileReminders(item);
       }
@@ -104,16 +137,29 @@ final class CompleteItem {
     return affected.isNotEmpty;
   }
 
+  /// Makes the reminders of [completedId]'s next occurrence match the
+  /// database: its own when it exists, none when it does not. For reminders
+  /// a Done from a closed app set before the item was completed here
+  /// (ADR 0031).
+  Future<void> reconcileSuccessorReminders(String completedId) async {
+    final id = recurrenceSuccessorId(completedId);
+    final successor = await _items.getById(id);
+    if (successor != null) return _saveItem.reconcileReminders(successor);
+    await NotificationCanceller(_scheduler).cancelItem(id);
+  }
+
   DateTime _completionTime(DateTime? at) {
     final current = _clock.now();
     return at != null && at.isBefore(current) ? at : current;
   }
 
-  Item? _successor(Item item, DateTime at) => nextRecurrenceOf(
-    item,
-    completedAt: at,
-    newId: recurrenceSuccessorId(item.id),
-  );
+  Item? _successor(Item item, DateTime at, {bool catchUp = true}) =>
+      nextRecurrenceOf(
+        item,
+        completedAt: at,
+        newId: recurrenceSuccessorId(item.id),
+        catchUp: catchUp,
+      );
 }
 
 /// Deferred reopen of a previously completed item — e.g. from the item-edit
@@ -146,37 +192,44 @@ final class ReopenItem {
 /// snackbar. Unlike [ReopenItem] this also removes the recurrence instance
 /// that completion just spawned, so a misclick leaves no trace.
 final class UndoComplete {
-  UndoComplete({
-    required ItemRepository items,
-    required NotificationScheduler scheduler,
-    required SaveItem saveItem,
-  }) : _items = items,
-       _scheduler = scheduler,
-       _saveItem = saveItem;
+  UndoComplete({required ItemRepository items, required SaveItem saveItem})
+    : _items = items,
+      _saveItem = saveItem;
   final ItemRepository _items;
-  final NotificationScheduler _scheduler;
   final SaveItem _saveItem;
 
-  Future<void> call(String id, {String? spawnedRecurrenceId}) async {
-    if (spawnedRecurrenceId != null) {
-      // The spawned instance was saved via SaveItem, so it may carry
-      // Due:/Soon:/Ready: reminders. Cancel them before deleting the row, or
-      // they'd fire for a record that no longer exists (mirrors DeleteItem).
-      await NotificationCanceller(_scheduler).cancelAll([
-        for (final salt in [1, 2, 3])
-          notificationIdFor(spawnedRecurrenceId, salt),
-      ]);
-      await _items.delete(spawnedRecurrenceId);
-    }
-    final current = await _items.getById(id);
-    if (current == null) return;
-    final restored = current.previousStatus ?? ItemStatus.nextAction;
-    await _saveItem(
-      current.copyWith(
-        status: restored,
-        clearCompletedAt: true,
-        clearPreviousStatus: true,
-      ),
-    );
-  }
+  Future<void> call(String id, {String? spawnedRecurrenceId}) async =>
+      reconcileReminders(await writeMany({id: spawnedRecurrenceId}));
+
+  /// Reverses several completions, given as each item's id and the id of the
+  /// occurrence it spawned, if any, in one transaction. Returns the ids to
+  /// pass to [reconcileReminders] once this completes.
+  Future<List<String>> writeMany(Map<String, String?> completions) =>
+      _items.inTransaction(() async {
+        final touched = <String>[];
+        for (final MapEntry(key: id, value: spawnedId) in completions.entries) {
+          if (spawnedId != null) {
+            await _items.delete(spawnedId);
+            touched.add(spawnedId);
+          }
+          final current = await _items.getById(id);
+          if (current == null) continue;
+          final restored = current.previousStatus ?? ItemStatus.nextAction;
+          await _saveItem.write(
+            current.copyWith(
+              status: restored,
+              clearCompletedAt: true,
+              clearPreviousStatus: true,
+            ),
+          );
+          touched.add(id);
+        }
+        return touched;
+      });
+
+  /// Re-arms the reopened items. A removed occurrence may carry
+  /// Due:/Soon:/Ready: reminders, which are cancelled so they don't fire for
+  /// a record that no longer exists.
+  Future<void> reconcileReminders(List<String> touched) =>
+      _saveItem.reconcileStored(touched);
 }

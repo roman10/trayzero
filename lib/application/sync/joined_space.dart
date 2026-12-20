@@ -43,12 +43,15 @@ final class JoinedSpaces {
 
   /// Null when sync is off. Throws [MissingSyncKey], what `SyncSpace.open`
   /// throws, or [SyncLocationUnavailable].
-  Future<JoinedSpace?> open() async {
+  Future<JoinedSpace?> open({bool wifiOnly = false}) async {
     final state = await _store.state();
     if (state == null || !state.enabled) return null;
     final key = await _keyring.read(state.spaceId);
     if (key == null) throw const MissingSyncKey();
-    final storage = _locations.open(_location(state.location));
+    final storage = _locations.open(
+      _location(state.location),
+      wifiOnly: wifiOnly,
+    );
     final space = await SyncSpace.open(storage, key, expectedId: state.spaceId);
     return JoinedSpace(
       deviceId: state.deviceId,

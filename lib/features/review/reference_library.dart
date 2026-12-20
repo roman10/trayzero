@@ -523,9 +523,7 @@ class _ReferenceLibraryState extends ConsumerState<ReferenceLibrary> {
                           ),
                           title: Text(
                             entry.value,
-                            style: dense
-                                ? const TextStyle(fontSize: 13.5)
-                                : null,
+                            style: dense ? const TextStyle(fontSize: 13) : null,
                           ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -649,7 +647,6 @@ class _ReferenceLibraryState extends ConsumerState<ReferenceLibrary> {
         ),
         if (statusBar)
           ItemListStatusBar(
-            summary: l.bucketCount(itemCount),
             keys: const [ItemListKeyHint.move, ItemListKeyHint.edit],
           ),
       ],

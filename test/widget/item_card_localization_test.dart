@@ -64,7 +64,14 @@ void main() {
         );
         expect(find.text(l10n.waitingOnPerson('Alex')), findsOneWidget);
         expect(
-          find.text(localizedDueChipLabel(item.dueAt!, env.clock.now(), l10n)),
+          find.text(
+            localizedDueChipLabel(
+              item.dueAt!,
+              env.clock.now(),
+              l10n,
+              dateOnly: item.dueIsDate,
+            ),
+          ),
           findsOneWidget,
         );
         expect(

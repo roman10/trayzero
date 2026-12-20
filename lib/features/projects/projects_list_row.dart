@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/platform_capabilities.dart';
 import '../../app/theme.dart';
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
@@ -152,8 +153,9 @@ class ProjectListRow extends ConsumerWidget {
       ),
     );
 
+    final size = isDesktop ? 13.0 : 15.0;
     final titleStyle = textTheme.bodyLarge?.copyWith(
-      fontSize: 15,
+      fontSize: size,
       fontWeight: FontWeight.w500,
       color: selected
           ? scheme.onSecondaryContainer
@@ -171,10 +173,10 @@ class ProjectListRow extends ConsumerWidget {
     // At accessibility text sizes one line cannot hold a title beside its
     // count: the title gets two lines of its own, the count goes under it.
     final scaler = MediaQuery.textScalerOf(context);
-    final stacked = scaler.scale(15) / 15 >= projectListStackedTextScale;
+    final stacked = scaler.scale(size) / size >= projectListStackedTextScale;
     final markTop = math.max(
       0.0,
-      (scaler.scale(15) * (titleStyle?.height ?? 1.4) - _markSize) / 2,
+      (scaler.scale(size) * (titleStyle?.height ?? 1.4) - _markSize) / 2,
     );
 
     return Semantics(
@@ -187,9 +189,14 @@ class ProjectListRow extends ConsumerWidget {
           borderRadius: BorderRadius.circular(10),
           onTap: selected ? null : onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: projectListRowHeight),
+            constraints: BoxConstraints(
+              minHeight: isDesktop ? 34 : projectListRowHeight,
+            ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: isDesktop ? 5 : 8,
+              ),
               child: stacked
                   ? Row(
                       crossAxisAlignment: CrossAxisAlignment.start,

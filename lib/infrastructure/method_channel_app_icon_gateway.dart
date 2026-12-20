@@ -7,14 +7,16 @@ import '../core/appearance_preferences.dart';
 /// Derived notification fallback only; the OS remains the icon source of truth.
 const androidNotificationIconPaletteKey = 'android_notification_icon_palette';
 
-class MethodChannelAppIconGateway implements AppIconGateway {
+class MethodChannelAppIconGateway implements DockIconGateway {
   const MethodChannelAppIconGateway();
   static const _channel = MethodChannel('app.cleartray/app_icon');
 
   @override
   Future<AppIconState> load() async {
-    if (defaultTargetPlatform != TargetPlatform.iOS &&
-        defaultTargetPlatform != TargetPlatform.android) {
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.macOS &&
+            defaultTargetPlatform != TargetPlatform.iOS &&
+            defaultTargetPlatform != TargetPlatform.android) {
       return const AppIconState(supported: false);
     }
     return _confirmed(
@@ -28,6 +30,14 @@ class MethodChannelAppIconGateway implements AppIconGateway {
       'icon': palette.id,
     }),
   );
+
+  @override
+  Future<AppIconState> resetDockIcon() async =>
+      _decode(await _channel.invokeMapMethod<String, dynamic>('resetDockIcon'));
+
+  @override
+  Future<bool> copyIconAndOpenFinder() async =>
+      await _channel.invokeMethod<bool>('copyIcon') ?? false;
 
   Future<AppIconState> _confirmed(Map<String, dynamic>? nativeState) async {
     final actual = _decode(nativeState);
@@ -49,6 +59,7 @@ class MethodChannelAppIconGateway implements AppIconGateway {
     if (state == null) throw StateError('Missing native icon state');
     return AppIconState(
       supported: state['supported'] == true,
+      followsSystem: state['icon'] == 'system',
       palette: AppPalette.fromId(state['icon'] as String?),
     );
   }

@@ -1,3 +1,4 @@
+import '../calendar_slot.dart';
 import '../entities/entities.dart';
 import '../item_invariants.dart';
 import '../tags.dart';
@@ -19,7 +20,7 @@ import 'import_values.dart';
 ///   existing tags by name, ignoring case.
 /// - An open action with a due date becomes a Calendar Item, because a Next
 ///   Action cannot hold one (GTD Option A).
-/// - A date-only due date lands at [dueMinutesOfDay], as quick capture does.
+/// - A due date without a time stays a day: All day once on the Calendar.
 /// - Sections (ADR 0015) merge by name within their Project. A new Project
 ///   gets every section of its plan; an existing one only those its new
 ///   actions use, after its own.
@@ -32,7 +33,6 @@ ResolvedImport resolveImport(
   List<Area> existingAreas = const [],
   required String Function() newId,
   required DateTime now,
-  int dueMinutesOfDay = 540,
   Map<String, int> lastProjectOrders = const {},
 }) {
   final warnings = Map<ImportWarning, int>.of(plan.warnings);
@@ -180,15 +180,8 @@ ResolvedImport resolveImport(
       warn(ImportWarning.datedToCalendar);
     }
     final due = src.dueAt;
-    final dueAt = due != null && (src.dueIsDateOnly ?? isDateOnly(due))
-        ? DateTime(
-            due.year,
-            due.month,
-            due.day,
-            dueMinutesOfDay ~/ 60,
-            dueMinutesOfDay % 60,
-          )
-        : due;
+    final dueIsDate = due != null && (src.dueIsDateOnly ?? isDateOnly(due));
+    final dueAt = dueIsDate ? startOfDay(due) : due;
     final rowAreaId = areaIdFor(src.area);
     final projectId = src.project == null
         ? null
@@ -213,6 +206,8 @@ ResolvedImport resolveImport(
           areaId: scopeProjectsByArea && projectId != null ? null : rowAreaId,
           contextId: contextId,
           dueAt: dueAt,
+          dueDateOnly: due == null ? null : dueIsDate,
+          isAllDay: dueIsDate && status == ItemStatus.calendar,
           deferUntil: src.deferUntil,
           waitingOn: src.waitingOn,
           energy: src.energy,

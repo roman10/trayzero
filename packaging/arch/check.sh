@@ -19,9 +19,10 @@ pacman -U --noconfirm ./trayzero-bin-*.pkg.tar.zst
 test "$(readlink -f /usr/bin/trayzero)" = /opt/trayzero/trayzero
 test -f /opt/trayzero/.arch-package
 test -x /opt/trayzero/trayzero-mcp
+trayzero --version
 test -f /usr/share/applications/app.cleartray.desktop
 test -f /usr/share/icons/hicolor/1024x1024/apps/app.cleartray.png
-for exe in trayzero trayzero-mcp; do
+for exe in trayzero trayzero-mcp trayzero-cli; do
   ldd "/opt/trayzero/$exe" | tee linked.txt
   if grep -q 'not found' linked.txt; then exit 1; fi
 done

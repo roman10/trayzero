@@ -26,6 +26,12 @@ class FakeNotificationScheduler implements NotificationScheduler {
   bool ready = false;
   final Map<int, String?> pending = {};
 
+  /// How often the schedule was read, which is once per reminder pass.
+  int snapshots = 0;
+
+  /// While set, reading the schedule waits for it, as a slow device does.
+  Future<void>? gate;
+
   final _responses = StreamController<NotificationActionEvent>.broadcast();
 
   /// Set by a test to simulate the app being cold-launched from a tap.
@@ -120,13 +126,20 @@ class FakeNotificationScheduler implements NotificationScheduler {
   }
 
   @override
-  Future<List<PendingNotification>> getPendingNotifications() async => [
-    for (final entry in pending.entries) (id: entry.key, payload: entry.value),
-  ];
+  Future<List<PendingNotification>> getPendingNotifications() async {
+    snapshots++;
+    await gate;
+    return [
+      for (final entry in pending.entries)
+        (id: entry.key, payload: entry.value),
+    ];
+  }
 
   @override
   Future<List<ActiveNotification>> getActiveNotifications() async => active;
 }
+
+enum MissingEventUpdate { silentNoOp, fail }
 
 /// In-memory [CalendarGateway] for tests. Stores upserted events keyed by
 /// id, records deletions, and returns a configurable list from
@@ -146,6 +159,10 @@ class FakeCalendarGateway implements CalendarGateway {
   List<CalendarEventView> importable = const [];
   int _seq = 0;
 
+  /// What updating an id that no longer exists does on the real plugin:
+  /// Android reports success and creates nothing, iOS reports a failure.
+  MissingEventUpdate missingEventUpdate = MissingEventUpdate.silentNoOp;
+
   @override
   Future<bool> requestPermissions() async => permissionGranted;
 
@@ -157,10 +174,26 @@ class FakeCalendarGateway implements CalendarGateway {
 
   @override
   Future<String?> upsertEvent(CalendarEventDraft draft) async {
-    final id = draft.id ?? 'evt-${_seq++}';
+    final given = draft.id;
+    if (given != null && !events.containsKey(given)) {
+      return switch (missingEventUpdate) {
+        MissingEventUpdate.silentNoOp => given,
+        MissingEventUpdate.fail => null,
+      };
+    }
+    final id = given ?? 'evt-${_seq++}';
     events[id] = draft;
     return id;
   }
+
+  @override
+  Future<Set<String>?> existingEventIds({
+    required String calendarId,
+    required Iterable<String> eventIds,
+  }) async => {
+    for (final id in eventIds)
+      if (events.containsKey(id)) id,
+  };
 
   @override
   Future<bool> deleteEvent({

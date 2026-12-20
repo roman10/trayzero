@@ -28,3 +28,5 @@ xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
 xcrun simctl privacy "$device" grant calendar app.cleartray
 flutter test integration_test/native_release_test.dart -d "$device" \
   --dart-define=CI_NATIVE_TEST=true --reporter expanded
+flutter test integration_test/ios_reminder_limit_test.dart -d "$device" \
+  --reporter expanded

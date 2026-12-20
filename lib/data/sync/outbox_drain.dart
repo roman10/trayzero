@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:drift/drift.dart';
 
 import '../../domain/sync/hlc.dart';
@@ -11,14 +13,23 @@ import 'table_rows.dart';
 /// Turns the changes the capture triggers recorded into stamped [SyncOp]s
 /// and records their stamps as this device's merge state.
 ///
-/// Several changes to one row since the last drain become one op with the
-/// row's current values: an insert followed by edits is one insert, and a
-/// row inserted again after a delete (Undo) is an insert that brings it back.
-/// Takes at most [batch] recorded changes at a time, so a device with a lot
-/// to send (sync just turned on over a large database) logs it as several
-/// bounded segments instead of holding it all at once. A row whose changes
-/// span two batches is sent twice, which is harmless: the second op repeats
-/// what the first sent. Runs inside the caller's transaction.
+/// A change is stamped with the time it was made, which the trigger
+/// recorded, not the time of the drain: an edit made offline on Monday and
+/// sent on Wednesday loses to one made elsewhere on Tuesday. Stamps still
+/// never go back: each is later than everything this device issued or read
+/// before ([Hlc.send]), which every recorded change came after, since a
+/// sync logs local changes before it applies remote ones.
+///
+/// Several changes to one row since the last drain become as few ops as
+/// their times allow, with the row's current values: an insert followed by
+/// edits is an insert stamped when the row was made plus an update of the
+/// columns edited later, stamped when each was last edited; a row inserted
+/// again after a delete (Undo) is an insert that brings it back. Takes at
+/// most [batch] recorded changes at a time, so a device with a lot to send
+/// (sync just turned on over a large database) logs it as several bounded
+/// segments instead of holding it all at once. A row whose changes span two
+/// batches is sent twice, which is harmless: the second op repeats what the
+/// first sent. Runs inside the caller's transaction.
 final class OutboxDrain {
   OutboxDrain(this._db, {required this.batch})
     : _schema = syncSchemaOf(_db),
@@ -55,14 +66,18 @@ final class OutboxDrain {
       final key = (e.entity, e.rowId);
       final kind = SyncOpKind.values.byName(e.kind);
       final columns = e.changedColumns?.split(',') ?? const <String>[];
+      // Never later than now: a clock set back since must not stamp a
+      // change ahead of this device's time. A change recorded before the
+      // time was (an older schema) counts as made now.
+      final at = min(e.changedAt ?? nowMillis, nowMillis);
       pending[key] = (pending[key] ?? const _Pending.none()).then(
         kind,
         columns,
+        at,
       );
     }
 
-    var stamp = clock;
-    final ops = <SyncOp>[];
+    final planned = <_Planned>[];
     for (final MapEntry(key: (tableName, rowId), value: change)
         in pending.entries) {
       final table = _schema[tableName];
@@ -77,48 +92,79 @@ final class OutboxDrain {
         final sent = await _sentStates(table, rowId, state);
         for (final MapEntry(key: id, value: sentState) in sent.entries) {
           if (sentState.deleted) continue;
-          stamp = Hlc.send(stamp, nowMillis);
-          ops.add(_delete(tableName, id, stamp));
-          await _states.put(tableName, id, RowState(hlc: stamp, deleted: true));
+          planned.add(_Planned(tableName, id, SyncOpKind.delete, change.last));
         }
         continue;
       }
-      stamp = Hlc.send(stamp, nowMillis);
       // A row this device never sent goes whole, whatever changed.
       final whole =
           change.kind == SyncOpKind.insert || state == null || state.deleted;
+      final inserted = change.kind == SyncOpKind.insert
+          ? change.at
+          : change.last;
       if (whole) {
-        ops.add(
-          SyncOp(
-            table: tableName,
-            rowId: rowId,
-            hlc: stamp,
-            kind: SyncOpKind.insert,
-            fields: values,
-          ),
+        planned.add(
+          _Planned(tableName, rowId, SyncOpKind.insert, inserted, values),
         );
-        await _states.put(
-          tableName,
-          rowId,
-          RowState(hlc: stamp, deleted: false),
-        );
-        continue;
       }
-      final changed = [
-        for (final c in change.columns)
-          if (values.containsKey(c)) c,
-      ];
-      if (changed.isEmpty) continue;
+      // Columns edited after the insert, or since the row was last sent,
+      // grouped by when they were last edited.
+      final byTime = <int, List<String>>{};
+      for (final MapEntry(key: column, value: at) in change.columns.entries) {
+        if (!values.containsKey(column)) continue;
+        if (whole && at <= inserted) continue;
+        (byTime[at] ??= []).add(column);
+      }
+      // A date's instant and day go together (ADR 0032), so a reader knows
+      // an instant sent alone came from an older version.
+      for (final columns in byTime.values) {
+        for (final column in [...columns]) {
+          final partner = table.datePartners[column];
+          if (partner != null &&
+              values.containsKey(partner) &&
+              !columns.contains(partner)) {
+            columns.add(partner);
+          }
+        }
+      }
+      for (final MapEntry(key: at, value: columns) in byTime.entries) {
+        planned.add(
+          _Planned(tableName, rowId, SyncOpKind.update, at, {
+            for (final c in columns) c: values[c],
+          }),
+        );
+      }
+    }
+
+    // In time order; a row's insert keeps its place before its updates,
+    // which are never earlier.
+    final order = List.generate(planned.length, (i) => i)
+      ..sort((a, b) {
+        final byTime = planned[a].at.compareTo(planned[b].at);
+        return byTime != 0 ? byTime : a.compareTo(b);
+      });
+    var stamp = clock;
+    final ops = <SyncOp>[];
+    for (final i in order) {
+      final p = planned[i];
+      stamp = Hlc.send(stamp, p.at);
       ops.add(
         SyncOp(
-          table: tableName,
-          rowId: rowId,
+          table: p.table,
+          rowId: p.rowId,
           hlc: stamp,
-          kind: SyncOpKind.update,
-          fields: {for (final c in changed) c: values[c]},
+          kind: p.kind,
+          fields: p.fields,
         ),
       );
-      await _states.put(tableName, rowId, state.withFields(changed, stamp));
+      await _states.put(p.table, p.rowId, switch (p.kind) {
+        SyncOpKind.delete => RowState(hlc: stamp, deleted: true),
+        SyncOpKind.insert => RowState(hlc: stamp, deleted: false),
+        SyncOpKind.update => (await _states.get(
+          p.table,
+          p.rowId,
+        ))!.withFields(p.fields.keys, stamp),
+      });
     }
     await (_db.delete(
       _db.syncOutbox,
@@ -141,27 +187,55 @@ final class OutboxDrain {
     }
     return sent;
   }
-
-  static SyncOp _delete(String table, String rowId, Hlc stamp) =>
-      SyncOp(table: table, rowId: rowId, hlc: stamp, kind: SyncOpKind.delete);
 }
 
-/// What one row's recorded changes add up to.
+/// One op to stamp: what it does, to which row, and when it was made.
+final class _Planned {
+  const _Planned(
+    this.table,
+    this.rowId,
+    this.kind,
+    this.at, [
+    this.fields = const {},
+  ]);
+
+  final String table;
+  final String rowId;
+  final SyncOpKind kind;
+  final int at;
+  final Map<String, Object?> fields;
+}
+
+/// What one row's recorded changes add up to, and when they were made.
 final class _Pending {
-  const _Pending(this.kind, this.columns);
-  const _Pending.none() : kind = null, columns = const {};
+  const _Pending(this.kind, this.at, this.columns);
+  const _Pending.none() : kind = null, at = 0, columns = const {};
 
   final SyncOpKind? kind;
-  final Set<String> columns;
 
-  _Pending then(SyncOpKind next, List<String> changed) =>
+  /// When the row's insert or delete was made, or its last update.
+  final int at;
+
+  /// The columns updated (after the insert, for an insert), and when each
+  /// was last updated.
+  final Map<String, int> columns;
+
+  /// When the last of these changes was made.
+  int get last => columns.values.fold(at, max);
+
+  _Pending then(SyncOpKind next, List<String> changed, int at) =>
       switch ((kind, next)) {
-        (SyncOpKind.insert, SyncOpKind.update) => this,
-        (SyncOpKind.update, SyncOpKind.update) => _Pending(next, {
+        (SyncOpKind.insert, SyncOpKind.update) => _Pending(kind, this.at, {
           ...columns,
-          ...changed,
+          for (final c in changed) c: at,
         }),
-        (_, SyncOpKind.update) => _Pending(next, changed.toSet()),
-        (_, _) => _Pending(next, const {}),
+        (SyncOpKind.update, SyncOpKind.update) => _Pending(next, at, {
+          ...columns,
+          for (final c in changed) c: at,
+        }),
+        (_, SyncOpKind.update) => _Pending(next, at, {
+          for (final c in changed) c: at,
+        }),
+        (_, _) => _Pending(next, at, const {}),
       };
 }

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/sync/lan_sync.dart';
+import '../../application/sync/merge_join_reports.dart';
+import '../../application/sync/safety_backup.dart';
 import '../../core/platform_capabilities.dart';
 import '../../core/system_settings.dart';
 import '../../domain/sync/sync_problem.dart';
@@ -15,14 +17,65 @@ import '../common/desktop_menu.dart';
 import '../common/localized_dates.dart';
 import '../settings/settings_tiles.dart';
 import 'package:intl/intl.dart';
+import 'merge_join_summary.dart';
 import 'sync_key_qr.dart';
 import 'sync_key_scan_screen.dart';
 
-bool _isBluetoothOnly(String qr) {
+LanPairingCode? _parseCode(String? qr) {
   try {
-    return LanPairingCode.parse(qr).endpoint == null;
+    return qr == null ? null : LanPairingCode.parse(qr);
   } on FormatException {
-    return false;
+    return null;
+  }
+}
+
+bool _isBluetoothOnly(String qr) {
+  final code = _parseCode(qr);
+  return code != null && code.endpoint == null;
+}
+
+/// What keeps this device from hosting, for the person who tried to.
+String lanHostProblemText(AppLocalizations l10n, LanWifiProblem problem) =>
+    switch (problem) {
+      LanPermissionDenied(blocked: false) => l10n.syncLanAccessHostHelp,
+      LanPermissionDenied(blocked: true) => l10n.syncLanAccessBlockedHelp,
+      LanNoWifi() => l10n.syncLanNoWifiHostStartHelp,
+    };
+
+/// Goes on with what local network access or Wi-Fi stopped once the person
+/// comes back to the app, from system settings most often, and access is
+/// there now. Reads access without asking.
+mixin LanSettingsReturn<T extends StatefulWidget> on State<T> {
+  late final AppLifecycleListener _settingsReturn;
+
+  /// Whether a problem settings can put right is on show, with nothing
+  /// running.
+  bool get waitsForLanSettings;
+
+  /// Local network access as it is now, without asking.
+  Future<LanAccess?> readLanAccess();
+
+  /// Tries again what failed.
+  Future<void> retryAfterLanSettings();
+
+  @override
+  void initState() {
+    super.initState();
+    _settingsReturn = AppLifecycleListener(
+      onResume: () => unawaited(_returned()),
+    );
+  }
+
+  @override
+  void dispose() {
+    _settingsReturn.dispose();
+    super.dispose();
+  }
+
+  Future<void> _returned() async {
+    if (!waitsForLanSettings) return;
+    if (await readLanAccess() != LanAccess.granted) return;
+    if (mounted && waitsForLanSettings) await retryAfterLanSettings();
   }
 }
 
@@ -70,26 +123,45 @@ class LanSyncScanScreen extends ConsumerWidget {
   }
 }
 
-/// [join] pairs and runs the first sync; it returns whether that sync
+/// What joining with Merge did here, for the finished dialog (ADR 0020 §9).
+typedef LanJoinOutcome = ({JoinCounts? counts, BackupPlace? backup});
+
+/// [backUp] saves this device's data before each try, before anything is
+/// sent to the host, so a backup not saved leaves the code usable. [join]
+/// then pairs and runs the first sync; it returns whether that sync
 /// finished without an issue, so the dialog can show what it moved.
-/// [traffic] reads what the sync has moved so far.
+/// [traffic] reads what the sync has moved so far, and [outcome] what it
+/// did to this device's items and where the backup went. [backupNote] says,
+/// before anything happens, where the backup made first will go; null when
+/// this device has nothing to back up. [access] reads whether the system
+/// will ask about the local network, without asking.
 Future<bool> showLanJoin(
   BuildContext context, {
   required Future<bool> Function(VoidCallback onPaired) join,
+  Future<void> Function()? backUp,
   String? invitation,
+  String? backupNote,
   SyncTraffic Function()? traffic,
+  LanJoinOutcome Function()? outcome,
+  Future<LanAccess> Function()? access,
   Future<LanBluetoothState> Function()? allowBluetooth,
-  VoidCallback? openBluetoothSettings,
+  VoidCallback? openSettings,
+  VoidCallback? openWifiSettings,
 }) async =>
     await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _LanJoinDialog(
         join: join,
+        backUp: backUp,
         invitation: invitation,
+        backupNote: backupNote,
         traffic: traffic,
+        outcome: outcome,
+        access: access,
         allowBluetooth: allowBluetooth,
-        openBluetoothSettings: openBluetoothSettings,
+        openSettings: openSettings,
+        openWifiSettings: openWifiSettings,
       ),
     ) ??
     false;
@@ -98,25 +170,41 @@ class _LanJoinDialog extends StatefulWidget {
   const _LanJoinDialog({
     required this.join,
     required this.invitation,
+    this.backUp,
+    this.backupNote,
     this.traffic,
+    this.outcome,
+    this.access,
     this.allowBluetooth,
-    this.openBluetoothSettings,
+    this.openSettings,
+    this.openWifiSettings,
   });
 
   final Future<bool> Function(VoidCallback onPaired) join;
+  final Future<void> Function()? backUp;
   final String? invitation;
+  final String? backupNote;
   final SyncTraffic Function()? traffic;
+  final LanJoinOutcome Function()? outcome;
+  final Future<LanAccess> Function()? access;
   final Future<LanBluetoothState> Function()? allowBluetooth;
-  final VoidCallback? openBluetoothSettings;
+  final VoidCallback? openSettings;
+  final VoidCallback? openWifiSettings;
 
   @override
   State<_LanJoinDialog> createState() => _LanJoinDialogState();
 }
 
-class _LanJoinDialogState extends State<_LanJoinDialog> {
+class _LanJoinDialogState extends State<_LanJoinDialog> with LanSettingsReturn {
   bool _busy = false;
+
+  /// Saving the backup, before anything is sent to the host.
+  bool _backingUp = false;
   bool _paired = false;
   bool _askedForBluetooth = false;
+
+  /// Whether pairing will make the system ask about the local network.
+  bool _willAsk = false;
   Object? _error;
 
   /// Rebuilds once a second during the first sync, for its counts and the
@@ -126,11 +214,36 @@ class _LanJoinDialogState extends State<_LanJoinDialog> {
   /// What the first sync moved and how long it took, once it finished.
   ({SyncTraffic traffic, Duration took})? _finished;
 
+  /// What it did to this device's items, and where the backup went.
+  LanJoinOutcome? _outcome;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(readLanAccess());
+  }
+
   @override
   void dispose() {
     _ticker?.cancel();
     super.dispose();
   }
+
+  @override
+  Future<LanAccess?> readLanAccess() async {
+    final invitation = widget.invitation;
+    if (invitation == null || _isBluetoothOnly(invitation)) return null;
+    final access = await widget.access?.call();
+    if (mounted) setState(() => _willAsk = access == LanAccess.denied);
+    return access;
+  }
+
+  /// Back from system settings, the same invitation goes on.
+  @override
+  bool get waitsForLanSettings => !_busy && _error is LanWifiProblem;
+
+  @override
+  Future<void> retryAfterLanSettings() => _join();
 
   void _onPaired() {
     if (!mounted) return;
@@ -144,7 +257,10 @@ class _LanJoinDialogState extends State<_LanJoinDialog> {
 
   Future<void> _join({bool allow = false}) async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _paired = false;
+    });
     try {
       if (allow) {
         _askedForBluetooth = true;
@@ -153,6 +269,14 @@ class _LanJoinDialogState extends State<_LanJoinDialog> {
           throw const LanBluetoothPermission();
         }
         if (state == LanBluetoothState.off) throw const LanBluetoothOff();
+      }
+      if (widget.backUp case final backUp?) {
+        setState(() => _backingUp = true);
+        try {
+          await backUp();
+        } finally {
+          if (mounted) setState(() => _backingUp = false);
+        }
       }
       final synced = await widget.join(_onPaired);
       _ticker?.cancel();
@@ -167,6 +291,7 @@ class _LanJoinDialogState extends State<_LanJoinDialog> {
             traffic: traffic,
             took: DateTime.now().difference(traffic.startedAt),
           );
+          _outcome = widget.outcome?.call();
         });
       } else {
         Navigator.of(context).pop(false);
@@ -187,19 +312,47 @@ class _LanJoinDialogState extends State<_LanJoinDialog> {
     final l10n = AppLocalizations.of(context);
     final expired = _error is LanPairingExpired;
     final needsUpdate = _error is NewerSyncFormat;
+    // The backup made before joining was not saved, or the data changed
+    // while it was made: nothing reached the host and the code is still
+    // unused, so trying again backs up again. Data that changed after the
+    // device paired spent the code; that needs a new one.
+    final backupFailed = switch (_error) {
+      BackupNotSaved() || LocalDataChanged() => !_paired,
+      _ => false,
+    };
     final permission = _error is LanBluetoothPermission;
     final bluetoothOff = _error is LanBluetoothOff;
+    final wifiProblem = switch (_error) {
+      final LanWifiProblem problem when !_paired => problem,
+      _ => null,
+    };
+    final code = _parseCode(widget.invitation);
+    final accessHint = code != null && !isPhoneLanHost(code.hostId)
+        ? l10n.syncLanAccessHintMac
+        : l10n.syncLanAccessHintDevice;
     final finished = _finished;
     if (finished != null) return _finishedDialog(l10n, finished);
     final traffic = _busy && _paired ? widget.traffic?.call() : null;
-    final title = _busy
+    // Only said for a device that has something to back up; for one
+    // without, this step passes too quickly to read.
+    final backupNote = widget.backupNote;
+    final savingBackup = _busy && _backingUp && backupNote != null;
+    final title = savingBackup
+        ? l10n.syncLanSavingBackup
+        : _busy
         ? (_paired ? l10n.syncLanFirstSync : l10n.syncLanNearbyConnecting)
         : expired
         ? l10n.syncLanCodeExpired
-        : _error != null
+        : wifiProblem is LanPermissionDenied
+        ? l10n.syncLanAccessTitleAny
+        : wifiProblem is LanNoWifi
+        ? l10n.syncLanNoWifiTitle
+        : _error != null && !backupFailed
         ? l10n.syncLanNearbyPairIssue
         : l10n.syncLanJoinTitle;
-    final message = _busy
+    final message = savingBackup
+        ? backupNote
+        : _busy
         ? (_paired
               ? l10n.syncLanNearbyFirstSyncHelp
               : l10n.syncLanNearbyConnectHelp)
@@ -207,12 +360,22 @@ class _LanJoinDialogState extends State<_LanJoinDialog> {
         ? l10n.syncLanNearbyExpiredHelp
         : needsUpdate
         ? l10n.syncNewerFormat
+        : wifiProblem != null
+        ? switch (wifiProblem) {
+            LanPermissionDenied(blocked: false) => accessHint,
+            LanPermissionDenied(blocked: true) => l10n.syncLanAccessBlockedHelp,
+            LanNoWifi() => l10n.syncLanNoWifiPairHelp,
+          }
         : permission
         ? l10n.syncBluetoothPermissionHelp
         : bluetoothOff
         ? l10n.syncBluetoothOffHelp
         : _error is LanIdentityMismatch
         ? l10n.syncBluetoothIdentityMismatch
+        : _error is BackupNotSaved
+        ? l10n.syncReplaceNoBackup
+        : _error is LocalDataChanged
+        ? l10n.syncReplaceChanged
         : _error != null
         ? l10n.syncLanNearbyJoinFailed
         : l10n.syncLanMergeHelp;
@@ -226,6 +389,15 @@ class _LanJoinDialogState extends State<_LanJoinDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(message),
+            if (widget.backupNote case final note?
+                when !_busy && _error == null) ...[
+              const SizedBox(height: 12),
+              Text(note),
+            ],
+            if (_willAsk && !_busy && _error == null) ...[
+              const SizedBox(height: 12),
+              Text(accessHint),
+            ],
             if (traffic != null)
               SyncTrafficSteps(
                 traffic: traffic,
@@ -252,27 +424,43 @@ class _LanJoinDialogState extends State<_LanJoinDialog> {
           if (!_busy &&
               permission &&
               _askedForBluetooth &&
-              widget.openBluetoothSettings != null)
+              widget.openSettings != null)
             TextButton(
-              onPressed: widget.openBluetoothSettings,
+              onPressed: widget.openSettings,
               child: Text(l10n.syncLanOpenSettings),
             ),
+          if (!_busy &&
+              wifiProblem is LanNoWifi &&
+              widget.openWifiSettings != null)
+            TextButton(onPressed: _join, child: Text(l10n.syncLanTryAgain)),
           if (!_busy && !needsUpdate)
             FilledButton(
-              onPressed: permission && widget.allowBluetooth != null
-                  ? () => _join(allow: true)
-                  : bluetoothOff || _error == null
-                  ? _join
-                  : () => Navigator.of(context).pop(true),
-              child: Text(
-                permission && widget.allowBluetooth != null
-                    ? l10n.syncBluetoothAllow
-                    : bluetoothOff
-                    ? l10n.retry
-                    : _error != null
-                    ? l10n.syncLanScanAgain
-                    : l10n.syncLanPairAndSync,
-              ),
+              onPressed: switch (_error) {
+                LanPermissionDenied(blocked: true) when wifiProblem != null =>
+                  widget.openSettings,
+                LanNoWifi() when wifiProblem != null =>
+                  widget.openWifiSettings ?? _join,
+                LanBluetoothPermission() when widget.allowBluetooth != null =>
+                  () => _join(allow: true),
+                _ when wifiProblem != null || bluetoothOff => _join,
+                _ when backupFailed => _join,
+                null => _join,
+                _ => () => Navigator.of(context).pop(true),
+              },
+              child: Text(switch (_error) {
+                LanPermissionDenied(:final blocked) when wifiProblem != null =>
+                  blocked ? l10n.syncLanOpenSettings : l10n.syncLanAllowAccess,
+                LanNoWifi() when wifiProblem != null =>
+                  widget.openWifiSettings == null
+                      ? l10n.syncLanTryAgain
+                      : l10n.syncLanOpenWifiSettings,
+                LanBluetoothPermission() when widget.allowBluetooth != null =>
+                  l10n.syncLanAllowAccess,
+                LanBluetoothOff() => l10n.retry,
+                _ when backupFailed => l10n.syncLanTryAgain,
+                null => l10n.syncLanPairAndSync,
+                _ => l10n.syncLanScanAgain,
+              }),
             ),
         ],
       ),
@@ -285,10 +473,17 @@ class _LanJoinDialogState extends State<_LanJoinDialog> {
   ) => AlertDialog(
     scrollable: true,
     title: Semantics(liveRegion: true, child: Text(l10n.syncProgressDoneTitle)),
-    content: SyncTrafficSteps(
-      traffic: finished.traffic,
-      order: SyncTrafficSteps.joinerOrder,
-      took: finished.took,
+    content: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SyncTrafficSteps(
+          traffic: finished.traffic,
+          order: SyncTrafficSteps.joinerOrder,
+          took: finished.took,
+        ),
+        MergeJoinSummary(counts: _outcome?.counts, backup: _outcome?.backup),
+      ],
     ),
     actions: [
       FilledButton(
@@ -534,6 +729,9 @@ class _PairingCodeDialogState extends State<_PairingCodeDialog> {
   bool _refreshing = false;
   bool _checking = false;
   bool _failed = false;
+
+  /// Why a new code couldn't be made, when the cause is known.
+  LanWifiProblem? _problem;
   bool _legacyQr = false;
 
   @override
@@ -561,10 +759,18 @@ class _PairingCodeDialogState extends State<_PairingCodeDialog> {
     try {
       final status = await widget.status(code);
       if (mounted && code == _code && !_refreshing) {
+        final endedEarly = _endedEarly(_status, status);
         setState(() {
           _status = status;
           _failed = false;
         });
+        // A phone host that joined or left a network (turned its hotspot on)
+        // ends the code, which lists its old addresses. Show the new one
+        // rather than "expired".
+        if (endedEarly && _autoRefreshed != code) {
+          _autoRefreshed = code;
+          unawaited(_refresh());
+        }
       }
     } on Object {
       if (mounted && code == _code && !_refreshing) {
@@ -575,11 +781,27 @@ class _PairingCodeDialogState extends State<_PairingCodeDialog> {
     }
   }
 
+  /// The code that was last replaced without a tap, so a host that can't
+  /// make a new one isn't asked again and again.
+  String? _autoRefreshed;
+
+  static bool _endedEarly(
+    LanInvitationStatus? before,
+    LanInvitationStatus now,
+  ) {
+    final expiresAt = before?.expiresAt;
+    return expiresAt != null &&
+        now.expiresAt == null &&
+        now.peer == null &&
+        DateTime.now().isBefore(expiresAt.subtract(const Duration(seconds: 1)));
+  }
+
   Future<void> _refresh() async {
     if (_refreshing) return;
     setState(() {
       _refreshing = true;
       _failed = false;
+      _problem = null;
     });
     try {
       final code = await widget.refreshCode();
@@ -589,8 +811,13 @@ class _PairingCodeDialogState extends State<_PairingCodeDialog> {
           _status = null;
         });
       }
-    } on Object {
-      if (mounted) setState(() => _failed = true);
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _problem = error is LanWifiProblem ? error : null;
+        });
+      }
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -690,11 +917,11 @@ class _PairingCodeDialogState extends State<_PairingCodeDialog> {
             ],
             if (_failed) ...[
               const SizedBox(height: 12),
-              Text(
-                phoneHost
-                    ? l10n.syncLanPhoneHostUnavailable
-                    : l10n.syncLanHostUnavailable,
-              ),
+              Text(switch (_problem) {
+                final problem? => lanHostProblemText(l10n, problem),
+                _ when phoneHost => l10n.syncLanPhoneHostUnavailable,
+                _ => l10n.syncLanHostUnavailable,
+              }),
             ],
           ],
         ),
@@ -825,9 +1052,10 @@ class _LanSyncPeerListState extends ConsumerState<LanSyncPeerList> {
                     title: peer.name,
                     subtitle: switch (peer.lastCompletedAt) {
                       final time? => l10n.syncLastSynced(
-                        DateFormat.yMMMd(
-                          l10n.dateLocaleName,
-                        ).add_jm().format(time.toLocal()),
+                        dayWithTime(
+                          DateFormat.yMMMd(l10n.dateLocaleName),
+                          use24h: use24HourOf(context),
+                        ).format(time.toLocal()),
                       ),
                       null => l10n.syncLanNoPeerReport,
                     },

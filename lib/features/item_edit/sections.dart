@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/platform_capabilities.dart';
 import '../common/calendar_aware_date_picker.dart';
 import '../../core/clock.dart';
 import '../../domain/entities/entities.dart';
@@ -25,7 +26,7 @@ class SectionHeader extends StatelessWidget {
         label,
         style: TextStyle(
           fontSize: 11.5,
-          letterSpacing: 0.6,
+          letterSpacing: isDesktop ? 0 : 0.6,
           fontWeight: FontWeight.w600,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
@@ -139,11 +140,15 @@ class ProjectSelector extends StatelessWidget {
   const ProjectSelector({
     required this.projects,
     required this.currentId,
+    required this.itemAreaId,
     required this.onChanged,
     super.key,
   });
   final List<Project> projects;
   final String? currentId;
+
+  /// The item's own Area, which a project created here starts with.
+  final String? itemAreaId;
   final ValueChanged<String?> onChanged;
 
   @override
@@ -160,7 +165,11 @@ class ProjectSelector extends StatelessWidget {
       onProject: onChanged,
       inlineSection: section,
       onPick: () async {
-        final pick = await showProjectPicker(context, currentId: currentId);
+        final pick = await showProjectPicker(
+          context,
+          currentId: currentId,
+          newProjectAreaId: itemAreaId,
+        );
         if (!context.mounted || pick == null) return;
         onChanged(switch (pick) {
           ProjectPickNone() => null,
@@ -171,36 +180,54 @@ class ProjectSelector extends StatelessWidget {
   }
 }
 
-/// Shared date+time picker used by [DateTile] and the Review screen's
-/// "Reschedule" action. Returns the composed [DateTime], or null if the
-/// user cancelled either step. [initial] seeds both pickers; it is clamped
-/// into the selectable range so a far-past due date (a reschedule target)
-/// doesn't crash showDatePicker.
+/// The days a picker offers, and the one it opens on: [initial] (or today),
+/// clamped into range so a far-past due date (a reschedule target) doesn't
+/// crash the picker.
+({DateTime first, DateTime last, DateTime initial}) _pickerRange(
+  DateTime now,
+  DateTime? initial,
+) {
+  final first = now.subtract(const Duration(days: 1));
+  final last = now.add(const Duration(days: 365 * 5));
+  final seed = initial ?? now;
+  return (
+    first: first,
+    last: last,
+    initial: seed.isBefore(first)
+        ? now
+        : seed.isAfter(last)
+        ? last
+        : seed,
+  );
+}
+
+/// Asks for a day, then a time: when a Calendar item happens. Returns the
+/// composed [DateTime], or null if the user cancelled either step. [initial]
+/// seeds both pickers; with [initialIsDate] it has no time, so the next whole
+/// hour is offered instead of 12:00 AM.
 Future<DateTime?> pickDateTime(
   BuildContext context,
   WidgetRef ref, {
   DateTime? initial,
+  bool initialIsDate = false,
   String? excludeId,
 }) async {
   final now = ref.read(clockProvider).now();
-  final firstDate = now.subtract(const Duration(days: 1));
-  final lastDate = now.add(const Duration(days: 365 * 5));
-  final seed = initial ?? now;
-  final initialDate = seed.isBefore(firstDate)
-      ? now
-      : (seed.isAfter(lastDate) ? lastDate : seed);
+  final range = _pickerRange(now, initial);
   final date = await showCalendarAwareDatePicker(
     context: context,
-    firstDate: firstDate,
-    lastDate: lastDate,
-    initialDate: initialDate,
+    firstDate: range.first,
+    lastDate: range.last,
+    initialDate: range.initial,
     excludeId: excludeId,
   );
   if (date == null) return null;
   if (!context.mounted) return null;
   final time = await showTimePicker(
     context: context,
-    initialTime: TimeOfDay.fromDateTime(initial ?? nextFullHour(now)),
+    initialTime: TimeOfDay.fromDateTime(
+      initial == null || initialIsDate ? nextFullHour(now) : initial,
+    ),
   );
   if (time == null) return null;
   return DateTime(date.year, date.month, date.day, time.hour, time.minute);
@@ -223,61 +250,97 @@ Future<DateTime?> pickTimeOn(
   return DateTime(day.year, day.month, day.day, time.hour, time.minute);
 }
 
-/// The default time a new appointment is offered: the next whole hour, so
-/// 7:16 suggests 8:00 rather than an odd 8:16.
-DateTime nextFullHour(DateTime now) =>
-    DateTime(now.year, now.month, now.day, now.hour + 1);
-
 /// Date-only counterpart of [pickDateTime] (the GTD tickler): returns local
-/// start-of-day, or null if cancelled. Same range clamping as [pickDateTime].
+/// start-of-day, or null if cancelled.
 Future<DateTime?> pickDateOnly(
   BuildContext context,
   WidgetRef ref, {
   DateTime? initial,
   String? excludeId,
-}) async {
-  final now = ref.read(clockProvider).now();
-  final firstDate = now.subtract(const Duration(days: 1));
-  final lastDate = now.add(const Duration(days: 365 * 5));
-  final seed = initial ?? now;
-  final initialDate = seed.isBefore(firstDate)
-      ? now
-      : (seed.isAfter(lastDate) ? lastDate : seed);
-  final date = await showCalendarAwareDatePicker(
+}) {
+  final range = _pickerRange(ref.read(clockProvider).now(), initial);
+  return showCalendarAwareDatePicker(
     context: context,
-    firstDate: firstDate,
-    lastDate: lastDate,
-    initialDate: initialDate,
+    firstDate: range.first,
+    lastDate: range.last,
+    initialDate: range.initial,
     excludeId: excludeId,
   );
-  if (date == null) return null;
-  return DateTime(date.year, date.month, date.day);
 }
 
+/// Asks when something off the Calendar is due: a day, with a time if one is
+/// added. Opens on [initial], or today without a time. Null if cancelled.
+Future<PickedDue?> pickDue(
+  BuildContext context,
+  WidgetRef ref, {
+  PickedDue? initial,
+  String? excludeId,
+}) {
+  final range = _pickerRange(ref.read(clockProvider).now(), initial?.at);
+  return showDueDatePicker(
+    context: context,
+    firstDate: range.first,
+    lastDate: range.last,
+    initialDate: range.initial,
+    initialTime: initial == null || initial.dateOnly
+        ? null
+        : TimeOfDay.fromDateTime(initial.at),
+    excludeId: excludeId,
+  );
+}
+
+/// Asks for [item]'s new date the way its list needs it: the day of an
+/// all-day Calendar item, the day and time of any other Calendar item, and
+/// [pickDue] everywhere else.
+Future<PickedDue?> pickItemDue(
+  BuildContext context,
+  WidgetRef ref,
+  Item item,
+) async {
+  final due = item.dueAt;
+  if (!Item.isFromCalendar(item.status, item.previousStatus)) {
+    return pickDue(
+      context,
+      ref,
+      initial: due == null ? null : (at: due, dateOnly: item.dueIsDate),
+      excludeId: item.id,
+    );
+  }
+  final at = item.isAllDay
+      ? await pickDateOnly(context, ref, initial: due, excludeId: item.id)
+      : await pickDateTime(
+          context,
+          ref,
+          initial: due,
+          initialIsDate: item.dueIsDate,
+          excludeId: item.id,
+        );
+  return at == null ? null : (at: at, dateOnly: item.isAllDay);
+}
+
+/// A date with its label: tapping it picks a date, × clears it.
 class DateTile extends ConsumerWidget {
   const DateTile({
     required this.label,
     required this.icon,
     required this.value,
-    required this.onChange,
+    required this.onPick,
+    required this.onClear,
     this.dateOnly = false,
     this.clearTooltip,
-    this.excludeId,
     super.key,
   });
 
-  /// When true the tile only asks for a day (stored as local start-of-day).
+  /// Whether [value] is a day without a time, shown as the day alone.
   final bool dateOnly;
 
   /// What the clear button says to screen readers; defaults to Clear date.
   final String? clearTooltip;
-
-  /// The item being dated, left out of the picker's day markers.
-  final String? excludeId;
   final String label;
   final IconData icon;
   final DateTime? value;
-  final ValueChanged<DateTime?> onChange;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -291,34 +354,25 @@ class DateTile extends ConsumerWidget {
           ? Text(l10n.notSet)
           : Text(
               dateOnly
-                  ? localizedDeferLabel(value!, l10n)
-                  : DateFormat.yMMMd(
-                      l10n.dateLocaleName,
-                    ).add_jm().format(value!),
+                  ? localizedDeferLabel(
+                      value!,
+                      l10n,
+                      now: ref.read(clockProvider).now(),
+                      use24h: use24HourOf(context),
+                    )
+                  : dayWithTime(
+                      DateFormat.yMMMd(l10n.dateLocaleName),
+                      use24h: use24HourOf(context),
+                    ).format(value!),
             ),
       trailing: value == null
           ? const Icon(Icons.add)
           : IconButton(
               tooltip: clearTooltip ?? l10n.clearDate,
               icon: const Icon(Icons.close),
-              onPressed: () => onChange(null),
+              onPressed: onClear,
             ),
-      onTap: () async {
-        final picked = dateOnly
-            ? await pickDateOnly(
-                context,
-                ref,
-                initial: value,
-                excludeId: excludeId,
-              )
-            : await pickDateTime(
-                context,
-                ref,
-                initial: value,
-                excludeId: excludeId,
-              );
-        if (picked != null && context.mounted) onChange(picked);
-      },
+      onTap: onPick,
     );
   }
 }

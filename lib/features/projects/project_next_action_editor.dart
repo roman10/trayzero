@@ -123,7 +123,7 @@ class _ProjectNextActionEditorState
     if (draft.title.isEmpty) return;
     ref
         .read(projectsTableProvider.notifier)
-        .save(_id, draft.title, contextId: draft.contextId);
+        .save(_id, draft.title, typedContextId: draft.contextId);
   }
 
   @override
@@ -176,7 +176,7 @@ class _ProjectNextActionEditorState
                     textInputAction: TextInputAction.done,
                     onEditingComplete: _submit,
                     textCapitalization: TextCapitalization.sentences,
-                    style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14),
+                    style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13),
                     decoration: InputDecoration(
                       isDense: true,
                       filled: false,
@@ -186,7 +186,7 @@ class _ProjectNextActionEditorState
                       contentPadding: const EdgeInsets.symmetric(vertical: 8),
                       hintText: l10n.projectRowNextActionHint,
                       hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: 14,
+                        fontSize: 13,
                         color: scheme.onSurfaceVariant,
                       ),
                     ),

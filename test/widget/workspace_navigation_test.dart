@@ -31,9 +31,9 @@ class _FailingItems extends ItemRepository {
   }
 
   @override
-  Future<void> delete(String id) {
+  Future<void> deleteAll(List<String> ids) {
     if (failDelete) throw StateError('item delete failed');
-    return super.delete(id);
+    return super.deleteAll(ids);
   }
 }
 

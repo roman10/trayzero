@@ -121,7 +121,7 @@ class _ProjectTableRowState extends ConsumerState<ProjectTableRow> {
     final outcome = project.outcome;
 
     final titleStyle = textTheme.bodyMedium?.copyWith(
-      fontSize: 14,
+      fontSize: 13,
       fontWeight: FontWeight.w600,
     );
     final outcomeStyle = textTheme.bodyMedium?.copyWith(
@@ -359,7 +359,7 @@ class _NextCell extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final muted = textTheme.bodyMedium?.copyWith(
-      fontSize: 14,
+      fontSize: 13,
       color: scheme.onSurfaceVariant,
     );
     switch (summary?.state) {
@@ -494,7 +494,7 @@ class _ActionCell extends ConsumerWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodyMedium?.copyWith(fontSize: 14),
+                        style: textTheme.bodyMedium?.copyWith(fontSize: 13),
                       ),
                     ),
                     if (summary.moreSteps > 0) ...[
@@ -614,7 +614,7 @@ class _BlankCell extends ConsumerWidget {
     );
     final hasDraft = draft != null && draft.trim().isNotEmpty;
     final style = Theme.of(context).textTheme.bodyMedium?.copyWith(
-      fontSize: 14,
+      fontSize: 13,
       color: scheme.onSurfaceVariant,
     );
     return Semantics(

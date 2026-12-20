@@ -51,7 +51,7 @@ void main() {
       expect(action.sectionId, section.id);
       expect(action.contextId, receipt.contextIds.single);
       expect(action.status, ItemStatus.calendar);
-      expect(action.dueAt, DateTime(2026, 11, 10, 9));
+      expect(action.dueAt, DateTime(2026, 11, 10));
       expect(action.deferUntil, DateTime(2026, 11, 4));
       expect(env.scheduler.scheduled, isNotEmpty);
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cleartray/application/sync/answer_join_request.dart';
@@ -12,7 +13,9 @@ import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/sync/attachment_sync_store.dart';
 import 'package:cleartray/data/sync/sync_space.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/domain/sync/sync_op.dart';
 import 'package:cleartray/domain/sync/sync_problem.dart';
+import 'package:cleartray/domain/sync/sync_segment.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -78,12 +81,173 @@ void main() {
     return (a, b);
   }
 
-  test('merging keeps both sides, as joining always did', () async {
-    final (a, b) = await setUp2();
-    await space.enable(b);
-    await space.settle();
-    expect(await titles(b), ['From a, one', 'From a, two', 'Only on b']);
-    expect(await titles(a), await titles(b));
+  group('merging', () {
+    test('keeps both sides, as joining always did', () async {
+      final (a, b) = await setUp2();
+      await space.enable(b);
+      await space.settle();
+      expect(await titles(b), ['From a, one', 'From a, two', 'Only on b']);
+      expect(await titles(a), await titles(b));
+    });
+
+    Future<void> expectConverged() async {
+      final first = await space.devices.first.syncedContent();
+      for (final d in space.devices.skip(1)) {
+        expect(await d.syncedContent(), first, reason: '${d.name} differs');
+      }
+    }
+
+    test('keeps the space\'s copy of the items it holds, and its deletes; '
+        'adds the rest', () async {
+      // A phone and a Mac in sync; a tablet restores a backup two weeks
+      // old, with the same items, and joins.
+      final phone = await space.device('phone');
+      final mac = await space.device('mac');
+      const ids = ['edited', 'completed', 'deleted', 'untouched'];
+      for (final id in ids) {
+        await items(phone).upsert(item(id, 'As backed up'));
+      }
+      await space.settle();
+      final tablet = await space.device('tablet', enable: false);
+      for (final id in ids) {
+        await items(tablet).upsert(item(id, 'Older still'));
+      }
+      await items(tablet).upsert(item('tablet-only', 'Only on the tablet'));
+      for (final d in space.devices) {
+        d.clock.advance(const Duration(days: 14));
+      }
+      await items(mac).upsert(
+        (await items(mac).getById('edited'))!.copyWith(title: 'Edited'),
+      );
+      await mac.sync();
+      await items(phone).upsert(
+        (await items(phone).getById('completed'))!.copyWith(
+          status: ItemStatus.done,
+          completedAt: phone.clock.now(),
+        ),
+      );
+      await items(phone).delete('deleted');
+      await phone.sync();
+
+      // Before the Mac has read the delete: it is still remembered.
+      tablet.clock.advance(const Duration(minutes: 1));
+      await space.enable(tablet);
+      await tablet.sync();
+      await space.settle();
+
+      for (final d in space.devices) {
+        expect((await items(d).getById('edited'))!.title, 'Edited');
+        expect(
+          (await items(d).getById('completed'))!.status,
+          ItemStatus.done,
+          reason: d.name,
+        );
+        expect(await items(d).getById('deleted'), isNull, reason: d.name);
+        expect(
+          (await items(d).getById('untouched'))!.title,
+          'As backed up',
+          reason: d.name,
+        );
+        expect(
+          (await items(d).getById('tablet-only'))!.title,
+          'Only on the tablet',
+        );
+      }
+      await expectConverged();
+    });
+
+    test('of two devices that restored one backup, the second to join takes '
+        'the space\'s copy, edits made before joining included', () async {
+      final a = await space.device('a', enable: false);
+      final b = await space.device('b', enable: false);
+      for (final d in [a, b]) {
+        await items(d).upsert(item('x', 'From the backup'));
+        await AreaRepository(
+          d.db,
+        ).upsert(const Area(id: 'area', name: 'Home'));
+      }
+      await space.enable(a);
+      await a.sync();
+      b.clock.advance(const Duration(hours: 1));
+      await items(
+        b,
+      ).upsert((await items(b).getById('x'))!.copyWith(title: 'Edited on b'));
+      await AreaRepository(
+        b.db,
+      ).upsert(const Area(id: 'area', name: 'Renamed on b'));
+      b.clock.advance(const Duration(hours: 1));
+      await space.enable(b);
+      await space.settle();
+
+      for (final d in space.devices) {
+        expect((await items(d).getById('x'))!.title, 'From the backup');
+        expect(await areaNames(d), ['Home'], reason: d.name);
+      }
+      await expectConverged();
+    });
+
+    test('an edit made after joining wins as usual, on both sides', () async {
+      final phone = await space.device('phone');
+      await items(phone).upsert(item('x', 'Space title'));
+      await phone.sync();
+      final tablet = await space.device('tablet', enable: false);
+      await items(tablet).upsert(item('x', 'Old title'));
+      tablet.clock.advance(const Duration(minutes: 1));
+      await space.enable(tablet);
+      // Before its first sync: a change of its own, not its old copy.
+      tablet.clock.advance(const Duration(minutes: 1));
+      await items(tablet).upsert(
+        (await items(tablet).getById('x'))!.copyWith(notes: 'From the tablet'),
+      );
+      await space.settle();
+
+      for (final d in space.devices) {
+        final x = (await items(d).getById('x'))!;
+        expect(x.title, 'Space title', reason: d.name);
+        expect(x.notes, 'From the tablet', reason: d.name);
+      }
+
+      tablet.clock.advance(const Duration(minutes: 1));
+      await items(tablet).upsert(
+        (await items(tablet).getById('x'))!.copyWith(title: 'Tablet title'),
+      );
+      await space.settle();
+      expect((await items(phone).getById('x'))!.title, 'Tablet title');
+      await expectConverged();
+    });
+
+    test('sends what the device held in the format every version reads, '
+        'stamped before anything the space holds', () async {
+      final a = await space.device('a');
+      await items(a).upsert(item('a1', 'From a'));
+      await a.sync();
+      final b = await space.device('b', enable: false);
+      await items(b).upsert(item('b1', 'From b'));
+      b.clock.advance(const Duration(minutes: 1));
+      await space.enable(b);
+      await b.sync();
+      await a.sync();
+
+      final opened = await SyncSpace.open(space.storage, space.key!);
+      final fromA = [
+        for (final s in await opened.segmentsAfter('a', 0)) ...s.ops,
+      ];
+      final fromB = (await opened.segmentsAfter('b', 0)).first;
+      final decoded = SyncSegment.decode(fromB.encode());
+      expect(
+        jsonDecode(fromB.encode()),
+        containsPair('format', SyncSegment.formatVersion),
+      );
+      expect(SyncSegment.formatVersion, 1, reason: 'what 1.0.12 reads');
+      for (final op in decoded.ops) {
+        expect(op.toJson().keys, everyElement(isIn(['t', 'r', 'h', 'k', 'f'])));
+        expect(op.kind, SyncOpKind.insert);
+        for (final earlier in fromA) {
+          expect(op.hlc < earlier.hlc, isTrue, reason: '${op.hlc}');
+        }
+      }
+      expect(await titles(a), ['From a', 'From b']);
+    });
   });
 
   group('replacing', () {

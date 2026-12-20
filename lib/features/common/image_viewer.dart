@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/android_system_bars.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'window_title_bar.dart';
 
 /// A single image to show in the full-screen viewer. Carries an already-resolved
 /// absolute [path] so the viewer stays dumb (no Riverpod, no repo, no async).
@@ -81,7 +82,7 @@ class _ImageViewerScreenState extends State<_ImageViewerScreen> {
           // over this viewer's white AppBar foreground.
           style: const TextStyle(fontSize: 15, color: Colors.white),
         ),
-      ),
+      ).inTitleBar(context),
       body: SafeArea(
         left: android,
         top: false,

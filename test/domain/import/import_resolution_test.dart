@@ -131,7 +131,7 @@ void main() {
     expect(r.preview.existingTags, ['kitchen']);
   });
 
-  test('dated next actions land in Calendar; date-only due gets the hour', () {
+  test('dated next actions land in Calendar; a due day is All day there', () {
     final r = resolve([
       ImportedItem(title: 'Due', dueAt: DateTime(2026, 11, 3)),
       ImportedItem(title: 'Timed', dueAt: DateTime(2026, 11, 3, 15, 30)),
@@ -143,9 +143,13 @@ void main() {
       ImportedItem(title: 'Start', deferUntil: DateTime(2026, 11, 3)),
     ]);
     final [due, timed, inbox, start] = r.items;
-    expect((due.status, due.dueAt), (ItemStatus.calendar, DateTime(2026, 11, 3, 9)));
+    expect((due.status, due.dueAt), (ItemStatus.calendar, DateTime(2026, 11, 3)));
+    expect((due.isAllDay, due.dueIsDate), (true, true));
     expect(timed.dueAt, DateTime(2026, 11, 3, 15, 30));
+    expect((timed.isAllDay, timed.dueIsDate), (false, false));
     expect(inbox.status, ItemStatus.inbox);
+    expect(inbox.dueAt, DateTime(2026, 11, 3));
+    expect((inbox.isAllDay, inbox.dueIsDate), (false, true));
     expect(start.status, ItemStatus.nextAction);
     expect(r.warnings[ImportWarning.datedToCalendar], 2);
     expect(r.preview.byStatus, {

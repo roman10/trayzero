@@ -5,6 +5,7 @@ import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
+import 'package:cleartray/data/repositories/project_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,6 +73,91 @@ void main() {
 
   tearDown(() => db.close());
 
+  test(
+    'MCP shows the active phase and evaluates all steps before paging',
+    () async {
+      await ProjectRepository(
+        db,
+      ).upsert(project('p', sequential: true).copyWith(phased: true));
+      final sections = ProjectSectionRepository(db);
+      await sections.create('p', 'Prepare', id: 's1');
+      await sections.create('p', 'Run', id: 's2');
+      await sections.setOneAtATime('s2', true);
+      for (final id in ['a', 'b', 'c']) {
+        await items.upsert(
+          item(id, projectId: 'p').copyWith(sectionId: id == 'a' ? 's2' : 's1'),
+        );
+      }
+      expect(ids(await tools.listItems(view: AssistantView.next))..sort(), [
+        'b',
+        'c',
+      ]);
+      final page = await tools.getProject('p', limit: 1);
+      expect(page['mode'], 'phases');
+      expect(page['activeSectionId'], 's1');
+      final first = (page['items'] as List).single as Map;
+      expect(first['sectionId'], 's2');
+      expect(first['stepState'], 'queued');
+      expect(first['availableNow'], false);
+      expect(first['blockedReason'], 'earlierPhase');
+      expect(first['blockedBySectionId'], 's1');
+      expect(first, isNot(contains('blockedByItemId')));
+      expect(page['availableNowCount'], 2);
+      expect((page['sections'] as List).last, containsPair('position', 2));
+      final rest = await tools.getProject(
+        'p',
+        cursor: page['nextCursor'] as String,
+      );
+      final second = (rest['items'] as List).first as Map;
+      expect(second['position'], 2);
+      expect(second['availableNow'], true);
+      expect(second, isNot(contains('blockedReason')));
+    },
+  );
+
+  test(
+    'phase diagnostics distinguish waiting, defer and Today overrides',
+    () async {
+      await ProjectRepository(
+        db,
+      ).upsert(project('p', sequential: true).copyWith(phased: true));
+      final sections = ProjectSectionRepository(db);
+      await sections.create('p', 'Run', id: 's1');
+      await sections.create('p', 'Release', id: 's2');
+      await sections.setOneAtATime('s1', true);
+      await items.upsert(
+        item(
+          'a',
+          projectId: 'p',
+          status: ItemStatus.waiting,
+        ).copyWith(sectionId: 's1'),
+      );
+      await items.upsert(
+        item('b', projectId: 'p').copyWith(sectionId: 's1', focusedAt: now),
+      );
+      await items.upsert(
+        item('c', projectId: 'p', deferUntil: now.add(const Duration(days: 1))),
+      );
+      final off = await tools.getProject('p');
+      final rows = off['items'] as List;
+      expect(rows.first, containsPair('blockedReason', 'waiting'));
+      expect(rows[1], containsPair('blockedReason', 'earlierStep'));
+      expect(rows[1], containsPair('blockedByItemId', 'a'));
+      expect(rows.last, containsPair('blockedReason', 'deferred'));
+      expect(off['availableNowCount'], 0);
+      expect(off['planningHint'], contains('waiting'));
+      expect(off['planningHint'], isNot(contains('deferred')));
+
+      final today = assistantToolsFor(db, clock, todayEnabled: true);
+      final on = await today.getProject('p');
+      final focused = (on['items'] as List)[1] as Map;
+      expect(focused['stepState'], 'queued');
+      expect(focused['availableNow'], true);
+      expect(focused, isNot(contains('blockedReason')));
+      expect(ids(await today.listItems(view: AssistantView.next)), ['b']);
+    },
+  );
+
   test('next lists only available actions, like the Do tab', () async {
     final projects = ProjectRepository(db);
     await projects.upsert(project('held', status: ProjectStatus.onHold));
@@ -88,6 +174,12 @@ void main() {
     final page = await tools.listItems(view: AssistantView.next);
     expect(ids(page)..sort(), ['first', 'free']);
     expect(page['total'], 2);
+    final held = await tools.getProject('held');
+    expect(held, isNot(contains('planningHint')));
+    expect(
+      (held['items'] as List).single,
+      containsPair('blockedReason', 'inactiveProject'),
+    );
   });
 
   test('filters by context name and by effective Area', () async {
@@ -196,6 +288,24 @@ void main() {
     expect(inbox.firstWhere((i) => i.title == 'Email Ana').notes, isNull);
   });
 
+  test('capture strips hidden characters and refuses over-long text', () async {
+    await tools.capture([
+      (title: 'Plan\u202E\n trip\u0007', notes: 'a\u202Eb\nc'),
+    ], clientName: 'Codex');
+    final saved = (await items.watchInbox().first).single;
+    expect(saved.title, 'Plan trip');
+    expect(saved.notes, 'ab\nc');
+    await expectLater(
+      tools.capture([(title: 'x' * 501, notes: null)], clientName: 'Codex'),
+      throwsA(isA<AssistantToolException>()),
+    );
+    await expectLater(
+      tools.capture([(title: 'x', notes: 'n' * 20001)], clientName: 'Codex'),
+      throwsA(isA<AssistantToolException>()),
+    );
+    expect(await items.watchInbox().first, hasLength(1));
+  });
+
   test('capture refuses more than 20 items, or an empty title', () async {
     await expectLater(
       tools.capture([
@@ -233,6 +343,9 @@ void main() {
       );
       final summary = await tools.reviewSummary();
       expect(summary['inboxCount'], 1);
+      final stalled = await tools.getProject('stuck');
+      expect(stalled['planningHint'], contains('next action'));
+      expect(summary['stalledProjectHint'], stalled['planningHint']);
       expect(
         [
           for (final p in summary['projectsWithoutNextAction']! as List)

@@ -381,7 +381,6 @@ void main() {
             energy: null,
             timeEstimate: null,
             deferUntil: DateTime(2026, 5, 18, 10),
-            recurrence: Recurrence.weekly,
             onContext: (_) {},
             onProject: (_) {},
             onCreateProject: () {},
@@ -397,9 +396,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Mai'), findsOneWidget);
-    expect(find.textContaining('Wöchentlich'), findsOneWidget);
     expect(find.textContaining('May'), findsNothing);
-    expect(find.text('Weekly'), findsNothing);
   });
 
   for (final cadence in [Recurrence.weekly, Recurrence.monthly]) {

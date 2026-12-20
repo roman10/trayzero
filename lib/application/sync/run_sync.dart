@@ -8,6 +8,7 @@ import '../../domain/sync/sync_snapshot.dart';
 import 'apply_sync_effects.dart';
 import 'device_identity.dart';
 import 'housekeeping.dart';
+import 'merge_join_reports.dart';
 import 'snapshot_starter.dart';
 import 'sync_attachments.dart';
 import 'joined_space.dart';
@@ -76,6 +77,7 @@ final class RunSync {
     required String platform,
     this.housekeepingEvery = const Duration(hours: 1),
     this.onHousekeepingFailure,
+    MergeJoinReports? reports,
   }) : _store = store,
        _spaces = spaces,
        _identity = identity,
@@ -84,7 +86,8 @@ final class RunSync {
        _starter = starter,
        _housekeeping = housekeeping,
        _clock = clock,
-       _platform = platform;
+       _platform = platform,
+       _reports = reports;
 
   final SyncStore _store;
   final JoinedSpaces _spaces;
@@ -95,6 +98,7 @@ final class RunSync {
   final SyncHousekeeping _housekeeping;
   final Clock _clock;
   final String _platform;
+  final MergeJoinReports? _reports;
 
   /// A device's record is rewritten at least this often, so others see it
   /// is still around even when nothing changes.
@@ -115,15 +119,17 @@ final class RunSync {
   /// on: a missing or wrong key, another space, a newer format, a damaged
   /// file; [SyncLocationUnavailable] when the location must be chosen
   /// again. A call while one is running waits for that one's result.
-  Future<SyncResult?> call() =>
-      _running ??= _sync().whenComplete(() => _running = null);
+  /// [wifiOnly]: see [SyncLocations.open].
+  Future<SyncResult?> call({bool wifiOnly = false}) =>
+      _running ??= _sync(wifiOnly).whenComplete(() => _running = null);
 
-  Future<SyncResult?> _sync() async {
-    var joined = await _spaces.open();
+  Future<SyncResult?> _sync(bool wifiOnly) async {
+    var joined = await _spaces.open(wifiOnly: wifiOnly);
     if (joined == null) return null;
     final identity = await _identity.check(joined);
     if (identity == IdentityCheck.reidentified) {
-      joined = (await _spaces.open())!; // Now under its new id.
+      // Now under its new id.
+      joined = (await _spaces.open(wifiOnly: wifiOnly))!;
     }
     final space = joined.space;
     final deviceId = joined.deviceId;
@@ -165,12 +171,20 @@ final class RunSync {
       clocks: await _store.appliedClocks(),
     );
     final readFrom = starting.start?.readFrom(deviceId) ?? applied;
-    final incoming = await space.segmentsOfOthers(deviceId, readFrom);
+    final incoming = await space.segmentsOfOthers(
+      deviceId,
+      readFrom,
+      listed: peers.listed,
+    );
+    // The first exchange after joining with Merge counts what it did here.
+    final tally = _reports?.tally();
     final changes = await _store.exchange(
       incoming,
       _now.millisecondsSinceEpoch,
       start: starting.start,
+      tally: tally,
     );
+    if (tally != null) _reports!.counted(tally);
     var effectsFailed = false;
     if (changes.isNotEmpty) {
       try {

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../application/assistant/assistant_controller.dart';
 import '../../application/current_time.dart';
@@ -192,7 +191,7 @@ class _ConnectedApps extends ConsumerWidget {
           at.year == now.year && at.month == now.month && at.day == now.day;
       return l10n.assistantsLastUsed(
         sameDay
-            ? DateFormat.jm(l10n.dateLocaleName).format(at)
+            ? localizedTimeFormat(l10n, use24h: use24HourOf(context)).format(at)
             : itemRowDay(at, now, l10n),
       );
     }

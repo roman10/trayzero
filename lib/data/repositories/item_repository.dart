@@ -3,11 +3,14 @@ import 'package:drift/drift.dart';
 import '../../core/clock.dart';
 import '../../core/home_widget_bridge.dart';
 import '../../core/search_text.dart';
+import '../../domain/calendar_date.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/item_invariants.dart';
 import '../../domain/sectioned_list.dart';
 import '../../domain/today_focus.dart';
+import '../date_columns.dart';
 import '../db/database.dart';
+import '../db/keep_date_instants.dart';
 import '../mappers.dart';
 import 'list_section_repository.dart';
 import '../db/distinct_rows.dart';
@@ -34,6 +37,44 @@ class ItemRepository {
   ItemRepository(this._db, this._clock);
   final AppDatabase _db;
   final Clock _clock;
+
+  /// Runs [body] as one transaction: its writes commit together, so watched
+  /// queries run once for all of them, or not at all when it throws. The
+  /// repository's own transactions nest inside it. Keep device effects
+  /// (files, notifications) out of [body]; it may still roll back.
+  Future<T> inTransaction<T>(Future<T> Function() body) =>
+      _db.transaction(body);
+
+  /// Items due before [at] here (ADR 0032): a date-only due date when its
+  /// day's local midnight is, a moment when it is. The stored instant of a
+  /// date-only value is midnight where it was saved, so its day decides.
+  static Expression<bool> _dueBefore($ItemsTable t, DateTime at) {
+    // A day's local midnight is before [at] exactly when the day is before
+    // the first day whose midnight is not.
+    final local = at.toLocal();
+    final firstDayNotBefore = isLocalMidnight(local)
+        ? local
+        : DateTime(local.year, local.month, local.day + 1);
+    final hasDay = t.dueDate.isNotNull() & t.dueDate.equals('').not();
+    return (hasDay & t.dueDate.isSmallerThanValue(isoDateOf(firstDayNotBefore))) |
+        (hasDay.not() & t.dueAt.isSmallerThanValue(at));
+  }
+
+  /// [items] in due order as dated here: SQL orders by the stored instant,
+  /// which for a date-only value saved in another zone is not its local
+  /// midnight. Stable, so ties keep SQL's order.
+  static List<Item> _byDueAt(List<Item> items) {
+    final indexed = items.indexed.toList()
+      ..sort((a, b) {
+        final x = a.$2.dueAt;
+        final y = b.$2.dueAt;
+        final byDue = x == null || y == null
+            ? (x == null ? (y == null ? 0 : 1) : -1)
+            : x.compareTo(y);
+        return byDue != 0 ? byDue : a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, item) in indexed) item];
+  }
 
   // SQLite stores these dates to the second. A widget batch is inserted in
   // queue order, so its newest receipt wins a tie. Ordinary captures keep
@@ -116,13 +157,21 @@ class ItemRepository {
   }
 
   /// Read only reminder dates so opening a large receipt skips task notes.
-  Stream<({DateTime? dueAt, DateTime? deferUntil})> activeReminderDates(
+  Stream<({DateTime? dueAt, bool dueIsDate, DateTime? deferUntil})>
+  activeReminderDates(
     List<String> ids,
   ) async* {
     final items = _db.items;
     for (var start = 0; start < ids.length; start += 500) {
       final query = _db.selectOnly(items)
-        ..addColumns([items.dueAt, items.deferUntil])
+        ..addColumns([
+          items.dueAt,
+          items.dueDate,
+          items.deferUntil,
+          items.deferDate,
+          items.isAllDay,
+          items.status,
+        ])
         ..where(
           items.id.isIn(ids.skip(start).take(500)) &
               items.status.isNotIn([
@@ -134,8 +183,18 @@ class ItemRepository {
         );
       for (final row in await query.get()) {
         yield (
-          dueAt: row.read(items.dueAt),
-          deferUntil: row.read(items.deferUntil),
+          dueIsDate: row.read(items.dueDate) != null,
+          dueAt: readStoredDate(
+            row.read(items.dueAt),
+            row.read(items.dueDate),
+            snapToDay:
+                (row.read(items.isAllDay) ?? false) &&
+                row.read(items.status) == ItemStatus.calendar.name,
+          ).at,
+          deferUntil: readStoredDate(
+            row.read(items.deferUntil),
+            row.read(items.deferDate),
+          ).at,
         );
       }
     }
@@ -291,7 +350,9 @@ class ItemRepository {
             t.dueAt.isNotNull(),
       )
       ..orderBy([(t) => OrderingTerm.asc(t.dueAt)]);
-    return query.watch().distinctRows().map((rows) => rows.map((r) => r.toEntity()).toList());
+    return query.watch().distinctRows().map(
+      (rows) => _byDueAt(rows.map((r) => r.toEntity()).toList()),
+    );
   }
 
   Stream<int> watchInboxCount() {
@@ -547,11 +608,14 @@ class ItemRepository {
       await _db.into(_db.items).insert(
         companion,
         onConflict: DoUpdate(
-          (_) => companion.copyWith(
-            focusedAt: canHoldFocus(row.status)
-                ? const Value.absent()
-                : const Value(null),
-            focusRank: const Value.absent(),
+          (_) => keepingDateInstants(
+            _db.items,
+            companion.copyWith(
+              focusedAt: canHoldFocus(row.status)
+                  ? const Value.absent()
+                  : const Value(null),
+              focusRank: const Value.absent(),
+            ),
           ),
         ),
       );
@@ -611,12 +675,16 @@ class ItemRepository {
   Future<void> upsertAll(List<Item> rows) async {
     if (rows.isEmpty) return;
     await _db.batch((b) {
-      b.insertAllOnConflictUpdate(
-        _db.items,
-        rows
-            .map((r) => enforceItemInvariants(r).toCompanion())
-            .toList(),
-      );
+      for (final row in rows) {
+        final companion = enforceItemInvariants(row).toCompanion();
+        b.insert(
+          _db.items,
+          companion,
+          onConflict: DoUpdate(
+            (_) => keepingDateInstants(_db.items, companion),
+          ),
+        );
+      }
     });
   }
 
@@ -1046,10 +1114,12 @@ class ItemRepository {
             t.status.equals(ItemStatus.calendar.name) &
             t.completedAt.isNull() &
             t.isAppointment.equals(true) &
-            t.dueAt.isSmallerThanValue(startedBefore),
+            _dueBefore(t, startedBefore),
       )
       ..orderBy([(t) => OrderingTerm.asc(t.dueAt)]);
-    return query.get().then((rows) => rows.map((r) => r.toEntity()).toList());
+    return query.get().then(
+      (rows) => _byDueAt(rows.map((r) => r.toEntity()).toList()),
+    );
   }
 
   /// Completed Calendar items scheduled in `[from, to)`, earliest first: the
@@ -1063,11 +1133,13 @@ class ItemRepository {
         (t) =>
             t.status.equals(ItemStatus.done.name) &
             t.previousStatus.equalsValue(ItemStatus.calendar) &
-            t.dueAt.isBiggerOrEqualValue(from) &
-            t.dueAt.isSmallerThanValue(to),
+            _dueBefore(t, from).not() &
+            _dueBefore(t, to),
       )
       ..orderBy([(t) => OrderingTerm.asc(t.dueAt)]);
-    return query.watch().distinctRows().map((rows) => rows.map((r) => r.toEntity()).toList());
+    return query.watch().distinctRows().map(
+      (rows) => _byDueAt(rows.map((r) => r.toEntity()).toList()),
+    );
   }
 
   /// Candidates for calendar mirror-out. The service checks the current row

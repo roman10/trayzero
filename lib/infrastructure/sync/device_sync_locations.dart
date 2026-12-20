@@ -26,10 +26,11 @@ final class MobileSyncLocations implements SyncLocations {
   }
 
   @override
-  SyncStorage open(SyncLocation location) => switch (location) {
-    FolderLocation(:final handle) => ChannelSyncStorage(handle),
-    _ => throw ArgumentError('Expected a folder sync location'),
-  };
+  SyncStorage open(SyncLocation location, {bool wifiOnly = false}) =>
+      switch (location) {
+        FolderLocation(:final handle) => ChannelSyncStorage(handle),
+        _ => throw ArgumentError('Expected a folder sync location'),
+      };
 
   @override
   Future<void> release(SyncLocation location) async {
@@ -75,12 +76,13 @@ final class DesktopSyncLocations implements SyncLocations {
   }
 
   @override
-  SyncStorage open(SyncLocation location) => switch (location) {
-    FolderLocation(:final handle) => IoSyncStorage(
-      () async => Directory(_bookmarks ? await _access(handle) : handle),
-    ),
-    _ => throw ArgumentError('Expected a folder sync location'),
-  };
+  SyncStorage open(SyncLocation location, {bool wifiOnly = false}) =>
+      switch (location) {
+        FolderLocation(:final handle) => IoSyncStorage(
+          () async => Directory(_bookmarks ? await _access(handle) : handle),
+        ),
+        _ => throw ArgumentError('Expected a folder sync location'),
+      };
 
   static Future<String> _access(String handle) async {
     try {

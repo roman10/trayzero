@@ -73,11 +73,13 @@ enum AssistantItemField {
     ),
     due => current.copyWith(
       dueAt: from.dueAt,
+      dueDateOnly: from.dueDateOnly,
       clearDueAt: from.dueAt == null,
       isAllDay: from.isAllDay,
     ),
     defer => current.copyWith(
       deferUntil: from.deferUntil,
+      deferDateOnly: from.deferDateOnly,
       clearDeferUntil: from.deferUntil == null,
     ),
     title => current.copyWith(title: from.title),
@@ -175,16 +177,11 @@ final class AssistantItemChange {
   /// [item] after this change, by the rules the item editor follows.
   ///
   /// A due day without a time makes a Calendar item all day (ADR 0019); on
-  /// any other list it lands at [dueMinutesOfDay], as in quick capture, so
-  /// its reminder never fires at midnight.
+  /// any other list it stays a day (ADR 0032).
   ///
   /// Completing and Today focus have their own use cases; for those this
   /// only tells what a later change in the same call will find.
-  Item applyTo(
-    Item item, {
-    required DateTime now,
-    required int dueMinutesOfDay,
-  }) {
+  Item applyTo(Item item, {required DateTime now}) {
     switch (kind) {
       case AssistantChangeKind.complete:
         return item.copyWith(status: ItemStatus.done, completedAt: now);
@@ -213,15 +210,9 @@ final class AssistantItemChange {
               item.status == ItemStatus.calendar;
           final at = value?.at;
           next = next.copyWith(
-            dueAt: at == null || allDay || !value!.dateOnly
-                ? at
-                : DateTime(
-                    at.year,
-                    at.month,
-                    at.day,
-                    dueMinutesOfDay ~/ 60,
-                    dueMinutesOfDay % 60,
-                  ),
+            dueAt: at,
+            // A time given as 00:00 is still a time.
+            dueDateOnly: value?.dateOnly,
             clearDueAt: at == null,
             isAllDay: allDay,
           );
@@ -256,7 +247,6 @@ final class AssistantItemChange {
     Item item, {
     required DateTime now,
     required bool todayEnabled,
-    required int dueMinutesOfDay,
   }) {
     final status = item.status;
     if (status == ItemStatus.trashed) return 'This item is in Trash.';
@@ -267,7 +257,7 @@ final class AssistantItemChange {
       return 'This is the record of a project, not an action.';
     }
     final reference = status == ItemStatus.reference;
-    final next = applyTo(item, now: now, dueMinutesOfDay: dueMinutesOfDay);
+    final next = applyTo(item, now: now);
     final unchanged = fields.every((f) => f.same(item, next));
     switch (kind) {
       case AssistantChangeKind.complete:

@@ -20,7 +20,8 @@ import '../core/notification_scheduler.dart';
 /// use case (recurrence rollover, reminder teardown, undo).
 ///
 /// Format: JSON-Lines. One [NotificationActionEvent] per line, keys
-/// shortened (`p` payload, `a` actionId, `i` id) to keep entries small.
+/// shortened (`p` payload, `a` actionId, `i` id, `t` tap time) to keep
+/// entries small. Entries from builds before `t` replay as of the drain.
 /// Tearing a write (process killed mid-append) is tolerated: a partial
 /// line fails to decode and is skipped on drain.
 class PendingNotificationIntents {
@@ -39,15 +40,17 @@ class PendingNotificationIntents {
     );
   }
 
-  /// Append one event. `flush: true` so a background isolate killed the
-  /// moment this returns still durably enqueued the entry. Creates the
-  /// parent directory on first write — fresh installs won't have it.
-  Future<void> append(NotificationActionEvent event) async {
+  /// Append one event, tapped [at]. `flush: true` so a background isolate
+  /// killed the moment this returns still durably enqueued the entry.
+  /// Creates the parent directory on first write — fresh installs won't
+  /// have it.
+  Future<void> append(NotificationActionEvent event, {DateTime? at}) async {
     await _file.parent.create(recursive: true);
     final line = jsonEncode({
       if (event.payload != null) 'p': event.payload,
       if (event.actionId != null) 'a': event.actionId,
       if (event.id != null) 'i': event.id,
+      if (at != null) 't': at.toUtc().toIso8601String(),
     });
     await _file.writeAsString('$line\n', mode: FileMode.append, flush: true);
   }
@@ -57,20 +60,30 @@ class PendingNotificationIntents {
   /// from a future build) are dropped silently — replaying a corrupt
   /// entry is worse than missing one tap whose notification already
   /// disappeared.
-  Future<List<NotificationActionEvent>> drain() async {
+  Future<List<NotificationActionEvent>> drain() async => [
+    for (final e in await drainTimed()) e.event,
+  ];
+
+  /// [drain], with when each event was tapped (null if not recorded).
+  Future<List<({NotificationActionEvent event, DateTime? at})>>
+  drainTimed() async {
     if (!await _file.exists()) return const [];
     final raw = await _file.readAsString();
     await _file.delete();
-    final out = <NotificationActionEvent>[];
+    final out = <({NotificationActionEvent event, DateTime? at})>[];
     for (final line in const LineSplitter().convert(raw)) {
       if (line.isEmpty) continue;
       try {
         final m = jsonDecode(line);
         if (m is! Map) continue;
+        final at = m['t'];
         out.add((
-          payload: m['p'] as String?,
-          actionId: m['a'] as String?,
-          id: m['i'] as int?,
+          event: (
+            payload: m['p'] as String?,
+            actionId: m['a'] as String?,
+            id: m['i'] as int?,
+          ),
+          at: at is String ? DateTime.tryParse(at)?.toLocal() : null,
         ));
       } catch (_) {
         // Skip corrupt line, keep draining the rest.

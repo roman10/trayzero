@@ -9,6 +9,7 @@ import '../../domain/sync/lan_pairing_code.dart';
 import '../../domain/sync/sync_problem.dart';
 import '../../domain/sync/sync_traffic.dart';
 import '../../infrastructure/sync/lan_bluetooth.dart';
+import '../../infrastructure/sync/lan_discovery.dart';
 import '../../infrastructure/sync/lan_sync_locations.dart';
 import '../../infrastructure/sync/lan_sync_transport.dart';
 import 'create_sync_space.dart';
@@ -21,14 +22,19 @@ import 'sync_providers.dart';
 export '../../infrastructure/sync/lan_bluetooth.dart'
     show LanBluetoothOff, LanBluetoothPermission, LanBluetoothState;
 
+export '../../infrastructure/sync/lan_discovery.dart' show LanAccess;
+
 export '../../infrastructure/sync/lan_sync_transport.dart'
     show
         LanAccessRevoked,
         LanHostUnavailable,
         LanIdentityMismatch,
         LanInvitationStatus,
+        LanNoWifi,
         LanPairingExpired,
-        LanSyncPeer;
+        LanPermissionDenied,
+        LanSyncPeer,
+        LanWifiProblem;
 
 final lanSyncProvider = Provider<LanSync>((ref) {
   return LanSync(
@@ -81,9 +87,11 @@ final class LanSync {
   }) => _change(() async {
     await _requireOff();
     final name = _name(deviceName);
-    await requestLocalNetwork();
+    await _requireAccess();
     final address = await _locations.localAddress();
-    if (address == null && !bluetooth) throw const LanHostUnavailable();
+    if (address == null && !bluetooth) {
+      throw phone ? const LanNoWifi() : const LanHostUnavailable();
+    }
     final location = LanHostLocation(
       hostId: phone ? '$phoneLanHostPrefix${_ids.newId()}' : _ids.newId(),
     );
@@ -102,30 +110,52 @@ final class LanSync {
     return _invite(location, address);
   });
 
-  Future<void> requestLocalNetwork() async {
-    if (!await _locations.requestLocalNetwork()) {
-      throw const LanHostUnavailable();
+  /// Asks the person for local network access if the system needs their
+  /// answer. Only for something they tapped.
+  Future<LanAccess> requestLocalNetwork() =>
+      _locations.localNetworkAccess(request: true);
+
+  /// The current answer, without asking.
+  Future<LanAccess> localNetworkAccess() => _locations.localNetworkAccess();
+
+  Future<void> openWifiSettings() => _locations.openWifiSettings();
+
+  Future<void> openBluetoothSettings() => _locations.openBluetoothSettings();
+
+  Future<void> _requireAccess() async {
+    final access = await requestLocalNetwork();
+    if (access != LanAccess.granted) {
+      throw LanPermissionDenied(blocked: access == LanAccess.blocked);
     }
   }
 
   Future<String> pairingCode() async {
-    await requestLocalNetwork();
+    await _requireAccess();
     return _invite(await _hostLocation(), await _locations.localAddress());
   }
 
   Future<String> _invite(LanHostLocation location, String? address) async {
     final host = await _hosting.serve(location);
-    final activeAddress = isPhoneLanHost(location.hostId)
-        ? host.server.address
-        : address;
-    if (activeAddress == null &&
-        !await _locations.isBluetoothListening(location)) {
+    // A phone host can be on Wi-Fi and share its hotspot: the code lists
+    // both, so it works from either network. The host leaves out what no
+    // other device would use (`pairingEndpoints`).
+    final addresses = isPhoneLanHost(location.hostId)
+        ? host.server.addresses
+        : [?address];
+    if (addresses.isEmpty && !await _locations.isBluetoothListening(location)) {
       throw const LanHostUnavailable();
     }
-    final endpoint = activeAddress == null
-        ? null
-        : Uri(scheme: 'https', host: activeAddress, port: host.port);
-    return (await host.server.invite(endpoint)).encode();
+    final endpoints = [
+      for (final address in addresses)
+        if (Uri(scheme: 'https', host: address, port: host.port)
+            case final endpoint when isLanSyncEndpoint(endpoint))
+          endpoint,
+    ];
+    final code = await host.server.invite(
+      endpoints.firstOrNull,
+      alternates: endpoints.skip(1).toList(),
+    );
+    return code.encode();
   }
 
   Future<bool> bluetoothHosting() async =>
@@ -140,19 +170,33 @@ final class LanSync {
   Future<LanBluetoothState> bluetoothState({bool request = false}) =>
       _locations.bluetoothState(request: request);
 
+  /// Saves this device's data before a nearby join, which merges (ADR 0020
+  /// §9). Call it before [join], so a backup not saved stops the join before
+  /// the host's one-use code is spent; see [JoinSyncSpace.backUpForMerge],
+  /// [earlier] included.
+  Future<MergeBackup> backUpBeforeJoin(
+    Future<void> Function() backUp, {
+    MergeBackup? earlier,
+  }) => _joinSpace.backUpForMerge(backUp, earlier: earlier);
+
+  Future<bool> stillBackedUp(MergeBackup backup) =>
+      _joinSpace.stillBackedUp(backup);
+
+  /// Pairs with the host in [qr] and joins its space with Merge, the only
+  /// way a nearby device joins (ADR 0020 §9), keeping the data [backedUp]
+  /// holds. An edit since that backup, or any other failure before sync is
+  /// on, changes nothing here, and the host is asked to drop the pairing.
   Future<void> join(
     String qr, {
     required String deviceName,
+    required MergeBackup backedUp,
     void Function()? onPaired,
   }) => _change(() async {
     await _requireOff();
     final name = _name(deviceName);
     final code = LanPairingCode.parse(qr);
-    if (code.endpoint != null &&
-        !await _locations.requestLocalNetwork() &&
-        isPhoneLanHost(code.hostId)) {
-      throw const LanHostUnavailable();
-    }
+    // A refusal still leaves Bluetooth. Connecting reports it otherwise.
+    if (code.endpoint != null) await requestLocalNetwork();
     _locations.clientTraffic.reset();
     final (endpoint, peer) = await _locations.pair(code, name);
     _locations.clientTraffic.touch();
@@ -165,7 +209,12 @@ final class LanSync {
     );
     try {
       await _locations.rememberPeer(location, peer.credential);
-      await _joinSpace(location, peer.syncKey, deviceName: name);
+      await _joinSpace(
+        location,
+        peer.syncKey,
+        deviceName: name,
+        mode: JoinMode.mergeBackedUp(backedUp),
+      );
     } on Object {
       try {
         await _locations.discardUncommittedPeer(location, peer.credential);
@@ -192,18 +241,15 @@ final class LanSync {
     final code = LanPairingCode.parse(qr);
     if (code.hostId != current.hostId ||
         code.fingerprint != current.fingerprint) {
-      throw const DifferentSyncSpace();
+      throw const LanWrongCode();
     }
-    if (code.endpoint != null &&
-        !await _locations.requestLocalNetwork() &&
-        isPhoneLanHost(code.hostId)) {
-      throw const LanHostUnavailable();
-    }
+    // A refusal still leaves Bluetooth. Connecting reports it otherwise.
+    if (code.endpoint != null) await requestLocalNetwork();
     final key = await _keyring.read(state.spaceId);
     if (key == null) throw const MissingSyncKey();
     final verified = await _locations.verifyScannedClient(
       current,
-      code.endpoint,
+      code.endpoints,
       (storage) async {
         await SyncSpace.open(storage, key, expectedId: state.spaceId);
       },

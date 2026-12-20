@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cleartray/application/sync/create_sync_space.dart';
 import 'package:cleartray/application/sync/lan_sync.dart';
 import 'package:cleartray/application/sync/lan_sync_host.dart';
+import 'package:cleartray/application/sync/leave_sync_space.dart';
 import 'package:cleartray/application/sync/sync_controller.dart';
 import 'package:cleartray/application/sync/sync_providers.dart';
+import 'package:cleartray/application/sync/merge_join_reports.dart';
+import 'package:cleartray/application/sync/safety_backup.dart';
 import 'package:cleartray/core/id_generator.dart';
 import 'package:cleartray/core/secret_store.dart';
 import 'package:cleartray/core/sync_location.dart';
@@ -14,16 +18,23 @@ import 'package:cleartray/data/repositories/attachment_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/domain/sync/lan_pairing_code.dart';
+import 'package:cleartray/domain/sync/sync_problem.dart';
 import 'package:cleartray/features/sync/lan_sync_widgets.dart';
 import 'package:cleartray/features/sync/sync_screen.dart';
 import 'package:cleartray/features/sync/sync_setup.dart';
 import 'package:cleartray/infrastructure/sync/lan_bluetooth.dart';
+import 'package:cleartray/infrastructure/sync/lan_discovery.dart';
 import 'package:cleartray/infrastructure/sync/lan_sync_locations.dart';
+import 'package:cleartray/infrastructure/sync/lan_sync_protocol.dart'
+    show lanConnectTimeout;
+import 'package:cleartray/infrastructure/sync/lan_sync_transport.dart'
+    show LanWrongCode;
 import 'package:cleartray/infrastructure/sync/lan_tls_identity.dart';
 import 'package:flutter/material.dart' show FilledButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/folder_backup_fake.dart';
 import '../../support/harness.dart' show TestEnv, pumpApp;
 import '../../support/sync_sim.dart';
 
@@ -119,6 +130,9 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(find.text('Your lists are in sync'), findsNothing);
+      // The device list probes the host on the widget clock, where real
+      // sockets don't answer. Let that time out.
+      await tester.pump(lanConnectTimeout);
     },
   );
 
@@ -158,7 +172,11 @@ void main() {
       expect(invitation.expiresAt, isNotNull);
       expect(invitation.peer, isNull);
 
-      await phone.lan.join(code, deviceName: 'My Android');
+      await phone.lan.backUpAndJoin(
+        backUp: noBackup,
+        code,
+        deviceName: 'My Android',
+      );
       final firstSync = await mac.lan.invitationStatus(code);
       expect(firstSync.expiresAt, isNull);
       expect(firstSync.peer?.name, 'My Android');
@@ -217,7 +235,10 @@ void main() {
         (await mac.lan.peers()).single.lastCompletedAt,
         firstSync.peer?.lastCompletedAt,
       );
+      // The host hears of it at once, also when a sync brings no changes.
+      final reported = mac.hosting.peersChanged.first;
       await phone.device.sync();
+      await reported;
       await mac.device.sync();
       expect(
         (await mac.items.getById('offline-item'))?.title,
@@ -250,7 +271,11 @@ void main() {
       final tablet = await _device('tablet');
       addTearDown(tablet.close);
       final tabletCode = await mac.lan.pairingCode();
-      await tablet.lan.join(tabletCode, deviceName: 'My tablet');
+      await tablet.lan.backUpAndJoin(
+        backUp: noBackup,
+        tabletCode,
+        deviceName: 'My tablet',
+      );
       final tabletReport = (await mac.lan.invitationStatus(tabletCode)).peer;
       expect(tabletReport?.name, 'My tablet');
       expect(tabletReport?.lastCompletedAt, isNotNull);
@@ -298,7 +323,7 @@ void main() {
       await mac.addItem('mac-item', 'From the Mac');
       await mac.addAttachment('mac-item', [255, 45, 0]);
       final code = await phone.lan.startHost('iPhone', phone: true);
-      await mac.lan.join(code, deviceName: 'Mac');
+      await mac.lan.backUpAndJoin(backUp: noBackup, code, deviceName: 'Mac');
       await phone.device.sync();
       expect(await mac.attachmentBytes('phone-item'), [0, 17, 255]);
       expect(await phone.attachmentBytes('mac-item'), [255, 45, 0]);
@@ -352,7 +377,11 @@ void main() {
       addTearDown(mac.close);
       addTearDown(phone.close);
       final code = await mac.lan.startHost('My Mac', bluetooth: true);
-      await phone.lan.join(code, deviceName: 'My Android');
+      await phone.lan.backUpAndJoin(
+        backUp: noBackup,
+        code,
+        deviceName: 'My Android',
+      );
       final membership = (await phone.device.store.state())!;
       final paired =
           SyncLocation.decode(membership.location) as LanClientLocation;
@@ -438,7 +467,11 @@ void main() {
         final code = await mac.lan.startHost('My Mac', bluetooth: true);
         expect(code, startsWith('trayzero-lan://pair/v2?'));
         final used = phone.locations.bluetoothUsed.first;
-        await phone.lan.join(code, deviceName: 'My Android');
+        await phone.lan.backUpAndJoin(
+          backUp: noBackup,
+          code,
+          deviceName: 'My Android',
+        );
         expect(await used, 'mac-host');
         await mac.device.sync();
         expect((await phone.items.getById('mac-item'))?.title, 'From the Mac');
@@ -468,6 +501,51 @@ void main() {
     },
   );
 
+  test('a Wi-Fi only sync leaves Bluetooth alone', () {
+    return HttpOverrides.runWithHttpOverrides(() async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        // A network that neither finds the Mac nor leads to it.
+        (call) async => call.method == 'hasLocalNetwork' ? true : null,
+      );
+      final bluetooth = _LoopbackBluetooth();
+      final mac = await _device('mac', bluetooth: bluetooth);
+      final phone = await _device('android', bluetooth: bluetooth);
+      addTearDown(mac.close);
+      addTearDown(phone.close);
+      await phone.lan.backUpAndJoin(
+        backUp: noBackup,
+        await mac.lan.startHost('My Mac', bluetooth: true),
+        deviceName: 'My Android',
+      );
+      final events = <String>[];
+      final subscriptions = [
+        phone.locations.bluetoothUsed.listen((_) => events.add('bluetooth')),
+        phone.locations.hostAnswered.listen((id) => events.add(id)),
+      ];
+      addTearDown(() => [for (final s in subscriptions) s.cancel()].wait);
+
+      final connections = bluetooth.connections;
+      await expectLater(
+        phone.device.runSync(wifiOnly: true),
+        throwsA(isA<LanHostUnavailable>()),
+      );
+      expect(bluetooth.connections, connections);
+      expect(events, isEmpty);
+
+      expect(await phone.device.sync(), isNotNull);
+      expect(events.take(2), ['bluetooth', 'mac-host']);
+
+      events.clear();
+      bluetooth.ports.clear();
+      await expectLater(
+        phone.device.sync(),
+        throwsA(isA<LanHostUnavailable>()),
+      );
+      expect(events, isEmpty);
+    }, _RealHttpOverrides());
+  });
+
   test('a failed credential save rolls back the paired device on the Mac', () {
     return HttpOverrides.runWithHttpOverrides(() async {
       messenger.setMockMethodCallHandler(channel, (call) async {
@@ -480,12 +558,303 @@ void main() {
 
       final code = await mac.lan.startHost('My Mac');
       await expectLater(
-        phone.lan.join(code, deviceName: 'My Android'),
+        phone.lan.backUpAndJoin(
+          backUp: noBackup,
+          code,
+          deviceName: 'My Android',
+        ),
         throwsA(isA<PlatformException>()),
       );
       expect(await phone.device.store.state(), isNull);
       expect(await mac.lan.peers(), isEmpty);
     }, _RealHttpOverrides());
+  });
+
+  test('a phone with data of its own backs it up before it joins, and a '
+      'backup not saved changes nothing', () {
+    return HttpOverrides.runWithHttpOverrides(() async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        return call.method == 'localAddress' ? '127.0.0.1' : null;
+      });
+      final mac = await _device('mac');
+      final phone = await _device('android');
+      final empty = await _device('tablet');
+      addTearDown(mac.close);
+      addTearDown(phone.close);
+      addTearDown(empty.close);
+      await mac.addItem('shared', 'From the Mac');
+      await phone.addItem('shared', 'Older, on the phone');
+      await phone.addItem('phone-item', 'From Android');
+      // Turned on later than the Mac's, so the Mac's copy is the shared one.
+      phone.device.clock.advance(const Duration(minutes: 1));
+
+      // Not saved: nothing changes here, and nothing reaches the Mac, so its
+      // code is still unused.
+      final code = await mac.lan.startHost('My Mac');
+      var paired = false;
+      await expectLater(
+        phone.lan.backUpAndJoin(
+          code,
+          deviceName: 'My Android',
+          backUp: () async => throw const BackupNotSaved(),
+          onPaired: () => paired = true,
+        ),
+        throwsA(isA<BackupNotSaved>()),
+      );
+      expect(paired, isFalse);
+      expect(await phone.device.store.state(), isNull);
+      expect(await phone.device.store.hasLocalChanges(), isFalse);
+      expect(
+        (await phone.items.getById('shared'))?.title,
+        'Older, on the phone',
+      );
+      expect(await mac.lan.peers(), isEmpty);
+      final unused = await mac.lan.invitationStatus(code);
+      expect(unused.expiresAt, isNotNull);
+      expect(unused.peer, isNull);
+
+      // Saved: taken while sync is still off here, then the same code pairs.
+      final seen = <bool>[];
+      await phone.lan.backUpAndJoin(
+        code,
+        deviceName: 'My Android',
+        backUp: () async => seen.add(await phone.device.store.state() == null),
+      );
+      expect(seen, [true]);
+      expect((await phone.items.getById('shared'))?.title, 'From the Mac');
+      expect(
+        phone.device.reports.take(),
+        const JoinCounts(added: 1, replaced: 1),
+      );
+      expect((await mac.lan.peers()).map((peer) => peer.name), ['My Android']);
+
+      // A device with nothing of its own is not asked.
+      var asked = false;
+      await empty.lan.backUpAndJoin(
+        await mac.lan.pairingCode(),
+        deviceName: 'Tablet',
+        backUp: () async => asked = true,
+      );
+      expect(asked, isFalse);
+    }, _RealHttpOverrides());
+  });
+
+  test('a join that fails after pairing leaves the host no device', () {
+    return HttpOverrides.runWithHttpOverrides(() async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        return call.method == 'localAddress' ? '127.0.0.1' : null;
+      });
+      final mac = await _device('mac');
+      final phone = await _device('android');
+      addTearDown(mac.close);
+      addTearDown(phone.close);
+      await phone.addItem('phone-item', 'From Android');
+      final code = await mac.lan.startHost('My Mac');
+      final backup = await phone.lan.backUpBeforeJoin(noBackup);
+      // Edited after the backup: the host has accepted this device by the
+      // time sync would turn on here, and refuses it again.
+      await phone.addItem('later', 'Added later');
+      await expectLater(
+        phone.lan.join(code, deviceName: 'My Android', backedUp: backup),
+        throwsA(isA<LocalDataChanged>()),
+      );
+      expect(await phone.device.store.state(), isNull);
+      expect(await mac.lan.peers(), isEmpty);
+    }, _RealHttpOverrides());
+  });
+
+  group('a phone that leaves and pairs again', () {
+    late _SwitchableSecrets secrets;
+    late _LanDevice mac;
+    late _LanDevice phone;
+
+    Future<void> run(Future<void> Function() body) =>
+        HttpOverrides.runWithHttpOverrides(() async {
+          messenger.setMockMethodCallHandler(
+            channel,
+            (call) async => call.method == 'localAddress' ? '127.0.0.1' : null,
+          );
+          secrets = _SwitchableSecrets();
+          mac = await _device('mac');
+          phone = await _device('android', secrets: secrets);
+          addTearDown(mac.close);
+          addTearDown(phone.close);
+          await phone.lan.backUpAndJoin(
+            backUp: noBackup,
+            await mac.lan.startHost('My Mac'),
+            deviceName: 'My Android',
+          );
+          await body();
+        }, _RealHttpOverrides());
+
+    Future<LanClientLocation> client() async =>
+        SyncLocation.decode((await phone.device.store.state())!.location)
+            as LanClientLocation;
+
+    Iterable<String> kept() =>
+        secrets.values.keys.where((key) => key.contains('unrevoked'));
+
+    /// What the Mac answers the credential in [values] with.
+    Future<void> readWith(Map<String, String> values, LanClientLocation old) {
+      final restored = LanSyncLocations(
+        folders: MemorySyncLocations({}),
+        secrets: MemorySecretStore()..values.addAll(values),
+      );
+      addTearDown(restored.close);
+      return restored.open(old).list('blobs');
+    }
+
+    test('replaces its entry on a host it could not reach', () async {
+      await run(() async {
+        final old = await client();
+        final oldSecrets = Map.of(secrets.values);
+        await mac.locations.close();
+        await phone.leave();
+        expect(await phone.device.store.state(), isNull);
+        expect(secrets.values.keys, [kept().single]);
+
+        final superseded = await mac.lan.pairingCode();
+        final code = await mac.lan.pairingCode();
+        expect((await mac.lan.peers()).single.id, old.peerId);
+        await expectLater(
+          phone.lan.backUpAndJoin(
+            backUp: noBackup,
+            superseded,
+            deviceName: 'My Android',
+          ),
+          throwsA(isA<LanPairingExpired>()),
+        );
+        expect(kept(), hasLength(1));
+
+        await phone.lan.backUpAndJoin(
+          backUp: noBackup,
+          code,
+          deviceName: 'My Android',
+        );
+        final peer = (await mac.lan.peers()).single;
+        expect(peer.id, (await client()).peerId);
+        expect(peer.id, isNot(old.peerId));
+        expect(kept(), isEmpty);
+        final current = LanClientLocation(
+          hostId: old.hostId,
+          peerId: old.peerId,
+          fingerprint: old.fingerprint,
+          endpoint: LanPairingCode.parse(code).endpoint,
+        );
+        await expectLater(
+          readWith(oldSecrets, current),
+          throwsA(isA<LanAccessRevoked>()),
+        );
+      });
+    });
+
+    test('keeps nothing once the host confirmed', () async {
+      await run(() async {
+        await phone.leave();
+        expect(await mac.lan.peers(), isEmpty);
+        expect(secrets.values, isEmpty);
+      });
+    });
+
+    test('keeps nothing when the host had already removed it', () async {
+      await run(() async {
+        await mac.lan.removePeer((await client()).peerId);
+        await phone.leave();
+        expect(secrets.values, isEmpty);
+      });
+    });
+
+    test('replaces a pairing whose setup and cleanup failed', () async {
+      await run(() async {
+        await phone.leave();
+        final code = LanPairingCode.parse(await mac.lan.pairingCode());
+        final (endpoint, peer) = await phone.locations.pair(code, 'Phone');
+        await mac.locations.close();
+        await phone.locations.discardUncommittedPeer(
+          LanClientLocation(
+            hostId: code.hostId,
+            peerId: peer.peerId,
+            fingerprint: code.fingerprint,
+            endpoint: endpoint,
+          ),
+          peer.credential,
+        );
+        await phone.lan.backUpAndJoin(
+          backUp: noBackup,
+          await mac.lan.pairingCode(),
+          deviceName: 'My Android',
+        );
+        expect((await mac.lan.peers()).single.name, 'My Android');
+      });
+    });
+
+    test('can leave and join while secure storage fails', () async {
+      await run(() async {
+        await mac.locations.close();
+        secrets.failWrites = true;
+        await phone.leave();
+        expect(await phone.device.store.state(), isNull);
+        expect(secrets.values, isEmpty);
+
+        // Without the old credential the Mac lists the phone twice.
+        secrets.failWrites = false;
+        await phone.lan.backUpAndJoin(
+          backUp: noBackup,
+          await mac.lan.pairingCode(),
+          deviceName: 'My Android',
+        );
+        expect(await mac.lan.peers(), hasLength(2));
+        await mac.locations.close();
+        secrets.failAll = true;
+        await phone.leave();
+        expect(await phone.device.store.state(), isNull);
+      });
+    });
+
+    test('sends nothing to another host that uses the same ID', () async {
+      await run(() async {
+        final old = await client();
+        await mac.locations.close();
+        await phone.leave();
+        final identity = await LanTlsIdentity.loadOrCreate(
+          MemorySecretStore(),
+          'other-device',
+        );
+        final other = await HttpServer.bindSecure(
+          InternetAddress.loopbackIPv4,
+          0,
+          identity.securityContext,
+        );
+        addTearDown(() => other.close(force: true));
+        final bodies = <Object?>[];
+        other.listen((request) async {
+          bodies.add(jsonDecode(await utf8.decodeStream(request)));
+          request.response.statusCode = HttpStatus.unauthorized;
+          await request.response.close();
+        });
+        await expectLater(
+          phone.lan.backUpAndJoin(
+            backUp: noBackup,
+            LanPairingCode(
+              endpoint: Uri(
+                scheme: 'https',
+                host: '127.0.0.1',
+                port: other.port,
+              ),
+              fingerprint: identity.fingerprint,
+              hostId: old.hostId,
+              token: 'A' * 43,
+            ).encode(),
+            deviceName: 'My Android',
+          ),
+          throwsA(isA<LanPairingExpired>()),
+        );
+        expect(bodies, [
+          {'host': old.hostId, 'name': 'My Android'},
+        ]);
+        expect(kept(), hasLength(1));
+      });
+    });
   });
 
   test(
@@ -523,8 +892,13 @@ void main() {
         addTearDown(second.close);
 
         final initial = await host.lan.startHost('Hosting iPhone', phone: true);
-        await first.lan.join(initial, deviceName: 'Android phone');
-        await second.lan.join(
+        await first.lan.backUpAndJoin(
+          backUp: noBackup,
+          initial,
+          deviceName: 'Android phone',
+        );
+        await second.lan.backUpAndJoin(
+          backUp: noBackup,
           await host.lan.pairingCode(),
           deviceName: 'Other iPhone',
         );
@@ -594,6 +968,390 @@ void main() {
     },
   );
 
+  test('a phone pairs through whichever of the host’s networks it shares', () {
+    return HttpOverrides.runWithHttpOverrides(() async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'localAddress' ? '127.0.0.1' : null,
+      );
+      final host = await _device('android');
+      final laptop = await _device('tablet', bluetooth: _UnexpectedBluetooth());
+      addTearDown(host.close);
+      addTearDown(laptop.close);
+      final shown = LanPairingCode.parse(
+        await host.lan.startHost('Android phone', phone: true),
+      );
+      // The host's Wi-Fi, which this device isn't on, then its hotspot.
+      final code = LanPairingCode(
+        endpoint: shown.endpoint!.replace(host: '10.255.255.1'),
+        alternates: [shown.endpoint!],
+        fingerprint: shown.fingerprint,
+        hostId: shown.hostId,
+        token: shown.token,
+      );
+
+      final watch = Stopwatch()..start();
+      await laptop.lan.backUpAndJoin(
+        backUp: noBackup,
+        code.encode(),
+        deviceName: 'Tablet',
+      );
+      expect(watch.elapsed, lessThan(lanConnectTimeout));
+      final location =
+          SyncLocation.decode((await laptop.device.store.state())!.location)
+              as LanClientLocation;
+      expect(location.endpoint, shown.endpoint);
+      expect((await host.lan.peers()).single.name, 'Tablet');
+    }, _RealHttpOverrides());
+  });
+
+  test('a phone host follows its networks without dropping a client', () {
+    return HttpOverrides.runWithHttpOverrides(() async {
+      try {
+        await (await ServerSocket.bind(
+          InternetAddress.loopbackIPv6,
+          0,
+        )).close();
+      } on SocketException {
+        markTestSkipped('No IPv6 loopback to stand in for a hotspot');
+        return;
+      }
+      var advertisements = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'advertise') advertisements++;
+        return null;
+      });
+      final network = _SwitchingDiscovery(['127.0.0.1']);
+      final host = await _device('android', discovery: network);
+      final client = await _device('tablet', bluetooth: _UnexpectedBluetooth());
+      addTearDown(host.close);
+      addTearDown(client.close);
+      await client.lan.backUpAndJoin(
+        backUp: noBackup,
+        await host.lan.startHost('Android phone', phone: true),
+        deviceName: 'Tablet',
+      );
+      final location =
+          SyncLocation.decode((await host.device.store.state())!.location)
+              as LanHostLocation;
+      final before = await host.hosting.serve(location);
+      final unused = await host.lan.pairingCode();
+      expect(advertisements, 1);
+
+      // The hotspot comes on: the same listener stays, on the same port.
+      network.addresses = ['127.0.0.1', '::1'];
+      final after = await host.hosting.serve(location);
+      expect(identical(after.server, before.server), isTrue);
+      expect(after.port, before.port);
+      expect(after.server.addresses, ['127.0.0.1', '::1']);
+      expect(advertisements, 2);
+      // The code on screen listed the old addresses.
+      expect((await host.lan.invitationStatus(unused)).expiresAt, isNull);
+      await client.addItem('from-tablet', 'Still in sync');
+      await client.device.sync();
+      await host.device.sync();
+      expect((await host.items.getById('from-tablet'))?.title, 'Still in sync');
+      await host.hosting.serve(location);
+      expect(advertisements, 2); // Nothing moved.
+
+      network.addresses = [];
+      await expectLater(
+        host.hosting.serve(location),
+        throwsA(isA<LanNoWifi>()),
+      );
+      await expectLater(client.device.sync(), throwsA(isA<Exception>()));
+    }, _RealHttpOverrides());
+  });
+
+  group('remembered addresses', () {
+    const key = 'sync.lan.address.mac-host.peer';
+    final fingerprint = 'a' * 64;
+    final home = Uri.parse('https://192.168.1.2:43871');
+    final office = Uri.parse('https://10.0.0.2:43871');
+    late _CountingSecrets secrets;
+    late LanSyncLocations locations;
+
+    LanClientLocation at(Uri? endpoint) => LanClientLocation(
+      hostId: 'mac-host',
+      peerId: 'peer',
+      fingerprint: fingerprint,
+      endpoint: endpoint,
+    );
+    Future<List<String>> remember(Uri address) async {
+      await locations.rememberScannedAddress(at(address));
+      return secrets.values[key]!.split('\n');
+    }
+
+    setUp(() {
+      messenger.setMockMethodCallHandler(channel, (_) async => null);
+      secrets = _CountingSecrets();
+      locations = LanSyncLocations(
+        folders: MemorySyncLocations({}),
+        secrets: secrets,
+        preferredPort: 0,
+      );
+      addTearDown(locations.close);
+    });
+
+    test('keep home and the office, the last one used first', () async {
+      secrets.values[key] = '$home'; // Saved by an earlier version.
+      expect(await remember(office), ['$office', '$home']);
+      expect(await remember(home), ['$home', '$office']);
+      expect(secrets.writes, 2);
+      expect(await remember(home), ['$home', '$office']);
+      expect(secrets.writes, 2);
+    });
+
+    test('stop at four and skip what is not a local address', () async {
+      final others = [
+        for (var i = 1; i <= 4; i++) 'https://192.168.7.$i:43871',
+      ];
+      secrets.values[key] = ['https://8.8.8.8:1', '::', ...others].join('\n');
+      expect(await remember(home), ['$home', ...others.take(3)]);
+    });
+
+    test('are forgotten on leaving', () async {
+      await remember(home);
+      await remember(office);
+      await locations.release(at(office));
+      expect(secrets.values, isEmpty);
+    });
+
+    test('are all tried, also an older one', () {
+      return HttpOverrides.runWithHttpOverrides(() async {
+        final mac = await _device('mac');
+        final phone = await _device('android', secrets: secrets);
+        addTearDown(mac.close);
+        addTearDown(phone.close);
+        messenger.setMockMethodCallHandler(
+          channel,
+          (call) async => call.method == 'localAddress' ? '127.0.0.1' : null,
+        );
+        await phone.lan.backUpAndJoin(
+          backUp: noBackup,
+          await mac.lan.startHost('My Mac'),
+          deviceName: 'My Android',
+        );
+        final paired =
+            SyncLocation.decode((await phone.device.store.state())!.location)
+                as LanClientLocation;
+        final name = 'sync.lan.address.${paired.hostId}.${paired.peerId}';
+        expect(secrets.values[name], '${paired.endpoint}');
+
+        final silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(silent.close);
+        silent.listen((socket) => addTearDown(socket.destroy));
+        final dead = paired.endpoint!.replace(port: silent.port);
+        secrets.values[name] = '$dead\n${paired.endpoint}';
+        final watch = Stopwatch()..start();
+        final restored = LanSyncLocations(
+          folders: MemorySyncLocations({}),
+          secrets: secrets,
+        );
+        final storage = restored.open(
+          LanClientLocation(
+            hostId: paired.hostId,
+            peerId: paired.peerId,
+            fingerprint: paired.fingerprint,
+            endpoint: null,
+          ),
+        );
+        expect(await storage.read('space.json'), isNotNull);
+        expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+      }, _RealHttpOverrides());
+    });
+  });
+
+  group('a phone whose Android keeps it off the local network', () {
+    late _PhoneNetwork network;
+    late _LanDevice mac;
+    late _LanDevice phone;
+
+    Future<void> run(
+      Future<void> Function() body, {
+      LanBluetooth bluetooth = const LanBluetooth(),
+    }) => HttpOverrides.runWithHttpOverrides(() async {
+      network = _PhoneNetwork();
+      messenger.setMockMethodCallHandler(channel, network.handle);
+      mac = await _device('mac', bluetooth: bluetooth);
+      phone = await _device('android', bluetooth: bluetooth);
+      addTearDown(mac.close);
+      addTearDown(phone.close);
+      await body();
+    }, _RealHttpOverrides());
+
+    Future<String> host({bool bluetooth = false}) =>
+        mac.lan.startHost('My Mac', bluetooth: bluetooth);
+
+    Matcher denied({required bool blocked}) => throwsA(
+      isA<LanPermissionDenied>().having((e) => e.blocked, 'blocked', blocked),
+    );
+
+    test('pairs with the same code once the person allows access', () async {
+      await run(() async {
+        final code = await host();
+        network.access = 'denied';
+        await expectLater(
+          phone.lan.backUpAndJoin(
+            backUp: noBackup,
+            code,
+            deviceName: 'My Android',
+          ),
+          denied(blocked: false),
+        );
+        network.answer = 'blocked';
+        await expectLater(
+          phone.lan.backUpAndJoin(
+            backUp: noBackup,
+            code,
+            deviceName: 'My Android',
+          ),
+          denied(blocked: true),
+        );
+        expect(network.prompts, 2);
+        expect(await phone.device.store.state(), isNull);
+        network.access = 'granted'; // In system settings.
+        await phone.lan.backUpAndJoin(
+          backUp: noBackup,
+          code,
+          deviceName: 'My Android',
+        );
+        expect(network.prompts, 2);
+        expect(await phone.device.store.state(), isNotNull);
+      });
+    });
+
+    test('never prompts for a sync that runs by itself', () async {
+      await run(() async {
+        await phone.lan.backUpAndJoin(
+          backUp: noBackup,
+          await host(),
+          deviceName: 'My Android',
+        );
+        for (final (access, blocked) in [
+          ('denied', false),
+          ('blocked', true),
+        ]) {
+          network.access = access;
+          await expectLater(phone.device.sync(), denied(blocked: blocked));
+        }
+        network
+          ..access = 'granted'
+          ..connected = false;
+        await expectLater(phone.device.sync(), throwsA(isA<LanNoWifi>()));
+        expect(network.prompts, 0);
+
+        network
+          ..connected = true
+          ..access = 'denied'
+          ..answer = 'granted';
+        expect(await phone.lan.requestLocalNetwork(), LanAccess.granted);
+        expect(network.prompts, 1);
+        expect(await phone.device.sync(), isNotNull);
+      });
+    });
+
+    test('syncs over Bluetooth without access or Wi-Fi', () async {
+      await run(bluetooth: _LoopbackBluetooth(), () async {
+        await phone.lan.backUpAndJoin(
+          backUp: noBackup,
+          await host(bluetooth: true),
+          deviceName: 'My Android',
+        );
+        network.access = 'blocked';
+        expect(await phone.device.sync(), isNotNull);
+        network
+          ..access = 'granted'
+          ..connected = false;
+        expect(await phone.device.sync(), isNotNull);
+
+        await mac.lan.setBluetoothHosting(false);
+        await expectLater(phone.device.sync(), throwsA(isA<LanNoWifi>()));
+        network
+          ..access = 'denied'
+          ..connected = true;
+        await expectLater(phone.device.sync(), denied(blocked: false));
+      });
+    });
+
+    test('reconnecting reports what went wrong', () async {
+      await run(() async {
+        await phone.lan.backUpAndJoin(
+          backUp: noBackup,
+          await host(),
+          deviceName: 'My Android',
+        );
+        final own = await mac.lan.pairingCode();
+        final code = LanPairingCode.parse(own);
+        await expectLater(
+          phone.lan.reconnect(
+            LanPairingCode(
+              endpoint: code.endpoint,
+              fingerprint: 'c' * 64,
+              hostId: 'other-mac',
+              token: code.token,
+            ).encode(),
+          ),
+          throwsA(isA<LanWrongCode>()),
+        );
+        network.access = 'denied';
+        await expectLater(phone.lan.reconnect(own), denied(blocked: false));
+        expect(network.prompts, 1);
+        network
+          ..access = 'granted'
+          ..connected = false;
+        await expectLater(phone.lan.reconnect(own), throwsA(isA<LanNoWifi>()));
+
+        network.connected = true;
+        await mac.lan.removePeer((await mac.lan.peers()).single.id);
+        await expectLater(
+          phone.lan.reconnect(own),
+          throwsA(isA<LanAccessRevoked>()),
+        );
+        await mac.locations.close();
+        await expectLater(
+          phone.lan.reconnect(own),
+          throwsA(isA<LanHostUnavailable>()),
+        );
+      });
+    });
+
+    test('hosts only with access and Wi-Fi', () async {
+      await run(() async {
+        network.access = 'denied';
+        await expectLater(
+          phone.lan.startHost('My Android', phone: true),
+          denied(blocked: false),
+        );
+        expect(await phone.device.store.state(), isNull);
+        network.answer = 'granted';
+        await phone.lan.startHost('My Android', phone: true);
+        expect(network.prompts, 2);
+
+        final location =
+            SyncLocation.decode((await phone.device.store.state())!.location)
+                as LanHostLocation;
+        network.access = 'blocked';
+        await expectLater(
+          phone.hosting.prepare(location),
+          denied(blocked: true),
+        );
+        network
+          ..access = 'granted'
+          ..connected = false;
+        await expectLater(
+          phone.hosting.prepare(location),
+          throwsA(isA<LanNoWifi>()),
+        );
+        expect(await phone.locations.hasWifi(location), isFalse);
+        network.connected = true;
+        expect(await phone.locations.hasWifi(location), isTrue);
+        await phone.hosting.prepare(location);
+        expect(network.prompts, 2);
+      });
+    });
+  });
+
   test('hosting retries publication and cleans up despite a Bonjour error', () {
     return HttpOverrides.runWithHttpOverrides(() async {
       var publications = 0;
@@ -633,7 +1391,61 @@ void main() {
   });
 }
 
+extension on LanSync {
+  /// What the join dialog does: the backup first, then pairing.
+  Future<void> backUpAndJoin(
+    String qr, {
+    required String deviceName,
+    required Future<void> Function() backUp,
+    void Function()? onPaired,
+  }) async => join(
+    qr,
+    deviceName: deviceName,
+    backedUp: await backUpBeforeJoin(backUp),
+    onPaired: onPaired,
+  );
+}
+
+/// This phone's side of the platform channel: what Android answers about the
+/// local network, and whether it was made to ask.
+final class _PhoneNetwork {
+  String access = 'granted';
+  bool connected = true;
+
+  /// What the person answers a prompt with.
+  String answer = 'denied';
+  int prompts = 0;
+
+  Future<Object?> handle(MethodCall call) async {
+    switch (call.method) {
+      case 'localAddress':
+        return connected ? '127.0.0.1' : null;
+      case 'hasLocalNetwork':
+        return connected;
+      case 'localNetworkAccess':
+        return access;
+      case 'requestLocalNetwork':
+        if (access == 'denied') {
+          prompts++;
+          access = answer;
+        }
+        return access;
+    }
+    return null;
+  }
+}
+
 final class _RealHttpOverrides extends HttpOverrides {}
+
+/// A phone whose networks come and go; the rest goes to the channel.
+final class _SwitchingDiscovery extends LanDiscovery {
+  _SwitchingDiscovery(this.addresses);
+
+  List<String> addresses;
+
+  @override
+  Future<List<String>> localAddresses() async => addresses;
+}
 
 final class _UnexpectedBluetooth extends LanBluetooth {
   @override
@@ -642,10 +1454,47 @@ final class _UnexpectedBluetooth extends LanBluetooth {
   }
 }
 
+final class _CountingSecrets extends MemorySecretStore {
+  int writes = 0;
+
+  @override
+  Future<void> write(String name, String value) {
+    writes++;
+    return super.write(name, value);
+  }
+}
+
 final class _UnwritableSecrets extends MemorySecretStore {
   @override
   Future<void> write(String name, String value) async {
     throw PlatformException(code: 'keystore_write_failed');
+  }
+}
+
+final class _SwitchableSecrets extends MemorySecretStore {
+  bool failWrites = false;
+  bool failAll = false;
+
+  void _check(bool fail) {
+    if (fail) throw PlatformException(code: 'keystore_failed');
+  }
+
+  @override
+  Future<String?> read(String name) async {
+    _check(failAll);
+    return super.read(name);
+  }
+
+  @override
+  Future<void> write(String name, String value) async {
+    _check(failAll || failWrites);
+    return super.write(name, value);
+  }
+
+  @override
+  Future<void> delete(String name) async {
+    _check(failAll);
+    return super.delete(name);
   }
 }
 
@@ -680,6 +1529,7 @@ Future<_LanDevice> _device(
   SecretStore? secrets,
   Future<void> Function()? refresh,
   LanBluetooth bluetooth = const LanBluetooth(),
+  LanDiscovery discovery = const LanDiscovery(),
 }) async {
   final folder = await Directory.systemTemp.createTemp('trayzero_lan_$name');
   final storage = MemorySyncStorage();
@@ -687,6 +1537,7 @@ Future<_LanDevice> _device(
     folders: MemorySyncLocations({'shared': storage}),
     secrets: secrets ?? MemorySecretStore(),
     bluetooth: bluetooth,
+    discovery: discovery,
     appDirectory: () async => folder,
     // A Trayzero hosting sync on this machine holds the default port.
     preferredPort: 0,
@@ -730,6 +1581,13 @@ final class _LanDevice {
   ItemRepository get items => ItemRepository(device.db, device.clock);
   AttachmentRepository get _attachments =>
       AttachmentRepository(device.db, device.clock, FixedIdGenerator([]));
+
+  Future<void> leave() => LeaveSyncSpace(
+    store: device.store,
+    keyring: device.keyring,
+    locations: locations,
+    backups: MemoryFolderBackupPreferences(),
+  )();
 
   Future<void> addItem(String id, String title) => items.upsert(
     Item(

@@ -211,4 +211,100 @@ void main() {
       expect(state().trashed, 0);
     });
   });
+
+  group('a project\'s default context', () {
+    late ProviderContainer container;
+    late ProcessInboxController notifier;
+    final now = DateTime(2026, 5, 14);
+
+    ProcessInboxState state() => container.read(processInboxControllerProvider);
+
+    /// Projects `errands` and `phone` with that default, `plain` with none.
+    Future<void> start(Item item) async {
+      container = env.container();
+      for (final id in ['errands', 'phone', 'home']) {
+        await container
+            .read(contextRepositoryProvider)
+            .upsert(GtdContext(id: id, name: '@$id', icon: 'label', color: 1));
+      }
+      for (final (id, contextId) in [
+        ('errands', 'errands'),
+        ('phone', 'phone'),
+        ('plain', null),
+      ]) {
+        await container
+            .read(projectRepositoryProvider)
+            .upsert(
+              Project(
+                id: id,
+                title: id,
+                status: ProjectStatus.active,
+                defaultContextId: contextId,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+      }
+      await container.read(itemRepositoryProvider).upsert(item);
+      notifier = container.read(processInboxControllerProvider.notifier);
+      container.listen(inboxItemsProvider, (_, _) {});
+      await pumpEventQueue();
+    }
+
+    test('is filled in on choosing a project and follows the project', () async {
+      await start(anItem(id: 'a'));
+      notifier.setSelectedProject('errands');
+      expect(state().selectedContextId, 'errands');
+      notifier.setSelectedProject('phone');
+      expect(state().selectedContextId, 'phone');
+      notifier.setSelectedProject('plain');
+      expect(state().selectedContextId, isNull);
+      notifier.setSelectedProject('errands');
+      expect(state().selectedContextId, 'errands');
+      notifier.setSelectedProject(null);
+      expect(state().selectedContextId, isNull);
+    });
+
+    test('never replaces a context the user chose', () async {
+      await start(anItem(id: 'a'));
+      notifier.setSelectedContext('home');
+      notifier.setSelectedProject('errands');
+      expect(state().selectedContextId, 'home');
+      notifier.setSelectedProject('phone');
+      expect(state().selectedContextId, 'home');
+    });
+
+    test('stays cleared until another project is chosen', () async {
+      await start(anItem(id: 'a'));
+      notifier.setSelectedProject('errands');
+      notifier.setSelectedContext(null);
+      notifier.setSelectedProject('errands');
+      expect(state().selectedContextId, isNull);
+      notifier.setSelectedProject(null);
+      notifier.setSelectedProject('errands');
+      expect(state().selectedContextId, isNull);
+      notifier.setSelectedProject('phone');
+      expect(state().selectedContextId, 'phone');
+      notifier.setSelectedProject('errands');
+      expect(state().selectedContextId, 'errands');
+    });
+
+    test('is filled in for an item that arrives with a project', () async {
+      await start(anItem(id: 'a', projectId: 'errands'));
+      expect(state().selectedContextId, 'errands');
+      final item = container.read(inboxItemsProvider).valueOrNull!.single;
+      await notifier.decide(item, state().detailDecision());
+      expect(
+        (await container.read(itemRepositoryProvider).getById('a'))!.contextId,
+        'errands',
+      );
+    });
+
+    test('leaves the context an item arrives with', () async {
+      await start(anItem(id: 'a', projectId: 'errands', contextId: 'home'));
+      expect(state().selectedContextId, 'home');
+      notifier.setSelectedProject('phone');
+      expect(state().selectedContextId, 'home');
+    });
+  });
 }

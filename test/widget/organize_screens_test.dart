@@ -55,6 +55,43 @@ void main() {
     expect((await tester.runAsync(() => repo.watchAll().first))!, isEmpty);
   });
 
+  testWidgets('contexts: a bare @ cannot be saved; new ones list last', (
+    tester,
+  ) async {
+    final repo = ContextRepository(env.db);
+    await repo.upsertAll(const [
+      GtdContext(
+        id: 'c',
+        name: '@home',
+        icon: 'home',
+        color: 0xFF1E88E5,
+        sortOrder: 4,
+      ),
+    ]);
+    await pumpApp(tester, const ContextsScreen(), env: env);
+    await settle(tester);
+    bool canSave() => tester
+        .widget<FilledButton>(
+          find.ancestor(
+            of: find.text('Save'),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          ),
+        )
+        .enabled;
+
+    await tester.tap(find.text('New context'));
+    await settle(tester);
+    expect(canSave(), isFalse);
+    await tester.enterText(find.byType(TextField), '@garage');
+    await tester.pump();
+    expect(canSave(), isTrue);
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+
+    final all = (await tester.runAsync(() => repo.watchAll().first))!;
+    expect(all.firstWhere((c) => c.name == '@garage').sortOrder, 5);
+  });
+
   testWidgets('contexts: a name another context has is refused inline', (
     tester,
   ) async {

@@ -14,6 +14,7 @@ import '../sync/capture_triggers.dart';
 import '../sync/sync_tables.dart';
 import 'backfill_search_text.dart';
 import 'merge_duplicate_contexts.dart';
+import 'migrate_date_only_values.dart';
 import 'migrate_next_action_due_dates.dart';
 import 'tables.dart';
 
@@ -32,11 +33,21 @@ part 'database.g.dart';
   AssistantActivities, AssistantUndoSteps,
 ])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(_openConnection());
-  AppDatabase.forTesting(super.e);
+  AppDatabase()
+    : captureClockSql = wallClockMillisSql,
+      super(_openConnection());
+  AppDatabase.forTesting(
+    super.e, {
+    this.captureClockSql = wallClockMillisSql,
+  });
+
+  /// SQL for the time the sync capture triggers record with a change
+  /// (`capture_triggers.dart`): SQLite's wall clock, or a simulated one in
+  /// tests.
+  final String captureClockSql;
 
   @override
-  int get schemaVersion => 33;
+  int get schemaVersion => 37;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -104,6 +115,26 @@ class AppDatabase extends _$AppDatabase {
           if (from < 31) {
             await _addColumnIfMissing(m, items, items.addedBy);
             await _addColumnIfMissing(m, projects, projects.addedBy);
+          }
+          // v33 → v34: a Project's default context (ADR 0027). Nullable, so
+          // every existing Project has none. Hoisted because the v22 → v23
+          // context merge below repoints it.
+          if (from < 34) {
+            await _addColumnIfMissing(m, projects, projects.defaultContextId);
+          }
+          // v35: existing projects keep their current sequencing behavior.
+          if (from < 35) {
+            await _addColumnIfMissing(m, projects, projects.phased);
+            await _addColumnIfMissing(m, projectSections, projectSections.oneAtATime);
+          }
+          // v36 → v37: the day of each date-only value (ADR 0032). Nullable
+          // columns, hoisted with the other column adds and kept last, as on
+          // a fresh install; filled in at the end of the upgrade.
+          if (from < 37) {
+            await _addColumnIfMissing(m, items, items.dueDate);
+            await _addColumnIfMissing(m, items, items.deferDate);
+            await _addColumnIfMissing(m, items, items.recurrenceUntilDate);
+            await _addColumnIfMissing(m, projects, projects.dueDate);
           }
           // v25 → v26: sync engine bookkeeping (ADR 0020). New tables only;
           // nothing is recorded until sync is turned on.
@@ -280,6 +311,22 @@ class AppDatabase extends _$AppDatabase {
           if (from < 33) {
             await m.createTable(somedaySections);
             await m.createTable(somedayFilings);
+          }
+          // v35 → v36: when each change waiting to sync was made (ADR 0020
+          // §2). Changes already waiting count as made now; opening
+          // reinstalls the triggers, which record it from now on.
+          if (from < 36) {
+            await _addColumnIfMissing(m, syncOutbox, syncOutbox.changedAt);
+            await customStatement(
+              'UPDATE sync_outbox SET changed_at = $captureClockSql '
+              'WHERE changed_at IS NULL',
+            );
+          }
+          // v36 → v37: date-only values get their day, read in this
+          // device's zone now (ADR 0032). Last, after every older step that
+          // writes dates.
+          if (from < 37) {
+            await migrateDateOnlyValues(this);
           }
           // Commit the version with the schema and backfills. Drift also
           // writes it after onUpgrade returns.

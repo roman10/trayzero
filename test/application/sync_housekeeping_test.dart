@@ -37,6 +37,33 @@ void main() {
     }
   }
 
+  test('foreign files in the space neither stop sync nor get removed', () async {
+    final a = await space.device('a');
+    final b = await space.device('b');
+    final foreign = [
+      'devices/a b/device.tzdev',
+      'devices/a/log-0000000001 (conflicted copy).tzlog',
+      'devices/a/snapshot-0000000001.tzsnap~',
+      'blobs/photo (1).bin',
+      'blobs/.syncthing.x.tmp',
+    ];
+    for (final path in foreign) {
+      space.storage.files[path] = Uint8List.fromList([1, 2, 3]);
+    }
+    await items(a).upsert(item('i1', 'Shared'));
+    await space.settle();
+    await items(a).delete('i1');
+    await space.settle();
+    await space.settle();
+    for (final d in [a, b]) {
+      await d.sync();
+    }
+
+    expect(await tombstones(a), 0);
+    expect(space.storage.files.keys, containsAll(foreign));
+    await expectConverged();
+  });
+
   group('deleted rows', () {
     test('are forgotten once every device has read the delete', () async {
       final a = await space.device('a');

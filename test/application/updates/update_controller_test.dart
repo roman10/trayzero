@@ -268,6 +268,21 @@ void main() {
       expect(c.read(updateControllerProvider).notice!.build, 80);
     });
 
+    test('Later returns at the next daily check, however late it is clicked',
+        () async {
+      feed.result = [_release(80)];
+      final c = container();
+      final controller = c.read(updateControllerProvider.notifier);
+      await controller.runAutomaticCheck();
+      clock.advance(const Duration(hours: 5));
+      await controller.snoozeNotice();
+      expect(prefs.load().snoozedUntil, _now.add(const Duration(days: 1)));
+
+      clock.advance(const Duration(hours: 19));
+      await controller.runAutomaticCheck();
+      expect(c.read(updateControllerProvider).notice!.build, 80);
+    });
+
     test('a critical release ignores skip and snooze', () async {
       await prefs.save(
         UpdatePreferencesState(

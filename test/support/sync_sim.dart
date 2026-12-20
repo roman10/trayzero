@@ -13,6 +13,7 @@ import 'package:cleartray/application/sync/housekeeping.dart';
 import 'package:cleartray/application/sync/snapshot_starter.dart';
 import 'package:cleartray/application/sync/join_sync_space.dart';
 import 'package:cleartray/application/sync/joined_space.dart';
+import 'package:cleartray/application/sync/merge_join_reports.dart';
 import 'package:cleartray/application/sync/request_to_join.dart';
 import 'package:cleartray/application/sync/sync_keyring.dart';
 import 'package:cleartray/application/sync/run_sync.dart';
@@ -27,29 +28,50 @@ import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/sync/sync_store.dart';
 import 'package:cleartray/data/sync/synced_schema.dart';
 import 'package:cleartray/domain/sync/sync_key.dart';
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show QueryExecutor, driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:sqlite3/sqlite3.dart' show AllowedArgumentCount, Database;
 
 import 'fakes.dart';
+
+/// A Merge join's backup when the test is not about it.
+Future<void> noBackup() async {}
+
+/// Merge, with [noBackup].
+const simMerge = JoinMode.merge(backUp: noBackup);
 
 /// One simulated device in a shared in-memory sync space.
 final class SimDevice {
   SimDevice(
-    this.name,
-    this.storage, {
+    String name,
+    MemorySyncStorage storage, {
     DateTime? now,
-    AppDatabase? db,
+    AppDatabase Function(FakeClock clock)? db,
     SyncLocations? syncLocations,
-    this.drainBatch = SyncStore.defaultDrainBatch,
-    this.snapshotEvery = _never,
-  }) : _syncLocations = syncLocations,
-       db = db ?? _open(),
-       clock = FakeClock(now ?? DateTime.utc(2026, 12, 6, 9));
+    int drainBatch = SyncStore.defaultDrainBatch,
+    int snapshotEvery = _never,
+  }) : this._(
+         name,
+         storage,
+         FakeClock(now ?? DateTime.utc(2026, 12, 6, 9)),
+         db ?? _open,
+         syncLocations,
+         drainBatch,
+         snapshotEvery,
+       );
 
-  static AppDatabase _open() {
-    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-    return AppDatabase.forTesting(NativeDatabase.memory());
-  }
+  SimDevice._(
+    this.name,
+    this.storage,
+    this.clock,
+    AppDatabase Function(FakeClock clock) open,
+    this._syncLocations,
+    this.drainBatch,
+    this.snapshotEvery,
+  ) : db = open(clock);
+
+  static AppDatabase _open(FakeClock clock) =>
+      simDatabase(NativeDatabase.memory(setup: simClockSetup(clock)));
 
   final String name;
   final MemorySyncStorage storage;
@@ -95,6 +117,9 @@ final class SimDevice {
   );
   late final starter = SnapshotStarter(clock: clock, every: snapshotEvery);
 
+  /// What the first sync after a Merge join counted here.
+  late final reports = MergeJoinReports(db);
+
   /// What turns sync on here by key or by approval.
   late final joinSyncSpace = JoinSyncSpace(
     store: store,
@@ -104,6 +129,7 @@ final class SimDevice {
     clock: clock,
     starter: starter,
     effects: effects,
+    reports: reports,
   );
 
   late final runSync = RunSync(
@@ -129,25 +155,22 @@ final class SimDevice {
         Error.throwWithStackTrace(error, stack),
     clock: clock,
     platform: 'test',
+    reports: reports,
   );
 
   /// Asks to join the space, as a device without its key does.
-  Future<JoinRequest> requestToJoin({
-    JoinMode mode = const JoinMode.merge(),
-  }) => RequestToJoin(
-    store: store,
-    locations: _syncLocations ?? locations,
-    join: joinSyncSpace,
-    ids: FixedIdGenerator(['request-$name']),
-    clock: clock,
-    platform: 'test',
-  )(location, deviceName: name, mode: mode);
+  Future<JoinRequest> requestToJoin({JoinMode mode = simMerge}) =>
+      RequestToJoin(
+        store: store,
+        locations: _syncLocations ?? locations,
+        join: joinSyncSpace,
+        ids: FixedIdGenerator(['request-$name']),
+        clock: clock,
+        platform: 'test',
+      )(location, deviceName: name, mode: mode);
 
   /// Creates the space when there is none, else joins it with [key].
-  Future<SyncKey> enable({
-    SyncKey? key,
-    JoinMode mode = const JoinMode.merge(),
-  }) async {
+  Future<SyncKey> enable({SyncKey? key, JoinMode mode = simMerge}) async {
     if (key == null) {
       return CreateSyncSpace(
         store: store,
@@ -157,12 +180,7 @@ final class SimDevice {
         random: Random(1),
       )(location, deviceName: name);
     }
-    await joinSyncSpace(
-      location,
-      key,
-      deviceName: name,
-      mode: mode,
-    );
+    await joinSyncSpace(location, key, deviceName: name, mode: mode);
     return key;
   }
 
@@ -201,9 +219,33 @@ final class SimDevice {
   }
 }
 
+/// A database whose sync capture records changes at the time of the
+/// device's [FakeClock] (see [simClockSetup]), as a real one records them at
+/// SQLite's wall clock.
+AppDatabase simDatabase(QueryExecutor executor) {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  return AppDatabase.forTesting(executor, captureClockSql: _simClockSql);
+}
+
+const _simClockSql = 'sim_clock_millis()';
+
+/// Gives a connection the SQL function [simDatabase]'s capture reads the
+/// time from: [clock]'s, in Unix milliseconds.
+void Function(Database) simClockSetup(FakeClock clock) =>
+    (raw) => raw.createFunction(
+      functionName: 'sim_clock_millis',
+      argumentCount: const AllowedArgumentCount(0),
+      // Called from the capture triggers.
+      directOnly: false,
+      function: (_) => clock.now().millisecondsSinceEpoch,
+    );
+
 /// Devices sharing one space.
 final class SimSpace {
-  final storage = MemorySyncStorage();
+  SimSpace({MemorySyncStorage? storage})
+    : storage = storage ?? MemorySyncStorage();
+
+  final MemorySyncStorage storage;
   final devices = <SimDevice>[];
 
   /// What new devices use for [SimDevice.snapshotEvery].
@@ -230,10 +272,8 @@ final class SimSpace {
   }
 
   /// Turns sync on for [device]: the first creates the space, the rest join.
-  Future<void> enable(
-    SimDevice device, {
-    JoinMode mode = const JoinMode.merge(),
-  }) async => key = await device.enable(key: key, mode: mode);
+  Future<void> enable(SimDevice device, {JoinMode mode = simMerge}) async =>
+      key = await device.enable(key: key, mode: mode);
 
   /// A device whose database and keystore are a copy of [source]'s now:
   /// a phone restored from a backup, or a clone.
@@ -247,7 +287,8 @@ final class SimSpace {
       storage,
       now: source.clock.now(),
       snapshotEvery: snapshotEvery,
-      db: AppDatabase.forTesting(NativeDatabase(File(path))),
+      db: (clock) =>
+          simDatabase(NativeDatabase(File(path), setup: simClockSetup(clock))),
     );
     copy.secrets.values.addAll(source.secrets.values);
     devices.add(copy);
@@ -300,11 +341,12 @@ final class MemorySyncLocations implements SyncLocations {
   Future<FolderLocation?> chooseFolder() async => chosen;
 
   @override
-  SyncStorage open(SyncLocation location) => switch (location) {
-    FolderLocation(:final handle) =>
-      folders[handle] ?? (throw SyncLocationUnavailable(handle)),
-    _ => throw ArgumentError('Expected a folder sync location'),
-  };
+  SyncStorage open(SyncLocation location, {bool wifiOnly = false}) =>
+      switch (location) {
+        FolderLocation(:final handle) =>
+          folders[handle] ?? (throw SyncLocationUnavailable(handle)),
+        _ => throw ArgumentError('Expected a folder sync location'),
+      };
 
   /// Locations whose grant was given up.
   final released = <SyncLocation>[];

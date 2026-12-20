@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../calendar_date.dart';
 import '../entities/entities.dart';
 import 'assistant_change.dart';
 
@@ -21,6 +22,7 @@ sealed class AssistantUndoStep {
         'fields' => AssistantFieldStep._fromJson(json),
         'completion' => AssistantCompletionStep._fromJson(json),
         'project' => AssistantProjectStep._fromJson(json),
+        'plan' => AssistantPlanStep._fromJson(json),
         'capture' => AssistantCaptureStep(_hashes(json['items'])),
         final kind => throw FormatException('Unknown undo step $kind'),
       };
@@ -76,9 +78,13 @@ final class AssistantFieldStep extends AssistantUndoStep {
         },
         AssistantItemField.due => {
           'due': ?_ms(item.dueAt),
+          'dueDay': ?_day(item.dueAt, item.dueIsDate),
           'allDay': item.isAllDay,
         },
-        AssistantItemField.defer => {'defer': ?_ms(item.deferUntil)},
+        AssistantItemField.defer => {
+          'defer': ?_ms(item.deferUntil),
+          'deferDay': ?_day(item.deferUntil, item.deferIsDate),
+        },
         AssistantItemField.title => {'title': item.title},
         AssistantItemField.notes => {'notes': ?item.notes},
         AssistantItemField.today => {'focused': ?_ms(item.focusedAt)},
@@ -106,9 +112,11 @@ final class AssistantFieldStep extends AssistantUndoStep {
         contextId: v['context'] as String?,
         projectId: v['project'] as String?,
         sectionId: v['section'] as String?,
-        dueAt: _at(v['due']),
+        dueAt: _onDay(v['dueDay']) ?? _at(v['due']),
+        dueDateOnly: _isDate(v['dueDay']),
         isAllDay: v['allDay'] as bool? ?? false,
-        deferUntil: _at(v['defer']),
+        deferUntil: _onDay(v['deferDay']) ?? _at(v['defer']),
+        deferDateOnly: _isDate(v['deferDay']),
         focusedAt: _at(v['focused']),
         projectSortOrder: v['order']! as int,
         createdAt: epoch,
@@ -187,6 +195,88 @@ final class AssistantProjectStep extends AssistantUndoStep {
       );
 }
 
+/// A reviewed project plan. Only the placements and section definitions
+/// changed by this plan are stored. The guard covers the resulting structure
+/// and edited rows, so Undo never partly restores an obsolete plan.
+final class AssistantPlanStep extends AssistantUndoStep {
+  const AssistantPlanStep({
+    required this.projectId,
+    required this.guard,
+    required this.receipt,
+    required this.oldMode,
+    required this.oldSections,
+    required this.newSections,
+    required this.newActions,
+    required this.oldPlaces,
+  });
+
+  final String projectId;
+  final String guard;
+  final String receipt;
+  final ProjectMode? oldMode;
+  final List<Section> oldSections;
+  final List<String> newSections;
+  final List<String> newActions;
+  final Map<String, ({int order, String? sectionId})> oldPlaces;
+
+  List<String> get actionIds => [...newActions, ...oldPlaces.keys];
+
+  @override
+  Map<String, Object?> _json() => {
+    'kind': 'plan',
+    'project': projectId,
+    'guard': guard,
+    'receipt': receipt,
+    'mode': ?oldMode?.name,
+    'sections': [
+      for (final s in oldSections)
+        {
+          'id': s.id,
+          'title': s.title,
+          'order': s.sortOrder,
+          'single': s.oneAtATime,
+        },
+    ],
+    'newSections': newSections,
+    'newActions': newActions,
+    'places': {
+      for (final e in oldPlaces.entries)
+        e.key: {'order': e.value.order, 'section': e.value.sectionId},
+    },
+  };
+
+  static AssistantPlanStep _fromJson(Map<String, Object?> json) {
+    final id = json['project']! as String;
+    final mode = json['mode'] as String?;
+    final places = (json['places']! as Map).cast<String, Map>();
+    return AssistantPlanStep(
+      projectId: id,
+      guard: json['guard']! as String,
+      receipt: json['receipt']! as String,
+      oldMode: mode == null ? null : ProjectMode.values.byName(mode),
+      oldSections: [
+        for (final s in (json['sections']! as List).cast<Map>())
+          Section(
+            id: s['id'] as String,
+            title: s['title'] as String,
+            projectId: id,
+            sortOrder: s['order'] as int,
+            oneAtATime: s['single'] as bool,
+          ),
+      ],
+      newSections: List<String>.from(json['newSections']! as List),
+      newActions: List<String>.from(json['newActions']! as List),
+      oldPlaces: {
+        for (final e in places.entries)
+          e.key: (
+            order: e.value['order'] as int,
+            sectionId: e.value['section'] as String?,
+          ),
+      },
+    );
+  }
+}
+
 /// Items were captured into the Inbox.
 final class AssistantCaptureStep extends AssistantUndoStep {
   const AssistantCaptureStep(this.itemHashes);
@@ -202,3 +292,17 @@ int? _ms(DateTime? at) => at?.millisecondsSinceEpoch;
 
 DateTime? _at(Object? ms) =>
     ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms as int);
+
+/// A date without a time is logged as its day too, so an Undo after a change
+/// of time zone puts back that day (ADR 0032): the day, false for a moment,
+/// absent without a value and in steps logged before this.
+Object? _day(DateTime? at, bool dateOnly) =>
+    at == null ? null : (dateOnly ? isoDateOf(at) : false);
+
+DateTime? _onDay(Object? day) => day is String ? localMidnightOf(day) : null;
+
+bool? _isDate(Object? day) => switch (day) {
+  String() => true,
+  bool() => false,
+  _ => null,
+};

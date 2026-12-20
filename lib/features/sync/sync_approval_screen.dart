@@ -7,6 +7,7 @@ import '../../application/sync/answer_join_request.dart';
 import '../../application/sync/sync_providers.dart';
 import '../../domain/sync/pairing.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/window_title_bar.dart';
 import 'pairing_code_text.dart';
 
 /// Answers another device's request to join (ADR 0020 §7): both show a
@@ -136,7 +137,9 @@ class _SyncApprovalScreenState extends ConsumerState<SyncApprovalScreen> {
       JoinRequestWithdrawn() => Text(l10n.syncApproveWithdrawn(name)),
     };
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.syncApproveTitle(name))),
+      appBar: AppBar(
+        title: Text(l10n.syncApproveTitle(name)),
+      ).inTitleBar(context),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [

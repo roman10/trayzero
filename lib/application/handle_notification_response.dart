@@ -32,7 +32,9 @@ final class HandleNotificationResponse {
   final Clock _clock;
   final void Function(String location) _navigate;
 
-  Future<void> call(NotificationActionEvent event) async {
+  /// [at] is when a journaled tap happened; null for one handled as it
+  /// happens.
+  Future<void> call(NotificationActionEvent event, {DateTime? at}) async {
     final payload = NotificationPayload.tryDecode(event.payload);
     if (payload == null) return;
     final decision = decideNotificationResponse(
@@ -56,7 +58,14 @@ final class HandleNotificationResponse {
           payload: p.encode(),
         );
       case CompleteItemDecision(:final itemId):
-        await _completeItem.call(itemId);
+        final spawned = await _completeItem.call(itemId, at: at);
+        // A Done from a closed app may have set the next occurrence's
+        // reminders already (ADR 0031). A new occurrence has just set its
+        // own; otherwise they follow the database, so an item changed,
+        // completed elsewhere or removed since the tap does not keep them.
+        if (payload.next != null && spawned == null) {
+          await _completeItem.reconcileSuccessorReminders(itemId);
+        }
       case MoveToNextActionsDecision(:final itemId):
         await _moveToNextActions.call(itemId);
     }

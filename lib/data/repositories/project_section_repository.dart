@@ -31,6 +31,34 @@ class ProjectSectionRepository {
     for (final r in await _ofProject(projectId).get()) r.toEntity(),
   ];
 
+  /// One subscription for Do, including phased projects with no sections
+  /// left (all their unsectioned actions are independent).
+  Stream<Map<String, List<Section>>> watchPhases() {
+    final p = _db.projects;
+    final s = _db.projectSections;
+    final query =
+        _db.select(p).join([leftOuterJoin(s, s.projectId.equalsExp(p.id))])
+          ..where(p.phased & p.sequential)
+          ..orderBy([OrderingTerm.asc(s.sortOrder), OrderingTerm.asc(s.id)]);
+    return query
+        .watch()
+        .map(
+          (rows) => [
+            for (final row in rows)
+              (row.readTable(p).id, row.readTableOrNull(s)),
+          ],
+        )
+        .distinctRows()
+        .map((rows) {
+          final phases = <String, List<Section>>{};
+          for (final (id, section) in rows) {
+            final sections = phases[id] ??= [];
+            if (section != null) sections.add(section.toEntity());
+          }
+          return phases;
+        });
+  }
+
   /// Every section's title by id, for labelling Items outside their
   /// Project screen.
   Stream<Map<String, String>> watchTitles() => _db
@@ -66,6 +94,13 @@ class ProjectSectionRepository {
     await _db.into(_db.projectSections).insert(section.toRow());
     return section;
   });
+
+  Future<void> setOneAtATime(String id, bool value) async {
+    final count =
+        await (_db.update(_db.projectSections)..where((s) => s.id.equals(id)))
+            .write(ProjectSectionsCompanion(oneAtATime: Value(value)));
+    if (count != 1) throw StateError('Section no longer exists');
+  }
 
   Future<void> rename(String id, String title) async {
     final count =

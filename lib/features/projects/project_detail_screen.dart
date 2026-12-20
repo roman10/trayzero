@@ -11,6 +11,8 @@ import '../../core/id_generator.dart';
 import '../../core/platform_capabilities.dart';
 import '../../data/repositories/project_repository.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/new_action_context.dart';
+import '../../domain/next_action_draft.dart';
 import '../../domain/project_sequence.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
@@ -22,6 +24,8 @@ import '../common/fab_clearance.dart';
 import '../common/wrapping_toolbar_height.dart';
 import '../common/focus_star.dart';
 import '../common/item_card.dart';
+import '../common/localized_dates.dart';
+import '../common/item_list_selection.dart';
 import '../common/leave_guard.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/manual_order.dart';
@@ -29,12 +33,14 @@ import '../common/project_display_labels.dart';
 import '../common/undo_snack_bar.dart';
 import '../shell/desktop_toolbar.dart' show ShellAppBar;
 import 'add_existing_actions_sheet.dart';
+import 'add_next_action_dialog.dart';
 import 'add_project_reference_dialog.dart';
 import 'project_movement.dart';
 import 'project_outline.dart';
 import 'project_outline_action_draft.dart';
 import 'project_outline_header.dart';
 import 'project_reference_row.dart';
+import 'project_slivers.dart';
 import 'share_project_sheet.dart';
 
 /// Selectable range for the project due-date picker. [firstDate] is the
@@ -63,7 +69,15 @@ enum _ProjectMenuAction {
 }
 
 /// What a project section's menu can do.
-enum ProjectSectionAction { rename, moveUp, moveDown, delete }
+enum ProjectSectionAction { rename, moveUp, moveDown, delete, together, individually }
+
+List<PopupMenuEntry<ProjectSectionAction>> phaseOrderMenu(AppLocalizations l10n, Section section) => [
+  appCheckedMenuItem(value: ProjectSectionAction.together,
+    checked: !section.oneAtATime, child: Text(l10n.projectAllAtOnce)),
+  appCheckedMenuItem(value: ProjectSectionAction.individually,
+    checked: section.oneAtATime, child: Text(l10n.projectOneAtATime)),
+  AppMenuDivider<ProjectSectionAction>(),
+];
 
 /// The draggable list of a project: its next actions, or in a sequential
 /// project every open step (next action, waiting-for, calendar) so the
@@ -164,6 +178,9 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   bool _returningToInbox = false;
   bool _showAllReferences = false;
 
+  /// The card layout's secondary lists that are open, by key.
+  final _openLists = <String>{};
+
   /// Whether the desktop outline is showing; it has its own add button.
   final _outlineFits = ValueNotifier<bool>(false);
   final _outlineActionDraft = isDesktop ? ProjectOutlineActionDraft() : null;
@@ -172,6 +189,7 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   /// Rendered immediately so the list never snaps back while the batched
   /// write round-trips; cleared by [_reconcilePendingOrder] once
   /// `projectItemsProvider` re-emits in this exact order.
+  final _expandedPhases = <String>{};
   List<String>? _pendingOrderIds;
 
   /// Optimistic section moves made by the same drop, keyed by item id.
@@ -252,9 +270,16 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
       _pendingOrderIds = ids;
       _pendingSectionIds = {..._pendingSectionIds, ...sectionIds};
     });
-    ref
-        .read(reorderProjectActionsProvider)
-        .call(widget.projectId, ids, sectionIds: sectionIds);
+    final reorder = ref.read(reorderProjectActionsProvider);
+    // Beside the desktop inspector the open step goes through its editor, so
+    // a stale draft cannot write the old order or section back.
+    final open = ItemListSelectionScope.maybeOf(context)?.selectedId;
+    runItemListAction(
+      context,
+      ref,
+      open != null && ids.contains(open) ? open : '',
+      (_) => reorder(widget.projectId, ids, sectionIds: sectionIds),
+    );
   }
 
   /// Asks for a section name; null when cancelled or left blank.
@@ -310,6 +335,8 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
     final repository = ref.read(projectSectionRepositoryProvider);
     final l10n = AppLocalizations.of(context);
     switch (action) {
+      case ProjectSectionAction.together || ProjectSectionAction.individually:
+        await repository.setOneAtATime(section.id, action == ProjectSectionAction.individually);
       case ProjectSectionAction.rename:
         final name = await _askSectionName(
           l10n.projectSectionRenameTitle,
@@ -342,69 +369,35 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   }
 
   Future<void> _addAction({String? sectionId}) async {
-    final l10n = AppLocalizations.of(context);
-    final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        // Title, field and buttons scroll together when large text or the
-        // keyboard leaves too little height for all of them.
-        scrollable: true,
-        title: Text(l10n.addNextActionTitle),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(hintText: l10n.addNextActionHint),
-          // The keyboard's Done / Enter acts like the Add button.
-          onSubmitted: (_) => Navigator.pop(dialogContext, true),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.add),
-          ),
-        ],
-      ),
-    );
-    final title = ctrl.text.trim();
-    if (ok != true || title.isEmpty || !mounted) return;
-    await _createAction(title, sectionId: sectionId);
-  }
-
-  /// Saves a new next action in this project (in [sectionId], if given).
-  Future<void> _createAction(
-    String title, {
-    String? sectionId,
-    bool reconcileReminders = true,
-  }) async {
-    final now = ref.read(clockProvider).now();
-    final id = ref.read(idGeneratorProvider).newId();
-    final item = Item(
-      id: id,
-      title: title,
-      status: ItemStatus.nextAction,
+    final added = await showAddNextActionDialog(
+      context,
       projectId: widget.projectId,
       sectionId: sectionId,
-      createdAt: now,
-      updatedAt: now,
+      canContinue: true,
     );
-    final save = ref.read(saveItemProvider);
-    if (reconcileReminders) {
-      await save(item);
-    } else {
-      // A title-only action has no reminders. Report the result of the write
-      // itself so an error after the insert can't lead to a duplicate retry.
-      await save.write(item);
-    }
+    if (added != null) _openDuringSetup(added);
+  }
+
+  /// Saves a next action typed in the desktop outline (in [sectionId], if
+  /// given).
+  Future<void> _createAction(NextActionDraft draft, {String? sectionId}) async {
+    final added = await ref
+        .read(addProjectNextActionProvider)
+        .call(
+          widget.projectId,
+          draft.title,
+          context: const NewActionContext.byDefault().orTyped(draft.contextId),
+          sectionId: sectionId,
+        );
+    _openDuringSetup(added);
+  }
+
+  /// Setting up a project from the Inbox goes on to the new action.
+  void _openDuringSetup(Item added) {
     if (widget.inboxSetup &&
         mounted &&
         ModalRoute.of(context)?.isCurrent == true) {
-      _openItem(id);
+      _openItem(added.id);
     }
   }
 
@@ -443,11 +436,7 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
       builder: (_) => const AddExistingActionsSheet(),
     );
     if (picked == null || !mounted) return;
-    final move = ref.read(moveItemToProjectProvider);
-    final projectId = widget.projectId;
-    for (final a in picked) {
-      await move(a, projectId);
-    }
+    await ref.read(moveItemToProjectProvider).many(picked, widget.projectId);
   }
 
   Future<void> _onMenu(
@@ -539,16 +528,39 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
       );
   }
 
-  Future<void> _setSequential(bool sequential) async {
+  Future<void> _chooseMode(Project project, List<Section> sections) async {
+    final l10n = AppLocalizations.of(context);
+    final mode = await showAdaptiveSheet<ProjectMode>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(child: ListView(shrinkWrap: true, children: [
+        for (final mode in ProjectMode.values)
+          ListTile(
+            title: Text(projectModeLabel(l10n, mode)),
+            subtitle: switch (mode) {
+              ProjectMode.parallel => null,
+              ProjectMode.sequential => Text(sections.isEmpty ? l10n.projectSequentialHint : l10n.projectSequentialSectionsHint),
+              ProjectMode.phases => Text(l10n.projectPhasesHint),
+            },
+            trailing: project.mode == mode ? const Icon(Icons.check) : null,
+            onTap: () => Navigator.pop(sheet, mode),
+          ),
+      ])),
+    );
+    if (mounted && mode != null && mode != project.mode) await _setMode(mode);
+  }
+
+  Future<void> _setMode(ProjectMode mode) async {
     if (_project == null) return;
     final now = ref.read(clockProvider).now();
     await ref
         .read(projectRepositoryProvider)
-        .setSequential(widget.projectId, sequential, now);
+        .setMode(widget.projectId, mode, now);
     if (mounted) {
       setState(
         () => _project = _project!.copyWith(
-          sequential: sequential,
+          sequential: mode != ProjectMode.parallel,
+          phased: mode == ProjectMode.phases,
           updatedAt: now,
         ),
       );
@@ -649,8 +661,13 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   }
 
   Future<void> _editProject(List<Area> areas) async {
-    final p = _project;
-    if (p == null) return;
+    if (_project == null) return;
+    // The stored project: its default context may have been deleted or merged
+    // since this screen loaded.
+    final p = await ref
+        .read(projectRepositoryProvider)
+        .getById(widget.projectId);
+    if (p == null || !mounted) return;
     final edit = await showAdaptiveSheet<_ProjectEdit>(
       context: context,
       isScrollControlled: true,
@@ -666,7 +683,10 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
           title: edit.title,
           areaId: edit.areaId,
           dueAt: edit.dueAt,
+          // An unchanged date keeps what it is (a date, or a moment).
+          dueDateOnly: edit.dueAt == p.dueAt ? p.dueDateOnly : null,
           now: now,
+          defaultContextId: () => edit.defaultContextId,
         );
     if (mounted) {
       setState(() {
@@ -676,6 +696,8 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
           clearArea: edit.areaId == null,
           dueAt: edit.dueAt,
           clearDueAt: edit.dueAt == null,
+          defaultContextId: edit.defaultContextId,
+          clearDefaultContext: edit.defaultContextId == null,
           updatedAt: now,
         );
       });
@@ -686,19 +708,19 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
     final l10n = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text(l10n.deleteProjectConfirmTitle),
         content: Text(l10n.deleteProjectWarning),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(l10n.cancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.error,
             ),
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: Text(l10n.delete),
           ),
         ],
@@ -722,16 +744,19 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         ),
       );
     });
-    // The status can change outside this screen, e.g. closing the project
-    // from the prompt shown after its last step is completed.
+    // Keep the open screen in step with status changes and synced modes.
     ref.listen(projectsProvider, (_, next) {
       final current = _project;
-      final status = next.valueOrNull
+      final updated = next.valueOrNull
           ?.where((p) => p.id == widget.projectId)
-          .firstOrNull
-          ?.status;
-      if (current != null && status != null && status != current.status) {
-        setState(() => _project = current.copyWith(status: status));
+          .firstOrNull;
+      if (current != null && updated != null &&
+          (updated.status != current.status || updated.mode != current.mode)) {
+        setState(() => _project = current.copyWith(
+          status: updated.status,
+          sequential: updated.sequential,
+          phased: updated.phased,
+        ));
       }
     });
     if (_project == null) {
@@ -755,6 +780,18 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         ref.watch(projectSectionListProvider(widget.projectId)).valueOrNull ??
         const <Section>[];
     final rows = stepListRows(nextActions, sections);
+    final active = p.phased ? activePhase(nextActions, sections) : null;
+    final phaseIndex = active == null ? -1 : sections.indexOf(active);
+    final upcoming = <String>{
+      if (phaseIndex >= 0)
+        for (final s in sections.skip(phaseIndex + 1)) s.id,
+    };
+    // Keep the full ordering for drag writes, even across folded phases.
+    final visibleRows = upcoming.isEmpty ? rows : [
+      for (final row in rows)
+        if (row is! StepListItem || !upcoming.contains(row.item.sectionId) ||
+            _expandedPhases.contains(row.item.sectionId)) row,
+    ];
     final inList = {for (final i in liveNextActions) i.id};
     // Recurring next actions sit outside a sequential project's step list.
     final unsequenced = [
@@ -777,7 +814,7 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
               _pendingOrderIds == null
                   ? nextActions[i]
                   : nextActions[i].copyWith(projectSortOrder: i),
-          ], allSteps: true)
+          ], allSteps: true, phases: p.phased ? sections : null)
         : const <String, ProjectStepState>{};
     const referencePreviewLimit = 2;
     final references =
@@ -790,7 +827,7 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
           });
     final visibleReferences = _showAllReferences
         ? references
-        : references.take(referencePreviewLimit);
+        : references.take(referencePreviewLimit).toList();
     final someday = items.where((i) => i.status == ItemStatus.someday).toList();
     final originalCapture = items
         .where((item) => item.status == ItemStatus.project)
@@ -927,6 +964,7 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         outline: (_) => _outline(
           p: p,
           rows: rows,
+          currentPhase: phaseIndex < 0 ? null : phaseIndex + 1,
           sections: sections,
           stepStates: stepStates,
           nextActions: nextActions,
@@ -944,9 +982,12 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         ),
         fallback: SafeArea(
         top: false,
-        child: ListView(
+        child: CustomScrollView(slivers: [SliverPadding(
           padding: EdgeInsets.fromLTRB(16, 8, 16, fabClearance(context)),
-          children: [
+          // Slivers, so a project of hundreds of items builds only the rows
+          // near the viewport.
+          sliver: SliverMainAxisGroup(slivers: [
+            SliverList.list(children: [
             // An inactive project's actions are missing from Do; say so
             // here, where they are still listed (`project_availability`).
             if (p.status != ProjectStatus.active) ...[
@@ -982,7 +1023,14 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
             _SectionHeader(
               p.sequential ? l10n.projectStepsSection : l10n.nextActionsSection,
             ),
-            SegmentedButton<bool>(
+            if (sections.length >= 2 || p.phased)
+              OutlinedButton.icon(
+                key: const Key('project-sequence-mode'),
+                onPressed: () => _chooseMode(p, sections),
+                icon: const Icon(Icons.expand_more),
+                label: Text(projectModeLabel(l10n, p.mode)),
+              )
+            else SegmentedButton<bool>(
               key: const Key('project-sequence-mode'),
               showSelectedIcon: false,
               segments: [
@@ -998,13 +1046,16 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 ),
               ],
               selected: {p.sequential},
-              onSelectionChanged: (s) => _setSequential(s.single),
+              onSelectionChanged: (s) => _setMode(s.single ? ProjectMode.sequential : ProjectMode.parallel),
             ),
             if (p.sequential)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  sections.isEmpty
+                  p.phased
+                      ? phaseIndex < 0 ? l10n.projectPhasesHint :
+                        l10n.projectPhaseProgress(phaseIndex + 1, sections.length)
+                      : sections.isEmpty
                       ? l10n.projectSequentialHint
                       : l10n.projectSequentialSectionsHint,
                   style: TextStyle(
@@ -1019,19 +1070,30 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 l10n.noNextActionsMessage,
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
+            ]),
             if (rows.isNotEmpty)
-              ReorderableListView(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
+              ProjectStepsSliver(
+                itemCount: visibleRows.length,
                 onReorderItem: (oldIndex, newIndex) =>
-                    _onReorderSteps(rows, oldIndex, newIndex),
-                children: [
-                  for (final (i, row) in rows.indexed)
-                    switch (row) {
+                    _onReorderSteps(
+                      rows,
+                      rows.indexOf(visibleRows[oldIndex]),
+                      rows.indexOf(visibleRows[newIndex]),
+                    ),
+                rowBuilder: (_, i) =>
+                    switch (visibleRows[i]) {
                       StepListHeader(:final section) => _ProjectSectionHeader(
                         key: ValueKey('project-section-${section.id}'),
                         section: section,
+                        phased: p.phased,
+                        expanded: _expandedPhases.contains(section.id),
+                        onToggle: !upcoming.contains(section.id)
+                            ? null
+                            : () => setState(() {
+                                if (!_expandedPhases.add(section.id)) {
+                                  _expandedPhases.remove(section.id);
+                                }
+                              }),
                         canMoveUp: section != sections.first,
                         canMoveDown: section != sections.last,
                         onAdd: () => _addAction(sectionId: section.id),
@@ -1076,15 +1138,22 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                         ),
                       ),
                     },
-                ],
               ),
-            for (final a in unsequenced)
-              _liveCard(a, qualifiers[a.id], complete: true),
+            projectItemsSliver(
+              unsequenced,
+              (a) => _liveCard(a, qualifiers[a.id], complete: true),
+            ),
             if (waiting.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              _SectionHeader(l10n.waitingFor),
-              for (final w in waiting) _liveCard(w, qualifiers[w.id]),
+              SliverList.list(children: [
+                const SizedBox(height: 20),
+                _SectionHeader(l10n.waitingFor),
+              ]),
+              projectItemsSliver(
+                waiting,
+                (w) => _liveCard(w, qualifiers[w.id]),
+              ),
             ],
+            SliverList.list(children: [
             const SizedBox(height: 12),
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -1105,14 +1174,17 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 ),
               ],
             ),
-            for (final item in visibleReferences)
-              ProjectReferenceRow(
+            ]),
+            projectItemsSliver(
+              visibleReferences,
+              (item) => ProjectReferenceRow(
                 key: ValueKey(item.id),
                 item: item,
                 onTap: () => _openItem(item.id, reference: true),
               ),
+            ),
             if (references.length > referencePreviewLimit)
-              Align(
+              SliverToBoxAdapter(child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
                   onPressed: () =>
@@ -1123,65 +1195,69 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                         : l10n.projectShowAllReferences(references.length),
                   ),
                 ),
-              ),
+              )),
             // Deferred and finished items stay collapsed so the screen
             // keeps the work to do next in view.
-            if (scheduled.isNotEmpty)
-              _CollapsibleSection(
-                key: const ValueKey('section-scheduled'),
-                label: l10n.scheduled,
-                count: scheduled.length,
-                children: [
-                  for (final i in scheduled) _liveCard(i, qualifiers[i.id]),
-                ],
-              ),
-            if (needsClarifying.isNotEmpty)
-              _CollapsibleSection(
-                key: const ValueKey('section-needs-clarifying'),
-                label: l10n.needsClarifying,
-                count: needsClarifying.length,
-                children: [
-                  for (final i in needsClarifying) _liveCard(i, qualifiers[i.id]),
-                ],
-              ),
-            if (someday.isNotEmpty)
-              _CollapsibleSection(
-                key: const ValueKey('section-someday'),
-                label: l10n.someday,
-                count: someday.length,
-                children: [
-                  for (final i in someday) _liveCard(i, qualifiers[i.id]),
-                ],
-              ),
-            if (completed.isNotEmpty)
-              _CollapsibleSection(
-                key: const ValueKey('section-completed'),
-                label: l10n.completed,
-                count: completed.length,
-                children: [
-                  for (final i in completed)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: ItemCard(
-                        item: i,
-                        areaQualifier: qualifiers[i.id],
-                        showProject: false,
-                        onTap: () => _openItem(i.id),
-                      ),
-                    ),
-                ],
-              ),
-          ],
-        ),
+            ..._collapsible('section-scheduled', l10n.scheduled, scheduled,
+                (i) => _liveCard(i, qualifiers[i.id])),
+            ..._collapsible('section-needs-clarifying', l10n.needsClarifying,
+                needsClarifying, (i) => _liveCard(i, qualifiers[i.id])),
+            ..._collapsible('section-someday', l10n.someday, someday,
+                (i) => _liveCard(i, qualifiers[i.id])),
+            ..._collapsible('section-completed', l10n.completed, completed,
+                (i) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ItemCard(
+                    item: i,
+                    areaQualifier: qualifiers[i.id],
+                    showProject: false,
+                    onTap: () => _openItem(i.id),
+                  ),
+                )),
+          ]),
+        )]),
       ),
       ),
     );
+  }
+
+  /// A list whose cards collapse behind its header. Used for the project's
+  /// secondary lists so a busy project doesn't bury its next actions. Default
+  /// collapsed; the count stays visible while collapsed so "Completed (5)"
+  /// reads as a progress signal at a glance.
+  List<Widget> _collapsible(
+    String key,
+    String label,
+    List<Item> items,
+    Widget Function(Item item) card,
+  ) {
+    if (items.isEmpty) return const [];
+    final expanded = _openLists.contains(key);
+    return [
+      SliverToBoxAdapter(
+        child: _CollapsibleHeader(
+          key: ValueKey(key),
+          label: label,
+          count: items.length,
+          expanded: expanded,
+          onToggle: () => setState(() {
+            if (!_openLists.remove(key)) _openLists.add(key);
+          }),
+        ),
+      ),
+      if (expanded)
+        SliverPadding(
+          padding: const EdgeInsets.only(top: 8),
+          sliver: projectItemsSliver(items, card),
+        ),
+    ];
   }
 
   /// The desktop outline of the project (see [ProjectOutline]).
   Widget _outline({
     required Project p,
     required List<StepListRow> rows,
+    required int? currentPhase,
     required List<Section> sections,
     required Map<String, ProjectStepState> stepStates,
     required List<Item> nextActions,
@@ -1259,7 +1335,9 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         done: done,
         total: total,
         onPickStatus: _pickStatus,
-        onSetSequential: _setSequential,
+        onSetMode: _setMode,
+        sectionCount: sections.length,
+        currentPhase: currentPhase,
         onPickDue: () => _pickDue(p),
         onClearDue: () => _setDue(null),
         onEdit: () => _editProject(areas),
@@ -1295,11 +1373,8 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
       onOpen: _openItem,
       onReorder: (oldIndex, newIndex) =>
           _onReorderSteps(rows, oldIndex, newIndex),
-      onAddAction: (title, sectionId) => _createAction(
-        title,
-        sectionId: sectionId,
-        reconcileReminders: false,
-      ),
+      onAddAction: (draft, sectionId) =>
+          _createAction(draft, sectionId: sectionId),
       onSectionMenu: (action, section) =>
           _onSectionMenu(action, section, sections),
       onAddReference: () => _addReference(p),
@@ -1341,27 +1416,19 @@ class ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   );
 }
 
-/// A section whose body collapses behind its header. Used for the project's
-/// secondary lists so a busy project doesn't bury its next actions. Default
-/// collapsed; the count stays visible while collapsed so "Completed (5)"
-/// reads as a progress signal at a glance.
-class _CollapsibleSection extends StatefulWidget {
-  const _CollapsibleSection({
+/// The header a secondary list collapses behind (see `_collapsible`).
+class _CollapsibleHeader extends StatelessWidget {
+  const _CollapsibleHeader({
     super.key,
     required this.label,
     required this.count,
-    required this.children,
+    required this.expanded,
+    required this.onToggle,
   });
   final String label;
   final int count;
-  final List<Widget> children;
-
-  @override
-  State<_CollapsibleSection> createState() => _CollapsibleSectionState();
-}
-
-class _CollapsibleSectionState extends State<_CollapsibleSection> {
-  bool _expanded = false;
+  final bool expanded;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -1371,19 +1438,19 @@ class _CollapsibleSectionState extends State<_CollapsibleSection> {
       children: [
         const SizedBox(height: 20),
         InkWell(
-          onTap: () => setState(() => _expanded = !_expanded),
+          onTap: onToggle,
           borderRadius: BorderRadius.circular(8),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
                 Text(
-                  '${widget.label.toUpperCase()} (${widget.count})',
+                  '${label.toUpperCase()} ($count)',
                   style: _sectionLabelStyle(scheme),
                 ),
                 const Spacer(),
                 Icon(
-                  _expanded ? Icons.expand_less : Icons.expand_more,
+                  expanded ? Icons.expand_less : Icons.expand_more,
                   size: 20,
                   color: scheme.onSurfaceVariant,
                 ),
@@ -1391,7 +1458,6 @@ class _CollapsibleSectionState extends State<_CollapsibleSection> {
             ),
           ),
         ),
-        if (_expanded) ...[const SizedBox(height: 8), ...widget.children],
       ],
     );
   }
@@ -1425,12 +1491,18 @@ class _ProjectSectionHeader extends StatelessWidget {
   const _ProjectSectionHeader({
     super.key,
     required this.section,
+    required this.phased,
+    required this.onToggle,
+    required this.expanded,
     required this.canMoveUp,
     required this.canMoveDown,
     required this.onAdd,
     required this.onMenu,
   });
   final Section section;
+  final bool phased;
+  final bool expanded;
+  final VoidCallback? onToggle;
   final bool canMoveUp;
   final bool canMoveDown;
   final VoidCallback onAdd;
@@ -1444,12 +1516,19 @@ class _ProjectSectionHeader extends StatelessWidget {
       padding: const EdgeInsets.only(top: 8),
       child: Row(
         children: [
+          if (onToggle != null) IconButton(
+            onPressed: onToggle,
+            tooltip: section.title,
+            icon: Icon(expanded ? Icons.expand_more : Icons.chevron_right),
+          ),
           // The user's own casing, a step stronger than the screen's
           // uppercase labels, so a section reads as a group inside the
           // steps rather than as another part of the screen like Waiting.
           Expanded(
             child: Text(
-              section.title,
+              phased && section.oneAtATime
+                  ? '${section.title} · ${l10n.projectOneAtATime}'
+                  : section.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -1473,6 +1552,7 @@ class _ProjectSectionHeader extends StatelessWidget {
             iconColor: scheme.onSurfaceVariant,
             onSelected: onMenu,
             itemBuilder: (_) => [
+              if (phased) ...phaseOrderMenu(l10n, section),
               AppMenuItem(
                 value: ProjectSectionAction.rename,
                 child: Text(l10n.projectSectionRename),
@@ -1655,7 +1735,9 @@ class _ProjectDueTile extends StatelessWidget {
         leading: Icon(Icons.event_outlined, color: scheme.primary),
         title: Text(l10n.dueDate),
         subtitle: Text(
-          due == null ? l10n.notSet : DateFormat.yMMMEd().format(due),
+          due == null
+              ? l10n.notSet
+              : DateFormat.yMMMEd(l10n.dateLocaleName).format(due),
         ),
         trailing: due == null
             ? Icon(Icons.add, color: scheme.onSurfaceVariant)
@@ -1670,10 +1752,15 @@ class _ProjectDueTile extends StatelessWidget {
   }
 }
 
-typedef _ProjectEdit = ({String title, String? areaId, DateTime? dueAt});
+typedef _ProjectEdit = ({
+  String title,
+  String? areaId,
+  String? defaultContextId,
+  DateTime? dueAt,
+});
 
-/// Rename, Area and due date. The sheet owns its text controller so it lives
-/// until the sheet has finished animating away.
+/// Rename, Area, default context and due date. The sheet owns its text
+/// controller so it lives until the sheet has finished animating away.
 class _EditProjectSheet extends ConsumerStatefulWidget {
   const _EditProjectSheet({required this.project, required this.areas});
 
@@ -1687,6 +1774,7 @@ class _EditProjectSheet extends ConsumerStatefulWidget {
 class _EditProjectSheetState extends ConsumerState<_EditProjectSheet> {
   late final _title = TextEditingController(text: widget.project.title);
   late String? _areaId = widget.project.areaId;
+  late String? _defaultContextId = widget.project.defaultContextId;
   late DateTime? _dueAt = widget.project.dueAt;
   String? _titleError;
 
@@ -1720,6 +1808,7 @@ class _EditProjectSheetState extends ConsumerState<_EditProjectSheet> {
     Navigator.pop<_ProjectEdit>(context, (
       title: title,
       areaId: _areaId,
+      defaultContextId: _defaultContextId,
       dueAt: _dueAt,
     ));
   }
@@ -1728,9 +1817,10 @@ class _EditProjectSheetState extends ConsumerState<_EditProjectSheet> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final due = _dueAt;
+    final contexts = ref.watch(contextsProvider).valueOrNull ?? const [];
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1757,6 +1847,8 @@ class _EditProjectSheetState extends ConsumerState<_EditProjectSheet> {
             if (widget.areas.isNotEmpty) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String?>(
+                isExpanded: true,
+                itemHeight: null,
                 initialValue: _areaId,
                 decoration: InputDecoration(
                   labelText: l10n.areaOfFocusOptional,
@@ -1772,6 +1864,29 @@ class _EditProjectSheetState extends ConsumerState<_EditProjectSheet> {
                 onChanged: (v) => setState(() => _areaId = v),
               ),
             ],
+            if (contexts.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                key: const Key('project-default-context'),
+                isExpanded: true,
+                itemHeight: null,
+                initialValue: contexts.any((c) => c.id == _defaultContextId)
+                    ? _defaultContextId
+                    : null,
+                decoration: InputDecoration(
+                  labelText: l10n.projectDefaultContext,
+                ),
+                items: [
+                  DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(l10n.none),
+                  ),
+                  for (final c in contexts)
+                    DropdownMenuItem<String?>(value: c.id, child: Text(c.name)),
+                ],
+                onChanged: (v) => setState(() => _defaultContextId = v),
+              ),
+            ],
             const SizedBox(height: 4),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -1781,7 +1896,9 @@ class _EditProjectSheetState extends ConsumerState<_EditProjectSheet> {
               ),
               title: Text(l10n.dueDate),
               subtitle: Text(
-                due == null ? l10n.notSet : DateFormat.yMMMd().format(due),
+                due == null
+                    ? l10n.notSet
+                    : DateFormat.yMMMd(l10n.dateLocaleName).format(due),
               ),
               trailing: due == null
                   ? const Icon(Icons.add)
@@ -1793,13 +1910,14 @@ class _EditProjectSheetState extends ConsumerState<_EditProjectSheet> {
               onTap: _pickDue,
             ),
             const SizedBox(height: 16),
-            Row(
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              overflowAlignment: OverflowBarAlignment.end,
               children: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: Text(l10n.cancel),
                 ),
-                const Spacer(),
                 FilledButton.icon(
                   icon: const Icon(Icons.check),
                   label: Text(l10n.save),

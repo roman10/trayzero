@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +8,7 @@ import '../../application/providers.dart';
 import '../../core/id_generator.dart';
 import '../../domain/context_names.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/import/import_plan.dart' show normalizeContextName;
 import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
@@ -133,6 +136,8 @@ class ContextsScreen extends ConsumerWidget {
     var color = existing?.color ?? contextColorChoices.first;
     final brightness = Theme.of(context).brightness;
     final contexts = await ref.read(contextsProvider.future);
+    // A bare "@" normalizes to nothing: it would create an unnamed context.
+    bool blank() => normalizeContextName(ctrl.text).isEmpty;
     bool taken() => isContextNameTaken(ctrl.text, contexts, editing: existing);
     if (!context.mounted) return;
     final result = await showAdaptiveSheet<_ContextEdit>(
@@ -269,7 +274,7 @@ class ContextsScreen extends ConsumerWidget {
                       FilledButton.icon(
                         icon: const Icon(Icons.check),
                         label: Text(l10n.save),
-                        onPressed: taken()
+                        onPressed: taken() || blank()
                             ? null
                             : () => Navigator.pop(context, _ContextEdit.save),
                       ),
@@ -292,7 +297,7 @@ class ContextsScreen extends ConsumerWidget {
       return;
     }
     final name = ctrl.text.trim();
-    if (name.isEmpty) return;
+    if (normalizeContextName(name).isEmpty) return;
     final final_ =
         (existing ??
                 GtdContext(
@@ -300,6 +305,10 @@ class ContextsScreen extends ConsumerWidget {
                   name: name,
                   icon: icon,
                   color: color,
+                  // Listed last, as in the quick-create sheet.
+                  sortOrder:
+                      contexts.fold(-1, (top, c) => math.max(top, c.sortOrder)) +
+                      1,
                 ))
             .copyWith(name: name, icon: icon, color: color);
     await ref.read(contextRepositoryProvider).upsert(final_);

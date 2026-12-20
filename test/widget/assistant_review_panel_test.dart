@@ -129,6 +129,74 @@ void main() {
           .onPressed !=
       null;
 
+  testWidgets(
+    'a project plan shows the destination, mode, policy and Next impact together',
+    (tester) async {
+      await boot(tester);
+      await c
+          .read(projectRepositoryProvider)
+          .upsert(
+            Project(
+              id: 'p',
+              title: 'Launch',
+              status: ProjectStatus.active,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await tester.pumpAndSettle();
+      final call = (await tester.runAsync(() async {
+        return c.read(assistantChangesProvider).readPlan({
+          'projectId': 'p',
+          'requestId': 'review-plan',
+          'mode': 'phases',
+          'reason': 'Prepare first',
+          'sections': [
+            {
+              'title': 'Preparation',
+              'actions': [
+                {'title': 'Instrument', 'notes': 'Track starts'},
+              ],
+            },
+            {
+              'title': 'Experiments',
+              'oneAtATime': true,
+              'actions': [
+                {'title': 'Test price'},
+              ],
+            },
+          ],
+        }, codex);
+      }))!;
+      final reviews = c.read(assistantReviewsProvider);
+      final pending = reviews.request(
+        AssistantReviewCall(
+          key: codex,
+          session: Object(),
+          proposals: call.proposals,
+          reason: call.reason,
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final text in [
+        'Launch',
+        'Parallel → Phases',
+        'Joining Next actions',
+        'Track starts',
+        'One at a time',
+        'Test price',
+      ]) {
+        expect(inPanel(find.textContaining(text)), findsWidgets);
+      }
+      expect(inPanel(find.byType(CheckboxListTile)), findsNWidgets(2));
+      expect(inPanel(find.text('Don’t ask again for Codex')), findsOneWidget);
+      reviews.decline(reviews.current!.calls);
+      await pending;
+      await tester.pumpAndSettle();
+    },
+    variant: mac,
+  );
+
   testWidgets('shows beside the page; applies what is checked, with Undo', (
     tester,
   ) async {

@@ -59,7 +59,7 @@ void main() {
       expect(paint.status, ItemStatus.calendar);
       expect(paint.projectId, 'existing-project');
       expect(paint.contextId, 'existing-context');
-      expect(paint.dueAt, DateTime(2026, 11, 6, 9));
+      expect(paint.dueAt, DateTime(2026, 11, 6));
       expect(paint.deferUntil, DateTime(2026, 11, 4));
       expect(env.scheduler.scheduled, isNotEmpty);
       await importer.undo(receipt);

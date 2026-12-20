@@ -116,10 +116,11 @@ abstract interface class AssistantTransport {
   Future<AssistantEndpoint> bind(String address);
 }
 
-/// Whether phones list Settings › AI assistants. Off until the desktop app
-/// can be downloaded: the phone screen sends people to their computer, and
-/// pointing them at an app they can't get yet leads nowhere.
-const bool kAssistantsOnPhones = false;
+/// Whether phones list Settings › AI assistants. The phone screen sends
+/// people to the desktop app, so this is a kill switch: turn it off if the
+/// desktop download goes away, rather than pointing people at an app they
+/// can't get.
+const bool kAssistantsOnPhones = true;
 
 final assistantPlatformProvider = Provider<AssistantPlatform>(
   (ref) => const UnsupportedAssistantPlatform(),

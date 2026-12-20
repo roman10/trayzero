@@ -1,5 +1,6 @@
 import 'package:cleartray/app/theme.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
+import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/data/repositories/project_section_repository.dart';
@@ -7,6 +8,7 @@ import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/complete_circle.dart';
 import 'package:cleartray/features/common/item_row.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
+import 'package:cleartray/features/projects/project_slivers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,6 +59,7 @@ void main() {
     bool sequential = false,
     String? areaId,
     DateTime? dueAt,
+    String? defaultContextId,
   }) async {
     await projects.upsert(
       Project(
@@ -66,6 +69,7 @@ void main() {
         outcome: outcome,
         areaId: areaId,
         dueAt: dueAt,
+        defaultContextId: defaultContextId,
         createdAt: ts,
         updatedAt: ts,
       ),
@@ -351,6 +355,28 @@ void main() {
     }
 
     testWidgets(
+      'phases in the outline share the project and section menus',
+      (tester) async {
+        _window(tester, _wide);
+        await seed();
+        await pump(tester);
+        await tester.tap(find.byKey(const Key('project-outline-mode')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Phases'));
+        await _settle(tester);
+        expect((await projects.getById('p1'))!.phased, isTrue);
+        expect(find.text('Phase 1 of 2'), findsOneWidget);
+        expect(find.text('Queued'), findsOneWidget);
+        await tester.tap(find.byTooltip('Section options').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('One at a time'));
+        await _settle(tester);
+        expect(find.text('Queued'), findsNWidgets(2));
+      },
+      variant: _desktop,
+    );
+
+    testWidgets(
       'dragging across a header moves a step into that section',
       (tester) async {
         _window(tester, _wide);
@@ -358,8 +384,8 @@ void main() {
         await pump(tester);
 
         // Rows: Loose end, Paint, Buy paint, Paint walls, Shelves, Measure.
-        final list = tester.widget<ReorderableListView>(
-          find.byType(ReorderableListView),
+        final list = tester.widget<ProjectStepsSliver>(
+          find.byType(ProjectStepsSliver),
         );
         list.onReorderItem!(0, 4);
         await _settle(tester);
@@ -449,8 +475,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(_actionTitle, 'Unfinished draft');
 
-      final list = tester.widget<ReorderableListView>(
-        find.byType(ReorderableListView),
+      final list = tester.widget<ProjectStepsSliver>(
+        find.byType(ProjectStepsSliver),
       );
       // Pick up the last step, after the composer, and drop it before
       // the other steps in Paint.
@@ -788,6 +814,48 @@ void main() {
         final saved = await items.getForProject('p1');
         expect(saved.single.status, ItemStatus.nextAction);
         expect(saved.single.projectId, 'p1');
+      },
+      variant: _desktop,
+    );
+
+    testWidgets(
+      'both fields take the default context, or a typed one',
+      (tester) async {
+        _window(tester, _wide);
+        for (final id in ['errands', 'phone']) {
+          await ContextRepository(env.db).upsert(
+            GtdContext(id: id, name: '@$id', icon: 'label', color: 1),
+          );
+        }
+        await project(defaultContextId: 'errands');
+        await sections.create('p1', 'Shopping', id: 's1');
+        await pump(tester);
+
+        await tester.enterText(
+          find.byKey(const Key('project-first-action-field')),
+          'Call the decorator @phone',
+        );
+        await tester.pump();
+        expect(find.byKey(const Key('typed-context')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('project-first-action-add')));
+        await _settle(tester);
+
+        await tester.tap(find.byTooltip('Add action to “Shopping”'));
+        await _settle(tester);
+        await tester.enterText(_actionTitle, 'Buy masking tape');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await _settle(tester);
+
+        expect(
+          {
+            for (final i in await items.getForProject('p1'))
+              i.title: (i.contextId, i.sectionId),
+          },
+          {
+            'Call the decorator': ('phone', null),
+            'Buy masking tape': ('errands', 's1'),
+          },
+        );
       },
       variant: _desktop,
     );

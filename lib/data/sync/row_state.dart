@@ -25,6 +25,19 @@ final class RowState {
   /// from the same change, so re-applying it is harmless.
   bool accepts(String column, Hlc stamp) => !(clockOf(column) > stamp);
 
+  /// The state after an insert stamped [stamp], later than [hlc], that
+  /// carries every column: the row was made again (Undo, links saved
+  /// again). Its stamp becomes the row's, and only fields changed after it
+  /// keep clocks of their own; every other field took the insert's value.
+  RowState insertedAgain(Hlc stamp) => RowState(
+    hlc: stamp,
+    deleted: false,
+    fieldClocks: {
+      for (final MapEntry(:key, :value) in fieldClocks.entries)
+        if (value > stamp) key: value,
+    },
+  );
+
   RowState withFields(Iterable<String> columns, Hlc stamp) {
     if (!(stamp > hlc)) return this;
     return RowState(

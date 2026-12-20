@@ -9,10 +9,9 @@
 import AppKit
 import Darwin
 import Foundation
+import Security
 
 enum Shared {
-  /// Must match AssistantHost.groupId and both entitlements files.
-  static let groupId = "368WCFCZ65.app.cleartray.assistants"
   static let socketName = "mcp.sock"
   /// Written by this helper before a background launch; the app reads it
   /// because NSWorkspace drops launch arguments for a sandboxed caller.
@@ -199,9 +198,14 @@ func launchInBackground(_ appURL: URL, marker: URL) -> Bool {
 /// Connects to the app, starting it first if needed.
 func connectToApp() -> Result<Int32, StartFailure> {
   guard let appURL = appBundleURL() else { return .failure(.notInsideApp) }
+  // A standalone sandboxed executable need not have a Foundation bundle ID.
+  // Its signed entitlement is the authority for the one group it can use.
   guard
-    let container = FileManager.default.containerURL(
-      forSecurityApplicationGroupIdentifier: Shared.groupId)
+    let task = SecTaskCreateFromSelf(nil),
+    let groups = SecTaskCopyValueForEntitlement(
+      task, "com.apple.security.application-groups" as CFString, nil) as? [String],
+    groups.count == 1,
+    let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groups[0])
   else { return .failure(.noGroupContainer) }
   let path = container.appendingPathComponent(Shared.socketName).path
   guard path.utf8.count <= maxSocketPathBytes else {

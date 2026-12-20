@@ -13,9 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/timezone.dart' as tz;
 
 import 'app/app.dart';
 import 'app/app_binding.dart';
@@ -41,6 +39,7 @@ import 'core/notification_strings.dart';
 import 'core/platform_capabilities.dart';
 import 'data/seed.dart';
 import 'l10n/gen/app_localizations.dart';
+import 'features/common/window_title_bar.dart';
 import 'features/settings/settings_controller.dart';
 import 'application/assistant/assistant_controller.dart';
 import 'features/common/write_beside_editor.dart';
@@ -55,7 +54,7 @@ import 'infrastructure/shared_preferences_review_prompt_store.dart';
 import 'infrastructure/updates/shared_preferences_update_preferences.dart';
 import 'core/app_updates.dart';
 import 'infrastructure/time_zone.dart';
-import 'application/launch_item_rearm.dart';
+import 'application/reminder_overflow.dart';
 
 // Sentry DSN — pass via `--dart-define=SENTRY_DSN=...`. Empty means disabled.
 const _sentryDsn = String.fromEnvironment('SENTRY_DSN');
@@ -128,6 +127,8 @@ Future<void> main() async {
       updatePreferencesProvider.overrideWithValue(
         SharedPreferencesUpdatePreferences(prefs),
       ),
+      if (defaultTargetPlatform == TargetPlatform.iOS)
+        reminderOverflowProvider.overrideWithValue(ReminderOverflow(prefs)),
       appNotificationStrings,
       ...defaultInfrastructureOverrides(),
       if (isDesktop) ...[
@@ -220,6 +221,8 @@ Future<void> main() async {
     final log = container.read(assistantActivityLogProvider);
     Timer.periodic(const Duration(days: 1), (_) => unawaited(log.purge()));
   }
+
+  await container.read(titleBarButtonsProvider.notifier).load();
 
   final app = UncontrolledProviderScope(
     container: container,
@@ -443,6 +446,7 @@ Future<void> _startMobileIntegrations(
       unawaited(sweepStaleNotifications());
       unawaited(drainExternalQueue());
       unawaited(homeWidget.checkPendingLaunch());
+      unawaited(_refreshRemindersOnResume(container));
     },
   );
 
@@ -479,21 +483,15 @@ Future<void> _startMobileIntegrations(
   // alarms fire days out; first frame must not wait on N platform calls.
   unawaited(() async {
     try {
-      final scheduler = container.read(notificationSchedulerProvider);
-      final info = await PackageInfo.fromPlatform();
-      final conditions = launchItemRearmConditions(
-        build: '${info.version}+${info.buildNumber}',
-        leadTimeMinutes: container.read(reminderLeadTimeProvider),
-        deferSurfaceMinutes: container.read(deferSurfaceMinutesProvider),
-        timeZone: tz.local.name,
-        locale: container.read(notificationLocaleProvider).toLanguageTag(),
-        notificationPermission: (await scheduler.permissionStatus()).name,
-        exactAlarms: await scheduler.canScheduleExactAlarms(),
-      );
-      await LaunchItemRearmGate(
-        container.read(sharedPreferencesProvider),
-        container.read(clockProvider),
-      ).runIfDue(conditions, container.read(rearmItemRemindersProvider).call);
+      final conditions = await container.read(
+        launchItemRearmConditionsProvider,
+      )();
+      final rearmed = await container
+          .read(launchItemRearmGateProvider)
+          .runIfDue(conditions, container.read(rearmItemRemindersProvider).call);
+      if (!rearmed) await _topUpItemReminders(container);
+      // Baseline for later grant detection (resume, permission prompts).
+      await container.read(rearmOnPermissionGrantedProvider).observe();
     } catch (e, st) {
       debugPrint('[notif] startup item re-arm FAILED: $e\n$st');
     }
@@ -517,6 +515,39 @@ Future<void> _startMobileIntegrations(
       () => container.invalidate(notificationLocaleProvider),
     ),
   );
+}
+
+/// The zone first: what follows schedules in it.
+Future<void> _refreshRemindersOnResume(ProviderContainer container) async {
+  try {
+    await container
+        .read(rearmOnTimeZoneChangeProvider)
+        .call(refreshLocalTimeZone);
+  } catch (e, st) {
+    debugPrint('[notif] re-arm after a zone change FAILED: $e\n$st');
+  }
+  await _topUpItemReminders(container);
+  await _rearmIfPermissionGranted(container);
+}
+
+/// Re-arms reminders when the user allowed notifications or exact alarms in
+/// system Settings while the app was in the background.
+Future<void> _rearmIfPermissionGranted(ProviderContainer container) async {
+  try {
+    await container.read(rearmOnPermissionGrantedProvider).observe();
+  } catch (e, st) {
+    debugPrint('[notif] re-arm after permission FAILED: $e\n$st');
+  }
+}
+
+/// On iOS, schedules item reminders that did not fit before (see
+/// [TopUpItemReminders]). Best effort, like every reminder.
+Future<void> _topUpItemReminders(ProviderContainer container) async {
+  try {
+    await container.read(topUpItemRemindersProvider)?.call();
+  } catch (e, st) {
+    debugPrint('[notif] reminder top-up FAILED: $e\n$st');
+  }
 }
 
 /// Finish deletes whose Undo window was cut short by the app being killed.

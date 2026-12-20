@@ -6,17 +6,20 @@ import '../domain/entities/entities.dart';
 /// Every schedule or cancel rewrites the whole saved schedule of
 /// flutter_local_notifications on Android's main thread, so a save that
 /// changes nothing a reminder depends on should not touch it. The fields are
-/// derived from `reconcileItemReminders` and `isAllDayCalendarItem`:
+/// derived from `reconcileItemReminders` and `dueReminderTimes`:
 ///
 /// - `status`, `completedAt`: done/trashed/project or a completion retires
 ///   all three reminders.
-/// - `dueAt`: Due time and the Soon lead moment; the Ready timeout.
-/// - `deferUntil`: Ready time.
-/// - `isAllDay`: moves Due to the morning hour and drops Soon (with
-///   `status` and `dueAt`, above).
+/// - `dueAt` and whether it is a date (ADR 0032): Due time and the Soon lead
+///   moment; the Ready timeout.
+/// - `deferUntil` and whether it is a date (ADR 0032): Ready time.
+/// - `isAllDay`: makes a Calendar item's due a date (with `status` and
+///   `dueAt`, above).
 /// - `title`: written into every notification title.
 /// - `notes`: the body of Due and Soon. Ready uses fixed copy, so notes only
 ///   matter while a due date exists.
+/// - the repeat: written into Due and Soon for a Done from a closed app
+///   (ADR 0031), so it too only matters while a due date exists.
 ///
 /// Not read, so deliberately excluded: context, area, project, section,
 /// priority, time estimate, two-minute flag, tags, order and `updatedAt`.
@@ -29,10 +32,25 @@ bool reminderInputsChanged(Item previous, Item next) {
   if (previous.status != next.status ||
       previous.completedAt != next.completedAt ||
       previous.dueAt != next.dueAt ||
+      previous.dueIsDate != next.dueIsDate ||
       previous.deferUntil != next.deferUntil ||
+      previous.deferIsDate != next.deferIsDate ||
       previous.isAllDay != next.isAllDay ||
       previous.title != next.title) {
     return true;
   }
-  return next.dueAt != null && (previous.notes ?? '') != (next.notes ?? '');
+  return next.dueAt != null &&
+      ((previous.notes ?? '') != (next.notes ?? '') ||
+          _repeatChanged(previous, next));
 }
+
+bool _repeatChanged(Item a, Item b) =>
+    a.recurrence != b.recurrence ||
+    a.recurrenceInterval != b.recurrenceInterval ||
+    a.recurrenceUntil != b.recurrenceUntil ||
+    a.recurrenceCount != b.recurrenceCount ||
+    a.recurrenceDoneCount != b.recurrenceDoneCount ||
+    a.recurrenceByWeekdays.join(',') != b.recurrenceByWeekdays.join(',') ||
+    a.recurrenceMonthlyWeek != b.recurrenceMonthlyWeek ||
+    a.recurrenceMonthlyWeekday != b.recurrenceMonthlyWeekday ||
+    a.recurrenceMonthDay != b.recurrenceMonthDay;

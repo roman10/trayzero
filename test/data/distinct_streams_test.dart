@@ -1,4 +1,5 @@
 import 'package:cleartray/data/db/database.dart';
+import 'package:cleartray/data/db/distinct_rows.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/list_entrance.dart';
@@ -47,6 +48,28 @@ void main() {
     for (final s in subs) {
       await s.cancel();
     }
+  });
+
+  test('a new time zone re-emits unchanged rows, once', () async {
+    await repo.upsert(
+      anItem(id: 'w', status: ItemStatus.waiting).copyWith(
+        dueAt: DateTime(2026, 12, 24, 15, 30),
+      ),
+    );
+    final waiting = <List<Item>>[];
+    final sub = repo.watchByStatus(ItemStatus.waiting).listen(waiting.add);
+    await pumpEventQueue();
+
+    rereadAllRows(db);
+    await pumpEventQueue();
+    expect(waiting, hasLength(2));
+    expect(identical(waiting[0].single, waiting[1].single), isFalse);
+
+    // De-duplication is back afterwards.
+    await repo.upsert(anItem(id: 'i', status: ItemStatus.inbox));
+    await pumpEventQueue();
+    expect(waiting, hasLength(2));
+    await sub.cancel();
   });
 
   test('list entrance animations are claimed once per launch', () {

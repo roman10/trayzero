@@ -22,10 +22,11 @@ back at the previous calendar for follow-ups.
 ## Decision
 
 `Item.isAppointment` (schema v24, default `false`) marks an attendance-only
-Calendar item. It is an optional switch, **Just show up**, under the date when
-filing to Calendar in Clarify and in the item editor for Calendar items. It is
-off by default, so Clarify asks no new question and existing items keep their
-behaviour. The flag only acts while the Item is on Calendar.
+Calendar item. It is an optional switch, **Just show up**, in the item editor
+and the desktop inspector for Calendar items. It is off by default, so
+existing items keep their behaviour. The flag only acts while the Item is on
+Calendar. Clarify sets it by the way in (see the amendment below), not with
+the switch.
 
 `CompletePastAppointments` completes every open appointment whose one-hour
 slot (`appointmentDuration`, matching published events) has ended. ADR 0019
@@ -54,12 +55,40 @@ one opens it, so a follow-up can be captured.
 The backup format stays v11: `isAppointment` is an optional additive field,
 read as `false` when absent. Older app versions ignore it.
 
+## Amendment (2026-12-19): a Clarify door for appointments
+
+Clarify's first step offers **Appointment or event to attend** directly under
+"Yes — there is something to do", above the "No" answers: in GTD, attending
+is an action. It asks for the date and time with the same calendar-aware
+picker and repeat sheet as a Calendar filing, then goes straight to the
+details with `isAppointment = true`, skipping the two-minute, delegate,
+single-step and timing questions; the step counter reads two steps and Back
+returns to the first question. The desktop one-screen Clarify offers the same
+outcome, **Appointment** on key A, just above Calendar; switching between the
+two keeps the chosen day.
+
+Clarify's details no longer show the Just show up switch. The appointment
+path shows a plain line, "Done when it's over", and the step-five choice
+("On a specific day or time", formerly "Schedule on the calendar") files a
+day-specific action with `isAppointment = false`. The switch stays in the
+item editor and inspector, where an item's kind can still be changed.
+
+Energy and Priority help choose among actions; an appointment is attended,
+not chosen. For an appointment they are hidden in Clarify's details, the
+item editor and the inspector unless the item already has a value, so no
+stored data disappears. Context, Project, Area and Tags stay.
+
+This supersedes the rejection below of "a required Appointment/Action
+choice": the door is optional. Items that are not appointments answer the
+first question with Yes as before, and nothing extra is asked of them.
+
 ## Rejected
 
 - A separate Event entity or removing the Calendar list: duplicates
   publishing, reminders, recurrence, importers and backups for one idea.
 - A required Appointment/Action choice in Clarify: one more decision on every
-  Calendar filing.
+  Calendar filing. (The optional first-step door of the 2026-12-19 amendment
+  avoids that cost.)
 - Linking Projects to Calendar items and an "event is over" prompt in Do: a
   Project already has a due date, and deciding what happens to a Project
   belongs in the Weekly Review.

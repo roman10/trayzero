@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import '../../application/current_time.dart';
 import '../../application/providers.dart';
 import '../../core/dictation.dart';
+import '../../core/desktop_window.dart';
 import '../../core/platform_capabilities.dart';
 import '../../domain/capture_lines.dart';
 import '../../domain/entities/entities.dart';
@@ -530,6 +531,8 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   /// the quit.
   Future<AppExitResponse> _onExitRequested() async {
     if (!_hasUnsavedText) return AppExitResponse.exit;
+    // The window may be hidden (menu-bar icon): the question must be seen.
+    unawaited(raiseMainWindow());
     if (_confirmingDiscard || !mounted) return AppExitResponse.cancel;
     return await _confirmDiscard()
         ? AppExitResponse.exit

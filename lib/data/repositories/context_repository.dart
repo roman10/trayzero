@@ -56,10 +56,15 @@ class ContextRepository {
     });
   }
 
+  /// Deletes a context; its Items, and Projects it is the default of, keep
+  /// none.
   Future<void> delete(String id) async {
     await _db.transaction(() async {
       await (_db.update(_db.items)..where((t) => t.contextId.equals(id)))
           .write(const ItemsCompanion(contextId: Value(null)));
+      await (_db.update(_db.projects)
+            ..where((t) => t.defaultContextId.equals(id)))
+          .write(const ProjectsCompanion(defaultContextId: Value(null)));
       await (_db.delete(_db.contexts)..where((t) => t.id.equals(id))).go();
     });
   }

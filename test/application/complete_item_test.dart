@@ -6,6 +6,7 @@ import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/domain/recurrence/successor_id.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -174,7 +175,6 @@ void main() {
     () async {
       final undo = UndoComplete(
         items: items,
-        scheduler: scheduler,
         saveItem: saveItem,
       );
       await items.upsert(
@@ -215,7 +215,6 @@ void main() {
     () async {
       final undo = UndoComplete(
         items: items,
-        scheduler: scheduler,
         saveItem: saveItem,
       );
       final due = DateTime(2026, 5, 20, 10);
@@ -461,4 +460,119 @@ void main() {
       );
     },
   );
+
+  test('a late daily task jumps past the missed days, a queued tap counts '
+      'from the tap, and Undo restores the original', () async {
+    final due = DateTime(2026, 5, 4, 8);
+    final undo = UndoComplete(
+      items: items,
+      saveItem: saveItem,
+    );
+    await items.upsert(
+      Item(
+        id: 'pills',
+        title: 'Pills',
+        status: ItemStatus.calendar,
+        dueAt: due,
+        recurrence: Recurrence.daily,
+        createdAt: DateTime(2026, 5),
+        updatedAt: DateTime(2026, 5),
+      ),
+    );
+
+    // Now is 14 May 12:00.
+    for (final (at, next) in [
+      (null, DateTime(2026, 5, 15, 8)),
+      (DateTime(2026, 5, 12, 7), DateTime(2026, 5, 12, 8)),
+    ]) {
+      final spawned = await completeItem('pills', at: at);
+      expect((await items.getById(spawned!))!.dueAt, next);
+
+      await undo('pills', spawnedRecurrenceId: spawned);
+      final open = (await items.allActive()).single;
+      expect(open.id, 'pills');
+      expect(open.dueAt, due);
+      expect(open.recurrenceDoneCount, 0);
+    }
+  });
+
+  test('a month-end series is stored with its day, and Undo then '
+      'completing again gives the same occurrence', () async {
+    clock.setTo(DateTime(2027, 1, 31, 10));
+    final undo = UndoComplete(
+      items: items,
+      saveItem: saveItem,
+    );
+    await items.upsert(
+      Item(
+        id: 'rent',
+        title: 'Rent',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2027, 1, 31, 9),
+        deferUntil: DateTime(2027, 1, 31, 8),
+        recurrence: Recurrence.monthly,
+        createdAt: DateTime(2027),
+        updatedAt: DateTime(2027),
+      ),
+    );
+
+    final first = await completeItem('rent');
+    await undo('rent', spawnedRecurrenceId: first);
+    expect(await items.getById(first!), isNull);
+    final february = (await items.getById((await completeItem('rent'))!))!;
+    expect(february.id, first);
+    expect(february.dueAt, DateTime(2027, 2, 28, 9));
+    expect(february.deferUntil, DateTime(2027, 2, 28, 8));
+    // Read back from the database.
+    expect(february.recurrenceMonthDay, 31);
+
+    clock.setTo(DateTime(2027, 2, 28, 10));
+    final march = (await items.getById((await completeItem(february.id))!))!;
+    expect(march.dueAt, DateTime(2027, 3, 31, 9));
+    expect(march.deferUntil, DateTime(2027, 3, 31, 8));
+  });
+
+  test('the month day shares the monthly-weekday column, which older '
+      'versions read as a plain day-of-month rule', () async {
+    final now = DateTime(2027, 2, 28);
+    // As written by this version, or carried by an older one.
+    await db.into(db.items).insert(
+      ItemsCompanion.insert(
+        id: 'stored',
+        title: 'Rent',
+        status: const Value(ItemStatus.calendar),
+        createdAt: now,
+        updatedAt: now,
+        dueAt: Value(now),
+        recurrence: const Value(Recurrence.monthly),
+        recurrenceMonthlyWeekday: const Value(3),
+      ),
+    );
+    final stored = (await items.getById('stored'))!;
+    expect(stored.recurrenceMonthDay, 31);
+    expect(stored.recurrenceMonthlyWeekday, isNull);
+    expect(stored.recurrenceRule!.monthlyMode, MonthlyMode.dayOfMonth);
+
+    // An Nth-weekday rule keeps its weekday and has no month day.
+    await items.upsert(
+      stored.copyWith(recurrenceMonthlyWeek: -1, recurrenceMonthlyWeekday: 5),
+    );
+    final row = await (db.select(db.items)
+          ..where((t) => t.id.equals('stored')))
+        .getSingle();
+    expect(row.recurrenceMonthlyWeekday, 5);
+    final nth = (await items.getById('stored'))!;
+    expect(nth.recurrenceMonthDay, isNull);
+    expect(nth.recurrenceMonthlyWeekday, 5);
+
+    // Written back as the column value an older version keeps.
+    await items.upsert(
+      nth.copyWith(clearRecurrenceMonthlyNth: true, recurrenceMonthDay: 30),
+    );
+    final again = await (db.select(db.items)
+          ..where((t) => t.id.equals('stored')))
+        .getSingle();
+    expect(again.recurrenceMonthlyWeek, isNull);
+    expect(again.recurrenceMonthlyWeekday, 2);
+  });
 }

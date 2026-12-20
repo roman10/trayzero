@@ -1,7 +1,10 @@
 import 'dart:convert';
 
+import '../../core/assistant_protocol.dart';
 import '../../core/clock.dart';
 import '../../core/due_status.dart';
+import '../../domain/assistant/assistant_activity.dart'
+    show assistantLine, assistantText;
 import '../../domain/effective_area.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/project_availability.dart';
@@ -9,13 +12,17 @@ import '../../domain/project_movement.dart';
 import '../../domain/project_sequence.dart';
 import '../../domain/today_focus.dart';
 import '../capture_item.dart';
+import 'assistant_changes.dart' show AssistantChanges;
 import 'assistant_library.dart';
 
 /// A tool call the assistant got wrong: a bad argument or an unknown id. Its
 /// message goes back to the assistant as the tool's error text.
 final class AssistantToolException implements Exception {
-  const AssistantToolException(this.message);
+  const AssistantToolException(this.message, {this.code});
   final String message;
+
+  /// For clients that show a message of their own.
+  final AssistantErrorCode? code;
 
   @override
   String toString() => message;
@@ -61,6 +68,15 @@ final class AssistantTools {
   static const staleWaiting = Duration(days: 7);
 
   // ---------- Read tools ----------
+
+  /// Expose only settings that affect how to interpret tool results. Do
+  /// not disclose whether the person has hidden any Areas.
+  Future<Map<String, Object?>> readSettings() => _library.read(
+    (sight) async => {
+      'notesShared': sight.includeNotes,
+      'todayEnabled': _todayEnabled(),
+    },
+  );
 
   Future<Map<String, Object?>> listItems({
     required AssistantView view,
@@ -186,18 +202,108 @@ final class AssistantTools {
       counts[item.status] = (counts[item.status] ?? 0) + 1;
     }
     final now = _clock.now();
+    final states = project.sequential
+        ? projectStepStates(
+            open,
+            allSteps: true,
+            phases: project.phased ? sections : null,
+          )
+        : const <String, ProjectStepState>{};
+    // Work only from the visible snapshot, before slicing it. Raw sort
+    // values, gaps and links to hidden predecessors must never reach MCP.
+    final phase = project.phased ? activePhase(open, sections) : null;
+    final firstSteps = project.sequential ? currentProjectSteps(open) : null;
+    final available = _next(open, now, inactiveProjectIds([project]), {
+      for (final e in states.entries)
+        if (e.value == ProjectStepState.queued) e.key,
+    }).map((i) => i.id).toSet();
     final page = _page(open, limit: limit, cursor: cursor);
+
+    Map<String, Object?> describe(Item item, int position) {
+      final ready = available.contains(item.id);
+      final state = states[item.id];
+      final reason = switch (item.status) {
+        _ when ready => null,
+        _ when project.status != ProjectStatus.active => 'inactiveProject',
+        ItemStatus.waiting => 'waiting',
+        ItemStatus.calendar => 'scheduled',
+        ItemStatus.nextAction when item.deferUntil?.isAfter(now) ?? false =>
+          'deferred',
+        ItemStatus.nextAction
+            when phase != null && phase.id != item.sectionId =>
+          'earlierPhase',
+        ItemStatus.nextAction => 'earlierStep',
+        _ => 'notNextAction',
+      };
+      return {
+        ...names.item(item, now),
+        'position': position,
+        'stepState': ?state?.name,
+        'availableNow': ready,
+        'blockedReason': ?reason,
+        if (reason == 'earlierPhase') 'blockedBySectionId': phase!.id,
+        if (reason == 'earlierStep')
+          'blockedByItemId': ?firstSteps?[item.sectionId]?.id,
+      };
+    }
+
     return {
       ...names.project(project, counts),
+      'availableNowCount': available.length,
+      'planningHint': ?_planningHint(project, open, available, phase, states),
+      if (project.phased) 'activeSectionId': phase?.id,
       'sections': [
-        for (final s in sections) {'id': s.id, 'title': s.title},
+        for (final (index, s) in sections.indexed)
+          {
+            'id': s.id,
+            'title': s.title,
+            'position': index + 1,
+            if (project.phased) 'oneAtATime': s.oneAtATime,
+          },
       ],
-      'items': [for (final item in page.rows) names.item(item, now)],
+      'items': [
+        for (final (index, item) in page.rows.indexed)
+          describe(item, page.offset + index + 1),
+      ],
       'total': open.length,
       'nextCursor': ?page.next,
       ..._notesOff(sight),
     };
   });
+
+  static const _stalledHint =
+      'Clarify a next action with the person, or review whether the project is complete.';
+
+  /// Even if other work is available, the active phase may have no current
+  /// next action. Focus suggestions on its actual open steps.
+  static String? _planningHint(
+    Project project,
+    List<Item> open,
+    Set<String> available,
+    Section? phase,
+    Map<String, ProjectStepState> states,
+  ) {
+    if (project.status != ProjectStatus.active) return null;
+    if (projectNeedsNextStep(project, open)) return _stalledHint;
+    final current = open.where(
+      (item) => phase == null
+          ? states[item.id] != ProjectStepState.queued
+          : item.sectionId == phase.id &&
+                states[item.id] == ProjectStepState.current,
+    );
+    if (current.any((item) => available.contains(item.id))) return null;
+    final checks = [
+      if (current.any((i) => i.status == ItemStatus.waiting))
+        'follow up on waiting items',
+      if (current.any((i) => i.status == ItemStatus.calendar))
+        'check scheduled dates',
+      if (current.any((i) => i.status == ItemStatus.nextAction))
+        'check deferred start dates',
+    ];
+    if (checks.isEmpty) return null;
+    final scope = phase == null ? 'project' : 'active phase';
+    return 'For the $scope, ${checks.join(' and ')}.';
+  }
 
   Future<Map<String, Object?>> listContexts({int? limit, String? cursor}) =>
       _library.read(
@@ -279,6 +385,7 @@ final class AssistantTools {
       'projectsWithoutNextAction': [
         for (final p in stalled.take(maxLimit)) {'id': p.id, 'title': p.title},
       ],
+      if (stalled.isNotEmpty) 'stalledProjectHint': _stalledHint,
       'staleWaitingForCount': waiting.length,
       'staleWaitingFor': [
         for (final i in waiting.take(maxLimit))
@@ -316,10 +423,23 @@ final class AssistantTools {
     }
     final cleaned = [
       for (final e in entries)
-        (title: e.title.trim(), notes: _nonEmpty(e.notes)),
+        (
+          title: assistantLine(e.title),
+          notes: _nonEmpty(assistantText(e.notes ?? '')),
+        ),
     ];
     if (cleaned.any((e) => e.title.isEmpty)) {
       throw const AssistantToolException('Every item needs a title.');
+    }
+    if (cleaned.any((e) => e.title.length > AssistantChanges.maxTitle)) {
+      throw const AssistantToolException(
+        'A title is longer than ${AssistantChanges.maxTitle} characters.',
+      );
+    }
+    if (cleaned.any((e) => (e.notes?.length ?? 0) > AssistantChanges.maxText)) {
+      throw const AssistantToolException(
+        'Notes are longer than ${AssistantChanges.maxText} characters.',
+      );
     }
     final captured = <Item>[];
     for (final e in cleaned) {
@@ -343,17 +463,38 @@ final class AssistantTools {
     AssistantSight sight,
     DateTime now,
   ) async {
-    final active = withoutInactiveProjectItems(
+    final steps = await sight.sequentialSteps();
+    final phases = <String, List<Section>>{};
+    for (final id
+        in steps.map((i) => i.projectId).whereType<String>().toSet()) {
+      if (sight.projects[id]?.mode == ProjectMode.phases) {
+        phases[id] = await sight.sections(id);
+      }
+    }
+    return _next(
       await sight.withStatus(ItemStatus.nextAction),
+      now,
       inactiveProjectIds(sight.projects.values),
+      queuedStepIds(steps, phases: phases),
     );
-    final started = [
-      for (final item in active)
-        if (item.deferUntil == null || !item.deferUntil!.isAfter(now)) item,
-    ];
+  }
+
+  /// Shared by the Next list and the project availability explanation.
+  List<Item> _next(
+    List<Item> items,
+    DateTime now,
+    Set<String> inactive,
+    Set<String> queued,
+  ) {
+    final active = withoutInactiveProjectItems(items, inactive);
     return withoutQueuedSteps(
-      started,
-      queuedStepIds(await sight.sequentialSteps()),
+      [
+        for (final item in active)
+          if (item.status == ItemStatus.nextAction &&
+              !(item.deferUntil?.isAfter(now) ?? false))
+            item,
+      ],
+      queued,
       todayEnabled: _todayEnabled(),
     );
   }
@@ -374,7 +515,7 @@ final class AssistantTools {
     return t == null || t.isEmpty ? null : t;
   }
 
-  static ({List<T> rows, String? next}) _page<T>(
+  static ({List<T> rows, int offset, String? next}) _page<T>(
     List<T> all, {
     int? limit,
     String? cursor,
@@ -387,6 +528,7 @@ final class AssistantTools {
     final end = (start + size).clamp(0, all.length);
     return (
       rows: all.sublist(start, end),
+      offset: start,
       next: end < all.length ? _encodeCursor(end) : null,
     );
   }
@@ -433,7 +575,7 @@ final class _Names {
 
   String contextId(String idOrName) => _resolve('context', idOrName, {
     for (final c in contexts.values) c.id: c.name,
-  });
+  }, code: AssistantErrorCode.unknownContext);
 
   String areaId(String idOrName) =>
       _resolve('area', idOrName, {for (final a in areas.values) a.id: a.name});
@@ -446,8 +588,9 @@ final class _Names {
   static String _resolve(
     String kind,
     String idOrName,
-    Map<String, String> byId,
-  ) {
+    Map<String, String> byId, {
+    AssistantErrorCode? code,
+  }) {
     if (byId.containsKey(idOrName)) return idOrName;
     String key(String s) =>
         s.trim().replaceFirst(RegExp('^@'), '').toLowerCase();
@@ -455,7 +598,7 @@ final class _Names {
     for (final MapEntry(key: id, value: name) in byId.entries) {
       if (key(name) == wanted) return id;
     }
-    throw AssistantToolException('No $kind "$idOrName".');
+    throw AssistantToolException('No $kind "$idOrName".', code: code);
   }
 
   Map<String, Object?> item(Item i, DateTime now) {
@@ -467,6 +610,7 @@ final class _Names {
       'title': i.title,
       'notes': ?i.notes,
       'list': _listOf(i.status),
+      if (project != null) 'sectionId': ?i.sectionId,
       if (project != null)
         'project': {'id': project.id, 'title': project.title},
       if (context != null) 'context': {'id': context.id, 'name': context.name},
@@ -500,6 +644,7 @@ final class _Names {
       if (area != null) 'area': {'id': area.id, 'name': area.name},
       'dueAt': ?_date(p.dueAt),
       'sequential': p.sequential,
+      'mode': p.mode.name,
       'openItems': openCounts.values.fold<int>(0, (a, b) => a + b),
       'nextActions': openCounts[ItemStatus.nextAction] ?? 0,
       'addedBy': ?p.addedBy,

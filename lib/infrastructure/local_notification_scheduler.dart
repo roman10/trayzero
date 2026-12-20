@@ -1,7 +1,9 @@
 import 'dart:async';
-import 'dart:ui' show Color;
+import 'dart:ui' show Color, DartPluginRegistrant;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     as fln;
 import 'package:permission_handler/permission_handler.dart' as ph;
@@ -9,6 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../application/closed_app_reminders.dart';
+import '../application/next_occurrence_reminders.dart';
 import '../core/appearance_preferences.dart';
 import '../core/notification_intent.dart';
 import 'method_channel_app_icon_gateway.dart';
@@ -27,6 +31,15 @@ const _reminderChannelId = 'cleartray_reminders';
 /// iOS maps an already-answered "Don't allow" to that state because it will
 /// never re-prompt).
 class LocalNotificationScheduler implements NotificationScheduler {
+  LocalNotificationScheduler() : _headless = false;
+
+  /// For the background isolate that handles action buttons while the app
+  /// is not running. Uses the labels the app last applied, and leaves the
+  /// app's own registrations (iOS action categories, the Android channel)
+  /// as they are.
+  LocalNotificationScheduler._headless() : _headless = true;
+
+  final bool _headless;
   final _plugin = fln.FlutterLocalNotificationsPlugin();
   final _responses = StreamController<NotificationActionEvent>.broadcast();
   bool _ready = false;
@@ -59,6 +72,12 @@ class LocalNotificationScheduler implements NotificationScheduler {
     // path that reaches the scheduler before configureLocalTimeZone).
     if (!tz.timeZoneDatabase.isInitialized) {
       tzdata.initializeTimeZones();
+    }
+    if (_headless) {
+      _labels = await _savedLabels();
+      await _plugin.initialize(_headlessInit);
+      _ready = true;
+      return;
     }
     await _initialize();
     _ready = true;
@@ -294,9 +313,7 @@ class LocalNotificationScheduler implements NotificationScheduler {
 /// scheduled notification to the action buttons registered at init.
 String _iosCategoryId(NotificationKind kind) => 'cleartray.${kind.name}';
 
-List<fln.DarwinNotificationCategory> _iosCategories(
-  NotificationLabels labels,
-) {
+List<fln.DarwinNotificationCategory> _iosCategories(NotificationLabels labels) {
   final cats = <fln.DarwinNotificationCategory>[];
   for (final kind in NotificationKind.values) {
     final actions = actionsForKind(kind);
@@ -465,7 +482,8 @@ fln.NotificationDetails _detailsFor(
 ///   notification one day out.
 /// - Mutation actions (Done / Move to Next Actions) can't run safely
 ///   without DI and DB, so we append the raw event to a journal file;
-///   [DrainPendingNotificationIntents] replays it on the next launch.
+///   [DrainPendingNotificationIntents] replays it on the next launch. Done
+///   also sets a repeating item's next reminders from its payload.
 ///
 /// [OpenScreen] decisions never land here — those actions have
 /// `showsUserInterface: true`, which routes the tap to the foreground /
@@ -492,8 +510,9 @@ void notificationTapBackground(fln.NotificationResponse response) {
       // completion to the next launch, but leaves this item's OTHER pending
       // reminders armed: a Done on the "Soon:" banner would still let the
       // later "Due:" fire while the app stays closed — the user marked it
-      // done but gets nagged anyway. So tear the reminders down now, here.
-      unawaited(_completeHeadless(itemId, response));
+      // done but gets nagged anyway. So tear the reminders down now, here,
+      // and set the next occurrence's of a repeating item.
+      unawaited(_completeHeadless(itemId, payload, response));
     case MoveToNextActionsDecision():
       unawaited(_journalHeadless(response));
     case OpenScreen():
@@ -503,10 +522,17 @@ void notificationTapBackground(fln.NotificationResponse response) {
   }
 }
 
-Future<void> _journalHeadless(fln.NotificationResponse r) async {
+Future<void> _journalHeadless(
+  fln.NotificationResponse r, {
+  DateTime? at,
+}) async {
   try {
     final store = await PendingNotificationIntents.defaultLocation();
-    await store.append((payload: r.payload, actionId: r.actionId, id: r.id));
+    await store.append((
+      payload: r.payload,
+      actionId: r.actionId,
+      id: r.id,
+    ), at: at);
   } catch (e, st) {
     debugPrint('[notif] background journal FAILED id=${r.id}: $e\n$st');
   }
@@ -523,33 +549,28 @@ Future<void> _journalHeadless(fln.NotificationResponse r) async {
 /// killed before it lands, the drained journal still completes the item and
 /// cancels these same ids on launch (and the cancel is idempotent if Due
 /// already fired). Salts 1/2/3 mirror [CompleteItem] (Due / Ready / Soon).
+///
+/// A repeating item's next occurrence does not exist until that replay, so
+/// its reminders are set here from the payload (ADR 0031), under the ids the
+/// replay will give it, which then replaces or cancels them. The journal
+/// records the tap time, so both compute the same occurrence.
 Future<void> _completeHeadless(
   String itemId,
+  NotificationPayload payload,
   fln.NotificationResponse r,
 ) async {
-  await _journalHeadless(r);
+  final tappedAt = DateTime.now();
+  await _journalHeadless(r, at: tappedAt);
+  final scheduler = LocalNotificationScheduler._headless();
   try {
-    final plugin = fln.FlutterLocalNotificationsPlugin();
-    await plugin.initialize(
-      const fln.InitializationSettings(
-        android: fln.AndroidInitializationSettings('ic_stat_trayzero'),
-        iOS: fln.DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-        ),
-      ),
+    await cancelItemRemindersWhileClosed(itemId, scheduler);
+    await scheduleNextOccurrenceReminders(
+      payload,
+      tappedAt: tappedAt,
+      scheduler: scheduler,
     );
-    for (final salt in [1, 2, 3]) {
-      await plugin.cancel(notificationIdFor(itemId, salt));
-      // An updated app not yet launched still holds requests under the old
-      // ids until the launch re-arm moves them.
-      await plugin.cancel(_legacyNotificationIdFor(itemId, salt));
-    }
   } catch (e, st) {
-    debugPrint(
-      '[notif] background complete-cancel FAILED item=$itemId: $e\n$st',
-    );
+    debugPrint('[notif] background complete FAILED item=$itemId: $e\n$st');
   }
 }
 
@@ -559,16 +580,7 @@ Future<void> _rescheduleHeadless(int? id, RescheduleAt decision) async {
     tzdata.initializeTimeZones();
     final labels = await _savedLabels();
     final plugin = fln.FlutterLocalNotificationsPlugin();
-    await plugin.initialize(
-      const fln.InitializationSettings(
-        android: fln.AndroidInitializationSettings('ic_stat_trayzero'),
-        iOS: fln.DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-        ),
-      ),
-    );
+    await plugin.initialize(_headlessInit);
     await plugin.zonedSchedule(
       // Same id rule as the foreground handler: standing reminders snooze
       // under a reserved id so the weekly repeat is not replaced.
@@ -597,17 +609,53 @@ Future<void> _rescheduleHeadless(int? id, RescheduleAt decision) async {
   }
 }
 
-/// The previous Item reminder id scheme (29-bit hash + salt), kept only so a
-/// headless Done before the first launch after an upgrade still cancels.
-int _legacyNotificationIdFor(String s, int salt) {
-  var h = 0;
-  for (var i = 0; i < s.length; i++) {
-    h = 0x1fffffff & (h + s.codeUnitAt(i));
-    h = 0x1fffffff & (h + ((0x0007ffff & h) << 10));
-    h ^= h >> 6;
+/// Background-isolate initialization: no permission requests, and no iOS
+/// categories, which would replace the app's registered ones.
+const _headlessInit = fln.InitializationSettings(
+  android: fln.AndroidInitializationSettings('ic_stat_trayzero'),
+  iOS: fln.DarwinInitializationSettings(
+    requestAlertPermission: false,
+    requestBadgePermission: false,
+    requestSoundPermission: false,
+  ),
+);
+
+/// Method channel between this entry point and the Android widget receivers
+/// (`WidgetTapReminders.kt`).
+const widgetTapRemindersChannel = 'app.cleartray/widget_tap_reminders';
+
+/// Entry point of the short-lived engine Android starts when a home-screen
+/// widget completes an Item, or undoes that, while the app is not running.
+/// Takes the taps one at a time, in order, until none is left; the native
+/// side then destroys the engine. A live app is never sent taps: its widget
+/// queue drain applies and reconciles them at once.
+///
+/// Same rules as a Done from a closed app ([notificationTapBackground]),
+/// without the journal: the widget queue is the record of the tap.
+///
+/// Must stay top-level and `@pragma('vm:entry-point')`: native code starts
+/// it by name, from this library.
+@pragma('vm:entry-point')
+Future<void> widgetTapReminders() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  const channel = MethodChannel(widgetTapRemindersChannel);
+  final scheduler = LocalNotificationScheduler._headless();
+  while (true) {
+    final String? raw;
+    try {
+      raw = await channel.invokeMethod<String>('take');
+    } catch (e, st) {
+      debugPrint('[notif] widget tap read FAILED: $e\n$st');
+      return;
+    }
+    if (raw == null) return;
+    final tap = WidgetTap.tryDecode(raw);
+    if (tap == null) continue;
+    try {
+      await settleWidgetTapReminders(tap, scheduler: scheduler);
+    } catch (e, st) {
+      debugPrint('[notif] widget tap FAILED item=${tap.itemId}: $e\n$st');
+    }
   }
-  h = 0x1fffffff & (h + ((0x03ffffff & h) << 3));
-  h ^= h >> 11;
-  h = 0x1fffffff & (h + ((0x00003fff & h) << 15));
-  return (h + salt).abs() % 0x7fffffff;
 }

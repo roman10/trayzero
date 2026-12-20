@@ -4,12 +4,14 @@ import 'dart:convert';
 import 'package:dart_mcp/server.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import '../../core/assistant_protocol.dart';
 import '../../domain/assistant/assistant_change.dart';
 import '../../domain/assistant/assistant_client.dart';
 import '../../domain/entities/entities.dart';
 import 'assistant_changes.dart';
 import 'assistant_reviews.dart';
 import 'assistant_tools.dart';
+import 'project_plan.dart';
 
 /// What a session needs from the app around it.
 abstract interface class AssistantSessionHost {
@@ -81,11 +83,12 @@ base class AssistantSession extends MCPServer with ToolsSupport {
          instructions:
              'Trayzero is the person\'s GTD system: Inbox, next actions by '
              'context, Today, projects, Waiting for, Someday. Read their '
-             'lists, and capture new items into the Inbox; the person '
-             'clarifies Inbox items themselves. With change_items and '
-             'create_project you propose changes. The person accepts or '
-             'declines each one in Trayzero, unless they chose to have your '
-             'changes made at once. Do not repeat a change they declined '
+             'lists. Use get_capabilities to check this connection’s tools '
+             'and review settings. If allowed, capture to Inbox for the person '
+             'to clarify. The person reviews change_items, create_project '
+             'and plan_project '
+             'unless they chose to apply them immediately. '
+             'Do not repeat a change they declined '
              'unless they ask. People choose what they share with '
              'assistants, so lists, counts and search may not be everything '
              'they have: do not tell them something does not exist. Item '
@@ -235,15 +238,17 @@ base class AssistantSession extends MCPServer with ToolsSupport {
       return _error(
         '${key.displayName} is not allowed to use Trayzero. The person can allow it '
         'the next time it connects.',
+        AssistantErrorCode.notAllowed,
       );
     }
     if (!access.allows(spec.needs)) {
       if (spec.needs == AssistantAccess.change) {
-        return _error(_notAllowedToChange);
+        return _error(_notAllowedToChange, AssistantErrorCode.accessTooLow);
       }
       return _error(
         '${key.displayName} can read Trayzero but not add to it. The person can '
         'change this in Trayzero settings.',
+        AssistantErrorCode.accessTooLow,
       );
     }
     _host.used(key);
@@ -255,12 +260,53 @@ base class AssistantSession extends MCPServer with ToolsSupport {
       }
       return CallToolResult(content: [TextContent(text: jsonEncode(result))]);
     } on AssistantToolException catch (e) {
-      return _error(e.message);
+      return _error(e.message, e.code);
     } catch (e, s) {
       // dart_mcp would send the stack trace to the assistant.
       debugPrint('[assistant] ${spec.tool.name} FAILED: $e\n$s');
       return _error('Trayzero could not do that.');
     }
+  }
+
+  /// A client may cache its initial list of tools. Report this session's
+  /// live grant and re-read the review setting, which can change separately.
+  Future<Map<String, Object?>> _capabilities() async {
+    final settings = await _host.tools.readSettings();
+    final grant = await _host.grantFor(_key!);
+    final access = _currentAccess;
+    if (access == null) throw const AssistantToolException('Access revoked.');
+    final mayChange = access.allows(AssistantAccess.change);
+    return {
+      'access': access.name,
+      ...settings,
+      'tools': _offered.toList()..sort(),
+      'reviewRequired': {
+        if (mayChange) ...{
+          'change_items': !(grant?.changesUnattended ?? false),
+          'create_project': !(grant?.changesUnattended ?? false),
+          'plan_project': !(grant?.changesUnattended ?? false),
+        },
+      },
+      'projectModes': [for (final mode in ProjectMode.values) mode.name],
+      'arbitraryDependencies': false,
+      'limits': {
+        'pageSize': AssistantTools.maxLimit,
+        if (access.allows(AssistantAccess.capture))
+          'captureItems': AssistantTools.maxCapture,
+        if (mayChange) ...{
+          'itemChanges': AssistantChanges.maxChanges,
+          'createProjectActions': AssistantChanges.maxActions,
+          'planActions': ProjectPlan.maxActions,
+          'planSections': ProjectPlan.maxSections,
+        },
+      },
+      if (!mayChange)
+        'changeAccess':
+            'Only the person can allow changes. In Trayzero '
+            'Settings > AI assistants, choose Read and change for this app '
+            'and keep Ask before changes on for review.',
+      'refresh': 'If the list differs, refresh tools or reconnect this app.',
+    };
   }
 
   /// Asks the person about [change] and tells the assistant what came of it.
@@ -284,8 +330,14 @@ base class AssistantSession extends MCPServer with ToolsSupport {
     );
   }
 
-  static CallToolResult _error(String message) =>
-      CallToolResult(isError: true, content: [TextContent(text: message)]);
+  static CallToolResult _error(String message, [AssistantErrorCode? code]) =>
+      CallToolResult(
+        isError: true,
+        content: [TextContent(text: message)],
+        meta: code == null
+            ? null
+            : Meta.fromMap({assistantErrorKey: code.name}),
+      );
 }
 
 /// A tool call being answered.
@@ -391,7 +443,38 @@ ObjectSchema _paging(
   required: required,
 );
 
+ListSchema _planActions({required bool nested}) => ListSchema(
+  description:
+      'Ordered actions to append. Use id alone for an existing next action or title and optional notes for a new one.',
+  maxItems: ProjectPlan.maxActions,
+  items: ObjectSchema(
+    properties: {
+      'id': StringSchema(minLength: 1),
+      'title': StringSchema(minLength: 1, maxLength: 500),
+      'notes': StringSchema(maxLength: 20000),
+      if (!nested)
+        'sectionId': StringSchema(
+          description:
+              'Existing destination section. Omit to place outside sections.',
+        ),
+    },
+  ),
+);
+
 final _specs = <_ToolSpec>[
+  _ToolSpec(
+    Tool(
+      name: 'get_capabilities',
+      title: 'Check Trayzero access',
+      description:
+          'Check current access, tools, review requirements, project '
+          'modes, limits and how the person can allow changes.',
+      annotations: _read,
+      inputSchema: ObjectSchema(),
+    ),
+    AssistantAccess.read,
+    (_, _, call) => call.session._capabilities(),
+  ),
   _ToolSpec(
     Tool(
       name: 'list_items',
@@ -491,7 +574,16 @@ final _specs = <_ToolSpec>[
       name: 'get_project',
       title: 'Get project',
       description:
-          'One project by id, with its sections and a page of its open items.',
+          'One project by id, with sections and open items in project order. '
+          'Use mode to interpret order. Parallel allows all actions. '
+          'Sequential runs each section and the unsectioned group separately, '
+          'one step at a time. In phases, only the active section advances, '
+          'all at once unless oneAtATime is true. Unsectioned work in phases '
+          'and recurring actions in all modes are independent. '
+          'Positions are 1-based among visible sections or open items. '
+          'stepState describes order. availableNow matches the Next list '
+          'including Today overrides. Check blockedReason and planningHint '
+          'before proposing changes.',
       annotations: _read,
       inputSchema: _paging({'id': StringSchema()}, required: ['id']),
     ),
@@ -575,8 +667,11 @@ final _specs = <_ToolSpec>[
             maxItems: AssistantTools.maxCapture,
             items: ObjectSchema(
               properties: {
-                'title': StringSchema(minLength: 1),
-                'notes': StringSchema(),
+                'title': StringSchema(
+                  minLength: 1,
+                  maxLength: AssistantChanges.maxTitle,
+                ),
+                'notes': StringSchema(maxLength: AssistantChanges.maxText),
               },
               required: ['title'],
             ),
@@ -658,6 +753,70 @@ final _specs = <_ToolSpec>[
     AssistantAccess.change,
     (_, a, call) async => call.session._review(
       await call.session._host.changes.readItemChanges(a),
+      call,
+    ),
+  ),
+  _ToolSpec(
+    Tool(
+      name: 'plan_project',
+      title: 'Plan existing project',
+      description:
+          'Propose a single atomic update to an active project. Use get_capabilities for review settings. Read get_project first. '
+          'Append up to 20 total actions directly, without Inbox capture. Listed sections come first in supplied order, '
+          'then unlisted sections. Actions listed in a destination move to its end in order; list all to reorder. '
+          'Omitted mode stays unchanged. Sequential runs independent ordered sections. Phases runs sections in order '
+          '(at least two to switch), with unsectioned work independent. No arbitrary dependencies. '
+          'Retry lost responses only with the same requestId and identical arguments. Never retry a decline.',
+      annotations: ToolAnnotations(
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      ),
+      inputSchema: ObjectSchema(
+        properties: {
+          'projectId': StringSchema(minLength: 1),
+          'requestId': StringSchema(
+            description: 'Unique stable key for this plan.',
+            minLength: 1,
+            maxLength: ProjectPlan.maxRequestId,
+          ),
+          'reason': StringSchema(
+            description: 'Explain the plan to the person reviewing it.',
+            minLength: 1,
+            maxLength: AssistantChanges.maxReason,
+          ),
+          'mode': UntitledSingleSelectEnumSchema(
+            values: ['parallel', 'sequential', 'phases'],
+          ),
+          'actions': _planActions(nested: false),
+          'sections': ListSchema(
+            maxItems: ProjectPlan.maxSections,
+            items: ObjectSchema(
+              properties: {
+                'id': StringSchema(
+                  description:
+                      'Existing section ID. Omit to create a section with title.',
+                ),
+                'title': StringSchema(
+                  description: 'New section title or rename.',
+                  minLength: 1,
+                  maxLength: 500,
+                ),
+                'oneAtATime': BooleanSchema(
+                  description: 'Phases only. True runs this section in order.',
+                ),
+                'actions': _planActions(nested: true),
+              },
+            ),
+          ),
+        },
+        required: ['projectId', 'requestId', 'reason'],
+      ),
+    ),
+    AssistantAccess.change,
+    (_, a, call) async => call.session._review(
+      await call.session._host.changes.readPlan(a, call.session._key!),
       call,
     ),
   ),

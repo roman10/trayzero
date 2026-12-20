@@ -705,6 +705,42 @@ void main() {
     expect(await exit, AppExitResponse.exit);
   }, variant: desktop);
 
+  testWidgets('a quit with a hidden window raises it, and asks once', (
+    tester,
+  ) async {
+    final events = <String>[];
+    const channel = MethodChannel('app.trayzero/desktop_commands');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      events.add(
+        '${call.method}:${find.text('Discard this capture?').evaluate().length}',
+      );
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    await boot(tester);
+    await tester.enterText(captureField(), 'Half a thought');
+
+    final first = tester.binding.handleRequestAppExit();
+    final second = tester.binding.handleRequestAppExit();
+    await tester.pumpAndSettle();
+    // Raised before any dialog existed, on both requests.
+    expect(events, ['raiseWindow:0', 'raiseWindow:0']);
+    expect(find.text('Discard this capture?'), findsOneWidget);
+    expect(await second, AppExitResponse.cancel);
+
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(await first, AppExitResponse.cancel);
+    expect(find.text('Discard this capture?'), findsNothing);
+  }, variant: desktop);
+
   testWidgets('narrow and short windows fall back to the side rail', (
     tester,
   ) async {

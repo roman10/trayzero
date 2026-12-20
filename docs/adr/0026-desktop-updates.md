@@ -42,17 +42,20 @@ already has `network.client`, so Sparkle's Downloader service stays off.
 
 A background launch for an assistant never starts the updater: it starts when
 the person opens the window, so no Sparkle window appears while Trayzero has
-none. Debug builds skip background checks. The app menu has "Check for
+none. Local builds skip Sparkle. The app menu has "Check for
 Updates…" (built in Flutter, as `PlatformMenuBar` replaces MainMenu.xib).
 Flutter reaches the updater over `app.trayzero/updates`: `getAutomaticChecks`,
 `setAutomaticChecks(bool)`, `checkNow`, `canCheck`, wrapped by
 `lib/infrastructure/updates/method_channel_native_updater.dart`.
 
-Only a build signed by the Trayzero team (368WCFCZ65) starts Sparkle. A build
-someone makes from the public source is ad-hoc signed; accepting the official
-update would put a Developer ID app over the container the ad-hoc build
-created, which hangs at launch. In such a build automatic checks read as off,
-and Check for Updates… opens the public releases page instead.
+The production updater requires the Trayzero team (368WCFCZ65), bundle
+identifier `app.cleartray.mac` and production feed. A team-signed test app
+with a different ID could previously install a production update and appear
+empty because macOS opened a different container. Local Flutter builds
+use `app.cleartray.mac.dev` even in Release. Signed QA builds use
+`app.cleartray.mac.qa`. Both report automatic checks off and open the
+public releases page for manual checks. The disposable Sparkle integration
+test can only use its loopback feed and temporary signing key.
 
 `build_macos_release.sh` re-signs Sparkle's nested code (Installer and
 Downloader XPC services, Autoupdate, Updater.app, the framework) with the
@@ -83,9 +86,8 @@ off.
 
 - A Mac release is: build with `--notarize`, upload the zip to the GitHub
   release, add its item (signature, length, build number) to the appcast.
-- The Xcode project stays ad-hoc signed, so the public repo builds without
-  the team certificate. Such Release builds check the feed too; accepting an
-  update replaces them with the team-signed build, which (as the release
-  script warns) should not open data an ad-hoc build created.
+- The Xcode project stays ad-hoc signed so the public repo builds without
+  the team certificate. Only the distribution script selects the production
+  identity. Install that signed app at `/Applications/Trayzero.app`.
 - Changing the bundle id, the team, or the EdDSA key breaks updates for
   everyone already installed.

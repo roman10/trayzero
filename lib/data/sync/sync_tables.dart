@@ -55,6 +55,11 @@ class SyncOutbox extends Table {
 
   /// For an update, the changed columns, comma-separated.
   TextColumn get changedColumns => text().nullable()();
+
+  /// When the change was made, in Unix milliseconds: what stamps it, not
+  /// when it is sent (schema v36). Null for a change recorded by an older
+  /// schema's triggers; it counts as made when it is sent.
+  IntColumn get changedAt => integer().nullable()();
 }
 
 /// Merge state of every synced row this device has seen: when it was

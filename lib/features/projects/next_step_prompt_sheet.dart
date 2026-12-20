@@ -3,16 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/new_action_context.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_sheet.dart';
+import 'typed_context.dart';
 
 /// What the user chose in [showNextStepPrompt]. `null` from the future means
 /// "Not now" or a dismissal: the project stays stalled until it is reviewed.
 enum NextStepPromptResult { addedNextAction, completedProject }
 
 /// Asks what comes next for [project] right after its last open step was
-/// completed: add the next action (filed under [contextId] when given), close
-/// the project, or leave it for the Weekly Review.
+/// completed: add the next action, close the project, or leave it for the
+/// Weekly Review. The action gets a typed context, else the project's default,
+/// else [contextId], the finished step's.
 Future<NextStepPromptResult?> showNextStepPrompt(
   BuildContext context, {
   required Project project,
@@ -65,11 +68,17 @@ class _NextStepPromptSheetState extends ConsumerState<_NextStepPromptSheet> {
   }
 
   Future<void> _addNextAction() {
-    final title = _title.text.trim();
-    if (title.isEmpty) return Future.value();
+    final draft = readNextActionDraft(ref, _title.text);
+    if (draft.title.isEmpty) return Future.value();
     final add = ref.read(addProjectNextActionProvider);
     return _run(
-      () => add(widget.project.id, title, contextId: widget.contextId),
+      () => add(
+        widget.project.id,
+        draft.title,
+        context: NewActionContext.byDefault(
+          fallback: widget.contextId,
+        ).orTyped(draft.contextId),
+      ),
       NextStepPromptResult.addedNextAction,
     );
   }
@@ -125,6 +134,10 @@ class _NextStepPromptSheetState extends ConsumerState<_NextStepPromptSheet> {
                     ),
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => _addNextAction(),
+                  ),
+                  TypedContextLabel(
+                    controller: _title,
+                    padding: const EdgeInsets.only(top: 6),
                   ),
                   const SizedBox(height: 12),
                   FilledButton.icon(

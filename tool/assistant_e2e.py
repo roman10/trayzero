@@ -295,15 +295,19 @@ class Suite:
         finally:
             db.close()
 
-    def approve(self, name, access):
-        path, value = client_key(name)
+    def approve(self, name, access, path=None):
+        """As if the person allowed [name], started by [path] or this script."""
+        if path is None:
+            path, value = client_key(name)
+        else:
+            value = f"{name}\n{path}"
         self.query(
             "INSERT OR REPLACE INTO assistant_clients "
             "(client_key, name, parent_path, access, approved_at) "
             "VALUES (?, ?, ?, ?, ?)",
             value,
             name,
-            path,
+            str(path),
             access,
             int(time.time()),
         )
@@ -478,6 +482,73 @@ class Suite:
         self.d.set_enabled(True)
 
     # ---------- Linux only ----------
+
+    def command(self, *arguments, timeout=60):
+        """Runs `trayzero …` as a shell does; (exit code, stdout, stderr)."""
+        result = subprocess.run(
+            [self.app, *arguments],
+            env=self.d.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        return result.returncode, result.stdout, result.stderr
+
+    def check_linux_command(self):
+        """The `trayzero` command (ADR 0028)."""
+        # Answered without the app.
+        for arguments in (["--help"], ["add", "--help"], ["--version"]):
+            code, out, err = self.command(*arguments)
+            assert code == 0 and out and not err, (arguments, code, out, err)
+        for arguments in (["nxt"], ["--hlep"], ["add"]):
+            code, out, err = self.command(*arguments)
+            assert code == 2 and not out and "--help" in err, (arguments, err)
+        assert not self.app_pids()
+
+        self.d.set_enabled(False)
+        code, out, err = self.command("next")
+        assert code == 1 and not out, (code, out)
+        assert "turned off in Trayzero" in err, err
+        self.d.set_enabled(True)
+
+        # The grant names the command itself, so every shell shares it.
+        self.approve("trayzero-cli", "capture", self.d.bundle / "trayzero-cli")
+        started = time.monotonic()
+        code, out, err = self.command("add", "Réserver", "un", "train", "--json")
+        print(f"    add, starting the app: {time.monotonic() - started:.1f} s")
+        assert code == 0 and not err, (code, err)
+        added = json.loads(out)
+        assert added["title"] == "Réserver un train", added
+        rows = self.query(
+            "SELECT status, added_by FROM items WHERE id = ?", added["id"]
+        )
+        assert rows == [("inbox", "Trayzero CLI")], rows
+        # Out of the Inbox by hand: the command only captures there.
+        self.wait_until_closed(IDLE_QUIT + 10)
+        self.query(
+            "UPDATE items SET status = 'nextAction' WHERE id = ?", added["id"]
+        )
+        assert self.command("next") == (0, "Réserver un train\n", "")
+        started = time.monotonic()
+        code, out, err = self.command("next", "--json")
+        print(f"    next, app running: {time.monotonic() - started:.1f} s")
+        assert [i["id"] for i in json.loads(out)] == [added["id"]], out
+        code, out, err = self.command("next", "@nowhere")
+        assert code == 1 and "No context" in err and not out, (out, err)
+        # From a shell and through a link, as installed.
+        link = self.d.root / "trayzero"
+        link.symlink_to(self.app)
+        out = subprocess.run(
+            ["sh", "-c", f"{link} next | head -n 1"],
+            env=self.d.env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert out.stdout == "Réserver un train\n" and not out.stderr, out
+        assert not self.d.visible_window()
+        self.wait_until_closed(IDLE_QUIT + 10)
 
     def check_linux_socket_is_private(self):
         client = Client(self.d)

@@ -46,6 +46,11 @@ class PaletteCheckForUpdates extends PaletteChoice {
   const PaletteCheckForUpdates();
 }
 
+/// Shows or hides the key hints under desktop lists and in Clarify.
+class PaletteToggleKeyHints extends PaletteChoice {
+  const PaletteToggleKeyHints();
+}
+
 class PaletteNewProject extends PaletteChoice {
   const PaletteNewProject();
 }
@@ -83,7 +88,7 @@ enum PaletteGroup { selected, goTo, actions, projects, items }
 const paletteGroupCap = {
   PaletteGroup.selected: 2,
   PaletteGroup.goTo: 10,
-  PaletteGroup.actions: 5,
+  PaletteGroup.actions: 7,
   PaletteGroup.projects: 5,
   PaletteGroup.items: 8,
 };
@@ -168,6 +173,7 @@ List<PaletteEntry> paletteActionEntries(
   required bool canSync,
   required String? captureShortcut,
   bool canCheckForUpdates = false,
+  bool keyHintsShown = true,
 }) => [
   PaletteEntry(
     group: PaletteGroup.actions,
@@ -216,6 +222,13 @@ List<PaletteEntry> paletteActionEntries(
       icon: Icons.system_update_alt_outlined,
       choice: const PaletteCheckForUpdates(),
     ),
+  PaletteEntry(
+    group: PaletteGroup.actions,
+    id: 'act:key-hints',
+    label: keyHintsShown ? l.hideKeyHints : l.showKeyHints,
+    icon: Icons.keyboard_outlined,
+    choice: const PaletteToggleKeyHints(),
+  ),
 ];
 
 /// The "Selected item" rows for [itemId], for the actions [actions] holds
@@ -301,9 +314,7 @@ final paletteItemResultsProvider = StreamProvider.autoDispose
             tagIds: tagIds.isEmpty ? const [] : tagIds.split(' '),
           )
           .map(
-            (items) => (
-              items: items.take(cap).toList(),
-              hasMore: items.length > cap,
-            ),
+            (items) =>
+                (items: items.take(cap).toList(), hasMore: items.length > cap),
           );
     });

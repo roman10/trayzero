@@ -85,7 +85,7 @@ class DesktopSidebar extends ConsumerWidget {
     };
 
     return Material(
-      color: scheme.surfaceContainerLow,
+      color: DesktopColors.of(context).sidebar,
       child: DecoratedBox(
         decoration: BoxDecoration(
           border: BorderDirectional(
@@ -239,14 +239,7 @@ class _SidebarAreaHeading extends StatelessWidget {
               padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: style,
-                    ),
-                  ),
+                  Expanded(child: _RowLabel(label, maxLines: 2, style: style)),
                   const SizedBox(width: 6),
                   Text(
                     '$count',
@@ -351,6 +344,8 @@ class _SidebarRow extends StatelessWidget {
     this.count,
     this.hot = false,
     this.indent = 0,
+    this.labelLines = 1,
+    this.below,
   });
 
   final Widget leading;
@@ -364,10 +359,17 @@ class _SidebarRow extends StatelessWidget {
   /// Inbox: a waiting count is drawn in the list's colour.
   final bool hot;
   final double indent;
+  final int labelLines;
+
+  /// Under the label: the Weekly Review's progress and last finish.
+  final Widget? below;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final colors = DesktopColors.of(context);
+    final background = selected ? colors.sidebarSelection : colors.sidebar;
+    final below = this.below;
     final count = this.count;
     final showCount = count != null && count > 0;
     final trailing = showCount
@@ -376,7 +378,9 @@ class _SidebarRow extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: hot ? FontWeight.w700 : FontWeight.w500,
-              color: hot ? context.gtd.inbox : scheme.onSurfaceVariant,
+              color: hot
+                  ? context.gtd.inbox.foregroundOn(background)
+                  : scheme.onSurfaceVariant,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           )
@@ -387,9 +391,7 @@ class _SidebarRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.only(bottom: 1),
         child: Material(
-          color: selected
-              ? scheme.onSurface.withValues(alpha: 0.09)
-              : Colors.transparent,
+          color: selected ? background : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
           child: InkWell(
             borderRadius: BorderRadius.circular(6),
@@ -400,20 +402,25 @@ class _SidebarRow extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsetsDirectional.fromSTEB(8 + indent, 4, 8, 4),
                 child: Row(
+                  crossAxisAlignment: below == null
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.start,
                   children: [
                     leading,
                     const SizedBox(width: 9),
                     Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          color: scheme.onSurface,
+                      child: _label(
+                        below,
+                        _RowLabel(
+                          label,
+                          maxLines: labelLines,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: scheme.onSurface,
+                          ),
                         ),
                       ),
                     ),
@@ -431,6 +438,61 @@ class _SidebarRow extends StatelessWidget {
     );
   }
 }
+
+/// A row's name. One that is cut off shows in full in a tooltip.
+class _RowLabel extends StatelessWidget {
+  const _RowLabel(this.text, {required this.maxLines, required this.style});
+
+  final String text;
+  final int maxLines;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final label = Text(
+        text,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+      if (!_isCutOff(context, constraints.maxWidth)) return label;
+      return Tooltip(
+        message: text,
+        // Screen readers already read the whole name from the row.
+        excludeFromSemantics: true,
+        waitDuration: const Duration(milliseconds: 600),
+        constraints: const BoxConstraints(minHeight: 24, maxWidth: 400),
+        child: label,
+      );
+    },
+  );
+
+  bool _isCutOff(BuildContext context, double width) {
+    var shown = DefaultTextStyle.of(context).style.merge(style);
+    if (MediaQuery.boldTextOf(context)) {
+      shown = shown.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: shown),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: maxLines,
+      ellipsis: '\u2026',
+    )..layout(maxWidth: width);
+    final cutOff = painter.didExceedMaxLines;
+    painter.dispose();
+    return cutOff;
+  }
+}
+
+Widget _label(Widget? below, Widget label) => below == null
+    ? label
+    : Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [label, below],
+      );
 
 /// The Weekly Review, with a saved session's progress and when the last one
 /// finished, then device sync's state (while sync is on) and Settings.
@@ -461,77 +523,43 @@ class _SidebarFoot extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(
-              button: true,
+            _SidebarRow(
+              leading: Icon(Icons.refresh, size: 18, color: scheme.primary),
+              label: l.weeklyReviewCardTitle,
+              labelLines: 2,
               selected: reviewSelected,
-              child: Material(
-                color: scheme.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: reviewSelected
-                      ? BorderSide(color: scheme.primary, width: 1.5)
-                      : BorderSide(color: scheme.outlineVariant),
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => onNavigate('/review/weekly'),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
-                    child: Column(
+              onTap: () => onNavigate('/review/weekly'),
+              below: step == null && days == null
+                  ? null
+                  : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.refresh,
-                              size: 18,
-                              color: scheme.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                l.weeklyReviewCardTitle,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
                         if (step != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              l.reviewStepCounter(step.index + 1, totalSteps),
-                              style: detail,
-                            ),
+                          Text(
+                            l.reviewStepCounter(step.index + 1, totalSteps),
+                            style: detail,
                           ),
                         if (days != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              days <= 0
-                                  ? l.weeklyReviewLastFinishedToday
-                                  : days == 1
-                                  ? l.weeklyReviewLastFinishedYesterday
-                                  : l.weeklyReviewLastFinishedDaysAgo(days),
-                              style: detail,
-                            ),
+                          Text(
+                            days <= 0
+                                ? l.weeklyReviewLastFinishedToday
+                                : days == 1
+                                ? l.weeklyReviewLastFinishedYesterday
+                                : l.weeklyReviewLastFinishedDaysAgo(days),
+                            style: detail,
                           ),
                         if (step != null) ...[
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 6),
                           ExcludeSemantics(
                             child: _StepBar(
                               current: step.index,
                               total: totalSteps,
                             ),
                           ),
+                          const SizedBox(height: 3),
                         ],
                       ],
                     ),
-                  ),
-                ),
-              ),
             ),
             const SizedBox(height: 6),
             Row(
@@ -618,11 +646,14 @@ class _SyncLine extends StatelessWidget {
     final label = sidebarSyncLabel(l, sync);
     final dot = switch (sync.state) {
       SidebarSyncState.attention => scheme.error,
+      // Amber: worth a look, but nothing is broken here.
+      SidebarSyncState.stale => AppColors.seed,
       SidebarSyncState.notYet => scheme.outline,
       SidebarSyncState.synced => context.gtd.nextAction,
       SidebarSyncState.syncing || SidebarSyncState.ready => scheme.primary,
     };
     final attention = sync.state == SidebarSyncState.attention;
+    final stale = sync.state == SidebarSyncState.stale;
     return Semantics(
       button: true,
       child: InkWell(
@@ -641,11 +672,16 @@ class _SyncLine extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  maxLines: 2,
+                  // A long device name must not cut off the date after it.
+                  maxLines: stale ? 4 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
-                    color: attention ? scheme.error : scheme.onSurfaceVariant,
+                    color: attention
+                        ? scheme.error
+                        : stale
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
                     fontWeight: attention ? FontWeight.w600 : null,
                   ),
                 ),
@@ -687,7 +723,7 @@ class _SettingsButton extends StatelessWidget {
                 ? scheme.primary
                 : scheme.onSurfaceVariant,
             backgroundColor: selected
-                ? scheme.onSurface.withValues(alpha: 0.09)
+                ? DesktopColors.of(context).sidebarSelection
                 : null,
             visualDensity: VisualDensity.compact,
             minimumSize: Size(28 * scale, 28 * scale),

@@ -4,18 +4,24 @@ import 'appearance_preferences.dart';
 class AppIconState {
   const AppIconState({
     required this.supported,
+    this.followsSystem = false,
     this.palette = AppPalette.amber,
   });
   final bool supported;
+  final bool followsSystem;
   final AppPalette palette;
 }
 
-/// The OS owns icon selection. It is independent of in-app appearance and is
-/// never exported in task backups or replayed automatically at startup. Android
-/// keeps a derived notification-only fallback for headless scheduling.
+/// Icon selection is independent of app color and excluded from task backups.
+/// Mobile reads OS state. macOS restores a process-local Dock override.
 abstract class AppIconGateway {
   Future<AppIconState> load();
   Future<AppIconState> setIcon(AppPalette palette);
+}
+
+abstract class DockIconGateway implements AppIconGateway {
+  Future<AppIconState> resetDockIcon();
+  Future<bool> copyIconAndOpenFinder();
 }
 
 class UnsupportedAppIconGateway implements AppIconGateway {

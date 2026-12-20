@@ -15,6 +15,9 @@ import 'handle_notification_response.dart';
 /// recurrence rollover, reminder teardown, undo affordance) — just
 /// shifted in time to the next launch.
 ///
+/// A Done replays as of its tap (ADR 0030), so the completion and the next
+/// occurrence's dates are what they would have been in the app then.
+///
 /// Best-effort by design: a per-event failure (deleted item, malformed
 /// payload) must not abort the rest of the drain or the app launch.
 final class DrainPendingNotificationIntents {
@@ -28,16 +31,16 @@ final class DrainPendingNotificationIntents {
   final HandleNotificationResponse _handler;
 
   Future<void> call() async {
-    List<NotificationActionEvent> events;
+    List<({NotificationActionEvent event, DateTime? at})> events;
     try {
-      events = await _store.drain();
+      events = await _store.drainTimed();
     } catch (e, st) {
       debugPrint('[notif] pending-intent drain FAILED: $e\n$st');
       return;
     }
     for (final e in events) {
       try {
-        await _handler.call(e);
+        await _handler.call(e.event, at: e.at);
       } catch (err, st) {
         debugPrint('[notif] pending-intent replay FAILED: $err\n$st');
       }

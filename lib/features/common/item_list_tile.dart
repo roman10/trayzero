@@ -160,7 +160,7 @@ class ItemListHeader extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final trailing = detail ?? count?.toString();
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(10, 16, 10, 5),
+      padding: const EdgeInsetsDirectional.fromSTEB(10, 12, 10, 4),
       child: Semantics(
         header: true,
         child: Text.rich(

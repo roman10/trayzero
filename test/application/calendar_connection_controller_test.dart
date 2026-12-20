@@ -194,6 +194,25 @@ void main() {
     );
   });
 
+  test('a month-end day changes the fingerprint only when set', () {
+    final original = scheduled('one');
+    final signature = calendarPublicationFingerprint([original]);
+    expect(
+      calendarPublicationFingerprint([
+        original.copyWith(recurrenceMonthDay: 31),
+      ]),
+      isNot(signature),
+    );
+    expect(
+      calendarPublicationFingerprint([
+        original.copyWith(recurrenceMonthDay: 31),
+      ]),
+      calendarPublicationFingerprint([
+        original.copyWith(recurrenceMonthDay: 31),
+      ]),
+    );
+  });
+
   test('changing destination preserves pause and moves events once', () async {
     const other = CalendarInfo(id: 'cal-2', name: 'Work');
     gateway.calendars = [calendar, other];
@@ -421,7 +440,8 @@ void main() {
       final repaired = gateway.writes;
       await controller.resume();
       expect(gateway.writes, repaired);
-      // An event deleted in the calendar app is restored by the next re-check.
+      // An event deleted in the calendar app is restored by the next re-check
+      // (as a new event: updating its old id would not recreate it).
       gateway.events.clear();
       clock.advance(const Duration(minutes: 61));
       await controller.resume();
@@ -430,6 +450,29 @@ void main() {
       expect(controller.state.pending, isFalse);
     },
   );
+
+  for (final variant in MissingEventUpdate.values) {
+    test(
+      'an event deleted in the calendar app returns as a new event '
+      '(${variant.name} update of a missing id)',
+      () async {
+        gateway.missingEventUpdate = variant;
+        await controller.connect(calendar);
+        final oldId = gateway.events.keys.single;
+        gateway.events.clear();
+
+        await controller.updateNow();
+
+        expect(controller.state.issue, isNull);
+        expect(gateway.events, hasLength(1));
+        expect(gateway.events.keys.single, isNot(oldId));
+        // The ledger follows the new id, so the next pass updates in place.
+        final newId = gateway.events.keys.single;
+        await controller.updateNow();
+        expect(gateway.events.keys.single, newId);
+      },
+    );
+  }
 
   test(
     'republishing an unchanged event does not rewrite the item row',

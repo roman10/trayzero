@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:timezone/timezone.dart' as tz;
 
+import '../app/notification_strings.dart';
 import '../core/apple_reminders_gateway.dart';
 import 'prepare_apple_reminders_import.dart';
 import '../core/app_review.dart';
@@ -13,6 +16,7 @@ import '../core/notification_strings.dart';
 import '../core/result.dart';
 import '../core/system_settings.dart';
 import '../core/week.dart';
+import '../data/db/distinct_rows.dart';
 import '../data/providers.dart';
 import '../domain/entities/entities.dart';
 import '../domain/project_availability.dart';
@@ -56,7 +60,13 @@ import 'move_item_to_next_actions.dart';
 import 'move_item_to_project.dart';
 import 'open_notification_settings.dart';
 import 'process_inbox_decision.dart';
+import 'launch_item_rearm.dart';
 import 'rearm_item_reminders.dart';
+import 'rearm_on_permission_granted.dart';
+import 'rearm_on_setting_change.dart';
+import 'rearm_on_time_zone_change.dart';
+import 'limited_notification_scheduler.dart';
+import 'reminder_overflow.dart';
 import 'restore_item_reminders.dart';
 import 'rearm_standing_reminders.dart';
 import 'relocalize_reminders.dart';
@@ -143,7 +153,6 @@ final captureItemProvider = Provider<CaptureItem>(
     clock: ref.watch(clockProvider),
     ids: ref.watch(idGeneratorProvider),
     reconcileReminders: ref.watch(saveItemProvider).reconcileReminders,
-    dueMinutesOfDay: ref.watch(deferSurfaceMinutesProvider),
     database: ref.watch(databaseProvider),
     tags: ref.watch(manageTagsProvider),
   ),
@@ -303,7 +312,6 @@ final reopenItemProvider = Provider<ReopenItem>(
 final undoCompleteProvider = Provider<UndoComplete>(
   (ref) => UndoComplete(
     items: ref.watch(itemRepositoryProvider),
-    scheduler: ref.watch(notificationSchedulerProvider),
     saveItem: ref.watch(saveItemProvider),
   ),
 );
@@ -395,6 +403,7 @@ final moveItemToNextActionsProvider = Provider<MoveItemToNextActions>(
 
 final findNextProjectStepProvider = Provider<FindNextProjectStep>(
   (ref) => FindNextProjectStep(
+    sections: ref.watch(projectSectionRepositoryProvider),
     items: ref.watch(itemRepositoryProvider),
     projects: ref.watch(projectRepositoryProvider),
   ),
@@ -426,10 +435,69 @@ final undoProcessDecisionProvider = Provider<UndoProcessDecision>(
   ),
 );
 
+/// Everything that shapes all item reminders right now, as the launch gate
+/// records it (see [launchItemRearmConditions]).
+final launchItemRearmConditionsProvider = Provider<Future<String> Function()>(
+  (ref) => () async {
+    final scheduler = ref.read(notificationSchedulerProvider);
+    final info = await PackageInfo.fromPlatform();
+    return launchItemRearmConditions(
+      build: '${info.version}+${info.buildNumber}',
+      leadTimeMinutes: ref.read(reminderLeadTimeProvider),
+      deferSurfaceMinutes: ref.read(deferSurfaceMinutesProvider),
+      timeZone: tz.local.name,
+      locale: ref.read(notificationLocaleProvider).toLanguageTag(),
+      notificationPermission: (await scheduler.permissionStatus()).name,
+      exactAlarms: await scheduler.canScheduleExactAlarms(),
+    );
+  },
+);
+
+final launchItemRearmGateProvider = Provider<LaunchItemRearmGate>(
+  (ref) => LaunchItemRearmGate(
+    ref.watch(sharedPreferencesProvider),
+    ref.watch(clockProvider),
+  ),
+);
+
+/// Re-arms reminders when notifications or exact alarms get allowed while
+/// the app runs. Seeded at launch and read again on resume and after each
+/// permission request.
+final rearmOnPermissionGrantedProvider = Provider<RearmOnPermissionGranted>(
+  (ref) => RearmOnPermissionGranted(
+    scheduler: ref.watch(notificationSchedulerProvider),
+    rearmItems: () => ref.read(rearmItemRemindersProvider).call(),
+    rearmStanding: () => ref.read(rearmStandingRemindersProvider).call(),
+    gate: ref.watch(launchItemRearmGateProvider),
+    conditions: ref.watch(launchItemRearmConditionsProvider),
+  ),
+);
+
+/// Read by Settings after a reminder's timing changes.
+final rearmOnSettingChangeProvider = Provider<RearmOnSettingChange>(
+  (ref) => RearmOnSettingChange(
+    rearmItems: () => ref.read(rearmItemRemindersProvider).call(),
+    gate: ref.watch(launchItemRearmGateProvider),
+    conditions: () => ref.read(launchItemRearmConditionsProvider)(),
+  ),
+);
+
+/// Follows a time zone change on resume.
+final rearmOnTimeZoneChangeProvider = Provider<RearmOnTimeZoneChange>(
+  (ref) => RearmOnTimeZoneChange(
+    refreshLists: () => rereadAllRows(ref.read(databaseProvider)),
+    rearmItems: () => ref.read(rearmItemRemindersProvider).call(),
+    rearmStanding: () => ref.read(rearmStandingRemindersProvider).call(),
+    gate: ref.watch(launchItemRearmGateProvider),
+    conditions: ref.watch(launchItemRearmConditionsProvider),
+  ),
+);
+
 final requestNotificationPermissionProvider =
     Provider<RequestNotificationPermission>(
       (ref) => RequestNotificationPermission(
         scheduler: ref.watch(notificationSchedulerProvider),
+        onRequested: ref.watch(rearmOnPermissionGrantedProvider).observe,
       ),
     );
 
@@ -455,6 +523,7 @@ final requestExactAlarmPermissionProvider =
     Provider<RequestExactAlarmPermission>(
       (ref) => RequestExactAlarmPermission(
         scheduler: ref.watch(notificationSchedulerProvider),
+        onRequested: ref.watch(rearmOnPermissionGrantedProvider).observe,
       ),
     );
 
@@ -518,6 +587,17 @@ final startupStandingRemindersProvider = Provider<Future<void>>(
   (_) => Future<void>.value(),
 );
 
+/// Read from `main()` on launch and resume; null where nothing is limited.
+final topUpItemRemindersProvider = Provider<TopUpItemReminders?>((ref) {
+  final overflow = ref.watch(reminderOverflowProvider);
+  if (overflow == null) return null;
+  return TopUpItemReminders(
+    scheduler: ref.watch(notificationSchedulerProvider),
+    overflow: overflow,
+    rearm: ref.watch(rearmItemRemindersProvider).call,
+  );
+});
+
 /// Re-arms every active dated item's reminder on launch (see
 /// [RearmItemReminders]) — heals a restored backup / Google Tasks import and
 /// any OEM-wiped alarm. Read once from `main()` after notifications init,
@@ -530,6 +610,7 @@ final rearmItemRemindersProvider = Provider<RearmItemReminders>(
     leadTimeMinutes: ref.watch(reminderLeadTimeProvider),
     deferSurfaceMinutes: ref.watch(deferSurfaceMinutesProvider),
     strings: ref.watch(notificationStringsProvider),
+    overflow: ref.watch(reminderOverflowProvider),
   ),
 );
 
@@ -553,6 +634,7 @@ final sweepStaleItemNotificationsProvider =
     items: ref.watch(itemRepositoryProvider),
     scheduler: ref.watch(notificationSchedulerProvider),
     clock: ref.watch(clockProvider),
+    deferSurfaceMinutes: ref.watch(deferSurfaceMinutesProvider),
   ),
 );
 
@@ -673,10 +755,22 @@ final _sequentialProjectStepsProvider = StreamProvider<List<Item>>(
   (ref) => ref.watch(itemRepositoryProvider).watchSequentialProjectSteps(),
 );
 
+final _projectPhasesProvider = StreamProvider.autoDispose<Map<String, List<Section>>>(
+  (ref) => ref.watch(projectSectionRepositoryProvider).watchPhases(),
+);
+
 /// Next actions waiting their turn in a sequential Project
 /// (`domain/project_sequence.dart`).
 final queuedStepIdsProvider = Provider.autoDispose<AsyncValue<Set<String>>>(
-  (ref) => ref.watch(_sequentialProjectStepsProvider).whenData(queuedStepIds),
+  (ref) {
+    final phases = ref.watch(_projectPhasesProvider);
+    final steps = ref.watch(_sequentialProjectStepsProvider);
+    if (phases.hasError) return AsyncError(phases.error!, phases.stackTrace!);
+    if (!phases.hasValue) return const AsyncLoading();
+    return steps.whenData(
+      (items) => queuedStepIds(items, phases: phases.requireValue),
+    );
+  },
 );
 
 /// [_nextActionGroupsProvider] without queued steps. A deferred current step
@@ -952,6 +1046,19 @@ final projectsProvider = StreamProvider<List<Project>>(
   (ref) => ref.watch(projectRepositoryProvider).watchAll(),
 );
 
+/// The default context of one Project (ADR 0027), or null for none.
+final projectDefaultContextProvider = Provider.autoDispose
+    .family<String?, String>(
+      (ref, projectId) => ref.watch(
+        projectsProvider.select(
+          (projects) => projects.valueOrNull
+              ?.where((p) => p.id == projectId)
+              .firstOrNull
+              ?.defaultContextId,
+        ),
+      ),
+    );
+
 final activeProjectsProvider = StreamProvider<List<Project>>(
   (ref) =>
       ref.watch(projectRepositoryProvider).watchByStatus(ProjectStatus.active),
@@ -1049,7 +1156,7 @@ final importFromAppProvider = Provider<ImportFromApp>(
     clock: ref.watch(clockProvider),
     deleteItems: ref.watch(batchDeleteItemsProvider),
     reconcileReminders: ref.watch(saveItemProvider).reconcileReminders,
-    dueMinutesOfDay: ref.watch(deferSurfaceMinutesProvider),
+    morningMinutes: ref.watch(deferSurfaceMinutesProvider),
   ),
 );
 
