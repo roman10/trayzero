@@ -364,11 +364,14 @@ class Suite:
         assert "list_items" in tools and "capture" in tools, tools
         assert "change_items" not in tools, tools
         before = client.call("list_items", view="inbox")["total"]
-        # Larger than one pipe or socket buffer, in both directions.
-        notes = "é日本 " * 20_000
-        client.call("capture", items=[{"title": "Réserver", "notes": notes}])
+        # Keep the large multibyte request, respecting the 20,000-character
+        # limit on each note. Check all four notes after the app exits.
+        notes = "é日本!" * 5_000
+        titles = ["Réserver", "Billets", "Hôtel", "Trajet"]
+        client.call("capture", items=[{"title": t, "notes": notes} for t in titles])
+        expected_total = before + len(titles)
         inbox = client.call("list_items", view="inbox")
-        assert inbox["total"] == before + 1, inbox
+        assert inbox["total"] == expected_total, inbox
         item = next(i for i in inbox["items"] if i["title"] == "Réserver")
         assert client.call("get_item", id=item["id"])
         assert not self.d.visible_window()
@@ -379,14 +382,13 @@ class Suite:
         assert client.leave() == 0
         # One client left: still running after the idle time.
         time.sleep(IDLE_QUIT + 3)
-        assert second.call("list_items", view="inbox")["total"] == before + 1
+        assert second.call("list_items", view="inbox")["total"] == expected_total
         assert len(self.app_pids()) == 1 and not self.d.visible_window()
         assert second.leave() == 0
         self.wait_until_closed(IDLE_QUIT + 10)
-        rows = self.query(
-            "SELECT added_by FROM items WHERE title = ?", "Réserver"
-        )
-        assert rows == [("e2e-client",)], rows
+        for title in titles:
+            rows = self.query("SELECT added_by, notes FROM items WHERE title = ?", title)
+            assert rows == [("e2e-client", notes)], f"Unexpected stored data for {title}"
 
     def check_idle_quit_is_clean(self):
         app = self.start_background()
