@@ -14,7 +14,7 @@ optdepends=('libayatana-appindicator: tray icon for background sessions'
 provides=("trayzero=$pkgver")
 conflicts=('trayzero')
 options=('!strip' '!debug')
-source=('https://github.com/roman10/trayzero/releases/download/linux-v@VERSION@-@BUILD@/trayzero-@VERSION@-@BUILD@-linux-x86_64.tar.gz')
+source=('https://github.com/roman10/trayzero/releases/download/@TAG@/trayzero-@VERSION@-@BUILD@-linux-x86_64.tar.gz')
 sha256sums=('@SHA256@')
 
 package() {
