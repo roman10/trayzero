@@ -103,7 +103,7 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          cache: false
       - run: flutter pub get --enforce-lockfile
       - run: dart run build_runner build --delete-conflicting-outputs
       # The shipped build: assistants off (assistantsReadyOnWindows).
@@ -131,6 +131,7 @@ jobs:
           "$hash  $file`n" | Out-File -NoNewline -Encoding ascii SHA256SUMS-windows.txt
           Get-Content SHA256SUMS-windows.txt
       - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/')
         with:
           name: Trayzero-windows
           path: |
@@ -139,7 +140,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # AI assistants (ADR 0023), after the upload so that a failure here
+      # AI assistants (ADR 0023), after any tag upload so a failure here
       # still leaves the installer.
       - name: Test the Windows installer
         shell: pwsh
@@ -179,7 +180,7 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          cache: false
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
@@ -193,6 +194,7 @@ jobs:
       - name: Package Ubuntu installer and Linux archive
         run: bash tool/package_linux_desktop.sh
       - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/')
         with:
           name: Trayzero-linux
           path: |
@@ -202,7 +204,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # AI assistants (ADR 0023), after the upload so that a failure here
+      # AI assistants (ADR 0023), after any tag upload so a failure here
       # still leaves the package.
       - name: Test Linux sync and desktop updates
         run: |
@@ -220,7 +222,16 @@ jobs:
             python3 tool/assistant_e2e.py /opt/trayzero --other-user nobody
           xvfb-run -a dbus-run-session -- bash tool/check_linux_uninstall.sh
 
+      # Branch builds keep packages on the runner. Only tags transfer artifacts.
+      - name: Clean Ubuntu installation and desktop
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        run: bash tool/check_linux_container.sh
+      - name: Arch Linux package
+        if: "!startsWith(github.ref, 'refs/tags/') && !cancelled() && hashFiles('build/desktop/SHA256SUMS-linux.txt') != ''"
+        run: bash packaging/arch/test-container.sh
+
   ubuntu-smoke:
+    if: startsWith(github.ref, 'refs/tags/')
     name: Clean Ubuntu installation and desktop
     needs: linux
     runs-on: ubuntu-24.04
@@ -241,6 +252,7 @@ jobs:
           retention-days: 14
 
   arch:
+    if: startsWith(github.ref, 'refs/tags/')
     name: Arch Linux package
     needs: linux
     runs-on: ubuntu-24.04
@@ -253,6 +265,7 @@ jobs:
           path: build/desktop
       - run: bash packaging/arch/test-container.sh
       - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/')
         with:
           name: Trayzero-arch
           path: |
@@ -280,7 +293,7 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          cache: false
       - run: flutter pub get --enforce-lockfile
       # speech_to_text declares macOS 10.14, and Xcode before 27 then fails
       # its x86_64 slice on SFTranscription (10.15+). The app needs 12.0, so
