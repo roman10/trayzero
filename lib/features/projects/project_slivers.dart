@@ -105,7 +105,7 @@ class ProjectStepsSliverState extends SliverReorderableListState {
     _refreshScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshScheduled = false;
-      if (mounted) _drag?.update(DragUpdateDetails(globalPosition: .zero));
+      if (mounted) _drag?.update(DragUpdateDetails(globalPosition: Offset.zero));
     });
   }
 
