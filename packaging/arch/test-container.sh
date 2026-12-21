@@ -14,7 +14,9 @@ hash=$(awk -v file="$archive" '$2 == file { print $1 }' "$out/SHA256SUMS-linux.t
 [[ $hash =~ ^[a-f0-9]{64}$ ]] || { echo "Missing or duplicate checksum for $archive" >&2; exit 1; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-sed -e "s/@VERSION@/$release/g" -e "s/@BUILD@/$build/g" -e "s/@SHA256@/$hash/g" \
+tag=v$release
+if [[ ${GITHUB_REF_NAME:-} == linux-v* ]]; then tag=linux-v$release-$build; fi
+sed -e "s/@TAG@/$tag/g" -e "s/@VERSION@/$release/g" -e "s/@BUILD@/$build/g" -e "s/@SHA256@/$hash/g" \
   packaging/arch/PKGBUILD.in > "$tmp/PKGBUILD"
 bash -n "$tmp/PKGBUILD"
 docker run --rm --platform linux/amd64 \
