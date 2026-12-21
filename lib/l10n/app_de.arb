@@ -301,6 +301,8 @@
   "contextsLabel": "Kontexte",
   "areasOfFocusLabel": "Fokusbereiche",
   "sidebarActiveProjects": "Aktive Projekte",
+  "widenSidebar": "Seitenleiste verbreitern",
+  "narrowSidebar": "Seitenleiste verschmälern",
   "sidebarWidth": "Breite der Seitenleiste",
   "calendarSyncLabel": "Kalender-Sync",
   "remindersSection": "Erinnerungen",

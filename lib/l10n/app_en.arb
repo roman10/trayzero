@@ -532,6 +532,8 @@
   "areasOfFocusLabel": "Areas of focus",
   "sidebarActiveProjects": "Active projects",
   "@sidebarActiveProjects": {"description": "Desktop sidebar: heading over the active projects, grouped by area of focus."},
+  "widenSidebar": "Widen sidebar",
+  "narrowSidebar": "Narrow sidebar",
   "sidebarWidth": "Sidebar width",
   "@sidebarWidth": {"description": "Desktop sidebar: screen reader name of the divider at its edge, which makes the sidebar wider or narrower."},
   "calendarSyncLabel": "Calendar sync",

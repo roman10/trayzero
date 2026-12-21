@@ -1068,6 +1068,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sidebarActiveProjects => '进行中的项目';
 
   @override
+  String get widenSidebar => '加宽侧边栏';
+
+  @override
+  String get narrowSidebar => '缩窄侧边栏';
+
+  @override
   String get sidebarWidth => '侧边栏宽度';
 
   @override
@@ -7527,6 +7533,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get sidebarActiveProjects => '進行中的專案';
+
+  @override
+  String get widenSidebar => '加寬側邊欄';
+
+  @override
+  String get narrowSidebar => '縮窄側邊欄';
 
   @override
   String get sidebarWidth => '側邊欄寬度';

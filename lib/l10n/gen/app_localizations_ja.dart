@@ -1069,6 +1069,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sidebarActiveProjects => '進行中のプロジェクト';
 
   @override
+  String get widenSidebar => 'サイドバーを広げる';
+
+  @override
+  String get narrowSidebar => 'サイドバーを狭める';
+
+  @override
   String get sidebarWidth => 'サイドバーの幅';
 
   @override

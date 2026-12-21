@@ -306,69 +306,105 @@ class _SidebarDividerState extends State<_SidebarDivider> {
     // ← and → move the divider that way, whatever the reading direction.
     void step(double right) => widget.onMoveBy(ltr ? right : -right);
 
-    return Semantics(
-      container: true,
-      slider: true,
-      label: AppLocalizations.of(context).sidebarWidth,
-      value: value(width),
-      increasedValue: canGrow ? value(width + _keyboardStep) : null,
-      decreasedValue: canShrink ? value(width - _keyboardStep) : null,
-      onIncrease: canGrow ? () => widget.onMoveBy(_keyboardStep) : null,
-      onDecrease: canShrink ? () => widget.onMoveBy(-_keyboardStep) : null,
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-              step(-_keyboardStep),
-          const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-              step(_keyboardStep),
-          const SingleActivator(LogicalKeyboardKey.home): () =>
-              widget.onMoveTo(desktopSidebarMinWidth),
-          const SingleActivator(LogicalKeyboardKey.end): () =>
-              widget.onMoveTo(widget.maxWidth),
-        },
-        child: FocusableActionDetector(
-          focusNode: widget.focusNode,
-          mouseCursor: SystemMouseCursors.resizeLeftRight,
-          onShowHoverHighlight: (value) => setState(() => _hovered = value),
-          onShowFocusHighlight: (value) => setState(() => _focused = value),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            // Measured from the press, so the edge stays under the pointer.
-            dragStartBehavior: DragStartBehavior.down,
-            // Not a trackpad's two-finger scroll.
-            supportedDevices: const {
-              PointerDeviceKind.mouse,
-              PointerDeviceKind.touch,
-              PointerDeviceKind.stylus,
-              PointerDeviceKind.invertedStylus,
-            },
-            onDoubleTap: widget.onReset,
-            onHorizontalDragStart: widget.onDragStart,
-            onHorizontalDragUpdate: widget.onDragUpdate,
-            onHorizontalDragEnd: widget.onDragEnd,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                // Over the sidebar's 1px border and the pixel after it.
-                padding: const EdgeInsetsDirectional.only(
-                  start: _grabInsideSidebar - 1,
-                ),
-                child: AnimatedContainer(
-                  width: 2,
-                  height: double.infinity,
-                  // A pointer only passing over it shows nothing.
-                  duration: active || still
-                      ? Duration.zero
-                      : const Duration(milliseconds: 200),
-                  curve: const Interval(.4, 1),
-                  color: active || _hovered ? line : line.withValues(alpha: 0),
-                ),
+    final control = CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+            step(-_keyboardStep),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+            step(_keyboardStep),
+        const SingleActivator(LogicalKeyboardKey.home): () =>
+            widget.onMoveTo(desktopSidebarMinWidth),
+        const SingleActivator(LogicalKeyboardKey.end): () =>
+            widget.onMoveTo(widget.maxWidth),
+      },
+      child: FocusableActionDetector(
+        focusNode: widget.focusNode,
+        mouseCursor: SystemMouseCursors.resizeLeftRight,
+        onShowHoverHighlight: (value) => setState(() => _hovered = value),
+        onShowFocusHighlight: (value) => setState(() => _focused = value),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          // Measured from the press, so the edge stays under the pointer.
+          dragStartBehavior: DragStartBehavior.down,
+          // Not a trackpad's two-finger scroll.
+          supportedDevices: const {
+            PointerDeviceKind.mouse,
+            PointerDeviceKind.touch,
+            PointerDeviceKind.stylus,
+            PointerDeviceKind.invertedStylus,
+          },
+          onDoubleTap: widget.onReset,
+          onHorizontalDragStart: widget.onDragStart,
+          onHorizontalDragUpdate: widget.onDragUpdate,
+          onHorizontalDragEnd: widget.onDragEnd,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              // Over the sidebar's 1px border and the pixel after it.
+              padding: const EdgeInsetsDirectional.only(
+                start: _grabInsideSidebar - 1,
+              ),
+              child: AnimatedContainer(
+                width: 2,
+                height: double.infinity,
+                // A pointer only passing over it shows nothing.
+                duration: active || still
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                curve: const Interval(.4, 1),
+                color: active || _hovered ? line : line.withValues(alpha: 0),
               ),
             ),
           ),
         ),
       ),
+    );
+    final strings = AppLocalizations.of(context);
+    void grow() => widget.onMoveBy(_keyboardStep);
+    void shrink() => widget.onMoveBy(-_keyboardStep);
+
+    // Flutter's macOS bridge forwards AXPress, but drops AXIncrement and
+    // AXDecrement. Give each action its own non-overlapping accessibility
+    // frame without adding pointer handlers or keyboard focus stops.
+    if (Theme.of(context).platform == TargetPlatform.macOS) {
+      Widget action(String label, bool enabled, VoidCallback onTap) {
+        return Expanded(
+          child: Semantics(
+            container: true,
+            button: true,
+            enabled: enabled,
+            label: label,
+            value: value(width),
+            onTap: enabled ? onTap : null,
+            child: const SizedBox.expand(),
+          ),
+        );
+      }
+
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeSemantics(child: control),
+          Column(
+            children: [
+              action(strings.widenSidebar, canGrow, grow),
+              action(strings.narrowSidebar, canShrink, shrink),
+            ],
+          ),
+        ],
+      );
+    }
+    return Semantics(
+      container: true,
+      slider: true,
+      label: strings.sidebarWidth,
+      value: value(width),
+      increasedValue: canGrow ? value(width + _keyboardStep) : null,
+      decreasedValue: canShrink ? value(width - _keyboardStep) : null,
+      onIncrease: canGrow ? grow : null,
+      onDecrease: canShrink ? shrink : null,
+      child: control,
     );
   }
 }

@@ -1107,6 +1107,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get sidebarActiveProjects => 'Projets actifs';
 
   @override
+  String get widenSidebar => 'Élargir la barre latérale';
+
+  @override
+  String get narrowSidebar => 'Rétrécir la barre latérale';
+
+  @override
   String get sidebarWidth => 'Largeur de la barre latérale';
 
   @override

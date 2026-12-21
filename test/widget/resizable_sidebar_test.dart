@@ -351,35 +351,87 @@ void main() {
     expect(width(tester), 232);
   }, variant: mac);
 
-  testWidgets('screen readers can adjust it', (tester) async {
+  testWidgets('Mac exposes width changes as accessible presses', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     final c = await boot(tester);
-    SemanticsNode node() =>
-        tester.getSemantics(find.bySemanticsLabel('Sidebar width'));
-    SemanticsData data() => node().getSemanticsData();
-    expect(data().flagsCollection.isSlider, isTrue);
-    expect(data().value, '232 px');
-    expect(data().increasedValue, '248 px');
-    expect(data().decreasedValue, '216 px');
-    Future<void> act(SemanticsAction action) async {
+    const wider = 'Widen sidebar';
+    const narrower = 'Narrow sidebar';
+    SemanticsData data(String label) =>
+        tester.getSemantics(find.bySemanticsLabel(label)).getSemanticsData();
+    Future<void> press(String label) async {
       tester.semantics.performAction(
-        find.semantics.byLabel('Sidebar width'),
-        action,
+        find.semantics.byLabel(label),
+        SemanticsAction.tap,
       );
       await tester.pumpAndSettle();
     }
 
-    await act(SemanticsAction.increase);
-    expect(data().value, '248 px');
-    expect(saved(c), 248.0);
-    await act(SemanticsAction.decrease);
-    await act(SemanticsAction.decrease);
-    await act(SemanticsAction.decrease);
-    expect(data().value, '200 px');
-    expect(data().hasAction(SemanticsAction.decrease), isFalse);
-    expect(data().hasAction(SemanticsAction.increase), isTrue);
+    expect(find.bySemanticsLabel('Sidebar width'), findsNothing);
+    for (final label in [wider, narrower]) {
+      expect(data(label).flagsCollection.isButton, isTrue);
+      expect(data(label).value, '232 px');
+      expect(data(label).hasAction(SemanticsAction.tap), isTrue);
+    }
+    await press(wider);
+    expect(width(tester), 248);
+    expect(saved(c), 248);
+    expect(data(narrower).value, '248 px');
+    await press(narrower);
+    expect(saved(c), isNull);
+    await press(narrower);
+    await press(narrower);
+    expect(width(tester), 200);
+    expect(data(narrower).hasAction(SemanticsAction.tap), isFalse);
+    expect(data(wider).hasAction(SemanticsAction.tap), isTrue);
+    await resize(tester, const Size(800, 800));
+    for (var i = 0; i < 3; i++) {
+      await press(wider);
+    }
+    // Leave 560 px for content and 1 px for the border.
+    expect(width(tester), 239);
+    expect(data(wider).hasAction(SemanticsAction.tap), isFalse);
+    expect(data(narrower).hasAction(SemanticsAction.tap), isTrue);
     semantics.dispose();
   }, variant: mac);
+
+  testWidgets(
+    'other desktops expose adjustable slider actions',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final c = await boot(tester);
+      SemanticsNode node() =>
+          tester.getSemantics(find.bySemanticsLabel('Sidebar width'));
+      SemanticsData data() => node().getSemanticsData();
+      expect(data().flagsCollection.isSlider, isTrue);
+      expect(data().value, '232 px');
+      expect(data().increasedValue, '248 px');
+      expect(data().decreasedValue, '216 px');
+      Future<void> act(SemanticsAction action) async {
+        tester.semantics.performAction(
+          find.semantics.byLabel('Sidebar width'),
+          action,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await act(SemanticsAction.increase);
+      expect(data().value, '248 px');
+      expect(saved(c), 248.0);
+      await act(SemanticsAction.decrease);
+      await act(SemanticsAction.decrease);
+      await act(SemanticsAction.decrease);
+      expect(data().value, '200 px');
+      expect(data().hasAction(SemanticsAction.decrease), isFalse);
+      expect(data().hasAction(SemanticsAction.increase), isTrue);
+      semantics.dispose();
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
 
   testWidgets('the pointer over it thickens the line and changes the cursor, '
       'also when a drag leaves it', (tester) async {

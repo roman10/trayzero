@@ -1101,6 +1101,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sidebarActiveProjects => 'Active projects';
 
   @override
+  String get widenSidebar => 'Widen sidebar';
+
+  @override
+  String get narrowSidebar => 'Narrow sidebar';
+
+  @override
   String get sidebarWidth => 'Sidebar width';
 
   @override

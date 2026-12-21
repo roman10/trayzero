@@ -301,6 +301,8 @@
   "contextsLabel": "Contextos",
   "areasOfFocusLabel": "Áreas de enfoque",
   "sidebarActiveProjects": "Proyectos activos",
+  "widenSidebar": "Ampliar la barra lateral",
+  "narrowSidebar": "Estrechar la barra lateral",
   "sidebarWidth": "Ancho de la barra lateral",
   "calendarSyncLabel": "Sincronización de calendario",
   "remindersSection": "Recordatorios",

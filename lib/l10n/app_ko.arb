@@ -301,6 +301,8 @@
   "contextsLabel": "컨텍스트",
   "areasOfFocusLabel": "책임 영역",
   "sidebarActiveProjects": "진행 중인 프로젝트",
+  "widenSidebar": "사이드바 넓히기",
+  "narrowSidebar": "사이드바 좁히기",
   "sidebarWidth": "사이드바 너비",
   "calendarSyncLabel": "캘린더 동기화",
   "remindersSection": "알림",

@@ -301,6 +301,8 @@
   "contextsLabel": "情境",
   "areasOfFocusLabel": "職責範圍",
   "sidebarActiveProjects": "進行中的專案",
+  "widenSidebar": "加寬側邊欄",
+  "narrowSidebar": "縮窄側邊欄",
   "sidebarWidth": "側邊欄寬度",
   "calendarSyncLabel": "行事曆同步",
   "remindersSection": "提醒",

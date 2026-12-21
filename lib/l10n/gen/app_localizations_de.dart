@@ -1104,6 +1104,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get sidebarActiveProjects => 'Aktive Projekte';
 
   @override
+  String get widenSidebar => 'Seitenleiste verbreitern';
+
+  @override
+  String get narrowSidebar => 'Seitenleiste verschmälern';
+
+  @override
   String get sidebarWidth => 'Breite der Seitenleiste';
 
   @override

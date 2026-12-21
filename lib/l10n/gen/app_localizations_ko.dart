@@ -1070,6 +1070,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get sidebarActiveProjects => '진행 중인 프로젝트';
 
   @override
+  String get widenSidebar => '사이드바 넓히기';
+
+  @override
+  String get narrowSidebar => '사이드바 좁히기';
+
+  @override
   String get sidebarWidth => '사이드바 너비';
 
   @override

@@ -301,6 +301,8 @@
   "contextsLabel": "Contextes",
   "areasOfFocusLabel": "Domaines de responsabilité",
   "sidebarActiveProjects": "Projets actifs",
+  "widenSidebar": "Élargir la barre latérale",
+  "narrowSidebar": "Rétrécir la barre latérale",
   "sidebarWidth": "Largeur de la barre latérale",
   "calendarSyncLabel": "Synchronisation avec l'agenda",
   "remindersSection": "Rappels",

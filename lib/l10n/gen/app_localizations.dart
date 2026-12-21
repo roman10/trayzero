@@ -1921,6 +1921,18 @@ abstract class AppLocalizations {
   /// **'Active projects'**
   String get sidebarActiveProjects;
 
+  /// No description provided for @widenSidebar.
+  ///
+  /// In en, this message translates to:
+  /// **'Widen sidebar'**
+  String get widenSidebar;
+
+  /// No description provided for @narrowSidebar.
+  ///
+  /// In en, this message translates to:
+  /// **'Narrow sidebar'**
+  String get narrowSidebar;
+
   /// Desktop sidebar: screen reader name of the divider at its edge, which makes the sidebar wider or narrower.
   ///
   /// In en, this message translates to:

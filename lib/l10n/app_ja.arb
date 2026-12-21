@@ -301,6 +301,8 @@
   "contextsLabel": "状況",
   "areasOfFocusLabel": "関心領域",
   "sidebarActiveProjects": "進行中のプロジェクト",
+  "widenSidebar": "サイドバーを広げる",
+  "narrowSidebar": "サイドバーを狭める",
   "sidebarWidth": "サイドバーの幅",
   "calendarSyncLabel": "カレンダー同期",
   "remindersSection": "リマインダー",

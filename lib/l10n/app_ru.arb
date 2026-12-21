@@ -301,6 +301,8 @@
   "contextsLabel": "Контексты",
   "areasOfFocusLabel": "Сферы ответственности",
   "sidebarActiveProjects": "Активные проекты",
+  "widenSidebar": "Расширить боковую панель",
+  "narrowSidebar": "Сузить боковую панель",
   "sidebarWidth": "Ширина боковой панели",
   "calendarSyncLabel": "Синхронизация календаря",
   "remindersSection": "Напоминания",
