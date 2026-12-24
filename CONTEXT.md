@@ -55,7 +55,9 @@ Use these terms exactly; they match the code.
 - **AI assistant** — an app such as Claude Code that reads lists, captures
   to the Inbox and, where allowed, asks to change Items through the Mac app
   (ADR 0023). `addedBy` on an Item or Project names the assistant that added
-  it; null means the person did.
+  it; null means the person did. The **Added by** filter on Next actions,
+  Inbox and Projects uses it, and shows only where an assistant added
+  something; late and due-today Next Actions stay whatever it says.
 - **Assistant review** — the changes an AI assistant asked for, waiting in a
   panel beside the page. Each is a **proposal** the person accepts or
   declines; nothing is written before that.

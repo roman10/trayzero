@@ -18,6 +18,8 @@ import '../../domain/calendar_slot.dart' show startOfDay;
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_sheet.dart';
+import '../common/added_by_filter.dart';
+import '../common/added_by_filter_bar.dart';
 import '../common/adaptive_workspace.dart';
 import '../common/empty_state.dart';
 import '../common/error_view.dart';
@@ -37,6 +39,8 @@ import '../common/undo_snack_bar.dart';
 import '../capture/capture_sheet.dart';
 import '../item_edit/sections.dart' show DateTile, nextFullHour, pickTimeOn;
 import '../contexts/new_context_sheet.dart';
+import '../inbox/inbox_filter_bar.dart';
+import '../inbox/inbox_filter_controller.dart';
 import '../inbox/inbox_selection.dart';
 import '../projects/project_picker.dart';
 import '../review/someday_sections.dart' show somedaySectionCounts;
@@ -395,14 +399,33 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
         );
   }
 
+  /// Has Clarify take what this page lists while it is the page in front:
+  /// the filtered rows on the Inbox page, the whole Inbox at `/process`.
+  void _claimQueue() {
+    if (!(ModalRoute.isCurrentOf(context) ?? true)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      ref
+          .read(processInboxControllerProvider.notifier)
+          .followInboxPage(widget.inboxPage);
+    });
+  }
+
+  void _showAll() =>
+      ref.read(inboxAddedByFilterProvider.notifier).set(AddedByFilter.anyone);
+
   @override
   Widget build(BuildContext context) {
+    _claimQueue();
     // The inbox stream and the session tally update in either order, so
     // check whenever either changes.
     ref.listen(inboxItemsProvider, (_, _) => _maybeAskForReview());
     ref.listen(processInboxControllerProvider, (_, _) => _maybeAskForReview());
     final inbox = ref.watch(inboxItemsProvider);
-    final items = inbox.valueOrNull;
+    final view = widget.inboxPage
+        ? ref.watch(inboxViewProvider).valueOrNull
+        : null;
+    final items = view?.items ?? inbox.valueOrNull;
     final state = ref.watch(processInboxControllerProvider);
     final l10n = AppLocalizations.of(context);
 
@@ -423,6 +446,9 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
       );
     }
 
+    if (view != null && items.isEmpty && view.total > 0) {
+      return _buildNoneShown(view);
+    }
     if (items.isEmpty) {
       if (widget.inboxPage) return _buildInboxZero(state);
       return Scaffold(
@@ -447,7 +473,14 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     }
 
     final current = clarifyingItem(items, state.itemId);
-    if (widget.inboxPage) return _buildOneScreen(items, current, state);
+    if (widget.inboxPage) {
+      return _buildOneScreen(
+        items,
+        current,
+        state,
+        hidden: view == null ? 0 : view.total - items.length,
+      );
+    }
     // Desktop pages with room for the queue beside the outcomes clarify on
     // one screen; narrower ones, phones and tablets keep the step-by-step
     // flow.
@@ -472,8 +505,9 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
   Widget _buildOneScreen(
     List<Item> items,
     Item current,
-    ProcessInboxState state,
-  ) {
+    ProcessInboxState state, {
+    int hidden = 0,
+  }) {
     final l10n = AppLocalizations.of(context);
     return ListenableBuilder(
       listenable: _selection,
@@ -484,6 +518,11 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
         appBar: _workbenchBar(items),
         selection: _selection,
         showBackupPrompt: widget.inboxPage,
+        filterBar: widget.inboxPage
+            ? InboxFilterBar(selection: _selection)
+            : null,
+        hidden: hidden,
+        onClearFilters: _showAll,
         onOpenItem: (id) => context.push(
           Uri(
             path: '/item/$id',
@@ -501,6 +540,28 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
       ),
     );
   }
+
+  /// The desktop Inbox page when its filter hides every item. Not Inbox
+  /// zero: there is still something to clarify.
+  Widget _buildNoneShown(InboxView view) => ListenableBuilder(
+    listenable: _selection,
+    builder: (context, _) {
+      _selection.retain(view.items);
+      return Scaffold(
+        appBar: _workbenchBar(view.items),
+        body: ListView(
+          children: [
+            InboxFilterBar(selection: _selection),
+            AddedByNoMatches(
+              filter: view.filter,
+              total: view.total,
+              onShowAll: _showAll,
+            ),
+          ],
+        ),
+      );
+    },
+  );
 
   /// The desktop Inbox page with nothing to clarify: a calm Inbox zero, with
   /// the session's tally once this page has filed something.

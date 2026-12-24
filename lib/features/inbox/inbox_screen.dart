@@ -9,6 +9,8 @@ import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../capture/capture_sheet.dart';
+import '../common/added_by_filter.dart';
+import '../common/added_by_filter_bar.dart';
 import '../common/complete_with_undo.dart';
 import '../common/delete_with_undo.dart';
 import '../common/empty_state.dart';
@@ -23,6 +25,8 @@ import '../process/clarify_one_screen.dart' show hasClarifyOneScreenRoom;
 import '../process/process_inbox_screen.dart';
 import '../settings/backup_prompt_card.dart';
 import '../shell/desktop_toolbar.dart' show DesktopShellScope;
+import 'inbox_filter_bar.dart';
+import 'inbox_filter_controller.dart';
 import 'inbox_selection.dart';
 
 class InboxScreen extends ConsumerStatefulWidget {
@@ -101,8 +105,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   }
 
   Widget _buildList(BuildContext context) {
-    final items = ref.watch(inboxItemsProvider);
-    final list = items.valueOrNull ?? const <Item>[];
+    final view = ref.watch(inboxViewProvider);
+    final list = view.valueOrNull?.items ?? const <Item>[];
     final showBackupPrompt =
         !_readOnly && ref.watch(backupPromptVisibleProvider);
     final selecting = _selection.active;
@@ -135,7 +139,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               slivers: [
                 if (!selecting && showBackupPrompt)
                   const SliverToBoxAdapter(child: BackupPromptCard()),
-                ..._buildRows(context, items),
+                ..._buildRows(context, view),
               ],
             ),
           ),
@@ -144,9 +148,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     );
   }
 
-  List<Widget> _buildRows(BuildContext context, AsyncValue<List<Item>> items) {
+  List<Widget> _buildRows(BuildContext context, AsyncValue<InboxView> view) {
     final l10n = AppLocalizations.of(context);
-    return items.when(
+    return view.when(
       loading: () => const [
         SliverFillRemaining(child: Center(child: CircularProgressIndicator())),
       ],
@@ -159,12 +163,40 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           ),
         ),
       ],
-      data: (list) {
+      data: (view) {
+        final list = view.items;
         if (_readOnly) {
           _scroll.prepare(
             widget.selectedItemId,
             list.map((item) => item.id).toList(),
           );
+        }
+        _selection.retain(list);
+        final selecting = _selection.active;
+        final filterBar = SliverToBoxAdapter(
+          child: InboxFilterBar(selection: _readOnly ? null : _selection),
+        );
+        // Clarify takes the whole Inbox, whatever this page filters.
+        final header = [
+          if (!selecting && !_readOnly) ...[
+            SliverToBoxAdapter(child: _ProcessHeader(count: view.total)),
+            const SliverToBoxAdapter(child: Divider(height: 1)),
+          ],
+          filterBar,
+        ];
+        if (list.isEmpty && view.total > 0) {
+          return [
+            ...header,
+            SliverToBoxAdapter(
+              child: AddedByNoMatches(
+                filter: view.filter,
+                total: view.total,
+                onShowAll: () => ref
+                    .read(inboxAddedByFilterProvider.notifier)
+                    .set(AddedByFilter.anyone),
+              ),
+            ),
+          ];
         }
         if (list.isEmpty) {
           return [
@@ -192,17 +224,12 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           ref.watch(areasProvider).valueOrNull,
           l10n,
         );
-        _selection.retain(list);
-        final selecting = _selection.active;
         final dense = ItemListTile.dense;
         final dueColumn = list.any((item) => item.dueAt != null);
         // Keep the prompt, Process action and items in one scroll viewport:
         // pinned headers can consume the whole window at large text sizes.
         return [
-          if (!selecting && !_readOnly) ...[
-            SliverToBoxAdapter(child: _ProcessHeader(count: list.length)),
-            const SliverToBoxAdapter(child: Divider(height: 1)),
-          ],
+          ...header,
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
               dense ? 8 : 16,

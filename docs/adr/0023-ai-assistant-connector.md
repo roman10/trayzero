@@ -496,6 +496,21 @@ share and that lists and counts may not be everything.
   label while the Item is in the Inbox (mock screens 6, 7); clarifying hides
   the label but keeps the value. Backup format adds the field (v12). Projects
   made by `create_project` get **`projects.added_by`** for the same reason.
+- **The "Added by" filter** on Next actions, Inbox and Projects: Anyone, Me,
+  Assistants, or one assistant found on that page. It shows only while the page
+  has something an assistant added, so nobody else meets it. Each page keeps
+  its own choice for the session. Once no such row is left, or none of the
+  chosen assistant's, the choice goes back to Anyone and stays there.
+  - Next actions that are late or due today stay under every choice. The Due
+    group, Today, Calendar, Waiting for, Weekly Review and a Project's own page
+    are never filtered, and a Project's next-action summary counts all its
+    actions. Projects filters every section and what its find field finds.
+  - The Inbox count and Clarify at `/process` keep the whole Inbox. On the
+    desktop Inbox page Clarify works through the rows shown, and bulk actions
+    reach only those; a choice drops the picks it hides.
+  - It says who added a row, not whether the person has looked at it: there is
+    no "accepted" state. The next occurrence of a repeating action counts as
+    the person's.
 - **`assistant_activity`** (schema v32, device-local, never synced or backed
   up): one row per tool call that read or wrote: app, tool, time, how it ended,
   and structured details the UI puts into words. Reads keep the view, query or

@@ -9871,11 +9871,59 @@ abstract class AppLocalizations {
   /// **'All'**
   String get filterAreaAll;
 
-  /// Do page, desktop filter bar: at the end of the bar while a filter is on. shown is how many next actions the filters leave; total is how many there are.
+  /// Do page (desktop filter bar) and Inbox, while a filter is on. shown is how many next actions or Inbox items the filters leave; total is how many there are.
   ///
   /// In en, this message translates to:
   /// **'{shown} of {total} shown'**
   String filterShownOfTotal(int shown, int total);
+
+  /// Label of the filter chip that chooses whose items or projects show, before its choice (so it reads 'Added by  Anyone'). Shown on Next actions, Inbox and Projects only while an AI assistant added something there. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'Added by'**
+  String get filterAddedBy;
+
+  /// The same filter's chip on phones while it filters. who is 'Me', 'Assistants' or an app's name such as 'Claude Code'.
+  ///
+  /// In en, this message translates to:
+  /// **'Added by: {who}'**
+  String filterAddedByValue(String who);
+
+  /// Choice of the 'Added by' filter that shows everything, whoever added it. Follows the label 'Added by'.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone'**
+  String get filterAddedByAnyone;
+
+  /// Choice of the 'Added by' filter: only what the user added. Follows the label 'Added by'.
+  ///
+  /// In en, this message translates to:
+  /// **'Me'**
+  String get filterAddedByMe;
+
+  /// Choice of the 'Added by' filter: only what AI assistants such as Claude Code added. Follows the label 'Added by'.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistants'**
+  String get filterAddedByAssistants;
+
+  /// Inbox and Projects: button that turns the 'Added by' filter off, so every item or project shows again.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get filterShowAll;
+
+  /// Inbox and Projects: title of the empty list when the 'Added by' filter is on 'Me' and the user added none of what is there.
+  ///
+  /// In en, this message translates to:
+  /// **'You added nothing here'**
+  String get filterNothingAddedByYou;
+
+  /// Inbox: button beside the 'Added by' filter while it shows only AI assistants' items. Selects every item shown, to file or delete them together.
+  ///
+  /// In en, this message translates to:
+  /// **'Select these'**
+  String get inboxSelectThese;
 
   /// Do page, desktop: after '2 upcoming actions' on the link to them, when the first one starts, joined with ' · '. date is a short date such as 'Dec 12'.
   ///

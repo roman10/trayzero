@@ -7,6 +7,8 @@ import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_fab.dart';
+import '../common/added_by_filter.dart';
+import '../common/added_by_filter_bar.dart';
 import '../common/workspace_scroll_controller.dart';
 import '../common/fab_clearance.dart';
 import '../common/leave_guard.dart';
@@ -130,6 +132,23 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     if (notifier.state != _find.text) notifier.state = _find.text;
   }
 
+  /// Filters by who added the projects. A row open for writing closes, as
+  /// it may be hidden; its text stays as a draft. Waits out a save.
+  void _setAddedBy(AddedByFilter choice) {
+    final table = ref.read(projectsTableProvider);
+    if (table.saving) return;
+    if (table.editingId case final id?) {
+      ref.read(projectsTableProvider.notifier).close(id);
+    }
+    ref.read(projectsAddedByFilterProvider.notifier).set(choice);
+  }
+
+  /// Turns the page's filters off.
+  void _showAll() {
+    _setAddedBy(AddedByFilter.anyone);
+    ref.read(projectsTableProvider.notifier).setFilter(false);
+  }
+
   void _openProject(String id) {
     final offset = _scroll.hasClients ? _scroll.offset : 0.0;
     if (widget.selectedProjectId == null) {
@@ -178,7 +197,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final projects = ref.watch(projectsProvider);
-    final sections = ref.watch(projectSectionsProvider);
+    final sections = ref.watch(projectsPageSectionsProvider);
+    final assistants = ref.watch(projectsAssistantsProvider);
+    final addedBy = ref.watch(projectsAddedByFilterProvider).within(assistants);
     final query = ref.watch(projectsFindQueryProvider).trim();
     final noNextActionOnly = ref.watch(
       projectsTableProvider.select((s) => s.noNextActionOnly),
@@ -271,7 +292,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                   list,
                   query,
                   areas: ref.watch(areasProvider).valueOrNull ?? const [],
-                );
+                ).where((p) => addedBy.matches(p.addedBy)).toList();
           return LayoutBuilder(
             builder: (context, constraints) {
               final table =
@@ -326,7 +347,17 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
               );
               final entries = <WidgetBuilder>[
                 if (finding && shown.isEmpty)
-                  (_) => _NoMatches(query: query, offerAll: narrowed)
+                  (_) => _NoMatches(
+                    query: query,
+                    onShowAll: narrowed || !addedBy.isAnyone ? _showAll : null,
+                  )
+                else if (lines.isEmpty && !addedBy.isAnyone)
+                  (_) => AddedByNoMatches(
+                    filter: addedBy,
+                    total: list.length,
+                    otherFilters: narrowed,
+                    onShowAll: _showAll,
+                  )
                 else if (table && shown.isEmpty && narrowed)
                   (_) => const ProjectsAllMoving(),
                 for (final (i, line) in lines.indexed)
@@ -387,6 +418,22 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                       child: findField(compact: false),
                     ),
+                  AddedByFilterBar(
+                    filter: addedBy,
+                    assistants: assistants,
+                    onPick: _setAddedBy,
+                    // The other narrowings say their own counts.
+                    counts: narrowed || finding
+                        ? null
+                        : (
+                            shown: secs.fold(
+                              0,
+                              (sum, s) => sum + s.projects.length,
+                            ),
+                            total: list.length,
+                          ),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+                  ),
                   if (table)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -468,15 +515,15 @@ class _SectionHeading extends StatelessWidget {
   );
 }
 
-/// The find field matched no project. With the desktop "No next action"
-/// filter on, offers to find among all projects.
-class _NoMatches extends ConsumerWidget {
-  const _NoMatches({required this.query, required this.offerAll});
+/// The find field matched no project. With a filter on, offers to find among
+/// all projects ([onShowAll]).
+class _NoMatches extends StatelessWidget {
+  const _NoMatches({required this.query, required this.onShowAll});
   final String query;
-  final bool offerAll;
+  final VoidCallback? onShowAll;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     return Padding(
@@ -498,13 +545,9 @@ class _NoMatches extends ConsumerWidget {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          if (offerAll) ...[
+          if (onShowAll case final showAll?) ...[
             const SizedBox(height: 12),
-            TextButton(
-              onPressed: () =>
-                  ref.read(projectsTableProvider.notifier).setFilter(false),
-              child: Text(l10n.projectsShowAll),
-            ),
+            TextButton(onPressed: showAll, child: Text(l10n.projectsShowAll)),
           ],
         ],
       ),

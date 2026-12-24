@@ -17,6 +17,7 @@ import '../../domain/time_estimate.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../capture/capture_sheet.dart';
 import '../common/adaptive_sheet.dart';
+import '../common/added_by_filter_bar.dart';
 import '../common/area_picker.dart';
 import '../common/complete_with_undo.dart';
 import '../common/delete_with_undo.dart';
@@ -1563,6 +1564,8 @@ class _FilterStrip extends ConsumerWidget {
     final areas = ref.watch(areasProvider).valueOrNull ?? const [];
     final area = areas.where((a) => a.id == filter.area?.id).firstOrNull;
     final mode = ref.watch(actionPriorityModeProvider);
+    final assistants =
+        ref.watch(engageAssistantsProvider).valueOrNull ?? const <String>[];
     final contextChips = [
       if (mode != ActionPriorityMode.disabled)
         FilterChip(
@@ -1618,6 +1621,13 @@ class _FilterStrip extends ConsumerWidget {
               );
             }
           },
+        ),
+      if (assistants.isNotEmpty)
+        AddedByFilterChip(
+          filter: filter.addedBy,
+          assistants: assistants,
+          onPick: controller.setAddedBy,
+          compact: false,
         ),
       FilterChip(
         selected: filter.contextId == null,

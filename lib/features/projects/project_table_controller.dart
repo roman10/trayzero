@@ -56,8 +56,8 @@ final projectNextSummariesProvider =
       });
     });
 
-/// How many projects there are and how many active ones have no next
-/// action, or null while the summaries load. The Projects page's filter
+/// How many projects the page has, under its "Added by" filter, and how many
+/// active ones of those have no next action, or null while the summaries load. The Projects page's filter
 /// shows both.
 typedef ProjectsNextCounts = ({int total, int noNextAction});
 
@@ -66,16 +66,19 @@ final projectsNextCountsProvider = Provider.autoDispose<ProjectsNextCounts?>((
 ) {
   final summaries = ref.watch(projectNextSummariesProvider).valueOrNull;
   if (summaries == null) return null;
-  final blank = summaries.values.where(
-    (s) => s.state == ProjectNextState.stalled,
+  final sections = ref.watch(projectsPageSectionsProvider).valueOrNull;
+  if (sections == null) return null;
+  final listed = [for (final section in sections) ...section.projects];
+  final blank = listed.where(
+    (p) => summaries[p.id]?.state == ProjectNextState.stalled,
   );
-  return (total: summaries.length, noNextAction: blank.length);
+  return (total: listed.length, noNextAction: blank.length);
 });
 
 /// The active projects without a next action, in the order the table lists
 /// them: what Return, Up and Down step through in the row editor.
 final projectBlankIdsProvider = Provider.autoDispose<List<String>>((ref) {
-  final sections = ref.watch(projectSectionsProvider).valueOrNull;
+  final sections = ref.watch(projectsPageSectionsProvider).valueOrNull;
   final summaries = ref.watch(projectNextSummariesProvider).valueOrNull;
   if (sections == null || summaries == null) return const [];
   return [

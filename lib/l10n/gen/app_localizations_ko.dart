@@ -6257,6 +6257,32 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get filterAddedBy => '추가한 사람';
+
+  @override
+  String filterAddedByValue(String who) {
+    return '추가한 사람: $who';
+  }
+
+  @override
+  String get filterAddedByAnyone => '모두';
+
+  @override
+  String get filterAddedByMe => '나';
+
+  @override
+  String get filterAddedByAssistants => '어시스턴트';
+
+  @override
+  String get filterShowAll => '모두 보기';
+
+  @override
+  String get filterNothingAddedByYou => '직접 추가한 항목이 없어요';
+
+  @override
+  String get inboxSelectThese => '이 항목들 선택';
+
+  @override
   String engageUpcomingStarts(String date) {
     return '$date 시작';
   }

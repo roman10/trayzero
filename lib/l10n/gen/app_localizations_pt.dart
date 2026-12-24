@@ -6623,6 +6623,32 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get filterAddedBy => 'Adicionado por';
+
+  @override
+  String filterAddedByValue(String who) {
+    return 'Adicionado por: $who';
+  }
+
+  @override
+  String get filterAddedByAnyone => 'Qualquer um';
+
+  @override
+  String get filterAddedByMe => 'Mim';
+
+  @override
+  String get filterAddedByAssistants => 'Assistentes';
+
+  @override
+  String get filterShowAll => 'Mostrar tudo';
+
+  @override
+  String get filterNothingAddedByYou => 'Você não adicionou nada aqui';
+
+  @override
+  String get inboxSelectThese => 'Selecionar estes';
+
+  @override
   String engageUpcomingStarts(String date) {
     return 'começa em $date';
   }

@@ -8,7 +8,9 @@ import '../../app/theme.dart';
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/added_by_filter_bar.dart';
 import '../common/desktop_menu.dart';
+import '../common/filter_bar_chip.dart';
 import '../common/item_row.dart' show ItemRowLayout;
 import '../common/localized_duration.dart';
 import '../common/tag_picker.dart';
@@ -321,6 +323,8 @@ class EngageFilterBar extends ConsumerWidget {
         .firstOrNull;
     final shown = ref.watch(filteredNextActionsProvider).valueOrNull?.length;
     final total = ref.watch(nextActionsProvider).valueOrNull?.length;
+    final assistants =
+        ref.watch(engageAssistantsProvider).valueOrNull ?? const <String>[];
 
     // "Show what fits" owns the time limit while it is on: the chip shows
     // the window it fits, and no choice in its menu is checked.
@@ -347,7 +351,7 @@ class EngageFilterBar extends ConsumerWidget {
 
     final chips = <Widget>[
       if (contexts.isNotEmpty)
-        _BarChip<String?>(
+        FilterBarChip<String?>(
           key: const Key('engage-bar-context'),
           label: l.contextSection,
           value: chosenContext == null
@@ -376,7 +380,7 @@ class EngageFilterBar extends ConsumerWidget {
               : () => controller.setContext(null),
           clearTooltip: l.filterClearContext,
         ),
-      _BarChip<int?>(
+      FilterBarChip<int?>(
         key: const Key('engage-bar-time'),
         label: l.filterTime,
         value: timeValue,
@@ -399,7 +403,7 @@ class EngageFilterBar extends ConsumerWidget {
         ],
         onPick: controller.setMaxTime,
       ),
-      _BarChip<Energy?>(
+      FilterBarChip<Energy?>(
         key: const Key('engage-bar-energy'),
         label: l.energySection,
         value: switch (filter.energy) {
@@ -426,7 +430,7 @@ class EngageFilterBar extends ConsumerWidget {
         onPick: controller.setEnergy,
       ),
       if (areas.isNotEmpty)
-        _BarChip<({String? id})?>(
+        FilterBarChip<({String? id})?>(
           key: const Key('engage-bar-area'),
           label: l.filterArea,
           value: filter.area == null
@@ -457,12 +461,19 @@ class EngageFilterBar extends ConsumerWidget {
           ],
           onPick: controller.setArea,
         ),
+      if (assistants.isNotEmpty)
+        AddedByFilterChip(
+          filter: filter.addedBy,
+          assistants: assistants,
+          onPick: controller.setAddedBy,
+          compact: true,
+        ),
       if (tags.isNotEmpty)
         _TagMenu(tags: tags, selected: tag, onPick: controller.setTag),
       if (mode != ActionPriorityMode.disabled)
         _SortMenu(mode: mode, onHighestFirst: onHighestFirst),
       if (!filter.isEmptyButContext)
-        _BarTextButton(
+        FilterBarTextButton(
           key: const Key('engage-filter-reset'),
           label: l.filterReset,
           onPressed: controller.clearKeepingContext,
@@ -535,181 +546,11 @@ class _Measure {
 
 const _iconButtonSize = 28.0;
 
-/// A quiet text button in the bar ("Reset").
-class _BarTextButton extends StatelessWidget {
-  const _BarTextButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-  });
-
-  static const padding = 8.0;
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => TextButton(
-    style: TextButton.styleFrom(
-      visualDensity: VisualDensity.compact,
-      minimumSize: const Size(0, 28),
-      padding: const EdgeInsets.symmetric(horizontal: padding),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-        fontSize: 12.5,
-        fontWeight: FontWeight.w500,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-    ),
-    onPressed: onPressed,
-    child: Text(label),
-  );
-}
-
 typedef _MenuEntry<T> = ({T value, String text, bool checked});
-
-/// A choice in a [_BarChip]'s menu; [key] finds it in tests.
-typedef _ChipEntry<T> = ({T value, String text, bool checked, Key? key});
 
 /// A context's name as a filter shows it: "@calls", its own "@" kept.
 String atContextName(GtdContext c) =>
     c.name.startsWith('@') ? c.name : '@${c.name}';
-
-/// A compact filter chip in the bar: "Context  All ⌄", opening a menu of
-/// the choices (Enter, Space or a click; ↑↓ and Enter in the menu). Once it
-/// filters ([active]) it is tinted and, with [onClear], ends in an ✕ that
-/// clears it in one click.
-class _BarChip<T> extends StatelessWidget {
-  const _BarChip({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.tooltip,
-    required this.entries,
-    required this.onPick,
-    this.active = false,
-    this.onClear,
-    this.clearTooltip,
-  });
-
-  static const maxLabelWidth = 90.0;
-  static const maxValueWidth = 140.0;
-  static const gap = 5.0;
-  static const _padding = 10.0;
-  static const _clearSize = 22.0;
-
-  static const labelStyle = TextStyle(fontSize: 12.5);
-  static TextStyle valueStyle({required bool active}) => TextStyle(
-    fontSize: 12.5,
-    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-  );
-
-  final String label;
-  final String value;
-  final String tooltip;
-  final List<_ChipEntry<T>> entries;
-  final ValueChanged<T> onPick;
-  final bool active;
-  final VoidCallback? onClear;
-  final String? clearTooltip;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final onClear = this.onClear;
-    final ink = active ? scheme.onSecondaryContainer : scheme.onSurface;
-    const shape = StadiumBorder();
-    final menu = PopupMenuButton<(T,)>(
-      tooltip: tooltip,
-      position: PopupMenuPosition.under,
-      itemBuilder: (_) => [
-        for (final e in entries)
-          appCheckedMenuItem<(T,)>(
-            key: e.key,
-            value: (e.value,),
-            checked: e.checked,
-            child: Text(e.text),
-          ),
-      ],
-      onSelected: (picked) => onPick(picked.$1),
-      child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(
-          _padding,
-          4,
-          onClear == null ? _padding : 2,
-          4,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: maxLabelWidth),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: labelStyle.copyWith(
-                  color: active ? ink : scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            const SizedBox(width: gap),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: maxValueWidth),
-              child: Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: valueStyle(active: active).copyWith(color: ink),
-              ),
-            ),
-            if (onClear == null) ...[
-              const SizedBox(width: 4),
-              Icon(
-                Icons.expand_more_rounded,
-                size: 14,
-                color: scheme.onSurfaceVariant,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-    return Material(
-      color: active ? scheme.secondaryContainer : Colors.transparent,
-      shape: shape.copyWith(
-        side: BorderSide(
-          color: active ? scheme.secondaryContainer : scheme.outlineVariant,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          menu,
-          if (onClear != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 3),
-              child: IconButton(
-                key: key is ValueKey<String>
-                    ? Key('${(key! as ValueKey<String>).value}-clear')
-                    : null,
-                tooltip: clearTooltip,
-                onPressed: onClear,
-                icon: Icon(Icons.close_rounded, size: 14, color: ink),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(_clearSize),
-                  maximumSize: const Size.square(_clearSize),
-                  padding: EdgeInsets.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
 
 /// "All areas ⌄": the current choice and a menu of the others. [highlighted]
 /// marks a choice that filters the list.

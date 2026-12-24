@@ -39,6 +39,15 @@ class InboxSelection extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Starts picking with every row of [list] picked.
+  void enterWith(List<Item> list) {
+    _active = true;
+    _ids
+      ..clear()
+      ..addAll(list.map((i) => i.id));
+    notifyListeners();
+  }
+
   void exit() {
     if (!_active && _ids.isEmpty) return;
     _active = false;
@@ -53,7 +62,7 @@ class InboxSelection extends ChangeNotifier {
 
   /// Picks every row of [list], or none when all are picked already.
   void toggleAll(List<Item> list) {
-    if (_ids.length == list.length) {
+    if (allPicked(list)) {
       _ids.clear();
     } else {
       _ids
@@ -61,6 +70,16 @@ class InboxSelection extends ChangeNotifier {
         ..addAll(list.map((i) => i.id));
     }
     notifyListeners();
+  }
+
+  /// Whether every row of [list] is picked.
+  bool allPicked(List<Item> list) => list.every((i) => _ids.contains(i.id));
+
+  /// Drops picks for rows a filter now hides: only [list] shows.
+  void keepOnly(List<Item> list) {
+    final before = _ids.length;
+    retain(list);
+    if (_ids.length != before) notifyListeners();
   }
 
   /// Drops picks for rows that left the inbox, so the count and every bulk
@@ -80,14 +99,16 @@ class InboxSelection extends ChangeNotifier {
 
 // Each bulk action leaves picking first, so a second click can't run the
 // batch twice (a repeat completion spawns no successor, so its Undo would
-// orphan the first run's recurrence instances).
+// orphan the first run's recurrence instances). Each acts on the picked rows
+// of the list shown, never on one that a filter hides.
 
 Future<void> deleteInboxSelection(
   BuildContext context,
   WidgetRef ref,
   InboxSelection selection,
+  List<Item> list,
 ) async {
-  final ids = selection.ids.toList();
+  final ids = [for (final item in selection.pickedIn(list)) item.id];
   if (ids.isEmpty) return;
   selection.exit();
   await deleteManyWithUndo(context, ref, ids);
@@ -97,8 +118,9 @@ Future<void> completeInboxSelection(
   BuildContext context,
   WidgetRef ref,
   InboxSelection selection,
+  List<Item> list,
 ) async {
-  final ids = selection.ids.toList();
+  final ids = [for (final item in selection.pickedIn(list)) item.id];
   if (ids.isEmpty) return;
   selection.exit();
   await completeManyWithUndo(context, ref, ids);
@@ -169,25 +191,26 @@ PreferredSizeWidget inboxAppBar(
 }) {
   final l10n = AppLocalizations.of(context);
   if (selection.active) {
+    final picked = selection.pickedIn(items).length;
     return AppBar(
       leading: IconButton(
         tooltip: l10n.cancel,
         icon: const Icon(Icons.close),
         onPressed: selection.exit,
       ),
-      title: Text(l10n.selectionCountTitle(selection.count)),
+      title: Text(l10n.selectionCountTitle(picked)),
       actions: [
         IconButton(
           tooltip: l10n.delete,
           icon: const Icon(Icons.delete_outline),
-          onPressed: selection.count == 0
+          onPressed: picked == 0
               ? null
-              : () => deleteInboxSelection(context, ref, selection),
+              : () => deleteInboxSelection(context, ref, selection, items),
         ),
         TextButton(
           onPressed: () => selection.toggleAll(items),
           child: Text(
-            selection.count == items.length ? l10n.selectNone : l10n.selectAll,
+            selection.allPicked(items) ? l10n.selectNone : l10n.selectAll,
           ),
         ),
       ],
@@ -229,7 +252,7 @@ List<({IconData icon, String label, VoidCallback onPressed})> _bulkActions(
     (
       icon: Icons.task_alt,
       label: l10n.done,
-      onPressed: () => completeInboxSelection(context, ref, selection),
+      onPressed: () => completeInboxSelection(context, ref, selection, list),
     ),
     (
       icon: Icons.folder_outlined,
@@ -277,7 +300,7 @@ class InboxSelectionActionBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final enabled = selection.count > 0;
+    final enabled = selection.pickedIn(items).isNotEmpty;
     return BottomAppBar(
       // Keep one readable line of enlarged text without taking most of a
       // short window. Horizontal scrolling preserves every action and label.
@@ -318,7 +341,8 @@ class InboxBulkActionsPanel extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final l10n = AppLocalizations.of(context);
-    final enabled = selection.count > 0;
+    final picked = selection.pickedIn(items).length;
+    final enabled = picked > 0;
     return Align(
       alignment: AlignmentDirectional.topStart,
       child: SingleChildScrollView(
@@ -327,7 +351,7 @@ class InboxBulkActionsPanel extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              l10n.selectionCountTitle(selection.count),
+              l10n.selectionCountTitle(picked),
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
@@ -353,7 +377,8 @@ class InboxBulkActionsPanel extends ConsumerWidget {
                     foregroundColor: scheme.error,
                   ),
                   onPressed: enabled
-                      ? () => deleteInboxSelection(context, ref, selection)
+                      ? () =>
+                            deleteInboxSelection(context, ref, selection, items)
                       : null,
                   icon: const Icon(Icons.delete_outline, size: 18),
                   label: Text(l10n.delete),

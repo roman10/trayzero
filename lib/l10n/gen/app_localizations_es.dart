@@ -6614,6 +6614,32 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get filterAddedBy => 'Añadido por';
+
+  @override
+  String filterAddedByValue(String who) {
+    return 'Añadido por: $who';
+  }
+
+  @override
+  String get filterAddedByAnyone => 'Cualquiera';
+
+  @override
+  String get filterAddedByMe => 'Mí';
+
+  @override
+  String get filterAddedByAssistants => 'Asistentes';
+
+  @override
+  String get filterShowAll => 'Mostrar todo';
+
+  @override
+  String get filterNothingAddedByYou => 'No has añadido nada aquí';
+
+  @override
+  String get inboxSelectThese => 'Seleccionar estos';
+
+  @override
   String engageUpcomingStarts(String date) {
     return 'empieza el $date';
   }

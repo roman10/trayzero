@@ -6252,6 +6252,32 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get filterAddedBy => '追加した人';
+
+  @override
+  String filterAddedByValue(String who) {
+    return '追加した人: $who';
+  }
+
+  @override
+  String get filterAddedByAnyone => 'すべて';
+
+  @override
+  String get filterAddedByMe => '自分';
+
+  @override
+  String get filterAddedByAssistants => 'アシスタント';
+
+  @override
+  String get filterShowAll => 'すべて表示';
+
+  @override
+  String get filterNothingAddedByYou => '自分で追加したものはありません';
+
+  @override
+  String get inboxSelectThese => 'これらを選択';
+
+  @override
   String engageUpcomingStarts(String date) {
     return '$date から';
   }

@@ -6829,6 +6829,32 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get filterAddedBy => 'Кто добавил';
+
+  @override
+  String filterAddedByValue(String who) {
+    return 'Кто добавил: $who';
+  }
+
+  @override
+  String get filterAddedByAnyone => 'Все';
+
+  @override
+  String get filterAddedByMe => 'Я';
+
+  @override
+  String get filterAddedByAssistants => 'Ассистенты';
+
+  @override
+  String get filterShowAll => 'Показать все';
+
+  @override
+  String get filterNothingAddedByYou => 'Вы ничего сюда не добавляли';
+
+  @override
+  String get inboxSelectThese => 'Выбрать эти';
+
+  @override
   String engageUpcomingStarts(String date) {
     return 'начало $date';
   }

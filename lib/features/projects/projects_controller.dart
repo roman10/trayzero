@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/providers.dart';
 import '../../core/search_text.dart';
 import '../../domain/entities/entities.dart';
+import '../common/added_by_filter.dart';
+import '../common/added_by_filter_controller.dart';
 import 'project_preferences.dart';
 
 /// The kind of a projects-screen section. Built-in kinds resolve their header
@@ -287,6 +289,56 @@ final projectSectionsProvider = Provider<AsyncValue<List<ProjectSection>>>((
   final sort = ref.watch(projectSortOrderProvider);
   return projects.whenData((list) => groupProjects(list, areas, sort: sort));
 });
+
+/// The Projects page's "Added by" choice.
+final projectsAddedByFilterProvider =
+    NotifierProvider<AddedByFilterController<Project>, AddedByFilter>(
+      () => AddedByFilterController(
+        projectsProvider,
+        (Project project) => project.addedBy,
+      ),
+    );
+
+/// The AI assistants that added any project, whatever its status. Empty
+/// hides the page's "Added by" filter.
+final projectsAssistantsProvider = Provider.autoDispose<List<String>>(
+  (ref) => assistantsIn([
+    for (final p
+        in ref.watch(projectsProvider).valueOrNull ?? const <Project>[])
+      p.addedBy,
+  ]),
+);
+
+/// [sections] with only the projects [filter] matches, history sections
+/// included; a section left empty goes.
+List<ProjectSection> projectSectionsAddedBy(
+  List<ProjectSection> sections,
+  AddedByFilter filter,
+) {
+  if (filter.isAnyone) return sections;
+  return [
+    for (final section in sections)
+      if (section.projects.where((p) => filter.matches(p.addedBy)).toList()
+          case final projects when projects.isNotEmpty)
+        ProjectSection(
+          kind: section.kind,
+          areaName: section.areaName,
+          areaId: section.areaId,
+          projects: projects,
+        ),
+  ];
+}
+
+/// What the Projects page lists: [projectSectionsProvider] under the page's
+/// "Added by" filter. The sidebar and the project picker keep every project.
+final projectsPageSectionsProvider =
+    Provider.autoDispose<AsyncValue<List<ProjectSection>>>((ref) {
+      final sections = ref.watch(projectSectionsProvider);
+      final filter = ref
+          .watch(projectsAddedByFilterProvider)
+          .within(ref.watch(projectsAssistantsProvider));
+      return sections.whenData((all) => projectSectionsAddedBy(all, filter));
+    });
 
 /// Workspace context includes history so an editor opened from Completed still
 /// has a selected entry. Repository ordering is retained within each group.

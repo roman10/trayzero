@@ -107,6 +107,9 @@ class ClarifyOneScreen extends ConsumerStatefulWidget {
     required this.onScheduleOnCalendar,
     this.onOpenItem,
     this.showBackupPrompt = false,
+    this.filterBar,
+    this.hidden = 0,
+    this.onClearFilters,
     this.assignment,
     this.details,
     super.key,
@@ -127,6 +130,13 @@ class ClarifyOneScreen extends ConsumerStatefulWidget {
   /// Whether the backup nudge may show above the inbox rows (the Inbox page;
   /// not Clarify opened over another page).
   final bool showBackupPrompt;
+
+  /// The Inbox page's filter, above the rows.
+  final Widget? filterBar;
+
+  /// How many Inbox items that filter hides, and what shows them again.
+  final int hidden;
+  final VoidCallback? onClearFilters;
 
   /// A decision is saving: outcomes and keys wait.
   final bool busy;
@@ -231,7 +241,7 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
   /// The item being clarified, read at the moment of a key or tap so a key
   /// pressed before the screen rebuilds never acts on the previous item.
   Item? get _item {
-    final items = ref.read(inboxItemsProvider).valueOrNull;
+    final items = _controller.queue;
     if (items == null || items.isEmpty) return null;
     return clarifyingItem(
       items,
@@ -358,7 +368,7 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
   }
 
   KeyEventResult _move(int by) {
-    final items = ref.read(inboxItemsProvider).valueOrNull ?? const [];
+    final items = _controller.queue ?? const <Item>[];
     final at = items.indexWhere((i) => i.id == _item?.id);
     final to = at + by;
     if (at >= 0 && to >= 0 && to < items.length) _choose(items[to]);
@@ -632,6 +642,7 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ?widget.filterBar,
         Expanded(
           child: CustomScrollView(
             key: const Key('clarify-queue'),
@@ -685,6 +696,10 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
         ),
         ItemListStatusBar(
           summary: l10n.inboxItemsToClarify(items.length),
+          hidden: widget.hidden > 0
+              ? l10n.statusBarHiddenByFilters(widget.hidden)
+              : null,
+          onClearFilters: widget.hidden > 0 ? widget.onClearFilters : null,
           keys: picking ? const [] : const [ItemListKeyHint.move],
         ),
       ],

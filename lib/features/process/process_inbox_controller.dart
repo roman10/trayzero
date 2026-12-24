@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/process_inbox_decision.dart';
 import '../../application/providers.dart';
 import '../../domain/entities/entities.dart';
+import '../inbox/inbox_filter_controller.dart';
 import '../settings/settings_controller.dart';
 
 /// Steps in the GTD clarify flow, in navigation order.
@@ -245,6 +246,36 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
   /// left the inbox.
   List<Item> _queue = const [];
 
+  /// Whether the queue is what the Inbox page shows, under its "Added by"
+  /// filter, rather than the whole Inbox ([followInboxPage]).
+  bool _followsPage = false;
+
+  /// The items to clarify, in order: the whole Inbox, or what the Inbox page
+  /// shows of it. Null while the Inbox loads.
+  List<Item>? get queue {
+    final inbox = ref.read(inboxItemsProvider).valueOrNull;
+    if (inbox == null || !_followsPage) return inbox;
+    return visibleInboxItems(inbox, ref.read(inboxAddedByFilterProvider));
+  }
+
+  /// Clarifies what the Inbox page shows ([on]), or the whole Inbox, as
+  /// `/process` does. Whichever of the two is in front says which.
+  void followInboxPage(bool on) {
+    if (_followsPage == on) return;
+    _followsPage = on;
+    _queueChanged();
+  }
+
+  /// Moves on when the item being clarified is no longer in the queue.
+  void _queueChanged() {
+    final list = queue;
+    final item = _itemToClarify(list);
+    if (list != null) _queue = list;
+    if (item?.id == _clarifyingId) return;
+    _clarifyingId = item?.id;
+    state = _fresh(item, state);
+  }
+
   @override
   ProcessInboxState build() {
     ref.listen(skipDelegationProvider, (_, skip) {
@@ -255,15 +286,11 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
             : state.step,
       );
     });
-    ref.listen(inboxItemsProvider, (_, next) {
-      final list = next.valueOrNull;
-      final item = _itemToClarify(list);
-      if (list != null) _queue = list;
-      if (item?.id == _clarifyingId) return;
-      _clarifyingId = item?.id;
-      state = _fresh(item, state);
+    ref.listen(inboxItemsProvider, (_, _) => _queueChanged());
+    ref.listen(inboxAddedByFilterProvider, (_, _) {
+      if (_followsPage) _queueChanged();
     });
-    final list = ref.read(inboxItemsProvider).valueOrNull;
+    final list = queue;
     final head = _itemToClarify(list);
     _queue = list ?? const [];
     _clarifyingId = head?.id;
@@ -462,7 +489,7 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
   /// honour its intent: "abandon my progress on this one for now."
   Future<void> skip(Item current) async {
     await ref.read(skipInboxItemProvider).call(current);
-    final list = ref.read(inboxItemsProvider).valueOrNull;
+    final list = queue;
     if (_chosenId != null) {
       // Keeping to a chosen item: move on to the first other one now, the
       // item the head-following flow arrives at.

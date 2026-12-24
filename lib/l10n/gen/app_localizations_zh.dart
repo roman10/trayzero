@@ -6161,6 +6161,32 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get filterAddedBy => '添加者';
+
+  @override
+  String filterAddedByValue(String who) {
+    return '添加者：$who';
+  }
+
+  @override
+  String get filterAddedByAnyone => '所有人';
+
+  @override
+  String get filterAddedByMe => '我';
+
+  @override
+  String get filterAddedByAssistants => '助手';
+
+  @override
+  String get filterShowAll => '显示全部';
+
+  @override
+  String get filterNothingAddedByYou => '这里没有你添加的内容';
+
+  @override
+  String get inboxSelectThese => '选择这些';
+
+  @override
   String engageUpcomingStarts(String date) {
     return '$date 开始';
   }
@@ -12342,6 +12368,32 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String filterShownOfTotal(int shown, int total) {
     return '顯示 $total 項中的 $shown 項';
   }
+
+  @override
+  String get filterAddedBy => '加入者';
+
+  @override
+  String filterAddedByValue(String who) {
+    return '加入者：$who';
+  }
+
+  @override
+  String get filterAddedByAnyone => '所有人';
+
+  @override
+  String get filterAddedByMe => '我';
+
+  @override
+  String get filterAddedByAssistants => '助理';
+
+  @override
+  String get filterShowAll => '顯示全部';
+
+  @override
+  String get filterNothingAddedByYou => '這裡沒有你加入的內容';
+
+  @override
+  String get inboxSelectThese => '選取這些';
 
   @override
   String engageUpcomingStarts(String date) {

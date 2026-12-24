@@ -1,9 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../application/current_time.dart';
 import '../../application/providers.dart';
+import '../../core/due_status.dart';
 import '../../domain/effective_area.dart';
 import '../../domain/entities/entities.dart';
+import '../common/added_by_filter.dart';
 import '../settings/settings_controller.dart';
 import 'day_line_controller.dart';
 
@@ -16,6 +19,7 @@ class EngageFilter {
     this.maxTimeMinutes,
     this.tagId,
     this.area,
+    this.addedBy = AddedByFilter.anyone,
     this.fitNextEvent = false,
     this.fitMinutes,
   });
@@ -29,6 +33,9 @@ class EngageFilter {
 
   /// One tag at a time (ADR 0010); null = any.
   final String? tagId;
+
+  /// Whose next actions show. Late ones and those due today always do.
+  final AddedByFilter addedBy;
 
   /// "Show what fits" on desktop's day line: only what fits before the next
   /// timed Calendar item today. The person's choice; it clears itself when
@@ -49,6 +56,7 @@ class EngageFilter {
       maxTimeMinutes == null &&
       tagId == null &&
       area == null &&
+      addedBy.isAnyone &&
       !fitNextEvent;
 
   EngageFilter _copy({
@@ -57,6 +65,7 @@ class EngageFilter {
     int? Function()? maxTimeMinutes,
     String? Function()? tagId,
     ({String? id})? Function()? area,
+    AddedByFilter? addedBy,
     bool? fitNextEvent,
     int? Function()? fitMinutes,
   }) => EngageFilter(
@@ -67,6 +76,7 @@ class EngageFilter {
         : this.maxTimeMinutes,
     tagId: tagId != null ? tagId() : this.tagId,
     area: area != null ? area() : this.area,
+    addedBy: addedBy ?? this.addedBy,
     fitNextEvent: fitNextEvent ?? this.fitNextEvent,
     fitMinutes: fitMinutes != null ? fitMinutes() : this.fitMinutes,
   );
@@ -87,6 +97,8 @@ class EngageFilter {
   EngageFilter withArea(({String? id})? selection) =>
       _copy(area: () => selection);
 
+  EngageFilter withAddedBy(AddedByFilter choice) => _copy(addedBy: choice);
+
   /// "Show what fits" replaces the time choice.
   EngageFilter withFitNextEvent(bool on) => _copy(
     fitNextEvent: on,
@@ -104,6 +116,7 @@ class EngageFilter {
       other.maxTimeMinutes == maxTimeMinutes &&
       other.tagId == tagId &&
       other.area == area &&
+      other.addedBy == addedBy &&
       other.fitNextEvent == fitNextEvent &&
       other.fitMinutes == fitMinutes;
 
@@ -114,6 +127,7 @@ class EngageFilter {
     maxTimeMinutes,
     tagId,
     area,
+    addedBy,
     fitNextEvent,
     fitMinutes,
   );
@@ -122,13 +136,19 @@ class EngageFilter {
 /// Pure filter applied to the next-actions list. Kept free of Riverpod so it
 /// is unit-testable in isolation. [itemTags] maps Item id → tag ids; it is
 /// only read when a tag is selected. [projectAreas] supplies the project Area
-/// for tasks without a direct assignment.
+/// for tasks without a direct assignment. [now] keeps next actions that are
+/// late or due today listed whoever added them.
 List<Item> applyEngageFilter(
   List<Item> items,
   EngageFilter f, {
   Map<String, List<String>> itemTags = const {},
   Map<String, String> projectAreas = const {},
+  DateTime? now,
 }) {
+  bool dueByToday(Item i) =>
+      now != null &&
+      i.dueAt != null &&
+      dueStatusOf(i.dueAt!, now).phase != DuePhase.upcoming;
   return items.where((i) {
     if (f.area != null && effectiveAreaId(i, projectAreas) != f.area?.id) {
       return false;
@@ -138,6 +158,7 @@ List<Item> applyEngageFilter(
       return false;
     }
     if (f.energy != null && i.energy != f.energy) return false;
+    if (!f.addedBy.matches(i.addedBy) && !dueByToday(i)) return false;
     // Items without an estimate never "fit" a time limit, whether the limit
     // is a "< 15m" choice or the window before the next Calendar item.
     for (final limit in [f.maxTimeMinutes, f.fitMinutes]) {
@@ -179,6 +200,16 @@ class EngageFilterController extends StateNotifier<EngageFilter> {
   void setArea(({String? id})? selection) {
     state = state.withArea(selection);
     _saveArea(selection);
+  }
+
+  void setAddedBy(AddedByFilter choice) => state = state.withAddedBy(choice);
+
+  /// Turns the "Added by" filter off once the page has nothing from
+  /// [assistants] left for it to tell apart, so it does not come back on when
+  /// their items do.
+  void dropMissingAssistant(List<String> assistants) {
+    final choice = state.addedBy.within(assistants);
+    if (choice != state.addedBy) setAddedBy(choice);
   }
 
   /// Clears the Area filter when its Area is not in [areas].
@@ -224,8 +255,49 @@ final engageFilterProvider =
         final areas = next.valueOrNull;
         if (areas != null) controller.dropMissingArea(areas);
       }, fireImmediately: true);
+      // So does "Added by" once its assistants' next actions are gone, also
+      // while another page is open. Next actions are only followed while the
+      // filter is on.
+      ProviderSubscription<AsyncValue<List<String>>>? assistants;
+      final stop = controller.addListener((filter) {
+        if (filter.addedBy.isAnyone) {
+          assistants?.close();
+          assistants = null;
+          return;
+        }
+        assistants ??= ref.listen(engageAssistantsProvider, (_, next) {
+          final names = next.valueOrNull;
+          if (names == null) return;
+          // The list can change while widgets build, when providers must not.
+          Future.microtask(() {
+            if (controller.mounted) controller.dropMissingAssistant(names);
+          });
+        });
+      }, fireImmediately: false);
+      ref.onDispose(stop);
       return controller;
     });
+
+/// The AI assistants that added a next action the Do page lists, before its
+/// filters: available or upcoming. The Calendar items above them do not
+/// count, as no filter hides those. Empty hides the "Added by" filter.
+final engageAssistantsProvider = Provider.autoDispose<AsyncValue<List<String>>>(
+  (ref) {
+    final available = ref.watch(nextActionsProvider);
+    final upcoming = ref.watch(upcomingNextActionsProvider);
+    return available.when(
+      skipLoadingOnReload: true,
+      data: (now) => upcoming.whenData(
+        (later) => assistantsIn([
+          for (final item in now) item.addedBy,
+          for (final item in later) item.addedBy,
+        ]),
+      ),
+      loading: () => const AsyncLoading(),
+      error: AsyncError.new,
+    );
+  },
+);
 
 /// The selected tag filter, or null when none is selected or the tag has
 /// since been deleted (a deleted tag's filter clears itself).
@@ -259,6 +331,12 @@ final effectiveEngageFilterProvider = Provider.autoDispose<EngageFilter>((ref) {
             (filter.area?.id != null &&
                 !areas.any((a) => a.id == filter.area?.id)))) {
       filter = filter.withArea(null);
+    }
+  }
+  if (!filter.addedBy.isAnyone) {
+    final assistants = ref.watch(engageAssistantsProvider).valueOrNull;
+    if (assistants != null) {
+      filter = filter.withAddedBy(filter.addedBy.within(assistants));
     }
   }
   if (filter.fitNextEvent) {
@@ -316,12 +394,14 @@ AsyncValue<List<Item>> _filterActions(Ref ref, AsyncValue<List<Item>> actions) {
   }
   final projects = projectData?.valueOrNull ?? const <Project>[];
   final projectAreas = projectAreaIds(projects);
+  final now = filter.addedBy.isAnyone ? null : ref.watch(currentTimeProvider);
   return actions.whenData(
     (list) => applyEngageFilter(
       list,
       filter,
       itemTags: itemTags,
       projectAreas: projectAreas,
+      now: now,
     ),
   );
 }
