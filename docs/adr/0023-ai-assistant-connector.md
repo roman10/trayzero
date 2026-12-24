@@ -217,6 +217,10 @@ the rest is simpler:
   the helper asks again every 0.4 s: that copy is starting and will answer, or
   quitting and makes room. There is no marker file, and an open app with
   assistants off is recognized at once.
+  Any other failed start says why after "Trayzero couldn't start": the code
+  the app ended with (on Linux, 128 plus the signal for a crash and 127 if it
+  could not be run), no answer in time, or a connection that keeps closing.
+  The `trayzero` command (ADR 0028) shows the same text.
 - **A connection taken by an app that is quitting.** If the app closes a
   connection before it has sent anything, the helper connects again, starting
   a new copy if needed, and repeats what the client sent. The app also stops

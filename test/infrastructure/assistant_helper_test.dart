@@ -223,7 +223,7 @@ void main() {
       {'exit': 1},
     ]);
     final error = await failure(await start());
-    expect(error['message'], "Trayzero couldn't start.");
+    expect(error['message'], "Trayzero couldn't start: it ended with code 1.");
     expect(starts(), hasLength(3));
   });
 
@@ -255,7 +255,10 @@ void main() {
       ]);
       final watch = Stopwatch()..start();
       final error = await failure(await start());
-      expect(error['message'], "Trayzero couldn't start.");
+      expect(
+        error['message'],
+        "Trayzero couldn't start: it didn't answer in time.",
+      );
       expect(watch.elapsed.inSeconds, inInclusiveRange(29, 33));
       expect(starts(), hasLength(1));
     },

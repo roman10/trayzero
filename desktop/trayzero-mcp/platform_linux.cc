@@ -179,7 +179,13 @@ bool StartedAppEnded(int* exit_code) {
   int status = 0;
   const pid_t ended = waitpid(g_app, &status, WNOHANG);
   if (ended == 0 || (ended < 0 && errno == EINTR)) return false;
-  *exit_code = ended == g_app && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+  if (ended != g_app) {
+    *exit_code = -1;
+  } else if (WIFSIGNALED(status)) {
+    *exit_code = 128 + WTERMSIG(status);  // As a shell reports a crash.
+  } else {
+    *exit_code = WEXITSTATUS(status);
+  }
   return true;
 }
 

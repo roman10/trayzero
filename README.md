@@ -55,6 +55,25 @@ Trayzero has no ads and requires no Trayzero account.
   can replicate the files; importing on another device remains manual. Mobile
   termination can interrupt a save, so startup/resume retries missed changes.
 
+## Use Trayzero from a terminal (Linux)
+
+The [Linux desktop preview](https://github.com/roman10/trayzero/releases)
+includes a `trayzero` command from version 1.0.13:
+
+```sh
+trayzero add "Renew passport"   # add to the Inbox
+trayzero next                   # list available next actions
+trayzero next @work             # only those in one context
+```
+
+First, turn on **Use AI assistants** in Settings → Data → AI assistants. The
+command uses the same private local connection. The first time you run it,
+choose **Allow** when Trayzero asks about Trayzero CLI.
+
+If Trayzero is closed, the command starts it in the background, so it needs a
+signed-in desktop session. Add `--json` for scripts, or run `trayzero --help`
+for all options. Mac support is planned.
+
 ## Import from Microsoft To Do
 
 Settings → Data → Import from another app → Microsoft To Do offers a one-time,

@@ -35,7 +35,12 @@ constexpr int kMaxFailures = 3;
 constexpr int kMaxConnections = 3;
 constexpr size_t kBufferSize = 64 * 1024;
 
-constexpr char kCouldNotStart[] = "Trayzero couldn't start.";
+constexpr char kCouldNotRun[] =
+    "Trayzero couldn't start: its program couldn't be run.";
+constexpr char kTooSlow[] =
+    "Trayzero couldn't start: it didn't answer in time.";
+constexpr char kKeepsClosing[] =
+    "Trayzero couldn't start: it kept closing the connection.";
 constexpr char kTurnedOff[] =
     "AI assistants are turned off in Trayzero. Turn them on in "
     "Settings \xE2\x80\xBA Data \xE2\x80\xBA AI assistants, then try again.";
@@ -76,7 +81,10 @@ std::string ConnectToApp() {
       if (code == kTrayzeroExitUnavailable) return kUnavailable;
       if (!already_running) {
         Log("Trayzero ended with code " + std::to_string(code));
-        if (++failures == kMaxFailures) return kCouldNotStart;
+        if (++failures == kMaxFailures) {
+          return "Trayzero couldn't start: it ended with code " +
+                 std::to_string(code) + ".";
+        }
       }
       // A copy that is running answers soon, or is on its way out and leaves
       // room for a new one. Ask again until one of them happens.
@@ -87,13 +95,13 @@ std::string ConnectToApp() {
       if (!locked_out) {
         // The helper that held the lock may have just finished.
         if (ConnectToSocket()) return "";
-        if (!StartApp()) return kCouldNotStart;
+        if (!StartApp()) return kCouldNotRun;
         starting = true;
       }
     }
     std::this_thread::sleep_for(milliseconds(100));
   }
-  return already_running ? kNotAnswering : kCouldNotStart;
+  return already_running ? kNotAnswering : kTooSlow;
 }
 
 // Writes the error [message] for the first request among the complete lines
@@ -202,7 +210,7 @@ void RunHelper() {
   for (int connections = 1; !CopyAppToClient(); connections++) {
     if (connections == kMaxConnections) {
       std::lock_guard<std::mutex> lock(g_mutex);
-      FailRequestIn(&g_unanswered, kCouldNotStart);
+      FailRequestIn(&g_unanswered, kKeepsClosing);
       ExitNow(1);
     }
     ConnectAgain();
