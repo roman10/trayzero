@@ -279,7 +279,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count wpisu do doprecyzowania',
       many: '$count wpisów do doprecyzowania',
       few: '$count wpisy do doprecyzowania',
-      one: '1 wpis do doprecyzowania',
+      one: '$count wpis do doprecyzowania',
       zero: 'Brak wpisów do doprecyzowania',
     );
     return '$_temp0';
@@ -297,7 +297,7 @@ class AppLocalizationsPl extends AppLocalizations {
       count,
       locale: localeName,
       other: 'Usunąć wpisy ($count)?',
-      one: 'Usunąć 1 wpis?',
+      one: 'Usunąć $count wpis?',
     );
     return '$_temp0';
   }
@@ -314,7 +314,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Usunięto wpisy ($count).',
       many: 'Usunięto $count wpisów.',
       few: 'Usunięto $count wpisy.',
-      one: 'Usunięto 1 wpis.',
+      one: 'Usunięto $count wpis.',
     );
     return '$_temp0';
   }
@@ -327,7 +327,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Ukończono wpisy ($count).',
       many: 'Ukończono $count wpisów.',
       few: 'Ukończono $count wpisy.',
-      one: 'Ukończono 1 wpis.',
+      one: 'Ukończono $count wpis.',
     );
     return '$_temp0';
   }
@@ -345,7 +345,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other:
           'Powiązano wpisy z projektem ($count). Wpisy pozostają w Skrzynce do doprecyzowania.',
       one:
-          'Powiązano 1 wpis z projektem. Wpis pozostaje w Skrzynce do doprecyzowania.',
+          'Powiązano $count wpis z projektem. Wpis pozostaje w Skrzynce do doprecyzowania.',
     );
     return '$_temp0';
   }
@@ -608,7 +608,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count nadchodzącego działania',
       many: '$count nadchodzących działań',
       few: '$count nadchodzące działania',
-      one: '1 nadchodzące działanie',
+      one: '$count nadchodzące działanie',
     );
     return '$_temp0';
   }
@@ -860,7 +860,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count wpisu',
       many: '$count wpisów',
       few: '$count wpisy',
-      one: '1 wpis',
+      one: '$count wpis',
     );
     return '$_temp0';
   }
@@ -879,7 +879,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count wpisu po terminie',
       many: '$count wpisów po terminie',
       few: '$count wpisy po terminie',
-      one: '1 wpis po terminie',
+      one: '$count wpis po terminie',
     );
     return '$_temp0';
   }
@@ -1429,7 +1429,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count zdjęcia',
       many: '$count zdjęć',
       few: '$count zdjęcia',
-      one: '1 zdjęcie',
+      one: '$count zdjęcie',
     );
     return '$_temp0';
   }
@@ -1442,7 +1442,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count notatki głosowej',
       many: '$count notatek głosowych',
       few: '$count notatki głosowe',
-      one: '1 notatka głosowa',
+      one: '$count notatka głosowa',
     );
     return '$_temp0';
   }
@@ -1455,7 +1455,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count pliku',
       many: '$count plików',
       few: '$count pliki',
-      one: '1 plik',
+      one: '$count plik',
     );
     return '$_temp0';
   }
@@ -2113,7 +2113,7 @@ class AppLocalizationsPl extends AppLocalizations {
       days,
       locale: localeName,
       other: 'Po terminie · $days dni',
-      one: 'Po terminie · 1 dzień',
+      one: 'Po terminie · $days dzień',
     );
     return '$_temp0';
   }
@@ -2165,7 +2165,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Po $count wystąpienia',
       many: 'Po $count wystąpieniach',
       few: 'Po $count wystąpieniach',
-      one: 'Po 1 wystąpieniu',
+      one: 'Po $count wystąpieniu',
     );
     return '$_temp0';
   }
@@ -2183,7 +2183,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$pattern · $count wystąpienia',
       many: '$pattern · $count wystąpień',
       few: '$pattern · $count wystąpienia',
-      one: '$pattern · 1 wystąpienie',
+      one: '$pattern · $count wystąpienie',
     );
     return '$_temp0';
   }
@@ -2273,7 +2273,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Dodano wpisy do Skrzynki ($count)',
       many: 'Dodano $count wpisów do Skrzynki',
       few: 'Dodano $count wpisy do Skrzynki',
-      one: 'Dodano 1 wpis do Skrzynki',
+      one: 'Dodano $count wpis do Skrzynki',
     );
     return '$_temp0';
   }
@@ -2513,7 +2513,7 @@ class AppLocalizationsPl extends AppLocalizations {
       days,
       locale: localeName,
       other: 'Brak aktywności przez co najmniej $days dni',
-      one: 'Brak aktywności przez co najmniej 1 dzień',
+      one: 'Brak aktywności przez co najmniej $days dzień',
     );
     return '$_temp0';
   }
@@ -2616,7 +2616,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count działania',
       many: '$count działań',
       few: '$count działania',
-      one: '1 działanie',
+      one: '$count działanie',
     );
     return '$_temp0';
   }
@@ -2687,7 +2687,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Dodano zadania ($count)',
       many: 'Dodano $count zadań',
       few: 'Dodano $count zadania',
-      one: 'Dodano 1 zadanie',
+      one: 'Dodano $count zadanie',
     );
     return '$_temp0';
   }
@@ -2790,7 +2790,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count otwartego wpisu',
       many: '$count otwartych wpisów',
       few: '$count otwarte wpisy',
-      one: '1 otwarty wpis',
+      one: '$count otwarty wpis',
       zero: 'Brak otwartych wpisów',
     );
     return '$_temp0';
@@ -2809,7 +2809,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other:
           'Tag jest przypisany do otwartych wpisów ($count). Usunięty zostanie tylko tag.',
       one:
-          'Tag jest przypisany do 1 otwartego wpisu. Usunięty zostanie tylko tag.',
+          'Tag jest przypisany do $count otwartego wpisu. Usunięty zostanie tylko tag.',
       zero: 'Żaden otwarty wpis nie ma tego tagu.',
     );
     return '$_temp0';
@@ -2868,7 +2868,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Pozostałe tagi ($count)',
       many: 'Jeszcze $count tagów',
       few: 'Jeszcze $count tagi',
-      one: 'Jeszcze 1 tag',
+      one: 'Jeszcze $count tag',
     );
     return '$_temp0';
   }
@@ -2890,7 +2890,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count osoby',
       many: '$count osób',
       few: '$count osoby',
-      one: '1 osoba',
+      one: '$count osoba',
     );
     return '$_temp0';
   }
@@ -3031,7 +3031,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Włączone przypomnienia: $count',
       many: '$count włączonych przypomnień',
       few: '$count włączone przypomnienia',
-      one: '1 włączone przypomnienie',
+      one: '$count włączone przypomnienie',
       zero: 'Wszystkie wyłączone',
     );
     return '$_temp0';
@@ -3118,7 +3118,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$minutes minuty wcześniej',
       many: '$minutes minut wcześniej',
       few: '$minutes minuty wcześniej',
-      one: '1 minutę wcześniej',
+      one: '$minutes minutę wcześniej',
     );
     return '$_temp0';
   }
@@ -3131,7 +3131,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Przywrócono wpisy ($count).',
       many: 'Przywrócono $count wpisów.',
       few: 'Przywrócono $count wpisy.',
-      one: 'Przywrócono 1 wpis.',
+      one: 'Przywrócono $count wpis.',
     );
     return '$_temp0';
   }
@@ -3415,7 +3415,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count zadania',
       many: '$count zadań',
       few: '$count zadania',
-      one: '1 zadanie',
+      one: '$count zadanie',
     );
     return '$_temp0';
   }
@@ -3428,7 +3428,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Importuj zadania ($count)',
       many: 'Importuj $count zadań',
       few: 'Importuj $count zadania',
-      one: 'Importuj 1 zadanie',
+      one: 'Importuj $count zadanie',
     );
     return '$_temp0';
   }
@@ -3504,7 +3504,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count notatki',
       many: '$count notatek',
       few: '$count notatki',
-      one: '1 notatka',
+      one: '$count notatka',
     );
     return '$_temp0';
   }
@@ -3619,7 +3619,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Dodano wpisy do Skrzynki ($count)',
       many: 'Dodano $count wpisów do Skrzynki',
       few: 'Dodano $count wpisy do Skrzynki',
-      one: 'Dodano 1 wpis do Skrzynki',
+      one: 'Dodano $count wpis do Skrzynki',
     );
     return '$_temp0';
   }
@@ -3659,7 +3659,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count otwartego działania',
       many: '$count otwartych działań',
       few: '$count otwarte działania',
-      one: '1 otwarte działanie',
+      one: '$count otwarte działanie',
     );
     return '$_temp0';
   }
@@ -3672,7 +3672,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count sekcji',
       many: '$count sekcji',
       few: '$count sekcje',
-      one: '1 sekcja',
+      one: '$count sekcja',
     );
     return '$_temp0';
   }
@@ -3859,7 +3859,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count następnego działania',
       many: '$count następnych działań',
       few: '$count następne działania',
-      one: '1 następne działanie',
+      one: '$count następne działanie',
     );
     return '$_temp0';
   }
@@ -3967,7 +3967,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Masz już projekty ($count).',
       many: 'Masz już $count projektów.',
       few: 'Masz już $count projekty.',
-      one: 'Masz już 1 projekt.',
+      one: 'Masz już $count projekt.',
     );
     return '$_temp0';
   }
@@ -4044,7 +4044,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count wpisu',
       many: '$count wpisów',
       few: '$count wpisy',
-      one: '1 wpis',
+      one: '$count wpis',
     );
     return '$_temp0';
   }
@@ -4057,7 +4057,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count projektu',
       many: '$count projektów',
       few: '$count projekty',
-      one: '1 projekt',
+      one: '$count projekt',
     );
     return '$_temp0';
   }
@@ -4070,7 +4070,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count kontekstu',
       many: '$count kontekstów',
       few: '$count konteksty',
-      one: '1 kontekst',
+      one: '$count kontekst',
     );
     return '$_temp0';
   }
@@ -4083,7 +4083,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count obszaru',
       many: '$count obszarów',
       few: '$count obszary',
-      one: '1 obszar',
+      one: '$count obszar',
     );
     return '$_temp0';
   }
@@ -4096,7 +4096,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count załącznika',
       many: '$count załączników',
       few: '$count załączniki',
-      one: '1 załącznik',
+      one: '$count załącznik',
     );
     return '$_temp0';
   }
@@ -4109,7 +4109,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count przeglądu',
       many: '$count przeglądów',
       few: '$count przeglądy',
-      one: '1 przegląd',
+      one: '$count przegląd',
     );
     return '$_temp0';
   }
@@ -4148,7 +4148,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: '$count wpisu',
       many: '$count wpisów',
       few: '$count wpisy',
-      one: '1 wpis',
+      one: '$count wpis',
     );
     return '$_temp0';
   }
@@ -4168,7 +4168,7 @@ class AppLocalizationsPl extends AppLocalizations {
       days,
       locale: localeName,
       other: 'Od $days dni nie utworzono kopii zapasowej.',
-      one: 'Od 1 dnia nie utworzono kopii zapasowej.',
+      one: 'Od $days dnia nie utworzono kopii zapasowej.',
     );
     return '$_temp0';
   }
@@ -4183,7 +4183,7 @@ class AppLocalizationsPl extends AppLocalizations {
       days,
       locale: localeName,
       other: 'Brak nowej kopii od $days dni',
-      one: 'Brak nowej kopii od 1 dnia',
+      one: 'Brak nowej kopii od $days dnia',
     );
     return '$_temp0 · stuknij, aby naprawić';
   }
@@ -4282,7 +4282,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Ostatnio zapisano $days dnia temu',
       many: 'Ostatnio zapisano $days dni temu',
       few: 'Ostatnio zapisano $days dni temu',
-      one: 'Ostatnio zapisano 1 dzień temu',
+      one: 'Ostatnio zapisano $days dzień temu',
     );
     return '$_temp0';
   }
@@ -4344,7 +4344,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Kopię zapisano $minutes minuty temu',
       many: 'Kopię zapisano $minutes minut temu',
       few: 'Kopię zapisano $minutes minuty temu',
-      one: 'Kopię zapisano 1 minutę temu',
+      one: 'Kopię zapisano $minutes minutę temu',
     );
     return '$_temp0';
   }
@@ -4357,7 +4357,7 @@ class AppLocalizationsPl extends AppLocalizations {
       other: 'Kopię zapisano $hours godziny temu',
       many: 'Kopię zapisano $hours godzin temu',
       few: 'Kopię zapisano $hours godziny temu',
-      one: 'Kopię zapisano 1 godzinę temu',
+      one: 'Kopię zapisano $hours godzinę temu',
     );
     return '$_temp0';
   }
