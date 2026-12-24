@@ -78,10 +78,10 @@ class AppLocalizationsPl extends AppLocalizations {
   String get selectAll => 'Zaznacz wszystko';
 
   @override
-  String get selectNone => 'Nic';
+  String get selectNone => 'Odznacz wszystko';
 
   @override
-  String get inbox => 'Skrzynka odbiorcza';
+  String get inbox => 'Skrzynka';
 
   @override
   String get projects => 'Projekty';
@@ -120,7 +120,7 @@ class AppLocalizationsPl extends AppLocalizations {
   String get reflect => 'Przeglądaj';
 
   @override
-  String get engage => 'Rób';
+  String get engage => 'Działaj';
 
   @override
   String get nextAction => 'Do zrobienia';
@@ -156,82 +156,81 @@ class AppLocalizationsPl extends AppLocalizations {
   String get howGtdWorks => 'Jak działa GTD';
 
   @override
-  String get whatIsGtd => 'Co to jest GTD?';
+  String get whatIsGtd => 'Czym jest GTD?';
 
   @override
   String get onboardingPage1Title => 'Wyrzuć to z głowy';
 
   @override
   String get onboardingPage1Body =>
-      'Zapisz w Skrzynce wszystko, co zaprząta Ci głowę: zadania, pomysły i zmartwienia. Na porządkowanie przyjdzie czas.';
+      'Wszystko, co zaprząta ci głowę - zadania, pomysły, zmartwienia - trafiają do Skrzynki. Celem jest oczyścić umysł, na planowanie przyjdzie czas.';
 
   @override
-  String get onboardingPage2Title => 'Doprecyzuj po kolei';
+  String get onboardingPage2Title => 'Porządkuj, jedna rzecz na raz';
 
   @override
   String get onboardingPage2Body =>
-      'Podczas przetwarzania Skrzynki drzewo decyzji GTD prowadzi Cię przez każdy wpis. Czy wymaga działania? Zajmie mniej niż dwie minuty? Zlecisz je komuś, utworzysz projekt czy wybierzesz następne działanie?';
+      'Proces przetwarzania przeprowadza każdy wpis przez drzewo decyzyjne GTD: czy jest tu coś do zrobienia? Czy zajmuje mniej niż 2 minuty? Oddelegować? Projekt? Pojedyńcze zadanie?';
 
   @override
-  String get onboardingPage3Title => 'Działaj, gdy masz czas';
+  String get onboardingPage3Title => 'Zrób, kiedy masz czas';
 
   @override
   String get onboardingPage3Body =>
-      'Na karcie Działaj możesz filtrować następne działania według kontekstu, energii i dostępnego czasu, aby wybrać to, co możesz zrobić teraz.';
+      'Na karcie Działaj możesz filtrować zadania według kontekstu, energii i dostępnego czasu, żeby zawsze wiedzieć, co możesz teraz zrobić.';
 
   @override
-  String get onboardingPage4Title => 'Przeglądaj, by ufać systemowi';
+  String get onboardingPage4Title => 'Przeglądaj żeby ufać systemowi';
 
   @override
   String get onboardingPage4Body =>
-      'Raz w tygodniu przejrzyj wszystkie listy, opróżnij Skrzynkę i spójrz na nadchodzące sprawy. Dzięki temu system pozostaje aktualny.';
+      'Tygodniowe Przeglądy utrzymują system aktualnym. Raz w tygodniu, przejdź przez wszystkie listy, opróżnij skrzynkę i sprawdź nadchodzące zadania.';
 
   @override
   String get onboardingSeedTitle => 'Wszystko gotowe';
 
   @override
   String onboardingSeedBody(String more, String contexts) {
-    return 'Dodaliśmy domyślne konteksty (@telefon, @komputer, @sprawunki, @dom, @biuro, @wszędzie, @oczekiwanie). Możesz dodawać i edytować konteksty w $more → $contexts.';
+    return 'Dodaliśmy domyślne konteksty (@telefon, @komputer, @sprawunki, @dom, @biuro, @wszędzie, @oczekiwanie). Możesz je dodawać i edytować w $more → $contexts.';
   }
 
   @override
-  String get onboardingSeedSampleLabel => 'Dodaj przykładowy projekt';
+  String get onboardingSeedSampleLabel => 'Stwórz przykładowy projekt';
 
   @override
   String get onboardingSeedSampleSubtitle =>
-      'Na początek otrzymasz projekt i kilka przykładowych wpisów.';
+      'Dodaje projekt oraz parę rzeczy na start , żeby aplikacja nie była pusta.';
 
   @override
-  String get projectSectionActive => 'Aktywne';
+  String get projectSectionActive => 'Aktywny';
 
   @override
-  String get projectSectionUnfiled => 'Bez przypisania';
+  String get projectSectionUnfiled => 'Nie przypisano';
 
   @override
-  String get projectSectionOnHold => 'Wstrzymane';
+  String get projectSectionOnHold => 'Wstrzymany';
 
   @override
-  String get projectSectionDropped => 'Porzucone';
+  String get projectSectionDropped => 'Porzucony';
 
   @override
-  String get sampleProjectTitle => 'Wykorzystać możliwości GTD';
+  String get sampleProjectTitle => 'Wyciągnij jak najwięcej z GTD';
 
   @override
   String get sampleProjectOutcome =>
-      'Codziennie opróżniać Skrzynkę i robić cotygodniowy przegląd w piątek.';
+      'Codziennie opróżniaj skrzynkę i rób Tygodniowy Przegląd co Piątek.';
 
   @override
   String sampleItemReadPrimer(String guide, String more) {
-    return 'Przeczytać „$guide” w zakładce $more';
+    return 'Przeczytaj “$guide” w $more';
   }
 
   @override
-  String get sampleItemEmptyEmail =>
-      'Przenieść tu sprawy ze skrzynki pocztowej';
+  String get sampleItemEmptyEmail => 'Przenieś swoją skrzynkę mailową tutaj';
 
   @override
   String get sampleItemScheduleReview =>
-      'Zaplanować cotygodniowy przegląd w piątek';
+      'Zaplanuj cotygodniowy Przegląd w Piątki';
 
   @override
   String get seedContextPhone => '@telefon';
@@ -249,54 +248,56 @@ class AppLocalizationsPl extends AppLocalizations {
   String get seedContextOffice => '@biuro';
 
   @override
-  String get seedContextAnywhere => '@wszędzie';
+  String get seedContextAnywhere => '@gdziekolwiek';
 
   @override
-  String get seedContextWaiting => '@oczekiwanie';
+  String get seedContextWaiting => '@oczekujący';
 
   @override
   String get onboardingFinish => 'Zaczynamy';
 
   @override
-  String get inboxEmptyTitle => 'Pusta Skrzynka';
+  String get inboxEmptyTitle => 'Skrzynka jest pusta';
 
   @override
   String get inboxEmptyMessage =>
-      'Brak wpisów do doprecyzowania. Użyj przycisku „Zapisz myśl”, aby zanotować to, co masz w głowie. Zajmiesz się tym później.';
+      'Nie ma nic do porządkowania. Użyj przycisku \"Przechwyć\" żeby zanotować cokolwiek, co zajmuje twoją uwagę - doprecyzujesz to później.';
 
   @override
   String get inboxEmptyMessageDesktop =>
-      'Brak wpisów do doprecyzowania. Kliknij przycisk „Zapisz myśl”, aby zanotować to, co masz w głowie. Zajmiesz się tym później.';
+      'Nie ma nic do precyzowania. Użyj przycisku \"Przechwyć\" żeby zanotować cokolwiek, co zajmuje twoją uwagę - ustawisz to później.';
 
   @override
-  String get inboxEmptyAction => 'Zapisz coś';
+  String get inboxEmptyAction => 'Przechwyć cokolwiek';
 
   @override
   String inboxItemsToClarify(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count wpisu do doprecyzowania',
+      other: '$count wpisów do doprecyzowania',
       many: '$count wpisów do doprecyzowania',
       few: '$count wpisy do doprecyzowania',
       one: '$count wpis do doprecyzowania',
-      zero: 'Brak wpisów do doprecyzowania',
+      zero: 'Brak wpisów do precyzowania',
     );
     return '$_temp0';
   }
 
   @override
-  String get inboxEditAllDetails => 'Edit all details';
+  String get inboxEditAllDetails => 'Edytuj szczegóły';
 
   @override
-  String get processInbox => 'Przetwórz Skrzynkę';
+  String get processInbox => 'Przejdź przez skrzynkę';
 
   @override
   String deleteItemsConfirmTitle(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Usunąć wpisy ($count)?',
+      other: 'Usunąć $count wpisów?',
+      many: 'Usunąć $count wpisów?',
+      few: 'Usunąć $count wpisy?',
       one: 'Usunąć $count wpis?',
     );
     return '$_temp0';
@@ -304,14 +305,14 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get deleteItemsConfirmBody =>
-      'Wpisy i ich załączniki zostaną trwale usunięte. Tej czynności nie można cofnąć.';
+      'Ta akcja nieodwracalnie usunie wpisy oraz ich załączniki. Nie można tego cofnąć.';
 
   @override
   String deletedItemsSnackbar(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Usunięto wpisy ($count).',
+      other: 'Usunięto $count wpisów.',
       many: 'Usunięto $count wpisów.',
       few: 'Usunięto $count wpisy.',
       one: 'Usunięto $count wpis.',
@@ -324,17 +325,24 @@ class AppLocalizationsPl extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Ukończono wpisy ($count).',
-      many: 'Ukończono $count wpisów.',
-      few: 'Ukończono $count wpisy.',
-      one: 'Ukończono $count wpis.',
+      other: 'Ukończono $count zadań.',
+      many: 'Ukończono $count zadań.',
+      few: 'Ukończono $count zadania.',
+      one: 'Ukończono $count zadanie.',
     );
     return '$_temp0';
   }
 
   @override
   String filedItemsSnackbar(int count) {
-    return 'Przypisano do projektu: $count.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Przypisano $count wpisów do projektu.',
+      few: 'Przypisano $count wpisy do projektu.',
+      one: 'Przypisano $count wpis do projektu.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -343,55 +351,70 @@ class AppLocalizationsPl extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'Powiązano wpisy z projektem ($count). Wpisy pozostają w Skrzynce do doprecyzowania.',
+          'Przyporządkowano do projektu $count wpisów. Zostaną w skrzynce do doprecyzowania.',
+      few:
+          'Przyporządkowano do projektu $count wpisy. Zostaną w skrzynce do doprecyzowania.',
       one:
-          'Powiązano $count wpis z projektem. Wpis pozostaje w Skrzynce do doprecyzowania.',
+          'Przyporządkowano do projektu $count wpis. Zostaje w skrzynce do doprecyzowania.',
     );
     return '$_temp0';
   }
 
   @override
   String movedItemsSnackbar(int count, String destination) {
-    return 'Przeniesiono wpisy ($count) do „$destination”.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Przeniesiono $count do $destination.',
+    );
+    return '$_temp0';
   }
 
   @override
   String selectionCountTitle(int count) {
-    return 'Zaznaczono: $count';
+    return 'Wybrano $count';
   }
 
   @override
   String captureShowProjects(int count) {
-    return 'Pokaż wszystkie projekty ($count)';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Pokaż wszystkie $count projektów',
+      many: 'Pokaż wszystkie $count projektów',
+      few: 'Pokaż wszystkie $count projekty',
+      one: 'Pokaż projekt',
+    );
+    return '$_temp0';
   }
 
   @override
-  String get captureTitle => 'Zapisz myśl';
+  String get captureTitle => 'Wyrzuć z głowy';
 
   @override
-  String get captureHint => 'Co masz na myśli?';
+  String get captureHint => 'Co zajmuje twoją uwagę?';
 
   @override
-  String get captureToInbox => 'Capture to Inbox';
+  String get captureToInbox => 'Złap myśl';
 
   @override
-  String get captureNotesHint => 'Notatki (opcjonalnie)';
+  String get captureNotesHint => 'Notatki (opcjonalne)';
 
   @override
-  String get captureEmptyError => 'Wpisz treść';
+  String get captureEmptyError => 'Napisz coś do przechwycenia';
 
   @override
-  String get captureSubmit => 'Dodaj do Skrzynki';
+  String get captureSubmit => 'Dodaj do skrzynki';
 
   @override
   String captureSubmitCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Dodaj $count wpisu do Skrzynki',
-      many: 'Dodaj $count wpisów do Skrzynki',
-      few: 'Dodaj $count wpisy do Skrzynki',
-      one: 'Dodaj $count wpis do Skrzynki',
+      other: 'Dodaj $count wpisów do skrzynki',
+      many: 'Dodaj $count wpisów do skrzynki',
+      few: 'Dodaj $count wpisy do skrzynki',
+      one: 'Dodaj wpis do skrzynki',
     );
     return '$_temp0';
   }
@@ -401,26 +424,23 @@ class AppLocalizationsPl extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count wpisu, jeden na wiersz',
-      many: '$count wpisów, jeden na wiersz',
-      few: '$count wpisy, jeden na wiersz',
-      one: '$count wpis, jeden na wiersz',
+      other: '$count wpisów, jeden na każdą linijkę',
+      many: '$count wpisów, jeden na każdą linijkę',
+      few: '$count wpisy, jeden na każdą linijkę',
+      one: '$count wpis',
     );
     return '$_temp0';
   }
 
   @override
-  String get captureKeepAsOne => 'Zachowaj jako jeden';
+  String get captureKeepAsOne => 'Połącz w jedno';
 
   @override
   String captureCommaSuggestion(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Podzielić po przecinkach na $count wpisu?',
-      many: 'Podzielić po przecinkach na $count wpisów?',
-      few: 'Podzielić po przecinkach na $count wpisy?',
-      one: 'Podzielić po przecinkach na $count wpis?',
+      other: 'Podzielić według przecinków na $count części?',
     );
     return '$_temp0';
   }
@@ -429,35 +449,35 @@ class AppLocalizationsPl extends AppLocalizations {
   String get captureSplitAtCommas => 'Podziel';
 
   @override
-  String get captureNotesEachItem => 'Notatki zostaną dodane do każdego wpisu';
+  String get captureNotesEachItem => 'Notatka zostanie dodana do każdego wpisu';
 
   @override
   String get dictate => 'Dyktuj';
 
   @override
-  String get stopDictation => 'Zakończ dyktowanie';
+  String get stopDictation => 'Przestań dyktować';
 
   @override
   String get dictationUnavailable =>
-      'Dyktowanie jest niedostępne. Możesz wpisać treść ręcznie.';
+      'Dyktowanie jest niedostępne. Wciąż możesz napisać swój wpis';
 
   @override
-  String get processTitle => 'Przetwórz Skrzynkę';
+  String get processTitle => 'Przejdź przez skrzynkę';
 
   @override
-  String get processCompleteTitle => 'Skrzynka opróżniona!';
+  String get processCompleteTitle => 'Skrzynka pusta!';
 
   @override
-  String get processCompleteNoItems => 'Nie ma wpisów do doprecyzowania.';
+  String get processCompleteNoItems => 'Nie ma nic do precyzowania.';
 
   @override
   String processCompleteStats(int filed, int doneNow, int trashed) {
-    return 'Przypisano: $filed. Zrobiono w mniej niż 2 minuty: $doneNow. Wyrzucono: $trashed. Dobra robota!';
+    return 'Zapisano $filed, wykonano $doneNow w mniej niż 2 minuty, i usunięto $trashed. Dobra robota.';
   }
 
   @override
   String processStepCounter(int step, int total) {
-    return 'Krok $step z $total';
+    return 'Krok $step. z $total';
   }
 
   @override
@@ -472,19 +492,19 @@ class AppLocalizationsPl extends AppLocalizations {
   String get skipItemTooltip => 'Pomiń';
 
   @override
-  String get actionableQuestion => 'Czy to wymaga działania?';
+  String get actionableQuestion => 'Czy to jest wykonalne?';
 
   @override
-  String get actionableYes => 'Tak, jest coś do zrobienia';
+  String get actionableYes => 'Tak - jest coś do zrobienia';
 
   @override
-  String get thirdTab => 'Trzecia karta';
+  String get thirdTab => 'Trzecia zakładka';
 
   @override
-  String get referenceInReview => 'Materiały znajdziesz w zakładce Przegląd.';
+  String get referenceInReview => 'Materiały są dostępne w zakładce Przegląd.';
 
   @override
-  String get projectsInMore => 'Projekty znajdziesz w zakładce Więcej.';
+  String get projectsInMore => 'Projekty są dostępne w zakładce Więcej.';
 
   @override
   String get referenceRename => 'Zmień nazwę sekcji';
@@ -494,96 +514,97 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String referenceRemoveTitle(String name) {
-    return 'Usunąć „$name”?';
+    return 'Usunąć \"$name\"?';
   }
 
   @override
   String referenceRemoveBody(int count) {
-    return 'Liczba materiałów, które wrócą do sekcji „Bez przypisania”: $count.';
+    return 'Odnośniki, które wrócą do Nieprzypisanych: $count.';
   }
 
   @override
-  String get referenceNameTaken => 'Istnieje już sekcja o tej nazwie.';
+  String get referenceNameTaken => 'Sekcja o tej nazwie już istnieje.';
 
   @override
   String get referenceFindSection => 'Znajdź sekcję';
 
   @override
-  String get referenceSearchHint => 'Szukaj w sekcjach, wpisach i notatkach';
+  String get referenceSearchHint => 'Przeszukaj sekcje, wpisy, notatki';
 
   @override
   String referenceCreateNamed(String name) {
-    return 'Utwórz „$name”';
+    return 'Utwórz \"$name\"';
   }
 
   @override
   String get referenceNewSectionAction => 'Nowa sekcja…';
 
   @override
-  String get actionableReference => 'Nie, zachowaj jako materiał';
+  String get actionableReference => 'Nie - zapisz jako odnośnik';
 
   @override
-  String get actionableSomeday => 'Nie, odłóż do „Kiedyś / Może”';
+  String get actionableSomeday => 'Nie - kiedyś / może';
 
   @override
-  String get actionableTrash => 'Do kosza';
+  String get actionableTrash => 'Usuń';
 
   @override
-  String get twoMinQuestion => 'Czy zajmie to mniej niż 2 minuty?';
+  String get twoMinQuestion => 'Czy to zajmie mniej niż 2 minuty?';
 
   @override
-  String get twoMinYes => 'Tak, zrobię to teraz';
+  String get twoMinYes => 'Tak - zrobię to teraz';
 
   @override
   String get delegateQuestion => 'Czy ktoś inny może to zrobić?';
 
   @override
-  String get waitingOnPromptTitle => 'Na kogo lub na co czekasz?';
+  String get waitingOnPromptTitle => 'Na kogo czekasz?';
 
   @override
-  String get waitingOnPromptHint => 'Osoba lub system';
+  String get waitingOnPromptHint => 'Imię lub nazwa';
 
   @override
-  String get recurrencePrompt => 'Powtarzać?';
+  String get recurrencePrompt => 'Powtarza się?';
 
   @override
-  String get recurrenceOff => 'Bez powtarzania';
+  String get recurrenceOff => 'Nie powtarza się';
 
   @override
   String get capturedLabel => 'ZE SKRZYNKI';
 
   @override
-  String get processEditCaptured => 'Edytuj tytuł i notatki';
+  String get processEditCaptured => 'Edytuj tytuł oraz notatki';
 
   @override
-  String get clarifyNotActionable => 'Not actionable';
+  String get clarifyNotActionable => 'Niewykonalne';
 
   @override
   String get clarifyActionableLadder =>
-      'Actionable: the first question you answer yes to';
+      'Wykonalne: pierwsze pytanie, na które odpowiadasz: tak';
 
   @override
-  String get clarifyMultiStepQuestion => 'Does it need more than one step?';
+  String get clarifyMultiStepQuestion =>
+      'Czy to wymaga więcej niż jednego kroku?';
 
   @override
-  String get clarifyDayQuestion => 'Does it belong to a specific day?';
+  String get clarifyDayQuestion => 'Czy to jest związane z konkretnym dniem?';
 
   @override
-  String get clarifyDoItNow => 'Do it now';
+  String get clarifyDoItNow => 'Zrób to teraz';
 
   @override
-  String get clarifyKeepAsReference => 'Keep as reference';
+  String get clarifyKeepAsReference => 'Zapisz jako odnośnik';
 
   @override
-  String get clarifyFileWaiting => 'Move to Waiting for';
+  String get clarifyFileWaiting => 'Przenieś do sekcji: Oczekujące';
 
   @override
   String clarifyCapturedOn(String date) {
-    return 'Captured $date';
+    return 'Przechwycono $date';
   }
 
   @override
-  String get clarifyMoveHint => 'Skip to another item';
+  String get clarifyMoveHint => 'Pomiń do następnego wpisu';
 
   @override
   String get listKeysMoveHint => 'Move';
@@ -783,7 +804,7 @@ class AppLocalizationsPl extends AppLocalizations {
   String get projectNameRequired => 'Wpisz nazwę projektu';
 
   @override
-  String get areaOfFocusOptional => 'Obszar odpowiedzialności (opcjonalnie)';
+  String get areaOfFocusOptional => 'Obszar skupienia (opcjonalne)';
 
   @override
   String get projectDefaultContext => 'Default context for new actions';
