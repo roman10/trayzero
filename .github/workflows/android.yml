@@ -1,0 +1,137 @@
+# Android APKs for the public repository roman10/trayzero.
+#
+# This file lives at mobile/.github/workflows/ in the private monorepo, where
+# GitHub ignores it. docs/release-tools/sync-public-repo.sh exports mobile/ to
+# the root of the public repo, so it runs there, where Actions is free.
+#
+# A vX.Y.Z tag builds the standard and FOSS APKs, signs them and adds them to
+# the GitHub release for that tag, creating a draft if there is none. It never
+# publishes a release. A pull request, or a manual run on a branch, only checks
+# that both APKs build.
+#
+# The signing key is in the android-release environment, which accepts only v*
+# tags and waits for the owner's approval. Nothing is stored as a workflow
+# artifact or cache: both count toward limited storage.
+name: android
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/android.yml'
+      - 'tool/build_github_apks.sh'
+      - 'tool/build_foss_apk.sh'
+      - 'tool/sign_github_apks.sh'
+      - 'tool/foss/**'
+      - 'android/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  # A tag build feeds a release: let it finish.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  FLUTTER_VERSION: '3.44.9'
+  # Leaves room for the Dart compiler on a 16 GB runner.
+  GRADLE_LIMITS: |
+    org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=256m
+    org.gradle.workers.max=2
+    kotlin.compiler.execution.strategy=in-process
+
+jobs:
+  check:
+    name: Build check (debug-signed)
+    if: "!startsWith(github.ref, 'refs/tags/')"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - name: Limit Gradle memory
+        run: mkdir -p ~/.gradle && printf '%s' "$GRADLE_LIMITS" > ~/.gradle/gradle.properties
+      - run: flutter pub get --enforce-lockfile
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - name: Build both APKs
+        run: bash tool/build_github_apks.sh "$RUNNER_TEMP/apks"
+
+  release:
+    name: Signed APKs
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: android-release
+    permissions:
+      contents: write
+    steps:
+      # Actions are pinned to commits because this job can reach the signing
+      # key. The checkout token is not kept: the build must not see it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check the tag matches the app version
+        run: |
+          version=$(awk '/^version:/ { sub(/\+.*/, "", $2); print $2 }' pubspec.yaml)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match pubspec.yaml version $version"
+            exit 1
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - name: Limit Gradle memory
+        run: mkdir -p ~/.gradle && printf '%s' "$GRADLE_LIMITS" > ~/.gradle/gradle.properties
+      - run: flutter pub get --enforce-lockfile
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - name: Build both APKs
+        run: bash tool/build_github_apks.sh "$RUNNER_TEMP/apks"
+      - name: Sign and verify
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # The certificate on every GitHub APK so far. An APK signed with
+          # another key cannot update an installed copy.
+          EXPECTED_CERT_SHA256: 83de149af8d69fb95bcb90d3739572920d0401c319bbe2269fa9eeebad114a4a
+        run: bash tool/sign_github_apks.sh "$RUNNER_TEMP/apks"
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd "$RUNNER_TEMP/apks"
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --verify-tag \
+              --title "Trayzero ${TAG#v}" --notes 'Draft: add release notes before publishing.'
+          fi
+          # Replace files only in a draft. On a published release an existing
+          # APK stays as it is and this step fails.
+          replace=()
+          if [ "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+            replace=(--clobber)
+          fi
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" "${replace[@]}" \
+            "trayzero-$TAG.apk" "trayzero-$TAG-foss.apk" SHA256SUMS-android.txt
