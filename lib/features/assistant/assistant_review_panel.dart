@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/assistant/assistant_changes.dart';
 import '../../application/assistant/assistant_controller.dart';
 import '../../application/assistant/assistant_reviews.dart';
+import '../../application/assistant/project_plan.dart';
 import '../../application/current_time.dart';
 import '../../domain/assistant/assistant_change.dart';
 import '../../domain/calendar_slot.dart';
@@ -17,6 +18,7 @@ import '../common/added_by_label.dart';
 import '../common/localized_dates.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/undo_snack_bar.dart';
+import '../common/window_title_bar.dart';
 import '../common/write_beside_editor.dart';
 import 'press_guard.dart';
 
@@ -396,7 +398,7 @@ class _AssistantReviewPanelState extends ConsumerState<AssistantReviewPanel> {
       child: widget.alone
           ? Scaffold(
               backgroundColor: color,
-              body: SafeArea(child: content),
+              body: TitleBarStrip(child: SafeArea(child: content)),
             )
           : Material(color: color, child: content),
     );
@@ -422,7 +424,11 @@ class _ProposalTile extends ConsumerWidget {
     final (title, details) = switch (proposal) {
       final AssistantItemProposal p => (
         p.before.title,
-        _itemDetails(p, l10n, now),
+        _itemDetails(p, l10n, now, use24HourOf(context)),
+      ),
+      AssistantPlanProposal(:final plan) => (
+        plan.project.title,
+        _planDetails(plan, l10n),
       ),
       final AssistantProjectProposal p => (p.title, _projectDetails(p, l10n)),
     };
@@ -443,12 +449,21 @@ class _ProposalTile extends ConsumerWidget {
     AssistantItemProposal p,
     AppLocalizations l10n,
     DateTime now,
+    bool use24h,
   ) {
     final (before, after) = (p.before, p.after);
-    String date(DateTime? at, {required bool allDay}) {
-      if (at == null) return l10n.notSet;
-      final label = localizedDeferLabel(at, l10n, now: now);
-      return allDay ? l10n.itemRowAllDay(label) : label;
+    String date(DateTime? at, {bool hasTime = false}) => at == null
+        ? l10n.notSet
+        : localizedDeferLabel(
+            at,
+            l10n,
+            now: now,
+            alwaysShowTime: hasTime,
+            use24h: use24h,
+          );
+    String due(Item item) {
+      final label = date(item.dueAt, hasTime: !item.dueIsDate);
+      return isAllDayCalendarItem(item) ? l10n.itemRowAllDay(label) : label;
     }
 
     return switch (p.change.kind) {
@@ -485,14 +500,14 @@ class _ProposalTile extends ConsumerWidget {
               ItemStatus.calendar => l10n.scheduled,
               _ => l10n.dueLabel,
             },
-            date(before.dueAt, allDay: isAllDayCalendarItem(before)),
-            date(after.dueAt, allDay: isAllDayCalendarItem(after)),
+            due(before),
+            due(after),
           ),
         if (p.change.defer != null)
           _FromTo(
             l10n.deferUntilLabel,
-            date(before.deferUntil, allDay: false),
-            date(after.deferUntil, allDay: false),
+            date(before.deferUntil),
+            date(after.deferUntil),
           ),
       ],
       AssistantChangeKind.rename => [
@@ -508,6 +523,83 @@ class _ProposalTile extends ConsumerWidget {
       AssistantChangeKind.addToToday => [Text(l10n.focusAddTooltip)],
       AssistantChangeKind.removeFromToday => [Text(l10n.focusRemoveTooltip)],
     };
+  }
+
+  static List<Widget> _planDetails(ProjectPlan plan, AppLocalizations l10n) {
+    String mode(ProjectMode value) => switch (value) {
+      ProjectMode.parallel => l10n.projectModeParallel,
+      ProjectMode.sequential => l10n.projectModeSequential,
+      ProjectMode.phases => l10n.projectModePhases,
+    };
+    final before = {
+      for (final section in plan.originalSections) section.id: section,
+    };
+    final existing = {for (final item in plan.originalItems) item.id: item};
+    final grouped = <String?, List<Item>>{};
+    for (final action in plan.actions) {
+      (grouped[action.sectionId] ??= []).add(action);
+    }
+    final details = <Widget>[
+      Text(
+        plan.project.mode == plan.mode
+            ? mode(plan.mode)
+            : '${mode(plan.project.mode)} → ${mode(plan.mode)}',
+      ),
+      if (plan.activeBefore != null || plan.activeAfter != null)
+        _FromTo(
+          l10n.assistantsPlanPhase,
+          plan.activeBefore?.title ?? '—',
+          plan.activeAfter?.title ?? '—',
+        ),
+      if (plan.leavingNext.isNotEmpty) ...[
+        _FieldLabel(l10n.assistantsPlanLeaving),
+        for (final item in plan.leavingNext) _LongText('− ${item.title}'),
+      ],
+      if (plan.enteringNext.isNotEmpty) ...[
+        _FieldLabel(l10n.assistantsPlanEntering),
+        for (final item in plan.enteringNext) _LongText('+ ${item.title}'),
+      ],
+    ];
+    void actions(String? sectionId) {
+      for (final item in grouped[sectionId] ?? const <Item>[]) {
+        final old = existing[item.id];
+        if (old == null) {
+          details.add(_LongText('+ ${item.title}'));
+          if (item.notes case final notes?) details.add(_LongText(notes));
+        } else {
+          final from =
+              before[old.sectionId]?.title ?? l10n.itemProjectSectionNone;
+          details.add(
+            _LongText('↳ ${item.title} ($from → ${l10n.assistantsPlanEnd})'),
+          );
+        }
+      }
+    }
+
+    if (grouped.containsKey(null)) {
+      details.add(_FieldLabel(l10n.itemProjectSectionNone));
+      actions(null);
+    }
+    for (final (index, section) in plan.sections.indexed) {
+      if (!plan.structural && !grouped.containsKey(section.id)) continue;
+      final old = before[section.id];
+      final title = old == null
+          ? '+ ${section.title}'
+          : old.title == section.title
+          ? section.title
+          : '${old.title} → ${section.title}';
+      final policy = plan.mode == ProjectMode.phases
+          ? ' · ${section.oneAtATime ? l10n.projectOneAtATime : l10n.projectAllAtOnce}'
+          : '';
+      details.add(
+        _LongText(
+          '${index + 1}. $title$policy',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      );
+      actions(section.id);
+    }
+    return details;
   }
 
   static List<Widget> _projectDetails(

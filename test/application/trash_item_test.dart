@@ -79,6 +79,9 @@ void main() {
     test('moves the row to trashed, hides it everywhere, cancels reminders',
         () async {
       await items.upsert(make('a'));
+      for (final salt in [1, 2, 3]) {
+        scheduler.pending[notificationIdFor('a', salt)] = null;
+      }
 
       final snapshot = await trash('a');
 
@@ -92,6 +95,14 @@ void main() {
         notificationIdFor('a', 2),
         notificationIdFor('a', 3),
       ]);
+    });
+
+    test('asks the plugin for no cancel when nothing is scheduled', () async {
+      await items.upsert(make('a'));
+
+      await trash('a');
+
+      expect(scheduler.cancelled, isEmpty);
     });
 
     test('a trashed project action leaves the project lists', () async {
@@ -175,6 +186,32 @@ void main() {
       expect(await items.getById('live'), isNotNull);
     });
 
+    test('a batch takes one snapshot and one commit', () async {
+      await items.upsert(make('a'));
+      await items.upsert(make('b'));
+      await items.upsert(make('c'));
+      final dueA = notificationIdFor('a', 1);
+      final dueB = notificationIdFor('b', 1);
+      scheduler.pending
+        ..[dueA] = null
+        ..[dueB] = null;
+      await trash.writeMany(['a', 'b', 'c']);
+      final seen = <int>[];
+      final sub = db
+          .select(db.items)
+          .watch()
+          .listen((rows) => seen.add(rows.length));
+      await pumpEventQueue();
+
+      await purge(ids: ['a', 'b', 'c']);
+      await pumpEventQueue();
+      await sub.cancel();
+
+      expect(seen, [3, 0]);
+      expect(scheduler.snapshots, 1);
+      expect(scheduler.cancelled, [dueA, dueB]);
+    });
+
     test('without ids sweeps every trashed row (startup sweep)', () async {
       await items.upsert(make('a'));
       await items.upsert(make('b'));
@@ -213,7 +250,6 @@ void main() {
         restoreTrashedItem: restore,
         undoComplete: UndoComplete(
           items: items,
-          scheduler: scheduler,
           saveItem: saveItem,
         ),
         referenceSections: ReferenceSectionRepository(db),

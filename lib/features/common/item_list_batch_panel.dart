@@ -11,6 +11,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../item_edit/sections.dart';
 import '../projects/project_picker.dart';
 import 'adaptive_workspace.dart';
+import 'batch_context_picker.dart';
 import 'change_many_with_undo.dart';
 import 'complete_with_undo.dart';
 import 'delete_with_undo.dart';
@@ -354,7 +355,10 @@ class ItemListBatchPanel extends ConsumerWidget {
     WidgetRef ref,
     List<Item> items,
   ) async {
-    final pick = await showProjectPicker(context);
+    final pick = await showProjectPicker(
+      context,
+      newProjectAreaId: sharedAreaId(items),
+    );
     if (pick == null || !context.mounted) return;
     final projectId = switch (pick) {
       ProjectPickNone() => null,
@@ -386,24 +390,7 @@ class ItemListBatchPanel extends ConsumerWidget {
     List<Item> items,
   ) async {
     final l = AppLocalizations.of(context);
-    final contexts = ref.read(contextsProvider).valueOrNull ?? const [];
-    final picked = await showDialog<({String? id})>(
-      context: context,
-      builder: (dialogContext) => SimpleDialog(
-        title: Text(l.batchSetContext),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(dialogContext, (id: null)),
-            child: Text(l.filterNoContext),
-          ),
-          for (final c in contexts)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(dialogContext, (id: c.id)),
-              child: Text(c.name),
-            ),
-        ],
-      ),
-    );
+    final picked = await pickBatchContext(context);
     if (picked == null || !context.mounted) return;
     final id = picked.id;
     await _changeAll(

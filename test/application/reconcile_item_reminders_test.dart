@@ -77,6 +77,66 @@ void main() {
     expect(scheduler.cancelled, contains(notificationIdFor('i1', 3)));
   });
 
+  test('a one-day lead gives a day without a time a "Soon" the morning '
+      'before', () async {
+    for (final i in [
+      item(dueAt: DateTime(2026, 5, 20)).copyWith(isAllDay: true),
+      item(dueAt: DateTime(2026, 5, 20)).copyWith(dueDateOnly: true),
+      item(
+        dueAt: DateTime(2026, 5, 20),
+      ).copyWith(status: ItemStatus.nextAction),
+    ]) {
+      scheduler.scheduled.clear();
+      await reconcile(i, leadTimeMinutes: 1440);
+      expect(
+        {for (final s in scheduler.scheduled) s.id: s.at},
+        {
+          notificationIdFor('i1', 1): DateTime(2026, 5, 20, 9),
+          notificationIdFor('i1', 3): DateTime(2026, 5, 19, 9),
+        },
+      );
+      // Gone when Due fires.
+      expect(
+        scheduler.scheduled
+            .singleWhere((s) => s.id == notificationIdFor('i1', 3))
+            .timeoutAfter,
+        DateTime(2026, 5, 20, 9).difference(DateTime(2026, 5, 19, 9)),
+      );
+    }
+  });
+
+  test('a due day reminds once, in the morning; a shorter lead clears Soon',
+      () async {
+    await reconcile(
+      item(
+        dueAt: DateTime(2026, 5, 20),
+        deferUntil: DateTime(2026, 5, 18),
+      ).copyWith(status: ItemStatus.nextAction),
+      leadTimeMinutes: 60,
+    );
+    final byId = {for (final s in scheduler.scheduled) s.id: s};
+    expect(byId.keys, {
+      notificationIdFor('i1', 1),
+      notificationIdFor('i1', 2),
+    });
+    expect(byId[notificationIdFor('i1', 1)]!.at, DateTime(2026, 5, 20, 9));
+    expect(scheduler.cancelled, contains(notificationIdFor('i1', 3)));
+    // Ready stays until Due fires, not until midnight.
+    expect(
+      byId[notificationIdFor('i1', 2)]!.timeoutAfter,
+      DateTime(2026, 5, 20, 9).difference(DateTime(2026, 5, 18, 9)),
+    );
+  });
+
+  test('a start and a due on the same day alert once, as Due', () async {
+    final day = DateTime(2026, 5, 20);
+    await reconcile(
+      item(dueAt: day, deferUntil: day).copyWith(status: ItemStatus.nextAction),
+    );
+    expect(scheduler.scheduled.single.id, notificationIdFor('i1', 1));
+    expect(scheduler.cancelled, contains(notificationIdFor('i1', 2)));
+  });
+
   test('a timed midnight item still reminds at midnight', () async {
     await reconcile(item(dueAt: DateTime(2026, 5, 20)));
     expect(scheduler.scheduled.single.at, DateTime(2026, 5, 20));

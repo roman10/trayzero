@@ -7,8 +7,11 @@
 // The application's name. By default this is also the title of the Flutter window.
 PRODUCT_NAME = Trayzero
 
-// The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = app.cleartray.mac
+// A local Release build is still a development copy. Only the distribution
+// script selects the shipping identity and its existing MCP app group.
+TRAYZERO_BUNDLE_ID = app.cleartray.mac.dev
+PRODUCT_BUNDLE_IDENTIFIER = $(TRAYZERO_BUNDLE_ID)
+TRAYZERO_MCP_GROUP = 368WCFCZ65.$(PRODUCT_BUNDLE_IDENTIFIER)
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 Liu Feipeng. All rights reserved.

@@ -35,11 +35,13 @@ class ProjectPickId extends ProjectPick {
 /// [Project], or `null` if cancelled. Single source for the new-project form
 /// so the Projects list, the picker and the clarify flow stay in sync.
 /// [initialTitle] fills the name, as when the picker's find text matched no
-/// project.
+/// project. [initialAreaId] fills the Area, as for a project created for an
+/// item with an Area of its own; an Area that is gone counts as none.
 Future<Project?> showNewProjectSheet(
   BuildContext context,
   WidgetRef ref, {
   String initialTitle = '',
+  String? initialAreaId,
 }) async {
   final areas = ref.read(areasProvider).valueOrNull ?? const <Area>[];
 
@@ -47,7 +49,14 @@ Future<Project?> showNewProjectSheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _NewProjectSheet(areas: areas, initialTitle: initialTitle),
+    builder: (_) => _NewProjectSheet(
+      areas: areas,
+      initialTitle: initialTitle,
+      // The dropdown rejects a value that is not one of its choices.
+      initialAreaId: areas.any((a) => a.id == initialAreaId)
+          ? initialAreaId
+          : null,
+    ),
   );
   if (result == null) return null;
 
@@ -80,9 +89,14 @@ class _NewProjectResult {
 /// disposed in [dispose] — after the route fully unmounts — not synchronously
 /// when the sheet future resolves while the close animation is still running.
 class _NewProjectSheet extends StatefulWidget {
-  const _NewProjectSheet({required this.areas, this.initialTitle = ''});
+  const _NewProjectSheet({
+    required this.areas,
+    this.initialTitle = '',
+    this.initialAreaId,
+  });
   final List<Area> areas;
   final String initialTitle;
+  final String? initialAreaId;
 
   @override
   State<_NewProjectSheet> createState() => _NewProjectSheetState();
@@ -91,7 +105,7 @@ class _NewProjectSheet extends StatefulWidget {
 class _NewProjectSheetState extends State<_NewProjectSheet> {
   late final _titleCtrl = TextEditingController(text: widget.initialTitle);
   final _outcomeCtrl = TextEditingController();
-  String? _areaId;
+  late String? _areaId = widget.initialAreaId;
   String? _titleError;
 
   @override
@@ -214,7 +228,11 @@ Future<void> pickAndMoveToProject(
   WidgetRef ref,
   Item item,
 ) async {
-  final pick = await showProjectPicker(context, currentId: item.projectId);
+  final pick = await showProjectPicker(
+    context,
+    currentId: item.projectId,
+    newProjectAreaId: item.areaId,
+  );
   if (pick == null) return;
   final projectId = switch (pick) {
     ProjectPickNone() => null,
@@ -240,10 +258,12 @@ Future<void> pickAndMoveToProject(
 }
 
 /// Shows active destinations and the current assignment, including an inactive
-/// one. Returns null when dismissed.
+/// one. Returns null when dismissed. [newProjectAreaId] fills the Area of a
+/// project created from the picker: the own Area of the item being filed.
 Future<ProjectPick?> showProjectPicker(
   BuildContext context, {
   String? currentId,
+  String? newProjectAreaId,
   bool allowNone = true,
 }) => showAdaptiveSheet<ProjectPick>(
   context: context,
@@ -251,18 +271,33 @@ Future<ProjectPick?> showProjectPicker(
   showDragHandle: true,
   // Full height with many projects: keep it below the status bar.
   useSafeArea: true,
-  builder: (_) =>
-      _ProjectPickerSheet(currentId: currentId, allowNone: allowNone),
+  builder: (_) => _ProjectPickerSheet(
+    currentId: currentId,
+    newProjectAreaId: newProjectAreaId,
+    allowNone: allowNone,
+  ),
 );
+
+/// The Area every one of [items] has as its own, or null when they differ or
+/// have none: what a project created for them all starts with.
+String? sharedAreaId(Iterable<Item> items) {
+  final ids = {for (final item in items) item.areaId};
+  return ids.length == 1 ? ids.single : null;
+}
 
 /// More projects than this, and a phone's picker offers the find field and
 /// the Recent group. Desktop always has the field.
 const projectPickerFindThreshold = 8;
 
 class _ProjectPickerSheet extends ConsumerStatefulWidget {
-  const _ProjectPickerSheet({required this.currentId, required this.allowNone});
+  const _ProjectPickerSheet({
+    required this.currentId,
+    required this.newProjectAreaId,
+    required this.allowNone,
+  });
 
   final String? currentId;
+  final String? newProjectAreaId;
   final bool allowNone;
 
   @override
@@ -308,6 +343,7 @@ class _ProjectPickerSheetState extends ConsumerState<_ProjectPickerSheet> {
       context,
       ref,
       initialTitle: title,
+      initialAreaId: widget.newProjectAreaId,
     );
     if (created == null || !mounted) return;
     _pick(ProjectPickId(created.id));

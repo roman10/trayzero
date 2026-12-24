@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../application/providers.dart' show resumableWeeklyReviewProvider;
+import '../application/settle_reminders.dart';
+import '../core/desktop_window.dart';
 import '../core/platform_capabilities.dart';
 import '../features/capture/capture_sheet.dart';
 import '../features/common/keyboard_shortcut_actions.dart';
@@ -25,11 +27,8 @@ import '../l10n/gen/app_localizations.dart';
 import 'mac_menu_bar.dart';
 import 'router.dart';
 
-/// Native → Flutter commands (`AppDelegate.swift`), answered with whether
-/// Flutter ran them; and Flutter → native `closeWindow` and `showWindow`
-/// (`MainFlutterWindow.swift`).
-const _desktopCommands = MethodChannel('app.trayzero/desktop_commands');
-
+/// Native → Flutter commands (`AppDelegate.swift`) arrive on
+/// [desktopCommandsChannel], answered with whether Flutter ran them.
 const _escape = SingleActivator(LogicalKeyboardKey.escape);
 
 /// Where Help › Trayzero Help goes.
@@ -41,25 +40,7 @@ final trayzeroHelpUri = Uri.parse('https://trayzero.app');
 /// first (see `_onExitRequested`).
 final closeWindowProvider = Provider<void Function()>(
   (ref) =>
-      () => unawaited(_invokeWindow('closeWindow')),
-);
-
-/// Brings back a window hidden by closing it; nothing while it shows.
-Future<void> _showWindow() => _invokeWindow('showWindow');
-
-Future<void> _invokeWindow(String method) async {
-  try {
-    await _desktopCommands.invokeMethod<void>(method);
-  } on MissingPluginException {
-    // Widget tests have no native window.
-  }
-}
-
-@visibleForTesting
-final trayzeroFeedbackUri = Uri(
-  scheme: 'mailto',
-  path: trayzeroSupportEmail,
-  query: 'subject=${Uri.encodeComponent('Trayzero feedback')}',
+      () => unawaited(invokeDesktopWindow('closeWindow')),
 );
 
 enum _AppCommand {
@@ -120,7 +101,7 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
     if (!isDesktop) return;
     _exitListener = AppLifecycleListener(onExitRequested: _onExitRequested);
     if (_isMac) {
-      _desktopCommands.setMethodCallHandler(_handleMenu);
+      desktopCommandsChannel.setMethodCallHandler(_handleMenu);
       _hasNativeMenu = true;
       FocusManager.instance.addListener(_scheduleMenuState);
       widget.router.routerDelegate.addListener(_scheduleMenuState);
@@ -132,17 +113,19 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
   void dispose() {
     _exitListener?.dispose();
     if (_hasNativeMenu) {
-      _desktopCommands.setMethodCallHandler(null);
+      desktopCommandsChannel.setMethodCallHandler(null);
       FocusManager.instance.removeListener(_scheduleMenuState);
       widget.router.routerDelegate.removeListener(_scheduleMenuState);
     }
     super.dispose();
   }
 
-  /// Quitting saves editor text still waiting for its debounce. Capture
-  /// drafts guard themselves (see `CaptureSheet`).
+  /// Quitting saves editor text still waiting for its debounce, and lets the
+  /// reminders of the last change finish. Capture drafts guard themselves
+  /// (see `CaptureSheet`).
   Future<AppExitResponse> _onExitRequested() async {
     if (await readyToLeavePage()) {
+      await remindersSettled();
       _exitBlockedBySaveError = false;
       return AppExitResponse.exit;
     }
@@ -150,6 +133,7 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
     // database can never trap the user in the app.
     if (_exitBlockedBySaveError) return AppExitResponse.exit;
     _exitBlockedBySaveError = true;
+    unawaited(raiseMainWindow());
     return AppExitResponse.cancel;
   }
 
@@ -224,13 +208,20 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
   List<PlatformMenuItem> _macMenus(AppLocalizations l10n) {
     final todayEnabled = ref.watch(todayEnabledProvider);
     final reviewInProgress = ref.watch(resumableWeeklyReviewProvider) != null;
-    final key = (l10n, _menuState, todayEnabled, reviewInProgress);
+    final keyHintsShown = ref.watch(showKeyHintsProvider);
+    final key = (
+      l10n,
+      _menuState,
+      todayEnabled,
+      reviewInProgress,
+      keyHintsShown,
+    );
     if (_menus case final menus? when key == _menusKey) return menus;
     final page = _menuState.commands;
     // The menu bar outlives a window hidden by closing it (ADR 0024), so a
     // command that shows something brings the window back first.
     VoidCallback inWindow(VoidCallback run) => () {
-      unawaited(_showWindow());
+      unawaited(showMainWindow());
       run();
     };
     VoidCallback? command(_AppCommand command) =>
@@ -274,10 +265,13 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
         ],
         search: command(_AppCommand.search),
         commandPalette: command(_AppCommand.palette),
+        toggleKeyHints: () =>
+            ref.read(showKeyHintsProvider.notifier).set(!keyHintsShown),
         help: _openHelp,
         feedback: _sendFeedback,
       ),
       reviewInProgress: reviewInProgress,
+      keyHintsShown: keyHintsShown,
     );
   }
 
@@ -373,16 +367,16 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
   Future<bool> _sendFeedback() async {
     final context = widget.router.routerDelegate.navigatorKey.currentContext;
     if (context == null) return false;
+    final l10n = AppLocalizations.of(context);
     var opened = false;
     try {
       opened = await ref.read(externalLinkLauncherProvider)(
-        trayzeroFeedbackUri,
+        trayzeroFeedbackUri(l10n.feedbackEmailSubject),
       );
     } catch (_) {
       // Fall through to the address when no mail app is configured.
     }
     if (opened || !context.mounted) return true;
-    final l10n = AppLocalizations.of(context);
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(

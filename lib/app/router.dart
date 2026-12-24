@@ -19,6 +19,7 @@ import '../features/calendar_sync/calendar_sync_screen.dart';
 import '../features/sync/sync_screen.dart';
 import '../features/capture/capture_sheet.dart';
 import '../features/common/leave_guard.dart';
+import '../features/common/window_title_bar.dart';
 import '../features/contexts/contexts_screen.dart';
 import '../features/engage/daily_plan_screen.dart';
 import '../features/engage/engage_controller.dart';
@@ -65,7 +66,9 @@ final routerProvider = Provider<GoRouter>((ref) {
   final pages = _pageRoutes(ref, inShell: desktop);
   return GoRouter(
     navigatorKey: _rootKey,
-    observers: [if (hasMacMenu) _macRootRoutes],
+    observers: [
+      if (hasMacMenu) ...[_macRootRoutes, rootTitleBarDialogs],
+    ],
     initialLocation: onboardingComplete ? '/inbox' : '/onboarding',
     routes: [
       if (!desktop) ...pages,
@@ -88,7 +91,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       ShellRoute(
         navigatorKey: _shellKey,
-        observers: [if (hasMacMenu) _macShellRoutes],
+        observers: [
+          if (hasMacMenu) ...[_macShellRoutes, shellTitleBarDialogs],
+        ],
         // The shell reads what it shows (the selected sidebar row, the open
         // project) from the location, so one shell serves every page. Its
         // page keeps one key, so a router made again (when onboarding

@@ -50,6 +50,20 @@ void main() {
   Future<int> run({bool readEverything = true}) =>
       pruner(space, readEverything: readEverything);
 
+  test('foreign files in blobs/ are neither listed nor removed', () async {
+    sim.storage.files['blobs/photo (1).bin'] = Uint8List.fromList([1]);
+    sim.storage.files['blobs/${space.blobName(hash)}.sync-conflict-1-AB'] =
+        Uint8List.fromList([2]);
+    await run();
+    clock.advance(BlobPruner.defaultGrace);
+    expect(await run(), 1, reason: 'only our own unused blob');
+    expect(sim.storage.files.keys, contains('blobs/photo (1).bin'));
+    expect(
+      sim.storage.files.keys,
+      contains('blobs/${space.blobName(hash)}.sync-conflict-1-AB'),
+    );
+  });
+
   test('a blob nothing names goes only after the grace period', () async {
     expect(await run(), 0);
     expect(await blobs(), 1, reason: 'first seen unused');

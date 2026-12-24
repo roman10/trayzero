@@ -189,12 +189,14 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
     await ref.read(deleteItemProvider).call(cur.id);
   }
 
-  /// Completes the item and returns the result needed for Undo.
-  Future<ItemCompletion?> complete() async {
+  /// Saves the draft and completes the item, without the completion's
+  /// reminders: the caller passes the result, which Undo also needs, to
+  /// [CompleteItem.reconcileReminders].
+  Future<WrittenCompletion?> complete() async {
     await commit();
     final cur = state.valueOrNull;
     if (cur == null) return null;
-    return ref.read(completeItemProvider).complete(cur.id);
+    return ref.read(completeItemProvider).write(cur.id);
   }
 
   Future<void> reopen() async {

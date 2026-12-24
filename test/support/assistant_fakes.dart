@@ -30,6 +30,7 @@ import 'package:cleartray/data/repositories/review_repository.dart';
 import 'package:cleartray/data/repositories/tag_repository.dart';
 import 'package:dart_mcp/client.dart';
 import 'package:dart_mcp/stdio.dart';
+import 'package:stream_channel/stream_channel.dart';
 
 import 'fakes.dart';
 
@@ -129,7 +130,6 @@ AssistantChanges assistantChangesFor(
     ),
     undoComplete: UndoComplete(
       items: items,
-      scheduler: reminders,
       saveItem: save,
     ),
     setTodayFocus: SetTodayFocus(items: items, clock: clock),
@@ -218,7 +218,10 @@ final class FakeAssistantTransport implements AssistantTransport {
     MCPClient client, {
     String? parentPath,
     bool hello = true,
-  }) {
+  }) => client.connectServer(open(parentPath: parentPath, hello: hello));
+
+  /// The client's end of a new connection.
+  StreamChannel<String> open({String? parentPath, bool hello = true}) {
     final toServer = StreamController<List<int>>();
     final toClient = StreamController<List<int>>();
     if (hello) {
@@ -231,9 +234,7 @@ final class FakeAssistantTransport implements AssistantTransport {
     _endpoint!._connections.add(
       _FakeConnection(toServer.stream, toClient.sink),
     );
-    return client.connectServer(
-      stdioChannel(input: toClient.stream, output: toServer.sink),
-    );
+    return stdioChannel(input: toClient.stream, output: toServer.sink);
   }
 }
 

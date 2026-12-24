@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/item_invariants.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/batch_context_picker.dart';
 import '../common/change_many_with_undo.dart';
 import '../common/complete_with_undo.dart';
 import '../common/delete_with_undo.dart';
@@ -136,7 +137,11 @@ Future<void> moveInboxSelection(
 ) async {
   final picked = selection.pickedIn(list);
   if (picked.isEmpty) return;
-  final pick = await showProjectPicker(context, allowNone: false);
+  final pick = await showProjectPicker(
+    context,
+    newProjectAreaId: sharedAreaId(picked),
+    allowNone: false,
+  );
   if (pick == null) return;
   final projectId = switch (pick) {
     ProjectPickNone() => null,
@@ -151,6 +156,30 @@ Future<void> moveInboxSelection(
     picked,
     change: (i) => i.copyWith(projectId: projectId),
     message: l10n.linkedInboxItemsSnackbar,
+  );
+}
+
+/// Sets one context on the picked rows, or clears it. They stay in the Inbox,
+/// still to clarify.
+Future<void> setInboxSelectionContext(
+  BuildContext context,
+  WidgetRef ref,
+  InboxSelection selection,
+  List<Item> list,
+) async {
+  final picked = selection.pickedIn(list);
+  if (picked.isEmpty) return;
+  final pick = await pickBatchContext(context);
+  if (pick == null || !context.mounted) return;
+  final id = pick.id;
+  final l10n = AppLocalizations.of(context);
+  selection.exit();
+  await changeManyWithUndo(
+    context,
+    ref,
+    picked,
+    change: (i) => i.copyWith(contextId: id, clearContext: id == null),
+    message: l10n.batchContextSetSnackbar,
   );
 }
 
@@ -258,6 +287,11 @@ List<({IconData icon, String label, VoidCallback onPressed})> _bulkActions(
       icon: Icons.folder_outlined,
       label: l10n.project,
       onPressed: () => moveInboxSelection(context, ref, selection, list),
+    ),
+    (
+      icon: Icons.alternate_email,
+      label: l10n.contextSection,
+      onPressed: () => setInboxSelectionContext(context, ref, selection, list),
     ),
     (
       icon: Icons.schedule,

@@ -273,6 +273,96 @@ void main() {
     });
   });
 
+  group('a project\'s default context (format v14)', () {
+    final now = DateTime(2026, 5, 13);
+    late ProjectRepository projects;
+    late ContextRepository contexts;
+
+    Project project(String? defaultContextId) => Project(
+      id: 'p',
+      title: 'Paint the hallway',
+      status: ProjectStatus.active,
+      defaultContextId: defaultContextId,
+      createdAt: now,
+      updatedAt: now,
+    );
+    Future<String?> restored() async =>
+        (await projects.getById('p'))!.defaultContextId;
+
+    setUp(() async {
+      projects = ProjectRepository(db);
+      contexts = ContextRepository(db);
+      await contexts.upsert(
+        const GtdContext(id: 'c', name: '@errands', icon: 'label', color: 1),
+      );
+      await projects.upsert(project('c'));
+    });
+
+    test('round-trips, and follows its context to a fresh install\'s',
+        () async {
+      final snapshot = await backup.export();
+      await projects.upsert(project(null));
+      await backup.import(snapshot);
+      expect(await restored(), 'c');
+
+      await projects.delete('p');
+      await contexts.delete('c');
+      await contexts.upsert(
+        const GtdContext(id: 'seed', name: '@Errands', icon: 'x', color: 2),
+      );
+      await backup.import(snapshot);
+      expect((await contexts.all()).map((c) => c.id), ['seed']);
+      expect(await restored(), 'seed');
+    });
+
+    test('follows the survivor when the restore merges duplicates', () async {
+      await contexts.upsert(
+        const GtdContext(id: 'copy', name: '@errands', icon: 'x', color: 2),
+      );
+      await projects.upsert(project('copy'));
+      await ItemRepository(db, clock).upsert(
+        Item(
+          id: 'i',
+          title: 'Buy tape',
+          status: ItemStatus.nextAction,
+          contextId: 'c',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final snapshot = await backup.export();
+      await backup.import(snapshot);
+      expect((await contexts.all()).map((c) => c.id), ['c']);
+      expect(await restored(), 'c');
+    });
+
+    test('an older backup keeps this device\'s; a missing context is none',
+        () async {
+      final snapshot = await backup.export();
+      final row = (snapshot['projects']! as List).single as Map;
+      final legacy = {
+        ...snapshot,
+        'version': 13,
+        'projects': [
+          Map<String, Object?>.from(row)..remove('defaultContextId'),
+        ],
+      };
+      await backup.import(legacy);
+      expect(await restored(), 'c');
+      await projects.delete('p');
+      await backup.import(legacy);
+      expect(await restored(), isNull);
+
+      await backup.import({
+        ...snapshot,
+        'projects': [
+          {...row.cast<String, Object?>(), 'defaultContextId': 'gone'},
+        ],
+      });
+      expect(await restored(), isNull);
+    });
+  });
+
   test('round-trips Today focus and project review (format v7)', () async {
     final items = ItemRepository(db, clock);
     final projects = ProjectRepository(db);
@@ -544,6 +634,17 @@ void main() {
       await backup.items.upsert(action('b'));
     });
 
+    test('v15 restores both project and section execution settings', () async {
+      await projects.setMode('p', ProjectMode.phases, now);
+      await sections.setOneAtATime('s2', true);
+      final snapshot = await backup.export();
+      await projects.setSequential('p', false, now);
+      await sections.setOneAtATime('s2', false);
+      await backup.import(snapshot);
+      expect((await projects.getById('p'))!.mode, ProjectMode.phases);
+      expect((await sections.getForProject('p')).map((s) => s.oneAtATime), [false, true]);
+    });
+
     test('round-trip sections and Item sections', () async {
       final snapshot = await backup.export();
       expect(snapshot['version'], greaterThanOrEqualTo(11));
@@ -675,7 +776,7 @@ void main() {
     await reference.file('r', 'books');
 
     final snapshot = await backup.export();
-    expect(snapshot['version'], 13);
+    expect(snapshot['version'], BackupService.formatVersion);
     expect(snapshot['somedaySections'], [
       {'id': 'books', 'name': 'Books'},
       {'id': 'travel', 'name': 'Travel'},
@@ -1007,6 +1108,44 @@ void main() {
     expect(s2?.recurrenceMonthlyWeek, -1);
     expect(s2?.recurrenceMonthlyWeekday, DateTime.friday);
     expect(s2?.recurrenceRule?.monthlyMode, MonthlyMode.nthWeekday);
+  });
+
+  test('round-trips a month-end series day in the monthly-weekday field',
+      () async {
+    final items = ItemRepository(db, clock);
+    final now = DateTime(2027, 2, 28);
+    await items.upsert(Item(
+      id: 'rent',
+      title: 'Rent',
+      status: ItemStatus.calendar,
+      createdAt: now,
+      updatedAt: now,
+      dueAt: now,
+      recurrence: Recurrence.monthly,
+      recurrenceMonthDay: 31,
+    ));
+
+    final snapshot = await backup.export();
+    final row = (snapshot['items']! as List)
+        .cast<Map<String, Object?>>()
+        .singleWhere((m) => m['id'] == 'rent');
+    // The value an older version reads as a plain day-of-month rule.
+    expect(row['recurrenceMonthlyWeek'], isNull);
+    expect(row['recurrenceMonthlyWeekday'], 3);
+    expect(row.containsKey('recurrenceMonthDay'), isFalse);
+
+    await items.delete('rent');
+    await backup.import(snapshot);
+    final restored = (await items.getById('rent'))!;
+    expect(restored.recurrenceMonthDay, 31);
+    expect(restored.recurrenceMonthlyWeekday, isNull);
+    expect(restored.recurrenceRule!.nextAfter(now), DateTime(2027, 3, 31));
+
+    // A backup from before the month day restores as before.
+    row['recurrenceMonthlyWeekday'] = null;
+    await items.delete('rent');
+    await backup.import(snapshot);
+    expect((await items.getById('rent'))!.recurrenceMonthDay, isNull);
   });
 
   test('imports a pre-v3 backup with no end-condition fields', () async {

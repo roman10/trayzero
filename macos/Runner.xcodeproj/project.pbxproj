@@ -31,10 +31,12 @@
 		5A1C0D0E2F00000000000001 /* SyncFolderGrants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0D0E2F00000000000002 /* SyncFolderGrants.swift */; };
 		5A1C0D0E2F00000000000003 /* LanDiscoveryChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0D0E2F00000000000004 /* LanDiscoveryChannel.swift */; };
 		5E7A3C1D2B4F6E8091A2B3C5 /* AssistantHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7A3C1D2B4F6E8091A2B3C6 /* AssistantHost.swift */; };
+		AF36C92237342711F6053225 /* DesktopIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF36C92237342711F6053226 /* DesktopIdentity.swift */; };
 		5E7A3C1D2B4F6E8091A2B3D5 /* AssistantSetupChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7A3C1D2B4F6E8091A2B3D6 /* AssistantSetupChannel.swift */; };
 		5A1C0D0E2F00000000000005 /* BluetoothSyncChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0D0E2F00000000000006 /* BluetoothSyncChannel.swift */; };
 		5A1C0D0E2F00000000000107 /* QuickCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0D0E2F00000000000108 /* QuickCapture.swift */; };
 		5A1C0D0E2F00000000000201 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0D0E2F00000000000202 /* Updater.swift */; };
+		5A1C0D0E2F00000000000301 /* TitleBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0D0E2F00000000000302 /* TitleBar.swift */; };
 		5A1C0D0E2F00000000000205 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1C0D0E2F00000000000204 /* Sparkle */; };
 		41671F038219C8F4C671BD39 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B5FEA80E2B43DB9F4307EE21 /* Pods_RunnerTests.framework */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
@@ -87,9 +89,11 @@
 		5A1C0D0E2F00000000000002 /* SyncFolderGrants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncFolderGrants.swift; sourceTree = "<group>"; };
 		5A1C0D0E2F00000000000004 /* LanDiscoveryChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanDiscoveryChannel.swift; sourceTree = "<group>"; };
 		5E7A3C1D2B4F6E8091A2B3C6 /* AssistantHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantHost.swift; sourceTree = "<group>"; };
+		AF36C92237342711F6053226 /* DesktopIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopIdentity.swift; sourceTree = "<group>"; };
 		5E7A3C1D2B4F6E8091A2B3D6 /* AssistantSetupChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantSetupChannel.swift; sourceTree = "<group>"; };
 		5A1C0D0E2F00000000000006 /* BluetoothSyncChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothSyncChannel.swift; sourceTree = "<group>"; };
 		5A1C0D0E2F00000000000202 /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
+		5A1C0D0E2F00000000000302 /* TitleBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleBar.swift; sourceTree = "<group>"; };
 		5A1C0D0E2F00000000000108 /* QuickCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCapture.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
 		33CEB47422A05771004F2AC0 /* Flutter-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Release.xcconfig"; sourceTree = "<group>"; };
@@ -202,11 +206,13 @@
 				5A1C0D0E2F00000000000002 /* SyncFolderGrants.swift */,
 				5A1C0D0E2F00000000000004 /* LanDiscoveryChannel.swift */,
 				5E7A3C1D2B4F6E8091A2B3C6 /* AssistantHost.swift */,
+				AF36C92237342711F6053226 /* DesktopIdentity.swift */,
 				5E7A3C1D2B4F6E8091A2B3D6 /* AssistantSetupChannel.swift */,
 				5A1C0D0E2F00000000000006 /* BluetoothSyncChannel.swift */,
 				5E98A617DA01000000000001 /* BluetoothSyncBridge.swift */,
 				5A1C0D0E2F00000000000108 /* QuickCapture.swift */,
 				5A1C0D0E2F00000000000202 /* Updater.swift */,
+				5A1C0D0E2F00000000000302 /* TitleBar.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -510,11 +516,13 @@
 				5A1C0D0E2F00000000000001 /* SyncFolderGrants.swift in Sources */,
 				5A1C0D0E2F00000000000003 /* LanDiscoveryChannel.swift in Sources */,
 				5E7A3C1D2B4F6E8091A2B3C5 /* AssistantHost.swift in Sources */,
+				AF36C92237342711F6053225 /* DesktopIdentity.swift in Sources */,
 				5E7A3C1D2B4F6E8091A2B3D5 /* AssistantSetupChannel.swift in Sources */,
 				5A1C0D0E2F00000000000005 /* BluetoothSyncChannel.swift in Sources */,
 				5E98A617DA02000000000001 /* BluetoothSyncBridge.swift in Sources */,
 				5A1C0D0E2F00000000000107 /* QuickCapture.swift in Sources */,
 				5A1C0D0E2F00000000000201 /* Updater.swift in Sources */,
+				5A1C0D0E2F00000000000301 /* TitleBar.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);

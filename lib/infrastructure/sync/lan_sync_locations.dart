@@ -16,6 +16,7 @@ import '../../domain/sync/sync_traffic.dart';
 import 'io_sync_storage.dart';
 import 'lan_bluetooth.dart';
 import 'lan_discovery.dart';
+import 'lan_probe.dart';
 import 'lan_routes.dart';
 import 'lan_sync_transport.dart';
 import 'sync_paths.dart';
@@ -67,11 +68,58 @@ final class LanSyncLocations implements SyncLocations {
     if (!foreground) await _stop();
   }
 
-  Future<bool> requestLocalNetwork() => Platform.isAndroid
-      ? _discovery.requestLocalNetwork()
-      : Future.value(true);
+  /// Local network access. Only with [request], after the person asked for
+  /// something that needs it, may the system show a prompt.
+  Future<LanAccess> localNetworkAccess({bool request = false}) =>
+      _discovery.access(request: request);
+
+  Future<void> openWifiSettings() => _discovery.openWifiSettings();
+
+  Future<void> openBluetoothSettings() => _discovery.openBluetoothSettings();
+
+  Future<LanWifiProblem?> _accessProblem() async =>
+      switch (await _discovery.access()) {
+        LanAccess.granted => null,
+        LanAccess.denied => const LanPermissionDenied(blocked: false),
+        LanAccess.blocked => const LanPermissionDenied(blocked: true),
+      };
+
+  Future<LanWifiProblem?> _clientProblem({required bool dialed}) async {
+    if (await _accessProblem() case final problem?) return problem;
+    final connected =
+        await _discovery.hasLocalNetwork() ??
+        // An address list that misses some networks (an iPhone's hotspot)
+        // explains a failure but must not prevent the attempt.
+        (!dialed || await _hasWifiAddress());
+    return connected ? null : const LanNoWifi();
+  }
+
+  Future<bool> _hasWifiAddress() async {
+    try {
+      return await _discovery.localAddress() != null;
+    } on Exception {
+      return true; // Not known.
+    }
+  }
+
+  /// Whether [location] can use Wi-Fi now, checked without connecting.
+  Future<bool> hasWifi(SyncLocation location) async => switch (location) {
+    LanHostLocation() => await _hasWifiAddress(),
+    LanClientLocation() => await _clientProblem(dialed: true) is! LanNoWifi,
+    FolderLocation() => true,
+  };
+
+  /// This device's local addresses (Wi-Fi, its own hotspot), empty without
+  /// any. Unlike [localAddresses] it throws when the system can't tell.
+  Future<List<String>> readLocalAddresses() => _discovery.localAddresses();
+
   final _bluetoothUsed = StreamController<String>.broadcast(sync: true);
   Stream<String> get bluetoothUsed => _bluetoothUsed.stream;
+
+  /// The ID of a paired host each time it answers, on Wi-Fi or Bluetooth.
+  /// [bluetoothUsed] comes earlier: before the host is asked over Bluetooth.
+  Stream<String> get hostAnswered => _hostAnswered.stream;
+  final _hostAnswered = StreamController<String>.broadcast(sync: true);
 
   Future<LanBluetoothState> bluetoothState({bool request = false}) =>
       _bluetooth.state(request: request);
@@ -113,23 +161,24 @@ final class LanSyncLocations implements SyncLocations {
   Future<FolderLocation?> chooseFolder() => _folders.chooseFolder();
 
   @override
-  SyncStorage open(SyncLocation location) => switch (location) {
-    FolderLocation() => _folders.open(location),
-    LanHostLocation(:final hostId) => IoSyncStorage(
-      () => _hostDirectory(hostId),
-    ),
-    LanClientLocation() => _client(location),
-  };
+  SyncStorage open(SyncLocation location, {bool wifiOnly = false}) =>
+      switch (location) {
+        FolderLocation() => _folders.open(location),
+        LanHostLocation(:final hostId) => IoSyncStorage(
+          () => _hostDirectory(hostId),
+        ),
+        LanClientLocation() => _client(location, wifiOnly: wifiOnly),
+      };
 
-  SyncStorage _client(LanClientLocation location) {
+  SyncStorage _client(LanClientLocation location, {required bool wifiOnly}) {
     final name = _addressKey(location);
     final cache = _addresses.putIfAbsent(name, _LanAddressCache.new);
     Future<String?> credential() => _secrets.read(_credentialName(location));
     final routes = _routes(
       location.hostId,
       location.fingerprint,
-      wifi: () async => cache.recent ?? await _savedAddress(name),
-      pairedWifi: location.endpoint,
+      wifiOnly: wifiOnly,
+      wifi: () => _knownAddresses(location, cache.recent),
       onWifi: (address) => cache.recent = address,
       wifiOverBluetooth: (relay, session) async => LanSyncClient.wifiEndpoint(
         relay: relay,
@@ -141,7 +190,11 @@ final class LanSyncLocations implements SyncLocations {
     return LanSyncStorage(
       fingerprint: location.fingerprint,
       credential: credential,
-      route: routes.request,
+      route: <T>(send) async {
+        final answer = await routes.request<T>(send);
+        if (!_hostAnswered.isClosed) _hostAnswered.add(location.hostId);
+        return answer;
+      },
       traffic: clientTraffic,
       rememberWifi: (address) => _rememberAddress(name, cache, address),
     );
@@ -151,26 +204,27 @@ final class LanSyncLocations implements SyncLocations {
   /// responded to the paired credential, which may come from discovery.
   Future<Uri?> verifyScannedClient(
     LanClientLocation location,
-    Uri? endpoint,
+    List<Uri> endpoints,
     Future<void> Function(SyncStorage) verify,
   ) async {
     Uri? verifiedAddress;
     final routes = _routes(
       location.hostId,
       location.fingerprint,
-      wifi: () async => endpoint,
+      checkWifi: endpoints.isNotEmpty,
+      wifi: () async => endpoints,
       onWifi: (address) => verifiedAddress = address,
     );
+    final storage = LanSyncStorage(
+      fingerprint: location.fingerprint,
+      credential: () => _secrets.read(_credentialName(location)),
+      route: routes.request,
+    );
     try {
-      await verify(
-        LanSyncStorage(
-          fingerprint: location.fingerprint,
-          credential: () => _secrets.read(_credentialName(location)),
-          route: routes.request,
-        ),
-      );
+      await verify(storage);
       return verifiedAddress;
     } finally {
+      storage.close();
       routes.close();
     }
   }
@@ -183,18 +237,35 @@ final class LanSyncLocations implements SyncLocations {
     await _rememberAddress(name, cache, address);
   }
 
+  static const _maxSavedAddresses = 4;
+
   static String _addressKey(LanClientLocation location) =>
       'sync.lan.address.${location.hostId}.${location.peerId}';
 
-  Future<Uri?> _savedAddress(String name) async {
+  Future<List<Uri>> _knownAddresses(
+    LanClientLocation location,
+    Uri? recent,
+  ) async => [
+    ?recent,
+    ...await _savedAddresses(_addressKey(location)),
+    ?location.endpoint,
+  ];
+
+  /// One address per line, the last one that worked first. Earlier versions
+  /// saved a single address.
+  Future<List<Uri>> _savedAddresses(String name) async {
     try {
       final value = await _secrets.read(name);
-      final endpoint = value == null ? null : Uri.tryParse(value);
-      if (endpoint != null && isLanSyncEndpoint(endpoint)) return endpoint;
+      return [
+        for (final line in (value ?? '').split('\n'))
+          if (Uri.tryParse(line) case final endpoint?
+              when isLanSyncEndpoint(endpoint))
+            endpoint,
+      ];
     } on Exception {
       // A cache failure must not prevent reconnection.
+      return [];
     }
-    return null;
   }
 
   Future<void> _rememberAddress(
@@ -205,9 +276,12 @@ final class LanSyncLocations implements SyncLocations {
     // A Wi-Fi operation that started before QR repair or leave may finish later.
     if (!identical(_addresses[name], cache)) return;
     try {
-      if (await _savedAddress(name) != address) {
-        await _secrets.write(name, address.toString());
-      }
+      final saved = await _savedAddresses(name);
+      if (saved.firstOrNull == address) return;
+      // Someone moving between networks gets back to each one without
+      // discovery, which some networks block.
+      final addresses = {address, ...saved}.take(_maxSavedAddresses);
+      await _secrets.write(name, addresses.join('\n'));
     } on Exception {
       // Keep the working address in memory if persistence is unavailable.
     }
@@ -216,15 +290,24 @@ final class LanSyncLocations implements SyncLocations {
   LanRoutes _routes(
     String hostId,
     String fingerprint, {
-    required Future<Uri?> Function() wifi,
-    Uri? pairedWifi,
+    required Future<Iterable<Uri>> Function() wifi,
+    bool race = true,
     void Function(Uri)? onWifi,
     Future<Uri?> Function(Uri, LanHttpSession)? wifiOverBluetooth,
+    // A code without an address comes from a host that has only Bluetooth.
+    bool checkWifi = true,
+    bool wifiOnly = false,
   }) => LanRoutes(
+    wifiProblem: checkWifi ? _clientProblem : null,
     wifi: wifi,
-    pairedWifi: pairedWifi,
     rediscover: () => discoverEndpoint(hostId),
-    bluetooth: isPhoneLanHost(hostId) ? null : () => _bluetooth.connect(hostId),
+    probe: race
+        ? (endpoint, canceled) =>
+              probeLanHost(endpoint, fingerprint, canceled: canceled)
+        : null,
+    bluetooth: wifiOnly || isPhoneLanHost(hostId)
+        ? null
+        : () => _bluetooth.connect(hostId),
     fingerprint: fingerprint,
     disconnectBluetooth: _bluetooth.disconnect,
     onWifi: onWifi,
@@ -239,23 +322,38 @@ final class LanSyncLocations implements SyncLocations {
     LanPairingCode code,
     String name,
   ) async {
+    final unrevoked = _unrevokedName(code.hostId, code.fingerprint);
+    final replaces = await _unrevokedCredential(unrevoked);
     final routes = _routes(
       code.hostId,
       code.fingerprint,
-      wifi: () async => code.endpoint,
+      checkWifi: code.endpoint != null,
+      // Whichever of the host's networks this device shares answers the
+      // probe first and gets the invitation; the others don't hold it up.
+      wifi: () => answeringFirst(
+        code.endpoints,
+        (endpoint, canceled) =>
+            probeLanHost(endpoint, code.fingerprint, canceled: canceled),
+      ),
+      // The request retries the scanned address while iOS asks for local
+      // network access. A probe would fail at once and skip that.
+      race: false,
     );
     try {
-      return await routes.request(
+      final paired = await routes.request(
         (endpoint, session) async => (
           session == null ? endpoint : code.endpoint,
           await LanSyncClient.pair(
             code,
             endpoint: endpoint,
             deviceName: name,
+            replaces: replaces,
             session: session,
           ),
         ),
       );
+      if (replaces != null) await _forgetUnrevoked(unrevoked);
+      return paired;
     } finally {
       routes.close();
     }
@@ -274,6 +372,36 @@ final class LanSyncLocations implements SyncLocations {
   static String _credentialName(LanClientLocation location) =>
       'sync-lan-client/${location.hostId}/${location.peerId}';
 
+  /// Where the credential of a peer its host may still list is kept after
+  /// leaving. The fingerprint keeps a code that only borrows the host's ID
+  /// from receiving it.
+  static String _unrevokedName(String hostId, String fingerprint) =>
+      'sync-lan-unrevoked/$hostId/$fingerprint';
+
+  Future<String?> _unrevokedCredential(String name) async {
+    try {
+      return await _secrets.read(name);
+    } on Exception {
+      return null; // Pairing still works; the host keeps the old entry.
+    }
+  }
+
+  Future<void> _keepUnrevoked(String name, String credential) async {
+    try {
+      await _secrets.write(name, credential);
+    } on Exception {
+      // The host can still revoke the peer by hand.
+    }
+  }
+
+  Future<void> _forgetUnrevoked(String name) async {
+    try {
+      await _secrets.delete(name);
+    } on Exception {
+      // The host no longer accepts it and ignores it in a later pairing.
+    }
+  }
+
   Future<Uri?> discoverEndpoint(String hostId) async {
     try {
       final found = await _discovery.resolve(hostId);
@@ -282,18 +410,21 @@ final class LanSyncLocations implements SyncLocations {
       }
     } on PlatformException {
       // A scanned endpoint can still work on networks that block multicast.
+      // Missing access is reported by [_clientProblem] if nothing answers.
     }
     return null;
   }
 
-  Future<String?> localAddress() async {
+  Future<String?> localAddress() async => (await localAddresses()).firstOrNull;
+
+  /// Where a phone host listens, the preferred address first.
+  Future<List<String>> localAddresses() async {
     try {
-      final address = await _discovery.localAddress();
-      if (address != null) return address;
+      return await _discovery.localAddresses();
     } on PlatformException {
       // Surface the same actionable state if the network is unavailable.
+      return const [];
     }
-    return null;
   }
 
   Future<({LanSyncHost server, int port})> serve(
@@ -301,21 +432,23 @@ final class LanSyncLocations implements SyncLocations {
     required Future<SyncKey> Function() syncKey,
     Future<String?> Function()? hostName,
     required void Function(String path) onRemoteWrite,
+    void Function()? onPeersChanged,
   }) => _listenerLock.synchronized(() async {
     if (!_hostForeground) throw const LanHostUnavailable();
     final id = location.hostId;
     final phone = isPhoneLanHost(id);
-    final address = phone ? await localAddress() : null;
-    if (!_hostForeground || (phone && address == null)) {
+    final addresses = phone ? await localAddresses() : const <String>[];
+    final problem = phone
+        ? await _accessProblem() ??
+              (addresses.isEmpty ? const LanNoWifi() : null)
+        : null;
+    if (!_hostForeground || problem != null) {
       if (phone) await _stopListening(id);
-      throw const LanHostUnavailable();
-    }
-    final previous = _host;
-    if (phone && previous?.id == id && previous?.address != address) {
-      await _stopListening(id);
+      throw _hostForeground ? problem! : const LanHostUnavailable();
     }
     if (_host case final active?) {
       if (id != active.id) throw StateError('Another sync space is hosted');
+      if (phone) await _moveListeners(active, addresses);
       final port = await active.port;
       await _advertise(active, port);
       await _resumeBluetooth(active, location, port);
@@ -329,16 +462,13 @@ final class LanSyncLocations implements SyncLocations {
       hostName: hostName,
       localAddress: phone ? null : localAddress,
       onRemoteWrite: onRemoteWrite,
+      onPeersChanged: onPeersChanged,
     );
-    final active = _HostedLanSync(
-      id,
-      server,
-      address,
-      _listen(server, address),
-    );
+    final active = _HostedLanSync(id, server, _listen(server, addresses));
     _host = active;
     try {
       final port = await active.port;
+      active.addresses = server.addresses;
       await _advertise(active, port);
       await _resumeBluetooth(active, location, port);
       return (server: server, port: port);
@@ -407,16 +537,61 @@ final class LanSyncLocations implements SyncLocations {
     }
   }
 
-  Future<int> _listen(LanSyncHost server, String? hostAddress) async {
-    final address = hostAddress == null ? null : InternetAddress(hostAddress);
+  Future<int> _listen(LanSyncHost server, List<String> addresses) async {
+    // A phone listens only on its local networks, each on the same port.
+    if (addresses.isNotEmpty) {
+      return server.listenOn([
+        for (final address in addresses) InternetAddress(address),
+      ], preferredPort: _preferredPort);
+    }
     // Keep the endpoint useful on networks that block Bonjour. If another
     // process owns the port, Bonjour and the pairing QR carry the new port.
     try {
-      return await server.start(address: address, port: _preferredPort);
+      return await server.start(port: _preferredPort);
     } on SocketException {
-      return server.start(address: address);
+      return server.start();
     }
   }
+
+  /// Follows a phone host onto the networks it has now, keeping the
+  /// listeners (and the syncs on them) of networks that stayed. A change is
+  /// announced again, so Bonjour reaches a hotspot that just started, and
+  /// ends a code that no one has used: it lists the old addresses.
+  Future<void> _moveListeners(
+    _HostedLanSync active,
+    List<String> addresses,
+  ) async {
+    final int port;
+    try {
+      port = await active.port;
+      if (_sameAddresses(active.addresses, addresses)) return;
+      final moved = await _listen(active.server, addresses);
+      active.port = Future.value(moved);
+    } on Object {
+      await _stopListening(active.id);
+      rethrow;
+    }
+    final listening = active.server.addresses;
+    if (_sameAddresses(active.addresses, listening) &&
+        port == await active.port) {
+      return; // An address that couldn't be had is tried again next time.
+    }
+    active.addresses = listening;
+    await active.server.dropUnusedInvitation();
+    if (active.advertisement != null) {
+      active.advertisement = null;
+      try {
+        await _discovery.stop();
+      } on PlatformException {
+        // Announcing again replaces the old record.
+      }
+    }
+  }
+
+  /// The same networks, whichever comes first: a new order alone keeps the
+  /// listeners and any code on screen, which still lists working addresses.
+  static bool _sameAddresses(List<String> a, List<String> b) =>
+      a.length == b.length && a.toSet().containsAll(b);
 
   Future<void> _advertise(_HostedLanSync active, int port) async {
     if (!identical(_host, active)) return;
@@ -480,11 +655,14 @@ final class LanSyncLocations implements SyncLocations {
     try {
       final credential = uncommittedCredential ?? await _secrets.read(name);
       if (credential != null) {
+        // Kept first, so it survives the app being closed while an absent
+        // host is tried.
+        final unrevoked = _unrevokedName(location.hostId, location.fingerprint);
+        await _keepUnrevoked(unrevoked, credential);
         final routes = _routes(
           location.hostId,
           location.fingerprint,
-          wifi: () async => cached ?? await _savedAddress(addressKey),
-          pairedWifi: location.endpoint,
+          wifi: () => _knownAddresses(location, cached),
         );
         try {
           await routes.request(
@@ -495,12 +673,16 @@ final class LanSyncLocations implements SyncLocations {
               session: session,
             ),
           );
+        } on LanAccessRevoked {
+          // The host has already removed this peer.
         } finally {
           routes.close();
         }
+        await _forgetUnrevoked(unrevoked);
       }
     } on Exception {
-      // An offline client can still leave. The host can revoke its peer.
+      // An offline client can still leave. The host can revoke its peer, or
+      // pairing again replaces it.
     } finally {
       await _bluetooth.disconnect();
       await _secrets.delete(name);
@@ -547,6 +729,7 @@ final class LanSyncLocations implements SyncLocations {
 
   void dispose() {
     unawaited(_bluetoothUsed.close());
+    unawaited(_hostAnswered.close());
     unawaited(close().catchError((Object _) {}));
   }
 }
@@ -556,11 +739,14 @@ final class _LanAddressCache {
 }
 
 final class _HostedLanSync {
-  _HostedLanSync(this.id, this.server, this.address, this.port);
+  _HostedLanSync(this.id, this.server, this.port);
 
   final String id;
   final LanSyncHost server;
-  final String? address;
-  final Future<int> port;
+
+  /// Where a phone host listens, the preferred address first; empty on a
+  /// desktop, which listens on every interface.
+  List<String> addresses = const [];
+  Future<int> port;
   Future<void>? advertisement;
 }

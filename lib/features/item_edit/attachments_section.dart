@@ -13,12 +13,24 @@ import '../../application/providers.dart';
 import '../../core/clock.dart';
 import '../../core/platform_capabilities.dart';
 import '../../core/system_settings.dart';
+import '../../data/repositories/attachment_repository.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/image_viewer.dart';
 import '../common/pick_attachment_photo.dart';
 import '../common/thumbnail_file_image.dart';
 import '../common/undo_snack_bar.dart';
+
+/// The name stored for a recorded memo. Kept as is so existing data and
+/// synced devices agree; shown through [attachmentDisplayName].
+const _voiceMemoName = 'voice memo';
+
+/// What to call [a] in the UI: the stored name, except that a memo still
+/// carrying the default name shows the localized "Voice memo".
+String attachmentDisplayName(Attachment a, AppLocalizations l10n) =>
+    a.kind == AttachmentKind.audio && a.name == _voiceMemoName
+    ? l10n.attachmentVoiceMemo
+    : a.name ?? a.kind.name;
 
 class AttachmentsSection extends ConsumerStatefulWidget {
   const AttachmentsSection({required this.itemId, this.denseRow, super.key});
@@ -37,6 +49,12 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
   AudioPlayer? _player;
   StreamSubscription<void>? _completeSub;
   bool _recording = false;
+
+  /// Set while a record start/stop is under way, so a second tap cannot
+  /// overlap it.
+  bool _busy = false;
+  Future<void> _inFlight = Future.value();
+  late final AttachmentRepository _attachments;
   String? _playingId;
 
   /// Attachments the user removed whose Undo window is still open. Hidden from
@@ -46,6 +64,8 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
   @override
   void initState() {
     super.initState();
+    // Kept for a recording that outlives this section (see dispose).
+    _attachments = ref.read(attachmentRepositoryProvider);
     if (!isDesktop) _player = _createPlayer();
   }
 
@@ -72,7 +92,13 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
   @override
   void dispose() {
     _completeSub?.cancel();
-    unawaited(_recorder?.dispose());
+    final recorder = _recorder;
+    if (recorder != null) {
+      // Leaving the editor mid-recording keeps the memo rather than losing it.
+      unawaited(
+        _finishRecorder(recorder, _attachments, widget.itemId, _inFlight),
+      );
+    }
     unawaited(
       _player?.dispose().catchError((Object error) {
         if (!isDesktop) throw error;
@@ -101,24 +127,18 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
     }
   }
 
-  Future<void> _toggleRecord() async {
-    final recorder = _recorder;
-    if (recorder == null) return;
+  Future<void> _toggleRecord() {
+    if (_busy || _recorder == null) return Future.value();
+    _busy = true;
+    return _inFlight = _toggleRecordNow().whenComplete(() => _busy = false);
+  }
+
+  Future<void> _toggleRecordNow() async {
+    final recorder = _recorder!;
     if (_recording) {
       final path = await recorder.stop();
-      setState(() => _recording = false);
-      if (path == null) return;
-      await ref
-          .read(attachmentRepositoryProvider)
-          .attach(
-            itemId: widget.itemId,
-            kind: AttachmentKind.audio,
-            source: File(path),
-            originalName: 'voice memo',
-          );
-      // Best-effort: temp file cleanup. The repo already copied it.
-      final tmp = File(path);
-      if (await tmp.exists()) await tmp.delete();
+      if (mounted) setState(() => _recording = false);
+      if (path != null) await _attachMemo(_attachments, widget.itemId, path);
       return;
     }
     if (!await recorder.hasPermission()) {
@@ -127,12 +147,52 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
       return;
     }
     final tmpDir = await getTemporaryDirectory();
+    if (!mounted) return;
     final tmpPath = p.join(
       tmpDir.path,
       'rec_${ref.read(clockProvider).now().millisecondsSinceEpoch}.m4a',
     );
     await recorder.start(const RecordConfig(), path: tmpPath);
-    setState(() => _recording = true);
+    if (mounted) setState(() => _recording = true);
+  }
+
+  /// Attaches the recorded file at [path] to [itemId] and drops the temp copy.
+  /// Takes what it needs as arguments: it can run after this section is gone.
+  static Future<void> _attachMemo(
+    AttachmentRepository repo,
+    String itemId,
+    String path,
+  ) async {
+    await repo.attach(
+      itemId: itemId,
+      kind: AttachmentKind.audio,
+      source: File(path),
+      originalName: _voiceMemoName,
+    );
+    // Best-effort: temp file cleanup. The repo already copied it.
+    final tmp = File(path);
+    if (await tmp.exists()) await tmp.delete();
+  }
+
+  /// Runs when the section is disposed: waits for a start or stop under way,
+  /// attaches what is still being recorded, then releases the recorder.
+  static Future<void> _finishRecorder(
+    AudioRecorder recorder,
+    AttachmentRepository repo,
+    String itemId,
+    Future<void> inFlight,
+  ) async {
+    try {
+      await inFlight.catchError((Object _) {});
+      if (await recorder.isRecording()) {
+        final path = await recorder.stop();
+        if (path != null) await _attachMemo(repo, itemId, path);
+      }
+    } catch (error) {
+      debugPrint('[attachment] Saving the memo on leave failed: $error');
+    } finally {
+      await recorder.dispose();
+    }
   }
 
   /// Recording needs the microphone; once it is denied the OS will not ask
@@ -428,7 +488,7 @@ class _DenseAttachmentRow extends ConsumerWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                attachment.name ?? attachment.kind.name,
+                attachmentDisplayName(attachment, l10n),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 13),
@@ -543,7 +603,7 @@ class _AttachmentTile extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        attachment.name ?? attachment.kind.name,
+                        attachmentDisplayName(attachment, l10n),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(

@@ -71,7 +71,7 @@ void main() {
 
   // Polish is not offered in releases yet (appSupportedLocales), so the app
   // cannot open in it; French and Spanish stand in for long Latin labels.
-  for (final locale in const ['ru', 'de', 'fr', 'es', 'en']) {
+  for (final locale in const ['ru', 'de', 'fr', 'es', 'pt', 'en']) {
     for (final scale in const [1.0, 1.3]) {
       testWidgets(
         'in $locale at ${scale}x text every lateness fits whole and the rows '
@@ -91,6 +91,11 @@ void main() {
             _calendar('pills', 'Order pills', DateTime(2026, 5, 13, 16)),
             _calendar('lease', 'Send the lease', DateTime(2026, 5, 12, 14)),
             _calendar('tax', 'File the tax form', DateTime(2026, 5, 9)),
+            _calendar(
+              'plants',
+              'Water the plants',
+              DateTime(2026, 4, 28, 8),
+            ).copyWith(recurrence: Recurrence.daily),
             anItem(id: 'a', title: 'Call Sam', status: ItemStatus.nextAction),
           ]);
           final l = lookupAppLocalizations(Locale(locale));
@@ -101,6 +106,9 @@ void main() {
             'Order pills': l.dueSinceYesterday,
             'Send the lease': l.dueDaysLate(2),
             'File the tax form': l.dueDaysLate(5),
+            'Water the plants': l.dueMissedSince(
+              DateFormat.MMMd(locale).format(DateTime(2026, 4, 28)),
+            ),
           };
           final rights = <double>{};
           for (final MapEntry(key: title, value: label) in labels.entries) {

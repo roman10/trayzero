@@ -63,7 +63,6 @@ ResolvedImport _resolve(ImportPlan plan) {
     existingProjects: [],
     newId: () => 'id${id++}',
     now: DateTime(2026, 11, 28),
-    dueMinutesOfDay: 585,
   );
 }
 

@@ -84,6 +84,9 @@ final class AssistantHost implements AssistantSessionHost {
   AssistantEndpoint? _endpoint;
   String? _address;
   final _sessions = <AssistantSession>{};
+  // Match the receipt scope across connections. Hold through Apply, including
+  // the interval after the panel closes but before the receipt commits.
+  final _pendingPlans = <(AssistantClientKey, String, String)>{};
   final _lastTouched = <AssistantClientKey, DateTime>{};
   final _connectionChanges =
       StreamController<List<AssistantConnectionInfo>>.broadcast();
@@ -225,6 +228,30 @@ final class AssistantHost implements AssistantSessionHost {
     AssistantReviewCall call, {
     required bool Function() stillWanted,
   }) async {
+    final proposal = call.proposals
+        .whereType<AssistantPlanProposal>()
+        .firstOrNull;
+    if (proposal != null) {
+      final plan = proposal.plan;
+      final key = (call.key, plan.project.id, plan.requestId);
+      if (!_pendingPlans.add(key)) {
+        throw const AssistantToolException(
+          'A plan with this requestId is already in progress. Wait for its result.',
+        );
+      }
+      try {
+        return await _applyOrAsk(call, stillWanted);
+      } finally {
+        _pendingPlans.remove(key);
+      }
+    }
+    return _applyOrAsk(call, stillWanted);
+  }
+
+  Future<AssistantOutcomes> _applyOrAsk(
+    AssistantReviewCall call,
+    bool Function() stillWanted,
+  ) async {
     if (await _unattended(call.key)) {
       return _writes.applyUnattended(
         call,
@@ -232,6 +259,13 @@ final class AssistantHost implements AssistantSessionHost {
         proceed: stillWanted,
       );
     }
+    return _ask(call, stillWanted);
+  }
+
+  Future<AssistantOutcomes> _ask(
+    AssistantReviewCall call,
+    bool Function() stillWanted,
+  ) async {
     // A call that joins an open review does not take the person away from
     // what they are doing again.
     if (!_reviews.isWaiting(call.key)) await _bringForward();

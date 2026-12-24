@@ -26,11 +26,18 @@ import '../support/backup_files_fake.dart';
 
 /// Backups written before export and restore moved their encoding off the UI
 /// isolate. The new path must write them byte for byte and still read them.
-const _golden = 'test/fixtures/backup/v13_with_attachments.json';
-const _folderGolden = 'test/fixtures/backup/v13_with_attachments.folder.json';
+const _golden = 'test/fixtures/backup/v16_with_attachments.json';
+const _folderGolden = 'test/fixtures/backup/v16_with_attachments.folder.json';
 
-/// The same content written by format 12, before Someday sections.
-const _v12Golden = 'test/fixtures/backup/v12_with_attachments.json';
+/// The same content written by format 12, before Someday sections, and 13,
+/// before Projects had a default context, 14, before phases, and 15, before
+/// dates were written as days.
+const _oldGoldens = [
+  'test/fixtures/backup/v12_with_attachments.json',
+  'test/fixtures/backup/v13_with_attachments.json',
+  'test/fixtures/backup/v14_with_attachments.json',
+  'test/fixtures/backup/v15_with_attachments.json',
+];
 
 void main() {
   final clock = FakeClock(DateTime(2026, 12, 9, 9, 30));
@@ -194,12 +201,13 @@ void main() {
     );
   });
 
-  test('an old-format backup restores onto a fresh device', () async {
+  for (final golden in _oldGoldens) {
+    test('an old-format backup restores onto a fresh device: $golden', () async {
     final target = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(target.close);
     final targetFiles = MemoryBackupFiles();
     final importer = ImportBackup(backup: service(target, targetFiles));
-    final old = File(_v12Golden).readAsStringSync();
+    final old = File(golden).readAsStringSync();
 
     final preview =
         (await importer.inspect(old) as Ok<BackupPreview, BackupImportError>)
@@ -235,6 +243,8 @@ void main() {
       [for (final m in before['attachments'] as List) (m as Map)['data']],
     );
   });
+
+  }
 
   test('a corrupt attachment is still rejected with the same error', () async {
     final raw = jsonDecode(File(_golden).readAsStringSync()) as Map;

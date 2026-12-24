@@ -21,7 +21,7 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>368WCFCZ65.app.cleartray.assistants</string>
+		<string>$(TRAYZERO_MCP_GROUP)</string>
 	</array>
 </dict>
 </plist>

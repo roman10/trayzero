@@ -5,6 +5,7 @@ import 'package:qr_code_dart_scan/qr_code_dart_scan.dart';
 
 import '../../domain/sync/sync_key.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/window_title_bar.dart';
 
 /// Reads a sync key from a QR code with the camera; null when the person
 /// goes back to typing it.
@@ -151,7 +152,7 @@ class _SyncQrScanScreenState<T extends Object>
       _Problem.unavailable => widget.cameraUnavailable,
     };
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(title: Text(widget.title)).inTitleBar(context),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, page) => Column(

@@ -131,6 +131,17 @@ class CalendarSyncService {
       );
     }
 
+    // The calendar app may have deleted events we own. Updating a missing id
+    // is a silent no-op on Android and a failure on iOS, so find them with one
+    // query and write those as new events instead.
+    final existing = await _gateway.existingEventIds(
+      calendarId: calendarId,
+      eventIds: [
+        for (final row in await _mirrors.all())
+          if (row.calendarId == calendarId) row.eventId,
+      ],
+    );
+
     var written = 0;
     var failedWrites = 0;
     final seen = <String>{};
@@ -144,7 +155,12 @@ class CalendarSyncService {
       // inherited id even when switching calendars creates a replacement id.
       if (i.calendarEventId != null && !seen.add(i.calendarEventId!)) continue;
       final old = await _mirrors.currentForItem(i.id, i.calendarEventId);
-      final previousId = old?.calendarId == calendarId ? old!.eventId : null;
+      var previousId = old?.calendarId == calendarId ? old!.eventId : null;
+      if (previousId != null &&
+          existing != null &&
+          !existing.contains(previousId)) {
+        previousId = null;
+      }
       String? eventId;
       try {
         eventId = await _gateway.upsertEvent(
@@ -439,6 +455,21 @@ CalendarRecurrence? calendarRecurrenceOf(Item item) {
     final remaining = total - item.recurrenceDoneCount;
     remainingCount = remaining < 1 ? 1 : remaining;
   }
+  // Only a month-end series needs more than the start date's own day; every
+  // other series exports exactly as before.
+  final start = item.dueAt;
+  int? monthDay;
+  if (start != null &&
+      rule.monthlyMode == MonthlyMode.dayOfMonth &&
+      (rule.frequency == Recurrence.monthly ||
+          rule.frequency == Recurrence.yearly)) {
+    final day = rule.intendedDay(start);
+    if (rule.frequency == Recurrence.monthly
+        ? day > 28
+        : day == 29 && start.month == DateTime.february) {
+      monthDay = day;
+    }
+  }
   return CalendarRecurrence(
     frequency: switch (rule.frequency) {
       Recurrence.daily => CalendarFrequency.daily,
@@ -450,6 +481,7 @@ CalendarRecurrence? calendarRecurrenceOf(Item item) {
     byWeekdays: (rule.byWeekdays.toList()..sort()),
     monthlyWeek: rule.monthlyWeek,
     monthlyWeekday: rule.monthlyWeekday,
+    monthDay: monthDay,
     until: item.recurrenceUntil,
     count: remainingCount,
   );

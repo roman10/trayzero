@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:cleartray/app/app.dart';
 import 'package:cleartray/app/router.dart';
+import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/item_card.dart';
-import 'package:cleartray/features/common/item_list_status_bar.dart';
 import 'package:cleartray/features/common/item_row.dart';
 import 'package:cleartray/features/inbox/inbox_screen.dart';
 import 'package:cleartray/features/inbox/inbox_selection.dart';
@@ -147,7 +147,7 @@ void main() {
       expect(_clarifying(tester), 'Alpha');
       expect(
         find.descendant(
-          of: find.byType(ItemListStatusBar),
+          of: find.byType(DesktopToolbar),
           matching: find.text('3 items to clarify'),
         ),
         findsOneWidget,
@@ -216,7 +216,7 @@ void main() {
       expect(_clarifying(tester), 'Bravo');
       expect(
         find.descendant(
-          of: find.byType(ItemListStatusBar),
+          of: find.byType(DesktopToolbar),
           matching: find.text('2 items to clarify'),
         ),
         findsOneWidget,
@@ -320,6 +320,51 @@ void main() {
       expect(find.byType(InboxBulkActionsPanel), findsNothing);
       expect(_clarifying(tester), 'Bravo');
       expect(_location(c), '/inbox');
+      await _finish(tester);
+    }, variant: _mac);
+
+    testWidgets('Context sets the picked rows and leaves them to clarify', (
+      tester,
+    ) async {
+      final (c, items) = await _boot(tester);
+      await c
+          .read(contextRepositoryProvider)
+          .upsert(
+            const GtdContext(
+              id: 'errands',
+              name: '@Errands',
+              icon: 'home',
+              color: 0,
+              sortOrder: 0,
+            ),
+          );
+      await tester.tap(_inBar(find.byTooltip('Select')));
+      await tester.pumpAndSettle();
+      await tester.tap(_row('Alpha'));
+      await tester.tap(_row('Charlie'));
+      await tester.pumpAndSettle();
+
+      // Esc closes only the picker.
+      await tester.tap(_inPanel('Context'));
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.escape);
+      expect(find.byType(SimpleDialog), findsNothing);
+      expect(find.text('2 selected'), findsNWidgets(2));
+
+      await tester.tap(_inPanel('Context'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('@Errands'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(InboxBulkActionsPanel), findsNothing);
+      expect((await items.getById('a'))!.contextId, 'errands');
+      expect((await items.getById('b'))!.contextId, isNull);
+      expect((await items.getById('c'))!.contextId, 'errands');
+      expect((await items.getById('a'))!.status, ItemStatus.inbox);
       await _finish(tester);
     }, variant: _mac);
 

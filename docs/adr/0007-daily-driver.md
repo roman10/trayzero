@@ -168,15 +168,17 @@ pre-fill Clarify:
 - Process Inbox preselects the parsed Context and Project.
 - The Defer step offers "Use start date <date>" as a one-tap choice. A
   captured due date is the deadline: *Available now* shows "Due by <date>" and
-  keeps it, and *Schedule on the calendar* opens its picker on that date
+  keeps it, and *On a specific day or time* (formerly *Schedule on the
+  calendar*) opens its picker on that date
   (keeping the date keeps its repeat rule and All day). The former one-tap
   "On calendar <date>" was removed (issue #16): it steered tasks with a
   deadline onto the Calendar, which GTD keeps for day- or time-specific work.
 - *Do it ASAP* clears a captured start date.
 
 Captured dates arm reminders through the normal reconciliation, just as the
-launch re-arm already would. A captured due date has no time, so it lands at
-the "Deferred items remind me at" hour rather than midnight. Item cards show a
+launch re-arm already would. A captured due date has no time, so it
+is saved as a day and reminds at the "Items without a time remind me at" hour
+(ADR 0032); before 1.0.13 it was given that hour as its time. Item cards show a
 "Starts <date>" chip for any future start date, so a dated Inbox Item is never
 silently dated.
 

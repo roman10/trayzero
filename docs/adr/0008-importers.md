@@ -86,7 +86,7 @@ reused, never duplicated, whatever their status. Names inside one file are
 merged the same way, so a Todoist backup containing `Garage` twice yields one
 Project.
 
-**Date-only due dates** land at the "Deferred items remind me at" hour, as
+**Date-only due dates** land at the "Items without a time remind me at" hour, as
 quick capture does (ADR 0007), so a due reminder never fires at midnight.
 
 ### Flow
@@ -255,8 +255,9 @@ Google's [`due` field](https://developers.google.com/workspace/tasks/reference/r
 carries only a calendar date despite its RFC3339 encoding. Both the dedicated
 Google importer and the legacy backup converter now share a date-only reader:
 retain the written year/month/day as local time before any timezone conversion.
-The dedicated resolver applies the existing date-only reminder hour; the legacy
-converter retains its existing local-midnight representation. Invalid calendar
+The dedicated resolver keeps the day without a time (ADR 0032), as All day when
+the action lands on the Calendar; before 1.0.13 it added the reminder hour. The
+legacy converter retains its existing local-midnight representation. Invalid calendar
 dates are rejected rather than normalized into a different day. Takeout
 `scheduled_time.start` continues to take precedence and retains its instant,
 as do created/updated/completed timestamps. The standalone Python conversion

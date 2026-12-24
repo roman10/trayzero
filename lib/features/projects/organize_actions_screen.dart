@@ -30,17 +30,18 @@ class _OrganizeActionsScreenState extends ConsumerState<OrganizeActionsScreen> {
   Future<void> _assign(List<Item> loose) async {
     final picked = loose.where((i) => _selected.contains(i.id)).toList();
     if (picked.isEmpty) return;
-    final pick = await showProjectPicker(context, allowNone: false);
+    final pick = await showProjectPicker(
+      context,
+      newProjectAreaId: sharedAreaId(picked),
+      allowNone: false,
+    );
     if (pick == null) return;
     final projectId = switch (pick) {
       ProjectPickNone() => null,
       ProjectPickId(:final id) => id,
     };
     if (projectId == null) return;
-    final move = ref.read(moveItemToProjectProvider);
-    for (final a in picked) {
-      await move(a, projectId);
-    }
+    await ref.read(moveItemToProjectProvider).many(picked, projectId);
     if (!mounted) return;
     setState(_selected.clear);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -123,7 +124,7 @@ class _OrganizeActionsScreenState extends ConsumerState<OrganizeActionsScreen> {
                     value: sel,
                     title: Text(
                       choices[i].label,
-                      style: desktop ? const TextStyle(fontSize: 13.5) : null,
+                      style: desktop ? const TextStyle(fontSize: 13) : null,
                     ),
                     subtitle: (a.notes != null && a.notes!.isNotEmpty)
                         ? Text(

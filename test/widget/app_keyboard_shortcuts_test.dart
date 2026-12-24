@@ -6,6 +6,7 @@ import 'package:cleartray/app/app_keyboard_shortcuts.dart'
     show closeWindowProvider, trayzeroHelpUri;
 import 'package:cleartray/app/router.dart';
 import 'package:cleartray/application/providers.dart';
+import 'package:cleartray/application/settle_reminders.dart';
 import 'package:cleartray/features/capture/capture_sheet.dart';
 import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/features/common/keyboard_shortcut_actions.dart';
@@ -807,6 +808,7 @@ void main() {
       expect(await menu(tester, 'feedback'), isTrue);
       expect(opened.single.scheme, 'mailto');
       expect(opened.single.path, trayzeroSupportEmail);
+      expect(opened.single.queryParameters['subject'], 'Trayzero feedback');
       await bar.select('Send feedback…');
       await tester.pumpAndSettle();
       expect(opened, hasLength(2));
@@ -894,6 +896,8 @@ void main() {
       );
       expect(menu('View'), [
         'Search and commands',
+        '—',
+        'Hide key hints',
         '—',
         PlatformProvidedMenuItemType.toggleFullScreen,
       ]);
@@ -1202,6 +1206,21 @@ void main() {
   });
 
   group('quitting', () {
+    testWidgets('waits for the reminders of the last change', (tester) async {
+      await boot(tester);
+      final gate = Completer<void>();
+      unawaited(settleReminders(() => gate.future));
+      AppExitResponse? response;
+      unawaited(
+        tester.binding.handleRequestAppExit().then((r) => response = r),
+      );
+      await tester.pump();
+      expect(response, isNull);
+      gate.complete();
+      await tester.pump();
+      expect(response, AppExitResponse.exit);
+    }, variant: desktop);
+
     testWidgets('saves editor text still inside the save debounce', (
       tester,
     ) async {
@@ -1223,6 +1242,52 @@ void main() {
       expect(response, AppExitResponse.exit);
       expect((await repo.getById('draft'))!.title, 'Typed before quitting');
       await tester.pump(const Duration(seconds: 2));
+    }, variant: desktop);
+
+    testWidgets('a capture sheet question raises the window, once', (
+      tester,
+    ) async {
+      final calls = <String>[];
+      const channel = MethodChannel('app.trayzero/desktop_commands');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (call) async {
+          calls.add(call.method);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      await tester.binding.setSurfaceSize(const Size(700, 600));
+      await boot(tester);
+      final modifier = defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      await pressCommand(tester, LogicalKeyboardKey.keyN, modifier: modifier);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find
+            .descendant(
+              of: find.byType(CaptureSheet),
+              matching: find.byType(TextField),
+            )
+            .first,
+        'Half a thought',
+      );
+      calls.clear();
+      final first = tester.binding.handleRequestAppExit();
+      final second = tester.binding.handleRequestAppExit();
+      await tester.pumpAndSettle();
+      expect(calls, ['raiseWindow', 'raiseWindow']);
+      expect(find.text('Keep editing'), findsOneWidget);
+      expect(await second, AppExitResponse.cancel);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(await first, AppExitResponse.cancel);
     }, variant: desktop);
 
     testWidgets('asks before discarding a capture draft', (tester) async {

@@ -22,6 +22,7 @@ import 'joined_space.dart';
 import 'leave_sync_space.dart';
 import 'list_join_requests.dart';
 import 'list_sync_devices.dart';
+import 'merge_join_reports.dart';
 import 'request_to_join.dart';
 import 'safety_backup.dart';
 import 'run_sync.dart';
@@ -70,6 +71,12 @@ final snapshotStarterProvider = Provider<SnapshotStarter>(
   (ref) => SnapshotStarter(clock: ref.watch(clockProvider)),
 );
 
+/// One for the app: the join screen reads what the sync after joining
+/// counted.
+final mergeJoinReportsProvider = Provider<MergeJoinReports>(
+  (ref) => MergeJoinReports(ref.watch(databaseProvider)),
+);
+
 final joinSyncSpaceProvider = Provider<JoinSyncSpace>(
   (ref) => JoinSyncSpace(
     store: ref.watch(syncStoreProvider),
@@ -79,6 +86,7 @@ final joinSyncSpaceProvider = Provider<JoinSyncSpace>(
     clock: ref.watch(clockProvider),
     starter: ref.watch(snapshotStarterProvider),
     effects: ref.watch(syncEffectsProvider),
+    reports: ref.watch(mergeJoinReportsProvider),
   ),
 );
 
@@ -145,6 +153,7 @@ final runSyncProvider = Provider<RunSync>(
     ),
     clock: ref.watch(clockProvider),
     platform: ref.watch(syncPlatformProvider),
+    reports: ref.watch(mergeJoinReportsProvider),
   ),
 );
 

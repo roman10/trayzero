@@ -63,7 +63,7 @@ void main() {
       expect(items, hasLength(4));
       expect(
         items.firstWhere((i) => i.status == ItemStatus.inbox).dueAt,
-        DateTime(2026, 11, 5, 9),
+        DateTime(2026, 11, 5),
       );
       final done = items.firstWhere((i) => i.status == ItemStatus.done);
       expect(done.completedAt!.toUtc(), DateTime.utc(2026, 10, 21, 12, 30));
@@ -905,8 +905,21 @@ void main() {
     );
     expect(receipt.contextIds, isNotEmpty);
     // The user files something of their own under an imported Context
-    // before undoing: that Context must survive.
+    // before undoing, and makes another the default of their own Project:
+    // those Contexts must survive.
     final kept = receipt.contextIds.first;
+    final keptDefault = receipt.contextIds.last;
+    expect(keptDefault, isNot(kept));
+    await env.container().read(projectRepositoryProvider).upsert(
+      Project(
+        id: 'own',
+        title: 'My project',
+        status: ProjectStatus.active,
+        defaultContextId: keptDefault,
+        createdAt: env.clock.now(),
+        updatedAt: env.clock.now(),
+      ),
+    );
     await items.upsert(
       Item(
         id: 'later',
@@ -924,10 +937,15 @@ void main() {
       unorderedEquals(['mine', 'later']),
     );
     expect(
-      await env.container().read(projectRepositoryProvider).watchAll().first,
-      isEmpty,
+      (await env.container().read(projectRepositoryProvider).all()).map(
+        (p) => (p.id, p.defaultContextId),
+      ),
+      [('own', keptDefault)],
     );
-    expect((await contexts.all()).map((c) => c.id), [kept]);
+    expect(
+      (await contexts.all()).map((c) => c.id),
+      unorderedEquals([kept, keptDefault]),
+    );
   });
 
   group('Mindwtr Undo after duplicate contexts were merged', () {

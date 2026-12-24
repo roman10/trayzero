@@ -138,4 +138,16 @@ void main() {
     expect(out.single.actionId, isNull);
     expect(out.single.id, isNull);
   });
+
+  test('records the tap time; older entries have none', () async {
+    final tapped = DateTime(2026, 5, 18, 8, 5);
+    await store.append(doneEvent(itemId: 'i1'), at: tapped);
+    await store.append(doneEvent(itemId: 'i2'));
+
+    final out = await store.drainTimed();
+
+    expect(out.map((e) => e.at), [tapped, null]);
+    expect(out.first.at!.isUtc, isFalse);
+    expect(NotificationPayload.tryDecode(out.last.event.payload)!.itemId, 'i2');
+  });
 }

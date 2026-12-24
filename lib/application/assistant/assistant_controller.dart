@@ -12,7 +12,6 @@ import '../../domain/assistant/assistant_limits.dart';
 // The established home of app preferences (see application/providers.dart).
 import '../../features/settings/settings_controller.dart'
     show
-        deferSurfaceMinutesProvider,
         onboardingCompleteProvider,
         todayEnabledProvider;
 import '../current_time.dart';
@@ -135,7 +134,6 @@ final assistantChangesProvider = Provider<AssistantChanges>(
     library: ref.watch(assistantLibraryProvider),
     clock: ref.watch(clockProvider),
     todayEnabled: () => ref.read(todayEnabledProvider),
-    dueMinutesOfDay: ref.watch(deferSurfaceMinutesProvider),
   ),
 );
 

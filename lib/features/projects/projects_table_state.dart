@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
+import '../../domain/new_action_context.dart';
 import 'project_table_controller.dart';
 
 /// What the desktop Projects table keeps while it is used: the "No next
@@ -130,21 +131,25 @@ class ProjectsTableController extends Notifier<ProjectsTableState> {
   /// without one below it, or closes the field when none is left. Does
   /// nothing while a save is in flight or when [title] is empty. On failure
   /// the field stays open with its text.
-  Future<void> save(String id, String title, {String? contextId}) {
+  Future<void> save(String id, String title, {String? typedContextId}) {
     if (state.saving || title.trim().isEmpty) return Future.value();
-    final run = _save(id, title, contextId);
+    final run = _save(id, title, typedContextId);
     _inFlight = run;
     return run.whenComplete(() {
       if (identical(_inFlight, run)) _inFlight = null;
     });
   }
 
-  Future<bool> _save(String id, String title, String? contextId) async {
+  Future<bool> _save(String id, String title, String? typedContextId) async {
     final next = blankAfter(id);
     final add = ref.read(addProjectNextActionProvider);
     state = state.copyWith(saving: true, saveFailed: false);
     try {
-      await add(id, title, contextId: contextId);
+      await add(
+        id,
+        title,
+        context: const NewActionContext.byDefault().orTyped(typedContextId),
+      );
     } catch (_) {
       state = state.copyWith(saving: false, saveFailed: true);
       return false;

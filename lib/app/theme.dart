@@ -131,6 +131,58 @@ class GtdColors extends ThemeExtension<GtdColors> {
       );
 }
 
+/// Surfaces only the desktop window has, derived from the chosen palette.
+/// Registered on desktop alone; [of] answers for any theme.
+@immutable
+class DesktopColors extends ThemeExtension<DesktopColors> {
+  const DesktopColors({required this.sidebar, required this.sidebarSelection});
+
+  /// The sidebar: the page with a faint wash of the palette.
+  final Color sidebar;
+
+  /// The sidebar's selected row: a soft tint of the palette, stronger than a
+  /// list's ([ColorScheme.secondaryContainer]) as it sits on [sidebar].
+  final Color sidebarSelection;
+
+  static DesktopColors of(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.extension<DesktopColors>() ??
+        DesktopColors(
+          sidebar: theme.colorScheme.surfaceContainerLow,
+          sidebarSelection: theme.colorScheme.secondaryContainer,
+        );
+  }
+
+  @override
+  DesktopColors copyWith({Color? sidebar, Color? sidebarSelection}) =>
+      DesktopColors(
+        sidebar: sidebar ?? this.sidebar,
+        sidebarSelection: sidebarSelection ?? this.sidebarSelection,
+      );
+
+  @override
+  DesktopColors lerp(ThemeExtension<DesktopColors>? other, double t) {
+    if (other is! DesktopColors) return this;
+    return DesktopColors(
+      sidebar: Color.lerp(sidebar, other.sidebar, t)!,
+      sidebarSelection: Color.lerp(
+        sidebarSelection,
+        other.sidebarSelection,
+        t,
+      )!,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DesktopColors &&
+      other.sidebar == sidebar &&
+      other.sidebarSelection == sidebarSelection;
+
+  @override
+  int get hashCode => Object.hash(sidebar, sidebarSelection);
+}
+
 extension GtdColorsX on BuildContext {
   /// The [GtdColors] for the active theme. Always present — registered on
   /// both [AppTheme.light] and [AppTheme.dark].
@@ -279,13 +331,17 @@ class AppTheme {
       _build(Brightness.dark, palette);
 
   static ThemeData _build(Brightness brightness, AppPalette palette) {
-    final scheme = ColorScheme.fromSeed(
+    final seeded = ColorScheme.fromSeed(
       seedColor: palette.seed,
       brightness: brightness,
     );
+    final desktop = isDesktop ? _desktopColors(seeded, palette.seed) : null;
+    final scheme = desktop?.scheme ?? seeded;
     final base = ThemeData(
       colorScheme: scheme,
       useMaterial3: true,
+      textTheme: isDesktop ? _untrackedTextTheme : null,
+      primaryTextTheme: isDesktop ? _untrackedTextTheme : null,
       visualDensity: VisualDensity.adaptivePlatformDensity,
       pageTransitionsTheme: const PageTransitionsTheme(builders: {
         TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
@@ -298,6 +354,7 @@ class AppTheme {
     return base.copyWith(
       extensions: [
         brightness == Brightness.dark ? GtdColors.dark : GtdColors.light,
+        ?desktop?.window,
       ],
       scaffoldBackgroundColor: scheme.surface,
       appBarTheme: AppBarTheme(
@@ -337,15 +394,15 @@ class AppTheme {
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(isDesktop ? 8 : 14),
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(isDesktop ? 8 : 14),
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(isDesktop ? 8 : 14),
           borderSide: BorderSide(color: scheme.primary, width: 1.5),
         ),
       ),
@@ -366,28 +423,49 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(64, 48),
+          minimumSize: isDesktop ? _desktopButtonSize : const Size(64, 48),
+          padding: isDesktop ? _desktopButtonPadding : null,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(
+              isDesktop ? _desktopButtonRadius : 14,
+            ),
           ),
-          textStyle:
-              const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+          textStyle: isDesktop
+              ? _desktopButtonText(base, FontWeight.w600)
+              : const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(64, 48),
+          minimumSize: isDesktop ? _desktopButtonSize : const Size(64, 48),
+          padding: isDesktop ? _desktopButtonPadding : null,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(
+              isDesktop ? _desktopButtonRadius : 14,
+            ),
           ),
           side: BorderSide(color: scheme.outlineVariant),
+          textStyle: isDesktop
+              ? _desktopButtonText(base, FontWeight.w500)
+              : null,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: isDesktop
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 14)
+              : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          shape: isDesktop
+              ? RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(_desktopButtonRadius),
+                )
+              : null,
+          textStyle: isDesktop
+              ? _desktopButtonText(base, FontWeight.w500)
+              : null,
         ),
       ),
+      listTileTheme: isDesktop ? _desktopListTileTheme(base) : null,
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
@@ -410,9 +488,11 @@ class AppTheme {
       menuTheme: isDesktop ? _desktopMenuTheme(scheme) : null,
       menuButtonTheme: isDesktop ? _desktopMenuButtonTheme() : null,
       dividerTheme: DividerThemeData(
-        color: scheme.outlineVariant.withValues(alpha: 0.6),
+        color: isDesktop
+            ? scheme.outlineVariant
+            : scheme.outlineVariant.withValues(alpha: 0.6),
         space: 1,
-        thickness: 0.5,
+        thickness: isDesktop ? 1 : 0.5,
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: scheme.surface,
@@ -423,6 +503,132 @@ class AppTheme {
       ),
     );
   }
+
+  /// Desktop's calmer colours: neutral surfaces, dividers and text, with the
+  /// chosen palette left for the sidebar's faint wash, the selection tint and
+  /// the accent. With amber they land on the values of the design mock
+  /// (docs/mobile/design/desktop-chrome-before-after.html).
+  ///
+  /// In light mode the wash, the tints and the accent come straight from
+  /// [seed]: the seeded scheme's own tones are duller than the palette the
+  /// user picked. In dark mode its light primary already is the accent.
+  static ({ColorScheme scheme, DesktopColors window}) _desktopColors(
+    ColorScheme seeded,
+    Color seed,
+  ) {
+    if (seeded.brightness == Brightness.light) {
+      const page = Color(0xFFFFFFFF);
+      Color tint(double alpha) =>
+          Color.alphaBlend(seed.withValues(alpha: alpha), page);
+      final strong = tint(0.21);
+      const text = Color(0xFF1D1C1B);
+      return (
+        scheme: seeded.copyWith(
+          // Readable on the strongest tint, so on every lighter surface too.
+          primary: seed.foregroundOn(strong, minimumContrast: 4.6),
+          primaryContainer: strong,
+          secondaryContainer: tint(0.15),
+          onSecondaryContainer: text,
+          surface: page,
+          surfaceBright: page,
+          surfaceDim: const Color(0xFFDEDCDA),
+          surfaceContainerLowest: page,
+          surfaceContainerLow: const Color(0xFFF8F7F6),
+          surfaceContainer: const Color(0xFFF5F4F3),
+          surfaceContainerHigh: const Color(0xFFF2F0EF),
+          surfaceContainerHighest: const Color(0xFFEFEDEB),
+          onSurface: text,
+          onSurfaceVariant: const Color(0xFF5F5C59),
+          outline: const Color(0xFF85817E),
+          outlineVariant: const Color(0xFFE2E0DE),
+          inverseSurface: const Color(0xFF32302F),
+          onInverseSurface: const Color(0xFFF4F2F0),
+        ),
+        window: DesktopColors(sidebar: tint(0.063), sidebarSelection: strong),
+      );
+    }
+    const page = Color(0xFF1D1C1B);
+    Color tint(double alpha) =>
+        Color.alphaBlend(seeded.primary.withValues(alpha: alpha), page);
+    const text = Color(0xFFF1EFED);
+    return (
+      scheme: seeded.copyWith(
+        primaryContainer: tint(0.2),
+        secondaryContainer: tint(0.15),
+        onSecondaryContainer: text,
+        surface: page,
+        surfaceDim: page,
+        surfaceBright: const Color(0xFF43403E),
+        // Fields, which are lighter than the dark page they sit on.
+        surfaceContainerLowest: const Color(0xFF262524),
+        surfaceContainerLow: const Color(0xFF242322),
+        surfaceContainer: const Color(0xFF282625),
+        surfaceContainerHigh: const Color(0xFF2C2A29),
+        surfaceContainerHighest: const Color(0xFF333130),
+        onSurface: text,
+        onSurfaceVariant: const Color(0xFFB0ACA8),
+        outline: const Color(0xFF8F8B87),
+        outlineVariant: const Color(0xFF383634),
+        inverseSurface: const Color(0xFFEFEDEB),
+        onInverseSurface: const Color(0xFF32302F),
+      ),
+      window: DesktopColors(sidebar: tint(0.045), sidebarSelection: tint(0.2)),
+    );
+  }
+
+  /// Material tracks small text out for touch screens; at desktop sizes the
+  /// platform's own spacing reads better. Only the tracking is set: sizes and
+  /// weights still come from Material.
+  static const _untracked = TextStyle(letterSpacing: 0);
+  static const _untrackedTextTheme = TextTheme(
+    displayLarge: _untracked,
+    displayMedium: _untracked,
+    displaySmall: _untracked,
+    headlineLarge: _untracked,
+    headlineMedium: _untracked,
+    headlineSmall: _untracked,
+    titleLarge: _untracked,
+    titleMedium: _untracked,
+    titleSmall: _untracked,
+    bodyLarge: _untracked,
+    bodyMedium: _untracked,
+    bodySmall: _untracked,
+    labelLarge: _untracked,
+    labelMedium: _untracked,
+    labelSmall: _untracked,
+  );
+
+  /// 32px tall: the compact density desktop uses takes 8 off a button's
+  /// minimum size and off the padding above and below its label. A minimum,
+  /// so a button still grows with the text size.
+  static const _desktopButtonSize = Size(64, 40);
+  static const _desktopButtonPadding = EdgeInsets.symmetric(
+    horizontal: 14,
+    vertical: 14,
+  );
+  static const _desktopButtonRadius = 7.0;
+
+  static TextStyle? _desktopButtonText(ThemeData base, FontWeight weight) =>
+      base.textTheme.labelLarge?.copyWith(fontSize: 13, fontWeight: weight);
+
+  /// 13px rows with an 11.5px second line. The tile keeps its own minimum
+  /// height where it sets one.
+  static ListTileThemeData _desktopListTileTheme(ThemeData base) =>
+      ListTileThemeData(
+        minTileHeight: 40,
+        titleTextStyle: base.textTheme.bodyMedium?.copyWith(
+          fontSize: 13,
+          color: base.colorScheme.onSurface,
+        ),
+        subtitleTextStyle: base.textTheme.bodySmall?.copyWith(
+          fontSize: 11.5,
+          color: base.colorScheme.onSurfaceVariant,
+        ),
+        leadingAndTrailingTextStyle: base.textTheme.labelSmall?.copyWith(
+          fontSize: 12,
+          color: base.colorScheme.onSurfaceVariant,
+        ),
+      );
 
   /// Desktop menus (macOS, Windows, Linux) are compact: 13px text, 30px items
   /// (see `AppMenuItem`), a tight panel. Phones and tablets keep Material's.

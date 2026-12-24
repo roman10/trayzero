@@ -1,10 +1,36 @@
+#include <limits.h>
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
+#include <string>
+
+#include "app_contract.h"
 #include "assistant_host.h"
 #include "my_application.h"
 
+// `trayzero add …`, `trayzero --help`: the command beside the app (ADR 0028)
+// takes over. The app itself has no arguments but the helper's, so a typo is
+// answered in the terminal instead of opening a window.
+static bool is_command(int argc, char** argv) {
+  return argc > 1 && strcmp(argv[1], TRAYZERO_BACKGROUND_FLAG) != 0;
+}
+
+static int run_command(char** argv) {
+  char self[PATH_MAX];
+  const ssize_t size = readlink("/proc/self/exe", self, sizeof(self));
+  if (size > 0) {
+    const std::string app(self, static_cast<size_t>(size));
+    const std::string command = app.substr(0, app.rfind('/')) + "/trayzero-cli";
+    execv(command.c_str(), argv);
+  }
+  fprintf(stderr, "trayzero: the command line tool is missing. Reinstall "
+                  "Trayzero, then try again.\n");
+  return 1;
+}
+
 int main(int argc, char** argv) {
+  if (is_command(argc, argv)) return run_command(argv);
   assistant_host_prepare(&argc, argv);
   g_autoptr(MyApplication) app = my_application_new();
   const int status = g_application_run(G_APPLICATION(app), argc, argv);

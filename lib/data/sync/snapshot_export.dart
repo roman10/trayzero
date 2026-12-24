@@ -107,6 +107,11 @@ final class SnapshotExport {
       if (columns.contains(column)) (later[stamp] ??= []).add(column);
     }
     for (final MapEntry(key: stamp, value: changed) in later.entries) {
+      // A date's instant and day go together (ADR 0032), as in a segment.
+      for (final column in [...changed]) {
+        final partner = table.datePartners[column];
+        if (partner != null && !changed.contains(partner)) changed.add(partner);
+      }
       ops.add(
         SyncOp(
           table: table.name,

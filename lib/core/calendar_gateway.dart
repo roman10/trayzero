@@ -34,6 +34,7 @@ class CalendarRecurrence {
     this.byWeekdays = const [],
     this.monthlyWeek,
     this.monthlyWeekday,
+    this.monthDay,
     this.until,
     this.count,
   });
@@ -49,6 +50,11 @@ class CalendarRecurrence {
   /// weekday (1..7). Both null = repeat on the start date's day-of-month.
   final int? monthlyWeek;
   final int? monthlyWeekday;
+
+  /// Month-end series only: the day (29..31) the app returns to after a
+  /// short month (`RecurrenceRule.intendedDay`), which can differ from the
+  /// start date's day. Null for every other series.
+  final int? monthDay;
 
   /// End condition. At most one is non-null.
   final DateTime? until;
@@ -122,6 +128,16 @@ abstract class CalendarGateway {
   /// one when [CalendarEventDraft.id] was supplied, or a freshly assigned
   /// one when it was null), or null if the write failed.
   Future<String?> upsertEvent(CalendarEventDraft draft);
+
+  /// Which of [eventIds] still exist in [calendarId], in one query. Null when
+  /// the lookup failed, so callers keep their ids and let the write decide.
+  ///
+  /// [upsertEvent] cannot detect an event removed in the calendar app: Android
+  /// reports success for an update of a missing row, iOS reports a failure.
+  Future<Set<String>?> existingEventIds({
+    required String calendarId,
+    required Iterable<String> eventIds,
+  });
 
   /// True only when deletion or absence is confirmed. False retains local
   /// ownership so transient permission/provider failures can be retried.

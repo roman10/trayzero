@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
+import '../../application/settle_reminders.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'item_list_selection.dart';
@@ -41,26 +42,40 @@ Future<void> deleteManyWithUndo(
   final container = ProviderScope.containerOf(context, listen: false);
   final trash = ref.read(trashItemProvider);
   final purge = ref.read(purgeTrashProvider);
+  final save = ref.read(saveItemProvider);
 
-  final snapshots = [for (final id in itemIds) ?await trash(id)];
+  final snapshots = await trash.writeMany(itemIds);
   if (snapshots.isEmpty) return;
   if (!context.mounted) {
-    // Nowhere to show Undo; finish the delete now.
+    // Nowhere to show Undo; finish the delete now, reminders included.
     await purge(ids: [for (final s in snapshots) s.id]);
     return;
   }
-  offerTrashUndo(messenger, container, snapshots);
+  offerTrashUndo(
+    messenger,
+    container,
+    snapshots,
+    reconcileReminders: () =>
+        save.reconcileStored([for (final s in snapshots) s.id]),
+  );
 }
 
 /// Shows the "Undo" snackbar for items just moved to Trash, given as they were
 /// before, and deletes them for good once it closes without Undo. Calls
 /// [onRestored] after an Undo.
+///
+/// [reconcileReminders] is the reminder work the trashing still owes. The
+/// snackbar does not wait for it; an Undo and the purge do.
 void offerTrashUndo(
   ScaffoldMessengerState messenger,
   ProviderContainer container,
   List<Item> snapshots, {
   Future<void> Function()? onRestored,
+  Future<void> Function()? reconcileReminders,
 }) {
+  final reminders = reconcileReminders == null
+      ? Future<void>.value()
+      : settleReminders(reconcileReminders);
   // The snackbar can outlive the screen that showed it: resolve everything
   // the callbacks need up front.
   final restore = container.read(restoreTrashedItemProvider);
@@ -76,9 +91,9 @@ void offerTrashUndo(
             context,
             message: l10n.deletedItemsSnackbar(snapshots.length),
             onUndo: () async {
-              for (final s in snapshots) {
-                await restore(s);
-              }
+              final restored = await restore.writeMany(snapshots);
+              await reminders;
+              await settleReminders(() => restore.reconcileReminders(restored));
               await onRestored?.call();
             },
           ),
@@ -87,6 +102,7 @@ void offerTrashUndo(
         .then((reason) async {
           // Purge only re-checks `trashed`, so an Undone item is never touched.
           if (reason != SnackBarClosedReason.action) {
+            await reminders;
             await purge(ids: trashedIds);
           }
         })

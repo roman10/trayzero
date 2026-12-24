@@ -253,7 +253,13 @@ void main() {
 
     await tester.tap(row('Sweep porch'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Move to project'));
+    // Not the status bar's key hint of the same name.
+    await tester.tap(
+      find.descendant(
+        of: find.byWidgetPredicate((w) => w is PopupMenuItem),
+        matching: find.text('Move to project'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(

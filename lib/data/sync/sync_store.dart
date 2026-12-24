@@ -14,6 +14,7 @@ import '../../domain/sync/sync_snapshot.dart';
 import '../db/database.dart';
 import '../mappers.dart';
 import 'capture_triggers.dart';
+import 'join_tally.dart';
 import 'local_data_eraser.dart';
 import 'op_applier.dart';
 import 'outbox_drain.dart';
@@ -23,6 +24,7 @@ import 'snapshot_loader.dart';
 import 'sync_changes.dart';
 import 'synced_schema.dart';
 
+export 'join_tally.dart' show JoinCounts, JoinTally;
 export 'snapshot_loader.dart' show SnapshotStart;
 
 export 'sync_changes.dart';
@@ -49,13 +51,20 @@ final class SyncStore {
 
   /// Turns sync on as [deviceId] in [spaceId], and records every existing
   /// row so the first segment carries what this device already holds.
-  /// Throws [StateError] when sync is already on.
+  /// Throws [StateError] when sync is already on, and [LocalDataChanged]
+  /// when [expectedFingerprint] is given and no longer matches (see
+  /// [contentFingerprint]): what was backed up must be what is recorded.
   Future<void> enable({
     required String deviceId,
     required String spaceId,
     required String deviceName,
     required SyncLocation location,
+    String? expectedFingerprint,
   }) => _db.transaction(() async {
+    if (expectedFingerprint != null &&
+        await contentFingerprint() != expectedFingerprint) {
+      throw const LocalDataChanged();
+    }
     await _insertState(deviceId, spaceId, deviceName, location);
     await enqueueAllRows(_db);
   });
@@ -223,6 +232,9 @@ final class SyncStore {
   /// removed first, unrecorded (see [LocalDataEraser]); only for a device
   /// joining to replace its data.
   ///
+  /// With [tally], what applying did to the Items and Projects held here is
+  /// counted into it (the first sync after joining with Merge, §9).
+  ///
   /// One transaction. Local changes are logged first, so a remote value
   /// never overwrites an edit that has not been stamped yet.
   Future<SyncChanges> exchange(
@@ -230,6 +242,7 @@ final class SyncStore {
     int nowMillis, {
     SnapshotStart? start,
     bool eraseLocal = false,
+    JoinTally? tally,
   }) =>
       _db.transaction(() async {
         if (!((await this.state())?.enabled ?? false)) {
@@ -241,6 +254,7 @@ final class SyncStore {
 
         final changes = SyncChanges();
         await _noteItemsBefore(incoming, start, changes);
+        await tally?.before(incoming, start);
         final reconciler = Reconciler(_db);
         final applier = OpApplier(
           _db,
@@ -270,15 +284,21 @@ final class SyncStore {
             clock,
           );
           await _retryParked(applier, changes);
+          // What the space's changes did, before repairs and merges.
+          tally?.applied(changes);
           if (changes.isNotEmpty) await _repair(reconciler, changes);
           await eraser?.restoreReceipts();
           return clock;
         });
         await _setClock(clock);
-        if (changes.isEmpty) return changes;
+        if (changes.isEmpty) {
+          await tally?.after();
+          return changes;
+        }
 
         await _mergeDuplicates(reconciler, changes);
         await _logLocalChanges(nowMillis);
+        await tally?.after();
         _db.notifyUpdates({
           for (final table in _db.allTables)
             if (_touched(changes).contains(table.actualTableName))

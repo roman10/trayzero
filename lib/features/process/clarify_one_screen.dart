@@ -15,7 +15,7 @@ import '../common/adaptive_workspace.dart' show hasWorkspaceRoom;
 import '../common/calendar_aware_date_picker.dart';
 import '../common/complete_with_undo.dart';
 import '../common/delete_with_undo.dart';
-import '../common/item_list_status_bar.dart';
+import '../common/item_list_status_bar.dart' show HideKeyHintsButton;
 import '../common/item_list_tile.dart';
 import '../common/item_row.dart' show itemRowHeight;
 import '../common/keyboard_shortcut_actions.dart'
@@ -26,6 +26,7 @@ import '../common/notes_text.dart';
 import '../inbox/inbox_selection.dart';
 import '../projects/project_detail_screen.dart' show projectDueDatePickerRange;
 import '../settings/backup_prompt_card.dart';
+import '../settings/settings_controller.dart' show showKeyHintsProvider;
 import 'process_inbox_controller.dart';
 
 const _queueWidth = 300.0;
@@ -65,6 +66,7 @@ enum ClarifyOutcome {
   doItNow(LogicalKeyboardKey.keyD),
   waiting(LogicalKeyboardKey.keyW),
   project(LogicalKeyboardKey.keyP),
+  appointment(LogicalKeyboardKey.keyA),
   calendar(LogicalKeyboardKey.keyC),
   nextAction(LogicalKeyboardKey.keyN);
 
@@ -108,8 +110,6 @@ class ClarifyOneScreen extends ConsumerStatefulWidget {
     this.onOpenItem,
     this.showBackupPrompt = false,
     this.filterBar,
-    this.hidden = 0,
-    this.onClearFilters,
     this.assignment,
     this.details,
     super.key,
@@ -134,10 +134,6 @@ class ClarifyOneScreen extends ConsumerStatefulWidget {
   /// The Inbox page's filter, above the rows.
   final Widget? filterBar;
 
-  /// How many Inbox items that filter hides, and what shows them again.
-  final int hidden;
-  final VoidCallback? onClearFilters;
-
   /// A decision is saving: outcomes and keys wait.
   final bool busy;
 
@@ -150,8 +146,10 @@ class ClarifyOneScreen extends ConsumerStatefulWidget {
   final ClarifyDecide onDecide;
   final Future<void> Function(Item item) onEditCaptured;
 
-  /// Asks for the Calendar day; the draft then holds it.
-  final Future<void> Function(Item item) onScheduleOnCalendar;
+  /// Asks for the Calendar day; the draft then holds it, as an
+  /// [appointment] when the Appointment outcome asked (ADR 0016).
+  final Future<void> Function(Item item, {bool appointment})
+  onScheduleOnCalendar;
 
   @override
   ConsumerState<ClarifyOneScreen> createState() => _ClarifyOneScreenState();
@@ -480,10 +478,16 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
           _controller.advanceToDetails();
         }
         _openDetails(outcome);
-      case ClarifyOutcome.calendar:
+      case ClarifyOutcome.calendar || ClarifyOutcome.appointment:
+        final appointment = outcome == ClarifyOutcome.appointment;
         _openDetails(outcome);
-        // Scheduling always asks for the day.
-        if (draft.calendarDate == null) widget.onScheduleOnCalendar(item);
+        // Scheduling always asks for the day. A day already chosen for the
+        // other of the two stays; only what happens once it is over changes.
+        if (draft.calendarDate == null) {
+          widget.onScheduleOnCalendar(item, appointment: appointment);
+        } else {
+          _controller.setAppointment(appointment);
+        }
     }
   }
 
@@ -524,11 +528,16 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
           ToProjectDecision(draft: (title: title, dueAt: _projectDue)),
           setUpProject: setUpProject,
         );
-      case ClarifyOutcome.calendar:
+      case ClarifyOutcome.calendar || ClarifyOutcome.appointment:
+        final appointment = outcome == ClarifyOutcome.appointment;
         if (draft.calendarDate == null || draft.step != ProcessStep.detail) {
-          widget.onScheduleOnCalendar(item);
+          widget.onScheduleOnCalendar(item, appointment: appointment);
         } else {
-          _file(item, draft.detailDecision());
+          _controller.setAppointment(appointment);
+          _file(
+            item,
+            ref.read(processInboxControllerProvider).detailDecision(),
+          );
         }
       case ClarifyOutcome.nextAction:
         if (draft.step == ProcessStep.detail &&
@@ -694,14 +703,6 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
             ],
           ),
         ),
-        ItemListStatusBar(
-          summary: l10n.inboxItemsToClarify(items.length),
-          hidden: widget.hidden > 0
-              ? l10n.statusBarHiddenByFilters(widget.hidden)
-              : null,
-          onClearFilters: widget.hidden > 0 ? widget.onClearFilters : null,
-          keys: picking ? const [] : const [ItemListKeyHint.move],
-        ),
       ],
     );
   }
@@ -725,6 +726,7 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
         child: Text(
           label,
           style: theme.textTheme.labelLarge?.copyWith(
+            fontSize: 13,
             color: scheme.onSurfaceVariant,
           ),
         ),
@@ -772,6 +774,12 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
         label: l10n.project,
       ),
       (
+        o: ClarifyOutcome.appointment,
+        q: l10n.clarifyAppointmentQuestion,
+        icon: Icons.event_available_outlined,
+        label: l10n.clarifyAppointment,
+      ),
+      (
         o: ClarifyOutcome.calendar,
         q: l10n.clarifyDayQuestion,
         icon: Icons.event_outlined,
@@ -802,6 +810,7 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                       l10n,
                       now: now,
                       alwaysShowTime: true,
+                      use24h: use24HourOf(context),
                     ),
                   ),
                   if (item.addedBy case final app?) l10n.addedByLabel(app),
@@ -825,6 +834,9 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                         child: Text(
                           item.title,
                           style: theme.textTheme.headlineSmall?.copyWith(
+                            fontSize: 20,
+                            height: 1.3,
+                            letterSpacing: -0.2,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -833,7 +845,7 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                   ),
                   IconButton(
                     tooltip: l10n.processEditCaptured,
-                    icon: const Icon(Icons.edit_outlined),
+                    icon: const Icon(Icons.edit_outlined, size: 20),
                     onPressed: edit,
                   ),
                 ],
@@ -853,14 +865,14 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                     child: NotesText(
                       text: notes,
                       baseStyle: TextStyle(
-                        fontSize: 14,
+                        fontSize: 13,
                         height: 1.4,
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ),
                 ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
               group(l10n.clarifyNotActionable),
               // Whole buttons move to the next row; a label never wraps
               // inside its button.
@@ -889,7 +901,7 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: _DetailsStrip(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(8),
                     child: _sectionDetails(
                       l10n,
                       ClarifyOutcome.reference,
@@ -901,7 +913,7 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: _DetailsStrip(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(8),
                     child: _sectionDetails(
                       l10n,
                       ClarifyOutcome.someday,
@@ -909,15 +921,15 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                     ),
                   ),
                 ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
               group(l10n.clarifyActionableLadder),
               DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border.all(color: scheme.outlineVariant),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(7),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -937,9 +949,12 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                             child: switch (rung.o) {
                               ClarifyOutcome.waiting => _waitingDetails(l10n),
                               ClarifyOutcome.project => _projectDetails(l10n),
-                              ClarifyOutcome.calendar => _calendarDetails(
+                              ClarifyOutcome.calendar ||
+                              ClarifyOutcome.appointment => _calendarDetails(
                                 l10n,
                                 draft,
+                                appointment:
+                                    rung.o == ClarifyOutcome.appointment,
                               ),
                               _ => _nextActionDetails(l10n, draft),
                             },
@@ -949,8 +964,10 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              _hints(l10n),
+              if (ref.watch(showKeyHintsProvider)) ...[
+                const SizedBox(height: 12),
+                _hints(l10n),
+              ],
             ],
           ),
         ),
@@ -1130,7 +1147,14 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
     );
   }
 
-  Widget _calendarDetails(AppLocalizations l10n, ProcessInboxState draft) {
+  Widget _calendarDetails(
+    AppLocalizations l10n,
+    ProcessInboxState draft, {
+    required bool appointment,
+  }) {
+    final outcome = appointment
+        ? ClarifyOutcome.appointment
+        : ClarifyOutcome.calendar;
     final scheduled =
         draft.calendarDate != null && draft.step == ProcessStep.detail;
     return Column(
@@ -1146,13 +1170,18 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
               Icons.event,
               color: Theme.of(context).colorScheme.primary,
             ),
-            title: Text(l10n.deferCalendar),
+            title: Text(
+              appointment ? l10n.clarifyAppointmentDoor : l10n.deferCalendar,
+            ),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => widget.onScheduleOnCalendar(widget.current),
+            onTap: () => widget.onScheduleOnCalendar(
+              widget.current,
+              appointment: appointment,
+            ),
           ),
         _confirmRow(
           label: l10n.processFileCalendar,
-          onPressed: scheduled ? () => _confirm(ClarifyOutcome.calendar) : null,
+          onPressed: scheduled ? () => _confirm(outcome) : null,
         ),
       ],
     );
@@ -1208,14 +1237,22 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
         Flexible(child: Text(label, style: style)),
       ],
     );
-    return Wrap(
-      spacing: 20,
-      runSpacing: 8,
+    return Row(
       children: [
-        hint(['J', 'K'], l10n.clarifyMoveHint),
-        hint(['E'], l10n.processEditCaptured),
-        hint([shortcutLabel(undoShortcut(theme.platform))], l10n.undo),
-        if (_open != null) hint(['Esc'], l10n.cancel),
+        Expanded(
+          child: Wrap(
+            spacing: 20,
+            runSpacing: 8,
+            children: [
+              hint(['J', 'K'], l10n.clarifyMoveHint),
+              hint(['E'], l10n.processEditCaptured),
+              hint([shortcutLabel(undoShortcut(theme.platform))], l10n.undo),
+              if (_open != null) hint(['Esc'], l10n.cancel),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        HideKeyHintsButton(onHidden: _focusKeys),
       ],
     );
   }
@@ -1253,7 +1290,7 @@ class _OutcomeButton extends StatelessWidget {
     return Material(
       color: selected ? scheme.secondaryContainer : Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(7),
         side: BorderSide(
           color: selected ? scheme.primary : scheme.outlineVariant,
         ),
@@ -1266,17 +1303,17 @@ class _OutcomeButton extends StatelessWidget {
             child: InkWell(
               onTap: onPressed,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
+                constraints: const BoxConstraints(minHeight: 32),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+                    horizontal: 11,
+                    vertical: 6,
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(icon, size: 20, color: color),
-                      const SizedBox(width: 10),
+                      Icon(icon, size: 18, color: color),
+                      const SizedBox(width: 9),
                       // One line: past the pane's width it ellipsizes rather
                       // than wrap inside the button.
                       Flexible(
@@ -1285,10 +1322,14 @@ class _OutcomeButton extends StatelessWidget {
                           maxLines: 1,
                           softWrap: false,
                           overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _KeyCap(keyLabel),
+                      _KeyCap(keyLabel, boxed: false),
                     ],
                   ),
                 ),
@@ -1331,9 +1372,9 @@ class _LadderRow extends StatelessWidget {
       child: InkWell(
         onTap: onPressed,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: const BoxConstraints(minHeight: 38),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             child: Row(
               children: [
                 Expanded(
@@ -1341,6 +1382,7 @@ class _LadderRow extends StatelessWidget {
                   child: Text(
                     question,
                     style: theme.textTheme.bodyMedium?.copyWith(
+                      fontSize: 13,
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
@@ -1350,19 +1392,22 @@ class _LadderRow extends StatelessWidget {
                   flex: 2,
                   child: Row(
                     children: [
-                      Icon(icon, size: 20, color: scheme.primary),
+                      Icon(icon, size: 18, color: scheme.primary),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
                           label,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
-                _KeyCap(keyLabel),
+                _KeyCap(keyLabel, boxed: false),
               ],
             ),
           ),
@@ -1390,12 +1435,14 @@ class _DetailsStrip extends StatelessWidget {
   );
 }
 
-/// A key name in a small box, as on the keyboard. Screen readers hear it as
-/// a hint of the control it labels.
+/// A key name: in a small box in the hints and on the confirm button, plain
+/// beside the choice it picks. Screen readers hear it as a hint of the control
+/// it labels.
 class _KeyCap extends StatelessWidget {
-  const _KeyCap(this.text, {this.onFilled = false});
+  const _KeyCap(this.text, {this.onFilled = false, this.boxed = true});
 
   final String text;
+  final bool boxed;
 
   /// On a filled button, so it takes the button's colors.
   final bool onFilled;
@@ -1410,7 +1457,9 @@ class _KeyCap extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
-          color: onFilled
+          color: !boxed
+              ? null
+              : onFilled
               ? scheme.onPrimary.withValues(alpha: 0.2)
               : scheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(5),

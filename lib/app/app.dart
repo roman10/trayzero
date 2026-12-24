@@ -9,6 +9,7 @@ import '../features/common/notification_permission_refresher.dart';
 import '../features/common/time_sensitive_items_refresher.dart';
 import '../features/common/review_prompt_host.dart';
 import '../features/common/undo_snack_bar.dart';
+import '../features/common/window_title_bar.dart';
 import '../features/settings/settings_controller.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'android_system_bars.dart';
@@ -64,7 +65,7 @@ class TrayzeroApp extends ConsumerWidget {
         );
         return AndroidSystemBars(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          child: app,
+          child: TitleBarScope(child: app),
         );
       },
     );

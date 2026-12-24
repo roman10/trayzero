@@ -110,4 +110,69 @@ void main() {
     ))!;
     expect(r.count, 7);
   });
+
+  group('month-end series', () {
+    Item monthly(DateTime due, {int? monthDay}) => anItem(
+          title: 'x',
+          dueAt: due,
+          recurrence: Recurrence.monthly,
+        ).copyWith(recurrenceMonthDay: monthDay);
+
+    test('every occurrence of a 31st series exports the same day', () {
+      final jan = calendarRecurrenceOf(monthly(DateTime(2027, 1, 31, 9)))!;
+      final feb = calendarRecurrenceOf(
+        monthly(DateTime(2027, 2, 28, 9), monthDay: 31),
+      )!;
+      final mar = calendarRecurrenceOf(
+        monthly(DateTime(2027, 3, 31, 9), monthDay: 31),
+      )!;
+      expect([jan.monthDay, feb.monthDay, mar.monthDay], [31, 31, 31]);
+    });
+
+    test('a 30th series shortened to 28 Feb keeps its 30th', () {
+      final feb = calendarRecurrenceOf(
+        monthly(DateTime(2027, 2, 28, 9), monthDay: 30),
+      )!;
+      expect(feb.monthDay, 30);
+    });
+
+    test('a moved occurrence moves the series', () {
+      final r = calendarRecurrenceOf(
+        monthly(DateTime(2027, 2, 27, 9), monthDay: 31),
+      )!;
+      expect(r.monthDay, isNull);
+    });
+
+    test('ordinary series carry no month day', () {
+      expect(
+        calendarRecurrenceOf(monthly(DateTime(2027, 1, 15, 9)))!.monthDay,
+        isNull,
+      );
+      expect(
+        calendarRecurrenceOf(
+          anItem(
+            title: 'x',
+            dueAt: DateTime(2027, 1, 15, 9),
+            recurrence: Recurrence.yearly,
+          ),
+        )!.monthDay,
+        isNull,
+      );
+    });
+
+    test('yearly 29 Feb exports from 29 Feb and from the 28 Feb after', () {
+      final leap = anItem(
+        title: 'x',
+        dueAt: DateTime(2028, 2, 29, 9),
+        recurrence: Recurrence.yearly,
+      );
+      final short = anItem(
+        title: 'x',
+        dueAt: DateTime(2029, 2, 28, 9),
+        recurrence: Recurrence.yearly,
+      ).copyWith(recurrenceMonthDay: 29);
+      expect(calendarRecurrenceOf(leap)!.monthDay, 29);
+      expect(calendarRecurrenceOf(short)!.monthDay, 29);
+    });
+  });
 }

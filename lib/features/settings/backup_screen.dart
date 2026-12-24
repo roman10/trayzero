@@ -182,11 +182,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         );
     }
     if (raw == null || !mounted) return;
-    final count = await restoreBackupText(
-      context,
-      ref.read(importBackupProvider),
-      raw,
-    );
+    final count = await restoreBackupText(context, ref, raw);
     if (count != null && mounted) {
       showBackupMessage(
         context,

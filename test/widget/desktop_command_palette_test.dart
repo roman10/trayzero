@@ -19,6 +19,7 @@ import 'package:cleartray/features/search/command_palette_controller.dart';
 import 'package:cleartray/features/search/search_controller.dart';
 import 'package:cleartray/features/search/search_screen.dart';
 import 'package:cleartray/features/shell/desktop_toolbar.dart';
+import 'package:cleartray/features/settings/settings_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -238,6 +239,7 @@ void main() {
       'Process inbox',
       'Start weekly review',
       'New project',
+      'Hide key hints',
     ]);
   }, variant: mac);
 
@@ -460,8 +462,9 @@ void main() {
     await tester.pump();
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    // The last row is New project.
-    expect(find.text('Create'), findsOneWidget);
+    // The last row is Hide key hints.
+    expect(palette, findsNothing);
+    expect(container.read(showKeyHintsProvider), isFalse);
   }, variant: mac);
 
   testWidgets('Go to rows switch destination', (tester) async {

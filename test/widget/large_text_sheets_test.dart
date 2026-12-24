@@ -1,4 +1,5 @@
 import 'package:cleartray/data/repositories/area_repository.dart';
+import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/data/repositories/project_section_repository.dart';
@@ -38,6 +39,7 @@ void main() {
           id: id,
           title: 'Launch the new website redesign $id',
           status: ProjectStatus.active,
+          defaultContextId: id == 'p1' ? 'c1' : null,
           createdAt: ts,
           updatedAt: ts,
         ),
@@ -45,6 +47,14 @@ void main() {
     }
     await ProjectSectionRepository(env.db).create('p1', 'Paint', id: 's1');
     await AreaRepository(env.db).upsert(const Area(id: 'a1', name: 'Home'));
+    await ContextRepository(env.db).upsert(
+      const GtdContext(
+        id: 'c1',
+        name: '@hardware store',
+        icon: 'label',
+        color: 1,
+      ),
+    );
     await TagRepository(env.db).upsert(
       const Tag(id: 't1', name: 'errands'),
       createdAt: ts,
@@ -174,6 +184,44 @@ void main() {
       await tester.tap(add);
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // With the keyboard up, every button can still be reached.
+      tester.view.viewInsets = FakeViewPadding(
+        bottom: 250 * tester.view.devicePixelRatio,
+      );
+      addTearDown(tester.view.resetViewInsets);
+      await tester.enterText(find.byType(TextField).last, 'Buy tape');
+      await tester.pumpAndSettle();
+      final more = find.text('Add & continue');
+      await tester.ensureVisible(more);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(find.text('Added: Buy tape'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('edit project sheet has no overflow at 3x on $size', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await seed();
+      await pumpApp(
+        tester,
+        const ProjectDetailScreen(projectId: 'p1'),
+        env: env,
+        textScaler: const TextScaler.linear(3),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.more_vert).first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Edit project'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit project'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('project-default-context')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

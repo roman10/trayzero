@@ -29,8 +29,12 @@ final class LanSyncHosting {
   final SyncKeyring _keyring;
   final LanSyncLocations _locations;
   final _remoteChanges = StreamController<void>.broadcast();
+  final _peersChanged = StreamController<void>.broadcast();
 
   Stream<void> get remoteChanges => _remoteChanges.stream;
+
+  /// Paired devices changed: one was added or removed, or finished a sync.
+  Stream<void> get peersChanged => _peersChanged.stream;
 
   Future<void> setForeground(bool foreground) =>
       _locations.setHostForeground(foreground);
@@ -59,7 +63,13 @@ final class LanSyncHosting {
             _remoteChanges.add(null);
           }
         },
+        onPeersChanged: () {
+          if (!_peersChanged.isClosed) _peersChanged.add(null);
+        },
       );
 
-  void dispose() => unawaited(_remoteChanges.close());
+  void dispose() {
+    unawaited(_remoteChanges.close());
+    unawaited(_peersChanged.close());
+  }
 }

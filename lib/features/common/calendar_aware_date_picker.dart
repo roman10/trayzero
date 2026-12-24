@@ -3,7 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
 import '../../core/clock.dart';
+import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../settings/settings_controller.dart';
+
+/// A chosen due date: the local midnight of a day, or a moment. [dateOnly]
+/// says which, as a chosen 12:00 AM is a moment too (ADR 0032).
+typedef PickedDue = ({DateTime at, bool dateOnly});
+
+/// The time first offered when one is asked for: the next whole hour, so
+/// 7:16 suggests 8:00 rather than an odd 8:16.
+DateTime nextFullHour(DateTime now) =>
+    DateTime(now.year, now.month, now.day, now.hour + 1);
 
 /// Every date picker in the app: the Material date picker's layout, with a
 /// dot under each day that already has something on it (an open Calendar
@@ -20,8 +31,8 @@ Future<DateTime?> showCalendarAwareDatePicker({
   required DateTime lastDate,
   required DateTime initialDate,
   String? excludeId,
-}) {
-  return showDialog<DateTime>(
+}) async {
+  final picked = await showDialog<PickedDue>(
     context: context,
     builder: (_) => CalendarAwareDatePickerDialog(
       firstDate: firstDate,
@@ -30,7 +41,29 @@ Future<DateTime?> showCalendarAwareDatePicker({
       excludeId: excludeId,
     ),
   );
+  return picked?.at;
 }
+
+/// [showCalendarAwareDatePicker] for a due date, where a day is enough and a
+/// time can be added. It opens with [initialTime], or with none.
+Future<PickedDue?> showDueDatePicker({
+  required BuildContext context,
+  required DateTime firstDate,
+  required DateTime lastDate,
+  required DateTime initialDate,
+  TimeOfDay? initialTime,
+  String? excludeId,
+}) => showDialog<PickedDue>(
+  context: context,
+  builder: (_) => CalendarAwareDatePickerDialog(
+    firstDate: firstDate,
+    lastDate: lastDate,
+    initialDate: initialDate,
+    offerTime: true,
+    initialTime: initialTime,
+    excludeId: excludeId,
+  ),
+);
 
 enum _Mode { calendar, year, input }
 
@@ -39,6 +72,8 @@ class CalendarAwareDatePickerDialog extends ConsumerStatefulWidget {
     required DateTime firstDate,
     required DateTime lastDate,
     required DateTime initialDate,
+    this.offerTime = false,
+    this.initialTime,
     this.excludeId,
     super.key,
   }) : firstDate = DateUtils.dateOnly(firstDate),
@@ -48,6 +83,10 @@ class CalendarAwareDatePickerDialog extends ConsumerStatefulWidget {
   final DateTime firstDate;
   final DateTime lastDate;
   final DateTime initialDate;
+
+  /// Whether a time can be added to the day.
+  final bool offerTime;
+  final TimeOfDay? initialTime;
   final String? excludeId;
 
   @override
@@ -61,9 +100,16 @@ class _CalendarAwareDatePickerDialogState
   static const _maxEventRows = 3;
   static const _maxDots = 3;
 
+  /// The least dialog height, at 1x text, that keeps the time row in view
+  /// below the calendar. Shorter (landscape, the keyboard is up, large text
+  /// on a small phone) it scrolls with the rest, so it does not squeeze the
+  /// calendar out.
+  static const _pinnedTimeMinHeight = 480.0;
+
   final _formKey = GlobalKey<FormState>();
   late DateTime _selected = _clamp(widget.initialDate);
   late DateTime _month = DateTime(_selected.year, _selected.month);
+  late TimeOfDay? _time = widget.initialTime;
   _Mode _mode = _Mode.calendar;
 
   /// Whether the selected day's list shows every entry, not just the first
@@ -101,7 +147,28 @@ class _CalendarAwareDatePickerDialogState
       if (!form.validate()) return;
       form.save();
     }
-    Navigator.pop(context, _selected);
+    _finish();
+  }
+
+  void _finish() {
+    final (day, time) = (_selected, _time);
+    final PickedDue picked = time == null
+        ? (at: day, dateOnly: true)
+        : (
+            at: DateTime(day.year, day.month, day.day, time.hour, time.minute),
+            dateOnly: false,
+          );
+    Navigator.pop(context, picked);
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime:
+          _time ??
+          TimeOfDay.fromDateTime(nextFullHour(ref.read(clockProvider).now())),
+    );
+    if (picked != null && mounted) setState(() => _time = picked);
   }
 
   @override
@@ -178,7 +245,7 @@ class _CalendarAwareDatePickerDialogState
             onDateSaved: (d) => _selected = DateUtils.dateOnly(d),
             onDateSubmitted: (d) {
               _selected = DateUtils.dateOnly(d);
-              Navigator.pop(context, _selected);
+              _finish();
             },
           ),
         ),
@@ -242,48 +309,104 @@ class _CalendarAwareDatePickerDialogState
           constraints: const BoxConstraints(maxWidth: 360),
           // The header and actions stay put; only the middle scrolls when
           // the dialog runs out of height (a long day list, big text).
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              header,
-              const Divider(height: 1),
-              Flexible(
-                child: NotificationListener<ScrollMetricsNotification>(
-                  onNotification: (n) {
-                    // Only this scroll view, not the grid or year list.
-                    if (n.depth == 0) {
-                      final scrolls = n.metrics.maxScrollExtent > 0;
-                      if (scrolls != _bodyScrolls) {
-                        setState(() => _bodyScrolls = scrolls);
-                      }
-                    }
-                    return false;
-                  },
-                  child: SingleChildScrollView(child: body),
-                ),
-              ),
-              if (_bodyScrolls) const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                child: OverflowBar(
-                  alignment: MainAxisAlignment.end,
-                  spacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: Text(material.cancelButtonLabel),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final pinTime =
+                  constraints.maxHeight >=
+                  MediaQuery.textScalerOf(context).scale(_pinnedTimeMinHeight);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  header,
+                  const Divider(height: 1),
+                  Flexible(
+                    child: NotificationListener<ScrollMetricsNotification>(
+                      onNotification: (n) {
+                        // Only this scroll view, not the grid or year list.
+                        if (n.depth == 0) {
+                          final scrolls = n.metrics.maxScrollExtent > 0;
+                          if (scrolls != _bodyScrolls) {
+                            setState(() => _bodyScrolls = scrolls);
+                          }
+                        }
+                        return false;
+                      },
+                      child: SingleChildScrollView(
+                        child: widget.offerTime && !pinTime
+                            ? Column(children: [body, _timeRow(context)])
+                            : body,
+                      ),
                     ),
-                    TextButton(
-                      onPressed: _submit,
-                      child: Text(material.okButtonLabel),
+                  ),
+                  if (_bodyScrolls) const Divider(height: 1),
+                  if (widget.offerTime && pinTime) _timeRow(context),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.end,
+                      spacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: Text(material.cancelButtonLabel),
+                        ),
+                        TextButton(
+                          onPressed: _submit,
+                          child: Text(material.okButtonLabel),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
+      ),
+    );
+  }
+
+  /// "Add a time", or the chosen time with a button to remove it.
+  Widget _timeRow(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final time = _time;
+    final morning = ref.watch(deferSurfaceMinutesProvider);
+    final reminder = DateTime(
+      _selected.year,
+      _selected.month,
+      _selected.day,
+      morning ~/ 60,
+      morning % 60,
+    );
+    // Desktop delivers no reminders, and a time already past gets none: no
+    // promise then.
+    final reminds =
+        !isDesktop && reminder.isAfter(ref.read(clockProvider).now());
+    // Its own button to a screen reader, not part of the dialog's title.
+    return Semantics(
+      container: true,
+      child: ListTile(
+        key: const Key('date-picker-time'),
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(24, 0, 12, 0),
+        leading: Icon(Icons.schedule, color: scheme.primary),
+        title: Text(time?.format(context) ?? l10n.datePickerAddTime),
+        subtitle: time != null || !reminds
+            ? null
+            : Text(
+                l10n.datePickerNoTimeHelp(
+                  TimeOfDay.fromDateTime(reminder).format(context),
+                ),
+              ),
+        trailing: time == null
+            ? null
+            : IconButton(
+                tooltip: l10n.datePickerRemoveTime,
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(() => _time = null),
+              ),
+        onTap: _pickTime,
       ),
     );
   }

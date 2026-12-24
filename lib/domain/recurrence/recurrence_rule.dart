@@ -50,7 +50,8 @@ enum MonthlyMode {
 /// Only the qualifier relevant to [frequency] is honoured:
 /// - weekly  → [byWeekdays] (empty = repeat on the anchor's own weekday)
 /// - monthly → [monthlyWeek] + [monthlyWeekday] (both null = day-of-month)
-/// - daily / yearly carry no qualifier.
+/// - monthly by day-of-month and yearly → [monthDay]
+/// - daily carries no qualifier.
 class RecurrenceRule {
   const RecurrenceRule({
     required this.frequency,
@@ -58,6 +59,7 @@ class RecurrenceRule {
     this.byWeekdays = const {},
     this.monthlyWeek,
     this.monthlyWeekday,
+    this.monthDay,
   });
 
   final Recurrence frequency;
@@ -75,6 +77,14 @@ class RecurrenceRule {
   /// Monthly nth-weekday only. `DateTime.monday`..`DateTime.sunday`. Paired
   /// with [monthlyWeek].
   final int? monthlyWeekday;
+
+  /// Monthly by day-of-month and yearly only. The day (29..31) the series
+  /// falls on when its month has one, so an occurrence moved to a short
+  /// month's last day returns to it afterwards: 31 Jan, 28 Feb, 31 Mar.
+  /// Honoured only for a date where the series would land in that month
+  /// (see [intendedDay]); any other date keeps its own day, so moving an
+  /// occurrence also moves the series. Null = each date's own day.
+  final int? monthDay;
 
   MonthlyMode get monthlyMode =>
       monthlyWeek != null && monthlyWeekday != null
@@ -116,20 +126,66 @@ class RecurrenceRule {
       ? frequency.label
       : 'Every $interval ${frequency.unitNoun}s';
 
-  /// The first occurrence strictly after [base], preserving its time of day.
-  DateTime nextAfter(DateTime base) => switch (frequency) {
-        Recurrence.daily => _addDays(base, interval),
-        Recurrence.weekly => _nextWeekly(base),
+  /// The occurrence [steps] after [base] (the first one by default),
+  /// preserving its time of day.
+  ///
+  /// Counted from [base] itself, so a month-end date skipping short months
+  /// keeps its day: Jan 31 is Mar 31 two steps on, not Mar 28.
+  /// A month-end date shortened by a short month returns to its [monthDay].
+  DateTime nextAfter(DateTime base, {int steps = 1}) => switch (frequency) {
+        Recurrence.daily => _addDays(base, steps * interval),
+        Recurrence.weekly => _weeklyAfter(base, steps),
         Recurrence.monthly => monthlyMode == MonthlyMode.nthWeekday
-            ? _nthWeekdayInShiftedMonth(base)
-            : shiftMonths(base, interval),
-        Recurrence.yearly => shiftMonths(base, 12 * interval),
+            ? _nthWeekdayInShiftedMonth(base, steps * interval)
+            : shiftMonths(base, steps * interval, day: intendedDay(base)),
+        Recurrence.yearly =>
+          shiftMonths(base, 12 * steps * interval, day: intendedDay(base)),
       };
 
-  DateTime _nextWeekly(DateTime base) {
-    if (byWeekdays.isEmpty) {
-      return _addDays(base, 7 * interval);
+  bool get _keepsMonthDay =>
+      frequency == Recurrence.yearly ||
+      (frequency == Recurrence.monthly &&
+          monthlyMode == MonthlyMode.dayOfMonth);
+
+  /// The day of the month [date]'s series falls on: [monthDay] when [date]
+  /// is that day shortened to its month's last day, else [date]'s own day.
+  int intendedDay(DateTime date) {
+    final anchor = monthDay;
+    if (!_keepsMonthDay || anchor == null || anchor <= date.day) {
+      return date.day;
     }
+    return date.day == _lastDayOf(date.year, date.month) ? anchor : date.day;
+  }
+
+  /// The [monthDay] for the occurrence after one on [dates] (its due date,
+  /// then its start date): a day a later month could shorten, or null.
+  int? monthDayAfter(List<DateTime?> dates) {
+    if (!_keepsMonthDay) return null;
+    for (final date in dates.nonNulls) {
+      final day = intendedDay(date);
+      // Yearly, only February is short.
+      if (day > 28 &&
+          (frequency == Recurrence.monthly || date.month == DateTime.february)) {
+        return day;
+      }
+    }
+    return null;
+  }
+
+  DateTime _weeklyAfter(DateTime base, int steps) {
+    if (byWeekdays.isEmpty) return _addDays(base, 7 * interval * steps);
+    // The first step lands on a selected weekday; from there the pattern
+    // repeats every `interval` weeks, one step per selected weekday.
+    var next = _nextWeekly(base);
+    final cycles = (steps - 1) ~/ byWeekdays.length;
+    next = _addDays(next, 7 * interval * cycles);
+    for (var i = (steps - 1) % byWeekdays.length; i > 0; i--) {
+      next = _nextWeekly(next);
+    }
+    return next;
+  }
+
+  DateTime _nextWeekly(DateTime base) {
     final sorted = byWeekdays.toList()..sort();
     // A selected weekday still ahead in the current Mon–Sun week.
     for (final w in sorted) {
@@ -160,8 +216,8 @@ class RecurrenceRule {
     );
   }
 
-  DateTime _nthWeekdayInShiftedMonth(DateTime base) {
-    final total = base.month - 1 + interval;
+  DateTime _nthWeekdayInShiftedMonth(DateTime base, int months) {
+    final total = base.month - 1 + months;
     final year = base.year + total ~/ 12;
     final month = total % 12 + 1;
     return _nthWeekdayOf(
@@ -209,12 +265,23 @@ DateTime _nthWeekdayOf(
 /// month-end recurring task off its intended month entirely. Instead we
 /// clamp to the target month's last valid day: Jan 31 monthly → Feb 28
 /// (or 29), Feb 29 yearly → Feb 28 in non-leap years.
-DateTime shiftMonths(DateTime base, int months) {
+///
+/// [day] replaces [base]'s own day before clamping, for a series whose day
+/// a short month shortened ([RecurrenceRule.monthDay]).
+DateTime shiftMonths(DateTime base, int months, {int? day}) {
   final total = base.month - 1 + months;
   final year = base.year + total ~/ 12;
   final month = total % 12 + 1;
-  // Day 0 of the next month resolves to the last day of [month].
-  final lastDay = DateTime(year, month + 1, 0).day;
-  final day = base.day < lastDay ? base.day : lastDay;
-  return DateTime(year, month, day, base.hour, base.minute);
+  final lastDay = _lastDayOf(year, month);
+  final wanted = day ?? base.day;
+  return DateTime(
+    year,
+    month,
+    wanted < lastDay ? wanted : lastDay,
+    base.hour,
+    base.minute,
+  );
 }
+
+// Day 0 of the next month resolves to the last day of [month].
+int _lastDayOf(int year, int month) => DateTime(year, month + 1, 0).day;

@@ -50,8 +50,7 @@ class _RestoreFromFolderScreenState
       snack(l10n.moreBackupEmpty);
       return;
     }
-    final confirmed = await confirmImport(context, preview);
-    if (confirmed != true || !mounted) return;
+    if (!await confirmRestore(context, ref, preview) || !mounted) return;
     final res = await withProgress(
       context,
       l10n.importingProgress,
@@ -79,7 +78,10 @@ class _RestoreFromFolderScreenState
     final scheme = Theme.of(context).colorScheme;
     final state = ref.watch(folderRestoreControllerProvider);
     final controller = ref.read(folderRestoreControllerProvider.notifier);
-    final dateFormat = DateFormat.yMMMd(l10n.dateLocaleName).add_jm();
+    final dateFormat = dayWithTime(
+      DateFormat.yMMMd(l10n.dateLocaleName),
+      use24h: use24HourOf(context),
+    );
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.restoreFolderTitle)),

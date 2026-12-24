@@ -5,6 +5,7 @@ import 'package:cleartray/application/save_item.dart';
 import 'package:cleartray/application/trash_item.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/core/id_generator.dart';
+import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -19,6 +20,7 @@ void main() {
   late ItemRepository items;
   late ProjectRepository projects;
   late ProcessInboxDecisionUseCase decide;
+  late FakeNotificationScheduler scheduler;
 
   setUp(() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -26,7 +28,7 @@ void main() {
     final ids = FixedIdGenerator(['proj-1', 'roll-1']);
     items = ItemRepository(db, clock);
     projects = ProjectRepository(db);
-    final scheduler = FakeNotificationScheduler();
+    scheduler = FakeNotificationScheduler();
     final saveItem =
         SaveItem(items: items, scheduler: scheduler, clock: clock);
     final completeItem = CompleteItem(
@@ -370,5 +372,68 @@ void main() {
     final fetched = await items.getById('inbox-1');
     expect(fetched?.status, ItemStatus.nextAction);
     expect(fetched?.dueAt, item.dueAt);
+  });
+
+  // The captured item's reminders are Due (1) and Ready (2).
+  final newDue = DateTime(2026, 6, 3, 15);
+  for (final (name, decision, reminders) in <(String, ProcessingDecision, Set<int>)>[
+    ('Trash', const TrashDecision(), {}),
+    ('Do it now', const DoItNowDecision(), {}),
+    ('Project', const ToProjectDecision(), {}),
+    ('Reference', const ReferenceDecision(newSection: 'Songs'), {1, 2}),
+    ('Someday', const SomedayDecision(), {1, 2}),
+    ('Someday section', const SomedayDecision(newSection: 'Travel'), {1, 2}),
+    ('Waiting', const WaitingDecision('Bob'), {1, 2}),
+    ('Calendar', ToCalendarDecision(dueAt: newDue), {1}),
+    (
+      'Appointment',
+      ToCalendarDecision(dueAt: newDue, isAppointment: true),
+      {1},
+    ),
+    ('Next action', const ToNextActionDecision(clearDueAt: true), {}),
+    (
+      'Next action from a day',
+      ToNextActionDecision(deferUntil: DateTime(2026, 5, 30)),
+      {1, 2},
+    ),
+  ]) {
+    test('$name saves first, then leaves the right reminders', () async {
+      final item = (await seed()).copyWith(
+        dueAt: DateTime(2026, 6, 1, 10),
+        deferUntil: DateTime(2026, 5, 20),
+      );
+      await items.upsert(item);
+      for (final salt in [1, 2, 3]) {
+        scheduler.pending[notificationIdFor(item.id, salt)] = null;
+      }
+
+      final result = await decide.write(item, decision);
+      expect((await items.getById(item.id))!.status, isNot(ItemStatus.inbox));
+      expect(scheduler.snapshots, 0);
+      expect(scheduler.scheduled, isEmpty);
+      expect(scheduler.cancelled, isEmpty);
+
+      await decide.reconcileReminders(item, result);
+      final stored = (await items.getById(item.id))!;
+      expect(scheduler.pending.keys.toSet(), {
+        for (final salt in reminders) notificationIdFor(item.id, salt),
+      }, reason: 'due ${stored.dueAt}, defer ${stored.deferUntil}');
+    });
+  }
+
+  test('Do it now sets the reminders of the next occurrence', () async {
+    final item = (await seed()).copyWith(
+      dueAt: DateTime(2026, 6, 1, 10),
+      recurrence: Recurrence.weekly,
+    );
+    await items.upsert(item);
+    scheduler.pending[notificationIdFor(item.id, 1)] = null;
+
+    final result = await decide(item, const DoItNowDecision());
+
+    final next = result.spawnedRecurrenceId!;
+    final ids = {for (final s in [1, 2, 3]) notificationIdFor(next, s)};
+    expect(scheduler.pending, isNotEmpty);
+    expect(ids, containsAll(scheduler.pending.keys));
   });
 }

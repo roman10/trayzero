@@ -77,4 +77,59 @@ void main() {
       expect((calls.single.arguments as Map)['eventStatus'], isNotNull);
     },
   );
+
+  group('month-end recurrence rules', () {
+    final gateway = DeviceCalendarGateway();
+    final start = DateTime(2027, 2, 28, 9);
+
+    test('the 31st is the last day of every month, from any occurrence', () {
+      for (final from in [DateTime(2027, 1, 31), start, DateTime(2027, 3, 31)]) {
+        final rule = gateway.toDeviceRecurrence(
+          const CalendarRecurrence(
+            frequency: CalendarFrequency.monthly,
+            monthDay: 31,
+          ),
+          from,
+        );
+        expect(rule.dayOfMonth, -1);
+      }
+    });
+
+    test('a 30th series keeps its day from a short month', () {
+      final rule = gateway.toDeviceRecurrence(
+        const CalendarRecurrence(
+          frequency: CalendarFrequency.monthly,
+          monthDay: 30,
+        ),
+        start,
+      );
+      expect(rule.dayOfMonth, 30);
+    });
+
+    test('ordinary monthly and yearly series keep their rule', () {
+      final monthly = gateway.toDeviceRecurrence(
+        const CalendarRecurrence(frequency: CalendarFrequency.monthly),
+        DateTime(2027, 1, 15),
+      );
+      expect(monthly.dayOfMonth, 15);
+      final yearly = gateway.toDeviceRecurrence(
+        const CalendarRecurrence(frequency: CalendarFrequency.yearly),
+        DateTime(2027, 1, 15),
+      );
+      expect(yearly.dayOfMonth, isNull);
+      expect(yearly.monthOfYear, isNull);
+    });
+
+    test('29 Feb is the last day of February', () {
+      final rule = gateway.toDeviceRecurrence(
+        const CalendarRecurrence(
+          frequency: CalendarFrequency.yearly,
+          monthDay: 29,
+        ),
+        DateTime(2029, 2, 28),
+      );
+      expect(rule.monthOfYear, MonthOfYear.Feburary);
+      expect(rule.dayOfMonth, -1);
+    });
+  });
 }

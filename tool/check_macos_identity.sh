@@ -1,0 +1,34 @@
+#!/bin/bash
+# Verify the actual app and nested helper before archiving or launching them.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+app="${1:?Expected path to Trayzero.app}"
+case "${2:?Expected dev, qa or production}" in
+  dev|qa) id="app.cleartray.mac.$2"; group="368WCFCZ65.$id"; name=trayzero-mcp-qa ;;
+  production) id=app.cleartray.mac; group=368WCFCZ65.app.cleartray.assistants; name=trayzero-mcp ;;
+  *) exit 64 ;;
+esac
+helper="$app/Contents/Helpers/$name"
+tmp="$(mktemp -d)"
+trap 'rm -f "$tmp/check" "$tmp/entitlements"; rmdir "$tmp"' EXIT
+xcrun swiftc macos/Runner/DesktopIdentity.swift tool/check_macos_identity.swift -o "$tmp/check"
+"$tmp/check"
+codesign --verify --deep --strict "$app"
+test -x "$helper"
+test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = "$id"
+for bin in "$app" "$helper"; do
+  expected="$id"
+  if [[ "$bin" == "$helper" ]]; then expected="$id.mcphelper"; fi
+  info="$(codesign -dv "$bin" 2>&1)"
+  grep -Fxq "Identifier=$expected" <<<"$info"
+  if [[ "$2" != dev ]]; then grep -Fxq 'TeamIdentifier=368WCFCZ65' <<<"$info"; fi
+  codesign -d --entitlements :- "$bin" >"$tmp/entitlements" 2>/dev/null
+  python3 - "$tmp/entitlements" "$group" <<'PY'
+import plistlib, sys
+with open(sys.argv[1], 'rb') as file:
+    ent = plistlib.load(file)
+if ent.get('com.apple.security.app-sandbox') is not True or ent.get('com.apple.security.application-groups') != [sys.argv[2]]:
+    sys.exit("Unexpected Trayzero sandbox or MCP group")
+PY
+done
+echo "Verified $id and its helper in $group"

@@ -14,6 +14,7 @@ import '../common/localized_entity_labels.dart';
 import '../common/item_card.dart';
 import '../common/keyboard_shortcut_actions.dart';
 import '../common/project_display_labels.dart';
+import '../common/window_title_bar.dart';
 import '../common/workspace_scroll_controller.dart';
 import 'project_filter_sheet.dart';
 import 'search_controller.dart';
@@ -215,7 +216,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ref.read(searchQueryProvider.notifier).state = '',
             ),
         ],
-      ),
+      ).inTitleBar(context),
       body: SafeArea(
         top: false,
         child: Column(

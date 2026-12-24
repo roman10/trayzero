@@ -45,6 +45,18 @@ void main() {
     });
   });
 
+  test('adding a time of 12:00 AM to a due day reconciles', () {
+    final day = base.copyWith(
+      status: ItemStatus.nextAction,
+      dueAt: DateTime(2026, 6),
+      dueDateOnly: true,
+    );
+    expect(
+      reminderInputsChanged(day, day.copyWith(dueDateOnly: false)),
+      isTrue,
+    );
+  });
+
   test('clearing dueAt reconciles', () {
     expect(
       reminderInputsChanged(base, base.copyWith(clearDueAt: true)),
@@ -75,5 +87,23 @@ void main() {
     final empty = base.copyWith(notes: '');
     final none = base.copyWith(clearNotes: true);
     expect(reminderInputsChanged(empty, none), isFalse);
+  });
+
+  test('a repeat change reconciles while there is a due date', () {
+    final daily = base.copyWith(recurrence: Recurrence.daily);
+    expect(reminderInputsChanged(base, daily), isTrue);
+    expect(
+      reminderInputsChanged(daily, daily.copyWith(recurrenceInterval: 2)),
+      isTrue,
+    );
+    expect(
+      reminderInputsChanged(daily, daily.copyWith(recurrenceMonthDay: 31)),
+      isTrue,
+    );
+    final undated = daily.copyWith(clearDueAt: true);
+    expect(
+      reminderInputsChanged(undated, undated.copyWith(recurrenceInterval: 2)),
+      isFalse,
+    );
   });
 }

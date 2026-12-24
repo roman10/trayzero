@@ -12,6 +12,31 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
   /// Set while a closed window leaves full screen, to hide it once it has.
   private var hidesAfterFullScreen = false
 
+  private enum Quit { case none, asked, accepted }
+  private var quit = Quit.none
+
+  /// Flutter asks the app whether it may quit, for an unsaved capture, and
+  /// then quits again. It takes any quit in between as that second one, which
+  /// would drop the capture, or abort the process while the database closes.
+  /// So until the app has answered, another ⌘Q only shows the window.
+  override func applicationShouldTerminate(_ sender: NSApplication)
+    -> NSApplication.TerminateReply
+  {
+    if quit == .asked {
+      (mainFlutterWindow as? MainFlutterWindow)?.raise()
+      return .terminateCancel
+    }
+    // Before Flutter listens, this call quits at once, through this method.
+    let reply = super.applicationShouldTerminate(sender)
+    if reply == .terminateCancel { quit = .asked }
+    return reply
+  }
+
+  /// From `TrayzeroBinding`, just before Flutter learns the same answer.
+  func quitAnswered(_ quits: Bool) {
+    quit = quits ? .accepted : .none
+  }
+
   /// With the menu-bar icon on (ADR 0024) the app outlives its window, so
   /// the icon and the capture shortcut keep working.
   private var keepsRunningWithoutWindow: Bool {
@@ -64,6 +89,7 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
   }
 
   @objc private func connectFlutterMenu(_ notification: Notification) {
+    DockIcon.restore()
     AssistantHost.shared.didFinishLaunching()
     // Waits for the window in a background launch (ADR 0026).
     AppUpdater.shared.start()
@@ -100,6 +126,14 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
     guard hidesAfterFullScreen else { return }
     hidesAfterFullScreen = false
     (notification.object as? NSWindow)?.orderOut(nil)
+  }
+
+  func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+    (window as? MainFlutterWindow)?.titleBar?.sync()
+  }
+
+  func windowDidFailToExitFullScreen(_ window: NSWindow) {
+    (window as? MainFlutterWindow)?.titleBar?.sync()
   }
 
   // MARK: - Menu commands

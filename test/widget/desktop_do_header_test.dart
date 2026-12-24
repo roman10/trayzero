@@ -397,16 +397,16 @@ void main() {
       final c = await _boot(tester);
       await _pick(tester, 'energy', 'low');
       // Call Sam and Sweep porch are low energy.
-      expect(_inStatusBar('2 next actions · 2 hidden by filters'), findsOne);
+      expect(_inStatusBar('2 hidden by filters'), findsOne);
       await _tap(tester, _inStatusBar('Clear filters'));
       expect(c.read(engageFilterProvider).isEmpty, isTrue);
-      expect(_inStatusBar('4 next actions'), findsOneWidget);
+      expect(_inStatusBar('2 hidden by filters'), findsNothing);
 
       c.read(routerProvider).go('/do?context=calls');
       await tester.pumpAndSettle();
       await _pick(tester, 'energy', 'low');
       // Only Call the bank is hidden: the other context is not counted.
-      expect(_inStatusBar('1 next action · 1 hidden by filters'), findsOne);
+      expect(_inStatusBar('1 hidden by filters'), findsOne);
       await _tap(tester, _inStatusBar('Clear filters'));
       expect(c.read(engageFilterProvider).contextId, 'calls');
       expect(c.read(engageFilterProvider).energy, isNull);

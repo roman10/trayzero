@@ -1,5 +1,4 @@
 import '../data/repositories/item_repository.dart';
-import '../domain/entities/entities.dart';
 import 'delete_item.dart';
 
 /// Permanently deletes trashed items (row, attachment files, reminders).
@@ -17,14 +16,9 @@ final class PurgeTrash {
   final DeleteItem _deleteItem;
 
   Future<void> call({Iterable<String>? ids}) async {
-    final targets = ids == null
-        ? await _items.trashedIds()
-        : [
-            for (final id in ids)
-              if ((await _items.getById(id))?.status == ItemStatus.trashed) id,
-          ];
-    for (final id in targets) {
-      await _deleteItem(id);
-    }
+    await _deleteItem.deleteMany(
+      ids ?? await _items.trashedIds(),
+      onlyTrashed: true,
+    );
   }
 }

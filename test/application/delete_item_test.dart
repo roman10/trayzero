@@ -54,6 +54,9 @@ void main() {
 
   test('cancels both reminder ids derived from the item id', () async {
     await seed('i1');
+    for (final salt in [1, 2, 3]) {
+      scheduler.pending[notificationIdFor('i1', salt)] = null;
+    }
     await deleteItem('i1');
 
     expect(scheduler.cancelled, [
@@ -64,6 +67,9 @@ void main() {
   });
 
   test('is a no-op on the row when the id does not exist', () async {
+    for (final salt in [1, 2, 3]) {
+      scheduler.pending[notificationIdFor('missing', salt)] = null;
+    }
     await deleteItem('missing');
 
     // Still cancels the reminders defensively for the (absent) id.

@@ -10,6 +10,7 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]; then
 fi
 test -x "$bundle/trayzero"
 test -x "$bundle/trayzero-mcp"
+test -x "$bundle/trayzero-cli"
 # A stale bundle would make the in-app updater report the wrong build.
 python3 - "$bundle/data/flutter_assets/version.json" "$version" <<'PY'
 import json, sys

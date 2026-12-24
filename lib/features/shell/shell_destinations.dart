@@ -24,8 +24,13 @@ const doViewToday = 'today';
 const doViewNextActions = 'next';
 const doContextQuery = 'context';
 
-/// Width of the desktop sidebar at 1x text.
+/// Width of the desktop sidebar at 1x text until the user drags its edge,
+/// and the room a window needs for it whatever width they chose.
 const desktopSidebarWidth = 232.0;
+
+/// How narrow and how wide the user can make the sidebar, at 1x text.
+const desktopSidebarMinWidth = 200.0;
+const desktopSidebarMaxWidth = 400.0;
 
 /// The lists ⌘1–⌘8 open, in number order. The numbers never depend on the
 /// Today setting: Today's ⌘6 does nothing while Today is off, and every other
@@ -63,22 +68,19 @@ String sidebarListLocation(SidebarList list) => switch (list) {
 };
 
 /// Next actions filtered to one context.
-String contextLocation(String contextId) => Uri(
-  path: '/do',
-  queryParameters: {doContextQuery: contextId},
-).toString();
+String contextLocation(String contextId) =>
+    Uri(path: '/do', queryParameters: {doContextQuery: contextId}).toString();
 
-String sidebarListLabel(AppLocalizations l, SidebarList list) =>
-    switch (list) {
-      SidebarList.inbox => l.navInbox,
-      SidebarList.today => l.doViewToday,
-      SidebarList.nextActions => l.doViewNextActions,
-      SidebarList.calendar => l.calendar,
-      SidebarList.waiting => l.waitingFor,
-      SidebarList.projects => l.navProjects,
-      SidebarList.someday => l.somedayMaybe,
-      SidebarList.reference => l.reference,
-    };
+String sidebarListLabel(AppLocalizations l, SidebarList list) => switch (list) {
+  SidebarList.inbox => l.navInbox,
+  SidebarList.today => l.doViewToday,
+  SidebarList.nextActions => l.doViewNextActions,
+  SidebarList.calendar => l.calendar,
+  SidebarList.waiting => l.waitingFor,
+  SidebarList.projects => l.navProjects,
+  SidebarList.someday => l.somedayMaybe,
+  SidebarList.reference => l.reference,
+};
 
 IconData sidebarListIcon(SidebarList list) => switch (list) {
   SidebarList.inbox => Icons.inbox_outlined,
@@ -236,8 +238,7 @@ ShellPlace shellPlace(String location) {
         return over('/projects', projectId: project);
       }
       return switch (query['workspace']) {
-        final list?
-            when list == 'search' || _sectionPaths.contains('/$list') =>
+        final list? when list == 'search' || _sectionPaths.contains('/$list') =>
           over('/$list'),
         _ => over(path),
       };

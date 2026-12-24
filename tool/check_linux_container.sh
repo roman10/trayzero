@@ -17,7 +17,7 @@ apt-get update -qq
 apt-get install -y --no-install-recommends "./$deb"
 # Check the executable's full startup dependency tree before test tools add
 # libraries. The Flutter bundle also includes an unused Android JNI bridge.
-for exe in /opt/trayzero/trayzero /opt/trayzero/trayzero-mcp; do
+for exe in /opt/trayzero/{trayzero,trayzero-mcp,trayzero-cli}; do
   deps=$(ldd "$exe")
   if grep -q 'not found' <<< "$deps"; then
     echo "$deps"
@@ -25,6 +25,9 @@ for exe in /opt/trayzero/trayzero /opt/trayzero/trayzero-mcp; do
   fi
 done
 test "$(readlink -f /usr/bin/trayzero)" = /opt/trayzero/trayzero
+# The command is the app's own executable, given arguments (ADR 0028).
+trayzero --version
+trayzero --help | grep -q 'trayzero add'
 test -f /usr/share/icons/hicolor/1024x1024/apps/app.cleartray.png
 
 apt-get install -y --no-install-recommends desktop-file-utils python3 xvfb xauth \

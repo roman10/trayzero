@@ -223,6 +223,172 @@ void main() {
     expect((await items.getForProject(project.id)).single.addedBy, 'Codex');
   });
 
+  group('plan_project', () {
+    final args = <String, Object?>{
+      'projectId': 'p',
+      'requestId': 'launch',
+      'reason': 'Test pricing after preparation',
+      'mode': 'phases',
+      'sections': [
+        {
+          'title': 'Prepare',
+          'actions': [
+            {'title': 'Instrument'},
+            {'title': 'Design'},
+          ],
+        },
+        {
+          'title': 'Run',
+          'oneAtATime': true,
+          'actions': [
+            {'title': 'Test paywall'},
+            {'title': 'Review'},
+            {'title': 'Price'},
+          ],
+        },
+      ],
+    };
+    setUp(() async {
+      await start();
+      await ProjectRepository(db).upsert(
+        Project(
+          id: 'p',
+          title: 'Launch',
+          status: ProjectStatus.active,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    });
+    test('immediate plans apply once and respect review changes', () async {
+      final c = await connect(codex);
+      await clients.setAsksFirst(false, key: codex);
+      final result = await callJson(c, 'plan_project', args) as Map;
+      expect(result['applied'], 1);
+      final row = (result['results'] as List).single as Map;
+      final retry = await callJson(c, 'plan_project', args) as Map;
+      final replay = (retry['results'] as List).single as Map;
+      expect(replay['replayed'], true);
+      expect(replay['actionIds'], row['actionIds']);
+      expect(await items.getForProject('p'), hasLength(5));
+      final append = {
+        'projectId': 'p',
+        'requestId': 'append',
+        'reason': 'Add a follow-up',
+        'sections': [
+          {
+            'id': (row['sectionIds'] as List).first,
+            'actions': [
+              {'title': 'Follow up'},
+            ],
+          },
+        ],
+      };
+      expect((await callJson(c, 'plan_project', append) as Map)['applied'], 1);
+      expect(await items.getForProject('p'), hasLength(6));
+      expect(reviews.current, isNull);
+      expect(windowShown, 0);
+      await clients.setAsksFirst(true, key: codex);
+      final pending = callJson(c, 'plan_project', {
+        ...append,
+        'requestId': 'review',
+      });
+      reviews.decline((await shown()).calls);
+      expect((await pending as Map)['declined'], 1);
+      expect(await items.getForProject('p'), hasLength(6));
+    });
+
+    test(
+      'default review gates phases, replays once and undoes together',
+      () async {
+        final c = await connect(codex);
+        final pending = callJson(c, 'plan_project', args);
+        final review = await shown();
+        final plan = (review.proposals.single as AssistantPlanProposal).plan;
+        expect(plan.enteringNext.map((i) => i.title), ['Instrument', 'Design']);
+        expect(await items.getForProject('p'), isEmpty);
+        final applied = await accept(review);
+        final result = await pending as Map;
+        expect(result['applied'], 1);
+        final row = (result['results'] as List).single as Map;
+        expect(row['actionIds'], hasLength(5));
+        final retry = await callJson(c, 'plan_project', args) as Map;
+        final replay = (retry['results'] as List).single as Map;
+        expect(replay['replayed'], true);
+        expect(replay['actionIds'], row['actionIds']);
+        expect(windowShown, 1);
+        expect(await items.getForProject('p'), hasLength(5));
+        final read = await callJson(c, 'get_project', {'id': 'p'}) as Map;
+        expect(read['mode'], 'phases');
+        expect((read['sections'] as List).last['oneAtATime'], true);
+        expect(
+          [for (final item in read['items'] as List) item['stepState']],
+          ['current', 'current', 'queued', 'queued', 'queued'],
+        );
+        expect(await applied.undo(), 0);
+        expect(await items.getForProject('p'), isEmpty);
+        expect(
+          (await ProjectRepository(db).getById('p'))!.mode,
+          ProjectMode.parallel,
+        );
+        expect(
+          await callJson(c, 'plan_project', args),
+          isA<(String, String)>(),
+        );
+      },
+    );
+    test(
+      'a retry across sessions cannot create a second pending review',
+      () async {
+        final one = await connect(codex);
+        final two = await connect(codex);
+        final pending = callJson(one, 'plan_project', args);
+        final original = await shown();
+        final retry = callJson(two, 'plan_project', args);
+        // Also fail promptly if a second proposal is queued instead of refused.
+        final response = await Future.any<Object?>([
+          retry,
+          shown((r) => r.calls.length > 1),
+        ]);
+        expect(response, isA<(String, String)>());
+        expect((response as (String, String)).$2, contains('in progress'));
+        final conflict = await callJson(two, 'plan_project', {
+          ...args,
+          'reason': 'Different plan',
+        });
+        expect(conflict, isA<(String, String)>());
+        expect(reviews.current!.calls, hasLength(1));
+        await accept(original);
+        expect((await pending as Map)['applied'], 1);
+        final replay = await callJson(two, 'plan_project', args) as Map;
+        expect((replay['results'] as List).single['replayed'], true);
+        expect(windowShown, 1);
+      },
+    );
+
+    test('capture access cannot propose, decline leaves no items', () async {
+      final c = await connect(codex, access: AssistantAccess.capture);
+      expect(
+        (await c.listTools()).tools.map((t) => t.name),
+        isNot(contains('plan_project')),
+      );
+      expect(await callJson(c, 'plan_project', args), isA<(String, String)>());
+      host.accessChanged(codex, AssistantAccess.change);
+      final pending = callJson(c, 'plan_project', args);
+      reviews.decline((await shown()).calls);
+      expect((await pending as Map)['declined'], 1);
+      expect(await items.getForProject('p'), isEmpty);
+      expect(
+        ((await callJson(c, 'list_items', {'view': 'inbox'})) as Map)['total'],
+        0,
+      );
+      // A person can explicitly request the plan again after declining it.
+      final again = callJson(c, 'plan_project', args);
+      await accept(await shown());
+      expect((await again as Map)['applied'], 1);
+    });
+  });
+
   group('several calls', () {
     test('from one app join; each gets its own result', () async {
       await start();
@@ -312,6 +478,58 @@ void main() {
   });
 
   group('access', () {
+    test(
+      'capabilities follow access and review settings without a reconnect',
+      () async {
+        await start();
+        final c = await connect(codex, access: AssistantAccess.read);
+        Future<Map> get() async =>
+            (await callJson(c, 'get_capabilities', {}))! as Map;
+        final read = await get();
+        expect(read['access'], 'read');
+        expect(read['tools'], contains('get_capabilities'));
+        expect(read['tools'], isNot(contains('capture')));
+        expect(read['reviewRequired'], isEmpty);
+
+        Future<Map> change(AssistantAccess access) async {
+          await clients.setAccess(codex, access);
+          host.accessChanged(codex, access);
+          final result = await get();
+          expect(result['access'], access.name);
+          expect(
+            result['tools'],
+            unorderedEquals((await c.listTools()).tools.map((t) => t.name)),
+          );
+          return result;
+        }
+
+        final capture = await change(AssistantAccess.capture);
+        expect(capture['tools'], contains('capture'));
+        expect(capture['tools'], isNot(contains('plan_project')));
+        expect(capture['changeAccess'], contains('Read and change'));
+        final grant = await change(AssistantAccess.change);
+        expect(grant['reviewRequired'], containsPair('change_items', true));
+        expect(grant['reviewRequired'], containsPair('plan_project', true));
+        expect(grant, isNot(contains('changeAccess')));
+        expect(grant['projectModes'], contains('phases'));
+        expect(grant['arbitraryDependencies'], false);
+
+        await clients.setAsksFirst(false, key: codex);
+        final unattended = await get();
+        expect(
+          unattended['reviewRequired'],
+          containsPair('change_items', false),
+        );
+        expect(
+          unattended['reviewRequired'],
+          containsPair('plan_project', false),
+        );
+        final lowered = await change(AssistantAccess.read);
+        expect(lowered, read);
+        expect(windowShown, 0);
+      },
+    );
+
     test('is checked on every call, and says how to change it', () async {
       await start();
       final c = await connect(codex, access: AssistantAccess.capture);

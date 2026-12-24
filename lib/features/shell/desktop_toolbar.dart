@@ -17,6 +17,7 @@ import '../common/adaptive_workspace.dart';
 import '../common/fit_or_hide.dart';
 import '../common/keyboard_shortcut_actions.dart';
 import '../common/undo_snack_bar.dart';
+import '../common/window_title_bar.dart';
 import '../engage/day_line_controller.dart';
 import '../projects/projects_table.dart' show projectsTableMinWidth;
 import '../projects/project_preferences.dart';
@@ -107,7 +108,8 @@ double _textScale(BuildContext context) =>
 /// The page's bar on desktop when the window shows the sidebar: a single
 /// 52px bar with the page's title, its own actions, and the toolbar's
 /// capture field and search. Elsewhere (phones, tablets, desktop windows too
-/// small for the sidebar, pages outside the shell) it is [appBar] itself.
+/// small for the sidebar, pages outside the shell) it is [appBar] itself, in
+/// the title bar on macOS.
 ///
 /// The bar takes the app bar's leading button (an explicit one, or Back on a
 /// page pushed over another), title, actions and bottom. A section's own
@@ -119,13 +121,20 @@ PreferredSizeWidget shellAppBar(
   AppBar appBar, {
   Widget? subtitle,
 }) {
-  if (!DesktopShellScope.isActive(context)) return appBar;
+  if (!DesktopShellScope.isActive(context)) return appBar.inTitleBar(context);
   final bottom = appBar.bottom?.preferredSize.height ?? 0;
-  return DesktopToolbar(
-    appBar: appBar,
-    subtitle: subtitle,
-    preferredSize: Size.fromHeight(
-      (desktopToolbarHeight + _draftGrowth) * _textScale(context) + bottom,
+  final size = Size.fromHeight(
+    (desktopToolbarHeight + _draftGrowth) * _textScale(context) + bottom,
+  );
+  return PreferredSize(
+    preferredSize: size,
+    // On macOS this is the window's title bar.
+    child: WindowDragArea(
+      child: DesktopToolbar(
+        appBar: appBar,
+        subtitle: subtitle,
+        preferredSize: size,
+      ),
     ),
   );
 }
@@ -554,7 +563,7 @@ class _TitleBlock extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   softWrap: false,
                   // A count cut short misreads ("3 open i…"); the sidebar
-                  // and the status bar still show it.
+                  // still shows it.
                   child: keepSubtitle
                       ? FittedBox(
                           fit: BoxFit.scaleDown,
@@ -655,8 +664,15 @@ class _SectionCount extends ConsumerWidget {
     final list = selection.projectId != null
         ? SidebarList.projects
         : selection.list;
-    if (list == null || list == SidebarList.reference) {
-      return const SizedBox.shrink();
+    if (list == null) return const SizedBox.shrink();
+    // The one list the sidebar does not count.
+    if (list == SidebarList.reference) {
+      final items = ref.watch(
+        referenceProvider.select((items) => items.valueOrNull?.length),
+      );
+      return items == null
+          ? const SizedBox.shrink()
+          : Text(l.bucketCount(items));
     }
     final counts = ref.watch(sidebarCountsProvider);
     if (list == SidebarList.projects) {
@@ -727,7 +743,7 @@ class _BarWidth extends InheritedWidget {
   bool updateShouldNotify(_BarWidth old) => width != old.width;
 }
 
-/// A key cap, as the mock draws ⌘N and ⌘K.
+/// A shortcut such as ⌘N or ⌘K, in quiet text with no box.
 class _Kbd extends StatelessWidget {
   const _Kbd(this.label);
 
@@ -737,12 +753,8 @@ class _Kbd extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ExcludeSemantics(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(4),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
         child: Text(
           label,
           textDirection: TextDirection.ltr,

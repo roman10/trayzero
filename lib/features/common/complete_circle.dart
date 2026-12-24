@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'play_haptic.dart';
 
 /// The round "mark done" control on an item card.
 ///
 /// The visible ring is [diameter] wide, but the widget is a [targetSize]
 /// square that captures taps across all of it, meeting the 48dp minimum touch
-/// target. Tapping fills the ring, shows a check, then calls [onComplete] after
-/// [feedbackDuration] so the confirmation is seen before the item leaves the
-/// list.
-class CompleteCircle extends StatefulWidget {
+/// target. Tapping plays the completion haptic, fills the ring, shows a check,
+/// then calls [onComplete] after [feedbackDuration] so the confirmation is
+/// seen before the item leaves the list.
+class CompleteCircle extends ConsumerStatefulWidget {
   const CompleteCircle({
     required this.title,
     required this.onComplete,
@@ -37,10 +39,10 @@ class CompleteCircle extends StatefulWidget {
   final Color? color;
 
   @override
-  State<CompleteCircle> createState() => _CompleteCircleState();
+  ConsumerState<CompleteCircle> createState() => _CompleteCircleState();
 }
 
-class _CompleteCircleState extends State<CompleteCircle> {
+class _CompleteCircleState extends ConsumerState<CompleteCircle> {
   bool _completing = false;
 
   Future<void> _complete() async {
@@ -48,9 +50,10 @@ class _CompleteCircleState extends State<CompleteCircle> {
     // Captured before the delay: the card may be rebuilt away meanwhile, but
     // the completion the user asked for must still happen.
     final onComplete = widget.onComplete;
+    playCompletionHaptic(ref);
     setState(() => _completing = true);
     await Future<void>.delayed(CompleteCircle.feedbackDuration);
-    onComplete();
+    completeAfterHaptic(onComplete);
   }
 
   @override

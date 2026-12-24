@@ -73,7 +73,7 @@ final class SpacePairing {
   /// old or as far in the future.
   Future<List<PairingRequest>> openRequests(DateTime now) async {
     final open = <PairingRequest>[];
-    for (final id in await _storage.list(_folder)) {
+    for (final id in await _storage.listSyncNames(_folder)) {
       final PairingRequest request;
       try {
         final json = await _readJson(_path(id, 'request.json'));
@@ -140,7 +140,7 @@ final class SpacePairing {
   static String _declineName(String responder) => 'decline-$responder.json';
 
   Future<void> _remove(String id) async {
-    for (final name in await _storage.list('$_folder/$id')) {
+    for (final name in await _storage.listSyncNames('$_folder/$id')) {
       await _storage.delete(_path(id, name));
     }
   }
@@ -283,7 +283,7 @@ final class PairingRequester {
   /// for it. Answers that are gone or malformed are passed over.
   Future<PairingResponse?> _choose() async {
     final answers = [
-      for (final name in await _pairing._storage.list(
+      for (final name in await _pairing._storage.listSyncNames(
         '${SpacePairing._folder}/${request.id}',
       ))
         if (name.startsWith('response-')) name,

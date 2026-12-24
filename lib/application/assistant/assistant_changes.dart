@@ -11,6 +11,7 @@ import '../../data/repositories/project_section_repository.dart';
 import '../../domain/assistant/assistant_activity.dart'
     show assistantLine, assistantText;
 import '../../domain/assistant/assistant_change.dart';
+import '../../domain/assistant/assistant_client.dart';
 import '../../domain/assistant/assistant_undo.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/import/import_plan.dart' show normalizeContextName;
@@ -23,6 +24,14 @@ import '../set_today_focus.dart';
 import '../trash_item.dart';
 import 'assistant_library.dart';
 import 'assistant_tools.dart' show AssistantToolException;
+import 'project_plan.dart';
+import 'project_plan_store.dart';
+
+final class AssistantPlanProposal extends AssistantProposal {
+  AssistantPlanProposal(this.prepared) : super(0);
+  final PreparedPlan prepared;
+  ProjectPlan get plan => prepared.plan!;
+}
 
 /// One change waiting for the person's answer (ADR 0023 §5).
 sealed class AssistantProposal {
@@ -106,8 +115,9 @@ final class AssistantChangeCall {
     this.reason,
     this._entries,
     this._invalid,
-    this.proposals,
-  );
+    this.proposals, {
+    this.replayDetails,
+  });
 
   /// Why the assistant asks, in its own words: one line of plain text, cut
   /// to [AssistantChanges.maxReason].
@@ -118,9 +128,13 @@ final class AssistantChangeCall {
   final Map<int, String> _invalid;
   final List<AssistantProposal> proposals;
 
+  final Map<String, Object?>? replayDetails;
+
   /// The tool result once every proposal has its outcome.
   Map<String, Object?> result(AssistantOutcomes outcomes) {
     final byIndex = {
+      if (replayDetails case final details?)
+        0: AssistantChangeOutcome(AssistantChangeResult.applied, null, details),
       for (final p in proposals)
         p.index: outcomes[p] ?? const AssistantChangeOutcome.declined(),
       for (final MapEntry(:key, :value) in _invalid.entries)
@@ -207,7 +221,6 @@ final class AssistantChanges {
     required AssistantLibrary library,
     required Clock clock,
     required bool Function() todayEnabled,
-    int dueMinutesOfDay = 540,
   }) : _database = database,
        _items = items,
        _projects = projects,
@@ -223,8 +236,7 @@ final class AssistantChanges {
        _trashItem = trashItem,
        _library = library,
        _clock = clock,
-       _todayEnabled = todayEnabled,
-       _dueMinutesOfDay = dueMinutesOfDay;
+       _todayEnabled = todayEnabled;
 
   final AppDatabase _database;
   final ItemRepository _items;
@@ -245,7 +257,57 @@ final class AssistantChanges {
   final AssistantLibrary _library;
   final Clock _clock;
   final bool Function() _todayEnabled;
-  final int _dueMinutesOfDay;
+
+  late final _plans = ProjectPlanStore(
+    database: _database,
+    items: _items,
+    projects: _projects,
+    sections: _sections,
+    saveItem: _saveItem,
+    library: _library,
+    clock: _clock,
+    todayEnabled: _todayEnabled,
+    deleteItem: _deleteItem,
+    ids: _createProject.ids,
+  );
+
+  Future<AssistantChangeCall> readPlan(
+    Map<String, Object?> args,
+    AssistantClientKey key,
+  ) async {
+    final prepared = await _plans.read(args, key);
+    const entries = [
+      {'type': 'plan_project'},
+    ];
+    if (prepared.replay case final details?) {
+      return AssistantChangeCall._(
+        null,
+        entries,
+        {},
+        [],
+        replayDetails: details,
+      );
+    }
+    return AssistantChangeCall._(
+      assistantLine(prepared.plan!.reason, max: maxReason),
+      entries,
+      {},
+      [AssistantPlanProposal(prepared)],
+    );
+  }
+
+  // Flush any open drafts before comparing the reviewed snapshot, then
+  // refresh editors after the transaction. A stable order avoids lock cycles.
+  Future<void> _besideActions(
+    Iterable<String> ids,
+    BesideEditor editor,
+    Future<void> Function() write,
+  ) {
+    final ordered = ids.toSet().toList()..sort();
+    Future<void> visit(int i) =>
+        i == ordered.length ? write() : editor(ordered[i], () => visit(i + 1));
+    return visit(0);
+  }
 
   static const maxChanges = 50;
   static const maxActions = 20;
@@ -334,7 +396,6 @@ final class AssistantChanges {
         final after = change.applyTo(
           current,
           now: now,
-          dueMinutesOfDay: _dueMinutesOfDay,
         );
         projected[itemId] = after;
         for (final field in change.fields) {
@@ -523,7 +584,6 @@ final class AssistantChanges {
         item,
         now: now,
         todayEnabled: _todayEnabled(),
-        dueMinutesOfDay: _dueMinutesOfDay,
       );
 
   static String _nameKey(String name) => name.trim().toLowerCase();
@@ -623,6 +683,31 @@ final class AssistantChanges {
               outcomes[proposal] = outcome;
               if (step != null) steps.add((proposal, step));
             });
+          case AssistantPlanProposal():
+            final plan = proposal.plan;
+            final created = plan.additions.map((item) => item.id).toSet();
+            await _besideActions(
+              plan.actions
+                  .map((item) => item.id)
+                  .where((id) => !created.contains(id)),
+              besideEditor,
+              () async {
+                try {
+                  final (:details, :step) = await _plans.apply(
+                    proposal.prepared,
+                    keep,
+                  );
+                  outcomes[proposal] = AssistantChangeOutcome(
+                    AssistantChangeResult.applied,
+                    null,
+                    details,
+                  );
+                  if (step != null) steps.add((proposal, step));
+                } on AssistantToolException catch (e) {
+                  outcomes[proposal] = _skipped(e.message);
+                }
+              },
+            );
           case AssistantProjectProposal():
             final (:outcome, :step) = await _applyProject(proposal, keep);
             outcomes[proposal] = outcome;
@@ -726,7 +811,6 @@ final class AssistantChanges {
   Item _applied(AssistantItemChange change, Item item) => change.applyTo(
     item,
     now: _clock.now(),
-    dueMinutesOfDay: _dueMinutesOfDay,
   );
 
   /// Why [proposal] no longer fits [current], or null when it does.
@@ -867,6 +951,10 @@ final class AssistantChanges {
                   ? reopen()
                   : besideEditor(successorId, reopen),
             );
+          case AssistantPlanStep():
+            await _besideActions(step.actionIds, besideEditor, () async {
+              restored = await _plans.undo(step);
+            });
           case AssistantProjectStep():
             restored = await _undoProject(step, besideEditor);
           case AssistantCaptureStep():

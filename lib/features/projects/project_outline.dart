@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/current_time.dart';
 import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/next_action_draft.dart';
 import '../../domain/project_sequence.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/complete_with_undo.dart';
@@ -18,6 +19,7 @@ import '../common/item_list_keys.dart';
 import '../common/item_list_selection.dart';
 import '../common/item_row.dart';
 import '../common/item_row_labels.dart';
+import '../common/localized_dates.dart';
 import '../common/keyboard_shortcut_actions.dart' show returnKeyGlyph;
 import '../common/pick_due_date.dart';
 import '../engage/do_desktop_layout.dart' show doListMaxWidth;
@@ -25,6 +27,8 @@ import 'project_detail_screen.dart';
 import 'project_outline_action_draft.dart';
 import 'project_outline_rows.dart';
 import 'project_picker.dart';
+import 'project_slivers.dart';
+import 'typed_context.dart';
 
 /// Whether a pane this wide (at 1x text) has room for the project outline;
 /// narrower ones keep the card layout.
@@ -107,12 +111,13 @@ class ProjectOutline extends ConsumerStatefulWidget {
   /// Opens an item (a Reference item when [reference]).
   final void Function(String id, {bool reference}) onOpen;
   final void Function(int oldIndex, int newIndex) onReorder;
-  final Future<void> Function(String title, String? sectionId) onAddAction;
+  final Future<void> Function(NextActionDraft draft, String? sectionId)
+  onAddAction;
   final void Function(ProjectSectionAction action, Section section)
   onSectionMenu;
   final VoidCallback onAddReference;
   final VoidCallback onToggleReferences;
-  final Future<void> Function(String title) onAddFirstAction;
+  final Future<void> Function(NextActionDraft draft) onAddFirstAction;
 
   static const referencePreviewLimit = 2;
 
@@ -124,6 +129,14 @@ class _ProjectOutlineState extends ConsumerState<ProjectOutline> {
   final _projectAddFocus = FocusNode();
   final _titleFocus = FocusNode();
   final _composerKey = GlobalKey();
+  final _steps = GlobalKey<ProjectStepsSliverState>();
+
+  /// The sections' add buttons, by section id. Kept here because a header
+  /// scrolled out of view is not built, and Cancel returns to its button.
+  final _sectionAddFocus = <String, FocusNode>{};
+
+  /// The collapsible groups that are open, by key.
+  final _openGroups = <String>{};
   final _scroll = ScrollController();
   ({FocusNode trigger, double scrollOffset})? _origin;
 
@@ -167,6 +180,9 @@ class _ProjectOutlineState extends ConsumerState<ProjectOutline> {
     _draft.removeListener(_onDraftChanged);
     _projectAddFocus.dispose();
     _titleFocus.dispose();
+    for (final node in _sectionAddFocus.values) {
+      node.dispose();
+    }
     _scroll.dispose();
     super.dispose();
   }
@@ -179,17 +195,36 @@ class _ProjectOutlineState extends ConsumerState<ProjectOutline> {
     _focusComposer();
   }
 
+  /// Where the composer sits among the steps, or null while it is closed.
+  int? get _composerIndex {
+    if (!_draft.isOpen) return null;
+    // The save appends within the destination. The root group's insertion
+    // point is before the first section, even when it has no actions.
+    var end = 0;
+    String? sectionId;
+    for (final (index, step) in widget.rows.indexed) {
+      if (step is StepListHeader) sectionId = step.section.id;
+      if (sectionId == _draft.sectionId) end = index + 1;
+    }
+    return end;
+  }
+
   void _focusComposer() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final composer = _composerKey.currentContext;
-      if (!mounted || !_draft.isOpen || composer == null) return;
-      _titleFocus.requestFocus();
-      unawaited(
-        Scrollable.ensureVisible(
-          composer,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ),
-      );
+      final index = _composerIndex;
+      if (!mounted || index == null) return;
+      // It may open far from its button, among rows not built yet.
+      _steps.currentState?.buildRow(index, () {
+        final composer = _composerKey.currentContext;
+        if (!mounted || !_draft.isOpen || composer == null) return;
+        _titleFocus.requestFocus();
+        unawaited(
+          Scrollable.ensureVisible(
+            composer,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ),
+        );
+      });
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -213,7 +248,11 @@ class _ProjectOutlineState extends ConsumerState<ProjectOutline> {
   }
 
   Future<void> _submitAction() async {
-    final saved = await _draft.submit(widget.onAddAction);
+    final draft = readNextActionDraft(ref, _draft.title.text);
+    if (draft.title.isEmpty) return;
+    final saved = await _draft.submit(
+      (sectionId) => widget.onAddAction(draft, sectionId),
+    );
     if (!mounted || !saved || _draft.isOpen) return;
     final origin = _origin;
     _origin = null;
@@ -318,17 +357,24 @@ class _ProjectOutlineState extends ConsumerState<ProjectOutline> {
                 ),
               ],
             ),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Tooltip(
-                message:
-                    '${l10n.cancel} (${LogicalKeyboardKey.escape.keyLabel})',
-                excludeFromSemantics: true,
-                child: TextButton(
-                  onPressed: _draft.isSaving ? null : _cancelComposer,
-                  child: Text(l10n.cancel),
+            Row(
+              children: [
+                Expanded(
+                  child: TypedContextLabel(
+                    controller: _draft.title,
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                  ),
                 ),
-              ),
+                Tooltip(
+                  message:
+                      '${l10n.cancel} (${LogicalKeyboardKey.escape.keyLabel})',
+                  excludeFromSemantics: true,
+                  child: TextButton(
+                    onPressed: _draft.isSaving ? null : _cancelComposer,
+                    child: Text(l10n.cancel),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -429,7 +475,9 @@ class _ProjectOutlineState extends ConsumerState<ProjectOutline> {
         case ItemStatus.calendar:
           final due = item.dueAt;
           return Text(
-            due == null ? l10n.scheduled : itemRowWhen(item, now, l10n),
+            due == null
+                ? l10n.scheduled
+                : itemRowWhen(item, now, l10n, use24h: use24HourOf(context)),
             maxLines: 1,
             softWrap: false,
             overflow: TextOverflow.ellipsis,
@@ -474,31 +522,20 @@ class _ProjectOutlineState extends ConsumerState<ProjectOutline> {
       );
     }
 
-    final int? composerIndex;
-    if (_draft.isOpen) {
-      // The save appends within the destination. The root group's insertion
-      // point is before the first section, even when it has no actions.
-      var end = 0;
-      String? sectionId;
-      for (final (index, step) in rows.indexed) {
-        if (step is StepListHeader) sectionId = step.section.id;
-        if (sectionId == _draft.sectionId) end = index + 1;
-      }
-      composerIndex = end;
-    } else {
-      composerIndex = null;
-    }
+    final composerIndex = _composerIndex;
 
     Widget stepRow(int index) => switch (rows[index]) {
       StepListHeader(:final section) => _SectionHeader(
         key: ValueKey('project-section-${section.id}'),
         section: section,
+        phased: widget.project.phased,
         sections: sections,
         count: [
           for (final other in rows)
             if (other is StepListItem && other.item.sectionId == section.id)
               other,
         ].length,
+        addFocus: _sectionAddFocus.putIfAbsent(section.id, FocusNode.new),
         onAdd: _draft.isSaving
             ? null
             : (trigger) => _showComposer(trigger, sectionId: section.id),
@@ -514,143 +551,150 @@ class _ProjectOutlineState extends ConsumerState<ProjectOutline> {
     };
 
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final steps = <Widget>[
-      if (!widget.hasNextAction)
-        Visibility(
-          maintainState: true,
-          visible: !_draft.isOpen,
-          child: ProjectNoNextAction(
-            onAdd: widget.onAddFirstAction,
-            alarming: widget.stalled,
+    List<Widget> group(
+      String key,
+      String label,
+      List<Item> items,
+      Widget Function(Item item) row,
+    ) {
+      if (items.isEmpty) return const [];
+      final expanded = _openGroups.contains(key);
+      return [
+        SliverToBoxAdapter(
+          child: ProjectOutlineGroupToggle(
+            key: ValueKey(key),
+            label: label,
+            count: items.length,
+            expanded: expanded,
+            onToggle: () => setState(() {
+              if (!_openGroups.remove(key)) _openGroups.add(key);
+            }),
           ),
         ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (rows.isNotEmpty || composerIndex != null)
-              ReorderableListView(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
-                // The row being dragged keeps the list's own look.
-                proxyDecorator: (child, _, _) =>
-                    Material(color: Colors.transparent, child: child),
-                onReorderItem: (oldIndex, newIndex) {
-                  final composer = composerIndex;
-                  if (composer != null) {
-                    if (oldIndex == composer) return;
-                    // Flutter's destination is measured after the dragged
-                    // row has been removed, which can shift the composer.
-                    final composerAfterRemoval = oldIndex < composer
-                        ? composer - 1
-                        : composer;
-                    if (oldIndex > composer) oldIndex--;
-                    if (newIndex > composerAfterRemoval) newIndex--;
-                    if (oldIndex == newIndex) return;
-                  }
-                  widget.onReorder(oldIndex, newIndex);
-                },
-                children: [
-                  for (var index = 0; index <= rows.length; index++) ...[
-                    if (index == composerIndex) _composer(context),
-                    if (index < rows.length) stepRow(index),
-                  ],
-                ],
+        if (expanded) projectItemsSliver(items, row),
+      ];
+    }
+
+    final steps = <Widget>[
+      if (rows.isNotEmpty || composerIndex != null)
+        ProjectStepsSliver(
+          key: _steps,
+          itemCount: rows.length + (composerIndex == null ? 0 : 1),
+          // The row being dragged keeps the list's own look.
+          proxyDecorator: (child, _, _) =>
+              Material(color: Colors.transparent, child: child),
+          onReorderItem: (oldIndex, newIndex) {
+            final composer = composerIndex;
+            if (composer != null) {
+              if (oldIndex == composer) return;
+              // Flutter's destination is measured after the dragged
+              // row has been removed, which can shift the composer.
+              final composerAfterRemoval = oldIndex < composer
+                  ? composer - 1
+                  : composer;
+              if (oldIndex > composer) oldIndex--;
+              if (newIndex > composerAfterRemoval) newIndex--;
+              if (oldIndex == newIndex) return;
+            }
+            widget.onReorder(oldIndex, newIndex);
+          },
+          rowBuilder: (context, index) => index == composerIndex
+              ? _composer(context)
+              : stepRow(
+                  composerIndex != null && index > composerIndex
+                      ? index - 1
+                      : index,
+                ),
+        ),
+      projectItemsSliver(
+        unsequenced,
+        (item) => row(item, completes: true, step: null),
+      ),
+      if (waiting.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: ProjectOutlineGroupHeader(
+            label: l10n.waitingFor,
+            count: waiting.length,
+          ),
+        ),
+        projectItemsSliver(waiting, row),
+      ],
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.only(top: 4 * scale),
+          child: Row(
+            children: [
+              Expanded(
+                child: ProjectOutlineGroupHeader(
+                  label: l10n.reference,
+                  count: references.isEmpty ? null : references.length,
+                ),
               ),
-            for (final item in unsequenced)
-              row(item, completes: true, step: null),
-            if (waiting.isNotEmpty) ...[
-              ProjectOutlineGroupHeader(
-                label: l10n.waitingFor,
-                count: waiting.length,
-              ),
-              for (final item in waiting) row(item),
-            ],
-            Padding(
-              padding: EdgeInsets.only(top: 4 * scale),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ProjectOutlineGroupHeader(
-                      label: l10n.reference,
-                      count: references.isEmpty ? null : references.length,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(top: 8),
-                    child: TextButton.icon(
-                      onPressed: widget.onAddReference,
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        textStyle: const TextStyle(fontSize: 12.5),
-                      ),
-                      icon: const Icon(Icons.add, size: 16),
-                      label: Text(l10n.projectAddReference),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            for (final item in visibleReferences)
-              ProjectReferenceOutlineRow(
-                key: ValueKey(item.id),
-                item: item,
-                highlighted: item.id == selectedItemId,
-                onTap: item.id == selectedItemId
-                    ? null
-                    : () => onOpen(item.id, reference: true),
-              ),
-            if (references.length > referencePreviewLimit)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: 8),
+                child: TextButton.icon(
+                  onPressed: widget.onAddReference,
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                     textStyle: const TextStyle(fontSize: 12.5),
                   ),
-                  onPressed: widget.onToggleReferences,
-                  child: Text(
-                    showAllReferences
-                        ? l10n.projectShowFewerReferences
-                        : l10n.projectShowAllReferences(references.length),
-                  ),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: Text(l10n.projectAddReference),
                 ),
               ),
-            // Deferred and finished items stay collapsed so the steps stay
-            // in view.
-            if (scheduled.isNotEmpty)
-              ProjectOutlineGroup(
-                key: const ValueKey('section-scheduled'),
-                label: l10n.scheduled,
-                children: [for (final i in scheduled) row(i, actions: true)],
-              ),
-            if (needsClarifying.isNotEmpty)
-              ProjectOutlineGroup(
-                key: const ValueKey('section-needs-clarifying'),
-                label: l10n.needsClarifying,
-                children: [
-                  for (final i in needsClarifying) row(i, withBadge: false),
-                ],
-              ),
-            if (someday.isNotEmpty)
-              ProjectOutlineGroup(
-                key: const ValueKey('section-someday'),
-                label: l10n.someday,
-                children: [for (final i in someday) row(i, withBadge: false)],
-              ),
-            if (completed.isNotEmpty)
-              ProjectOutlineGroup(
-                key: const ValueKey('section-completed'),
-                label: l10n.completed,
-                children: [
-                  for (final i in completed)
-                    row(i, withBadge: false, actions: false),
-                ],
-              ),
-          ],
+            ],
+          ),
         ),
+      ),
+      projectItemsSliver(
+        visibleReferences,
+        (item) => ProjectReferenceOutlineRow(
+          key: ValueKey(item.id),
+          item: item,
+          highlighted: item.id == selectedItemId,
+          onTap: item.id == selectedItemId
+              ? null
+              : () => onOpen(item.id, reference: true),
+        ),
+      ),
+      if (references.length > referencePreviewLimit)
+        SliverToBoxAdapter(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(fontSize: 12.5),
+              ),
+              onPressed: widget.onToggleReferences,
+              child: Text(
+                showAllReferences
+                    ? l10n.projectShowFewerReferences
+                    : l10n.projectShowAllReferences(references.length),
+              ),
+            ),
+          ),
+        ),
+      // Deferred and finished items stay collapsed so the steps stay
+      // in view.
+      ...group('section-scheduled', l10n.scheduled, scheduled, row),
+      ...group(
+        'section-needs-clarifying',
+        l10n.needsClarifying,
+        needsClarifying,
+        (i) => row(i, withBadge: false),
+      ),
+      ...group(
+        'section-someday',
+        l10n.someday,
+        someday,
+        (i) => row(i, withBadge: false),
+      ),
+      ...group(
+        'section-completed',
+        l10n.completed,
+        completed,
+        (i) => row(i, withBadge: false, actions: false),
       ),
     ];
     return LayoutBuilder(
@@ -659,20 +703,42 @@ class _ProjectOutlineState extends ConsumerState<ProjectOutline> {
           0.0,
           constraints.maxWidth - projectOutlineMaxWidth(context),
         );
-        return ListView(
+        // Slivers, so a project of hundreds of items builds only the rows
+        // near the viewport.
+        return CustomScrollView(
           controller: _scroll,
-          padding: EdgeInsets.only(bottom: widget.bottomPadding),
-          children: [
-            ...widget.banners,
-            widget.header(
-              _draft.isSaving ? null : () => _showComposer(_projectAddFocus),
-              _projectAddFocus,
+          slivers: [
+            SliverList.list(
+              children: [
+                ...widget.banners,
+                widget.header(
+                  _draft.isSaving
+                      ? null
+                      : () => _showComposer(_projectAddFocus),
+                  _projectAddFocus,
+                ),
+                if (!widget.hasNextAction)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(end: spare),
+                    child: Visibility(
+                      maintainState: true,
+                      visible: !_draft.isOpen,
+                      child: ProjectNoNextAction(
+                        onAdd: widget.onAddFirstAction,
+                        alarming: widget.stalled,
+                      ),
+                    ),
+                  ),
+              ],
             ),
-            for (final child in steps)
-              Padding(
-                padding: EdgeInsetsDirectional.only(end: spare),
-                child: child,
+            SliverPadding(
+              padding: EdgeInsetsDirectional.only(
+                start: 10,
+                end: 10 + spare,
+                bottom: widget.bottomPadding,
               ),
+              sliver: SliverMainAxisGroup(slivers: steps),
+            ),
           ],
         );
       },
@@ -680,42 +746,34 @@ class _ProjectOutlineState extends ConsumerState<ProjectOutline> {
   }
 }
 
-class _SectionHeader extends StatefulWidget {
+class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
     required this.section,
+    required this.phased,
     required this.sections,
     required this.count,
+    required this.addFocus,
     required this.onAdd,
     required this.onMenu,
     super.key,
   });
 
   final Section section;
+  final bool phased;
   final List<Section> sections;
   final int count;
+  final FocusNode addFocus;
   final ValueChanged<FocusNode>? onAdd;
   final ValueChanged<ProjectSectionAction> onMenu;
 
   @override
-  State<_SectionHeader> createState() => _SectionHeaderState();
-}
-
-class _SectionHeaderState extends State<_SectionHeader> {
-  final _addFocus = FocusNode();
-
-  @override
-  void dispose() {
-    _addFocus.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final _SectionHeader(:section, :sections, :count, :onAdd, :onMenu) = widget;
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     return ProjectOutlineGroupHeader(
-      label: section.title,
+      label: phased && section.oneAtATime
+          ? '${section.title} · ${l10n.projectOneAtATime}'
+          : section.title,
       count: count,
       trailing: [
         IconButton(
@@ -723,8 +781,8 @@ class _SectionHeaderState extends State<_SectionHeader> {
           visualDensity: VisualDensity.compact,
           iconSize: 18,
           color: scheme.onSurfaceVariant,
-          focusNode: _addFocus,
-          onPressed: onAdd == null ? null : () => onAdd(_addFocus),
+          focusNode: addFocus,
+          onPressed: onAdd == null ? null : () => onAdd!(addFocus),
           icon: const Icon(Icons.add),
         ),
         PopupMenuButton<ProjectSectionAction>(
@@ -734,6 +792,7 @@ class _SectionHeaderState extends State<_SectionHeader> {
           iconColor: scheme.onSurfaceVariant,
           onSelected: onMenu,
           itemBuilder: (_) => [
+            if (phased) ...phaseOrderMenu(l10n, section),
             AppMenuItem(
               value: ProjectSectionAction.rename,
               child: Text(l10n.projectSectionRename),

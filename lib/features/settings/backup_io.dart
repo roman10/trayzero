@@ -8,12 +8,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/backup_service.dart';
 import '../../application/import_backup.dart';
 import '../../application/providers.dart';
+import '../../application/sync/sync_providers.dart';
 import '../../core/clock.dart';
 import '../../core/platform_capabilities.dart';
 import '../../core/result.dart';
 import '../../infrastructure/desktop_backup_picker.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_sheet.dart';
+import '../sync/safety_backup_prompt.dart';
 import 'settings_controller.dart';
 import 'settings_tiles.dart';
 
@@ -223,16 +225,17 @@ Future<int?> restoreFromDesktopFile(BuildContext context, WidgetRef ref) async {
     return null;
   }
   if (!context.mounted) return null;
-  return restoreBackupText(context, ref.read(importBackupProvider), raw);
+  return restoreBackupText(context, ref, raw);
 }
 
 /// Runs the same preview and restore for file, paste, and onboarding.
 Future<int?> restoreBackupText(
   BuildContext context,
-  ImportBackup importer,
+  WidgetRef ref,
   String raw,
 ) async {
   final l10n = AppLocalizations.of(context);
+  final importer = ref.read(importBackupProvider);
   final inspected = await importer.inspect(raw);
   if (!context.mounted) return null;
   switch (inspected) {
@@ -245,8 +248,8 @@ Future<int?> restoreBackupText(
         showBackupMessage(context, l10n.moreBackupEmpty);
         return null;
       }
-      final confirmed = await confirmImport(context, value);
-      if (confirmed != true || !context.mounted) return null;
+      if (!await confirmRestore(context, ref, value)) return null;
+      if (!context.mounted) return null;
   }
 
   final result = await withProgress(
@@ -282,7 +285,52 @@ String backupImportErrorMessage(AppLocalizations l10n, BackupImportError e) =>
       BackupImportFailure.restoreFailed => l10n.backupErrRestoreFailed,
     };
 
-Future<bool?> confirmImport(BuildContext context, BackupPreview p) {
+/// Asks before a restore, and on a device that syncs saves a backup of what
+/// is here first: the restored rows are written as new changes, so they
+/// reach every synced device and win there (ADR 0020 §9). Returns whether to
+/// go on; false when the person declined, or the backup was not saved (they
+/// are told, and nothing changed).
+Future<bool> confirmRestore(
+  BuildContext context,
+  WidgetRef ref,
+  BackupPreview preview,
+) async {
+  final l10n = AppLocalizations.of(context);
+  var synced = true; // Ask for the backup when it cannot be told.
+  try {
+    synced = await ref.read(syncStoreProvider).state() != null;
+  } on Object {
+    // The safe answer stands.
+  }
+  if (!context.mounted) return false;
+  final note = synced
+      ? '${l10n.syncRestoreAllDevices}\n\n'
+            '${safetyBackupWhere(l10n, ref.read(safetyBackupProvider).folder)}'
+      : null;
+  final confirmed = await confirmImport(context, preview, syncNote: note);
+  if (confirmed != true || !context.mounted) return false;
+  if (!synced) return true;
+  try {
+    await saveSafetyBackup(
+      context,
+      ref,
+      savedBody: l10n.syncSafetyBackupSavedBody,
+    );
+    return context.mounted;
+  } on Object catch (error) {
+    debugPrint('Backup before restore failed: ${error.runtimeType}');
+    if (context.mounted) showBackupMessage(context, l10n.syncReplaceNoBackup);
+    return false;
+  }
+}
+
+/// [syncNote], when the device syncs, says the restore reaches every synced
+/// device and where the backup made first goes.
+Future<bool?> confirmImport(
+  BuildContext context,
+  BackupPreview p, {
+  String? syncNote,
+}) {
   final l10n = AppLocalizations.of(context);
   final parts = <String>[
     if (p.items > 0) l10n.backupCountItems(p.items),
@@ -299,7 +347,12 @@ Future<bool?> confirmImport(BuildContext context, BackupPreview p) {
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: Text(l10n.importConfirmTitle),
-      content: Text(l10n.importConfirmBody(parts.join(', '))),
+      content: Text(
+        [
+          l10n.importConfirmBody(parts.join(', ')),
+          ?syncNote,
+        ].join('\n\n'),
+      ),
       actions: [
         TextButton(
           autofocus: isDesktop,

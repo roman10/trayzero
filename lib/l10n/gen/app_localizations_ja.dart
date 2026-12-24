@@ -9,6 +9,18 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get assistantsPlanPhase => '進行中のフェーズ';
+
+  @override
+  String get assistantsPlanLeaving => '次のアクションから外れる項目';
+
+  @override
+  String get assistantsPlanEntering => '次のアクションに加わる項目';
+
+  @override
+  String get assistantsPlanEnd => '末尾';
+
+  @override
   String get appName => 'Trayzero';
 
   @override
@@ -558,6 +570,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get listKeysMoveHint => '移動';
 
   @override
+  String get showKeyHints => 'キーのヒントを表示';
+
+  @override
+  String get hideKeyHints => 'キーのヒントを隠す';
+
+  @override
   String get keySpace => 'スペース';
 
   @override
@@ -711,6 +729,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get addNextActionHint => '例：サラにスケジュールをメール';
 
   @override
+  String projectActionAdded(String title) {
+    return '追加しました：$title';
+  }
+
+  @override
   String get addExistingActions => '既存の行動を追加';
 
   @override
@@ -740,6 +763,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get areaOfFocusOptional => '関心領域（任意）';
+
+  @override
+  String get projectDefaultContext => '新しい行動のデフォルトの状況';
 
   @override
   String get unfiledOption => '— 未分類 —';
@@ -1043,6 +1069,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sidebarActiveProjects => '進行中のプロジェクト';
 
   @override
+  String get widenSidebar => 'サイドバーを広げる';
+
+  @override
+  String get narrowSidebar => 'サイドバーを狭める';
+
+  @override
+  String get sidebarWidth => 'サイドバーの幅';
+
+  @override
   String get calendarSyncLabel => 'カレンダー同期';
 
   @override
@@ -1061,13 +1096,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get remindBeforeDueOff => 'オフ・期限時刻にのみ通知';
 
   @override
-  String get remindBeforeDueSuffix => '以降に保存する項目に適用されます';
+  String get deferSurfaceLabel => '時刻のない項目を通知する時刻';
 
   @override
-  String get deferSurfaceLabel => '延期された項目を通知する時刻';
-
-  @override
-  String get deferSurfaceDescription => '時刻指定のない延期項目は一日中リストに表示され、この時刻に通知します';
+  String get deferSurfaceDescription => '開始日、期限、終日の項目が対象です';
 
   @override
   String get checkingNotificationStatus => '通知ステータスを確認中…';
@@ -1702,6 +1734,32 @@ class AppLocalizationsJa extends AppLocalizations {
       '以前選択したカレンダーは利用できません。別のカレンダーを選択してください。';
 
   @override
+  String get dockIconAmber => 'アンバー';
+
+  @override
+  String get dockIconSystem => 'システム';
+
+  @override
+  String get dockIcon => 'Dock アイコン';
+
+  @override
+  String get dockIconDescription =>
+      'Trayzero の起動中に Dock に表示するアイコンを選びます。アップデート後もこの Mac で設定が保持されます。';
+
+  @override
+  String get finderIcon => 'Finder と検索でもこのアイコンを使う';
+
+  @override
+  String get finderIconInstructions =>
+      'アイコンをコピーして Finder を開きます。Trayzero を選択した状態で ⌘I を押し、左上の小さなアイコンをクリックして ⌘V を押します。アップデート後は再設定が必要な場合があります。';
+
+  @override
+  String get finderIconCopyFailed => 'アイコンをコピーできませんでした。もう一度お試しください。';
+
+  @override
+  String get copyIconAndOpenFinder => 'アイコンをコピーして Finder を開く';
+
+  @override
   String get appIcon => 'アプリアイコン';
 
   @override
@@ -1832,7 +1890,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get deferAsap => '今すぐ着手できる';
 
   @override
-  String get deferCalendar => 'カレンダーに予定を入れる';
+  String get deferCalendar => '特定の日や時刻に行う';
 
   @override
   String get deferChooseDate => '指定日まで延期する';
@@ -1859,11 +1917,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String deferredUntilSummary(String date) {
     return '$dateまで延期';
-  }
-
-  @override
-  String deferredRepeatingSummary(String date, String recurrence) {
-    return '$dateまで延期 · 繰り返し：$recurrence';
   }
 
   @override
@@ -3517,6 +3570,23 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get projectModePhases => 'フェーズ';
+
+  @override
+  String projectPhaseProgress(int number, int total) {
+    return '第$numberフェーズ（全$total）';
+  }
+
+  @override
+  String get projectPhasesHint => 'セクションが完了すると次が始まります。セクション外のアクションは独立しています。';
+
+  @override
+  String get projectAllAtOnce => 'すべて同時に';
+
+  @override
+  String get projectOneAtATime => '1つずつ';
+
+  @override
   String get projectModeParallel => '並行';
 
   @override
@@ -4285,6 +4355,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sendFeedback => 'フィードバックを送信';
 
   @override
+  String get feedbackEmailSubject => 'Trayzero へのフィードバック';
+
+  @override
   String get referenceBrowse => 'すべて見る';
 
   @override
@@ -4435,6 +4508,26 @@ class AppLocalizationsJa extends AppLocalizations {
   String get appointmentSwitchHelp => '終わったら自動で完了';
 
   @override
+  String get clarifyAppointmentDoor => '出席する予定やイベント';
+
+  @override
+  String get clarifyAppointmentQuestion => '出席する予定やイベントですか？';
+
+  @override
+  String get clarifyAppointment => '予定';
+
+  @override
+  String get calendarLengthOther => 'その他';
+
+  @override
+  String get calendarLengthOtherTitle => '長さ（分）';
+
+  @override
+  String calendarLengthOtherError(int max) {
+    return '1〜$max分で入力してください';
+  }
+
+  @override
   String get allDaySwitch => '終日';
 
   @override
@@ -4480,6 +4573,17 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get datePickerShowLess => '表示を減らす';
+
+  @override
+  String get datePickerAddTime => '時刻を追加';
+
+  @override
+  String datePickerNoTimeHelp(String time) {
+    return '時刻を指定しない場合は$timeに通知します';
+  }
+
+  @override
+  String get datePickerRemoveTime => '時刻を削除';
 
   @override
   String get projectSetupFirstActionHint =>
@@ -4584,6 +4688,38 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get syncSidebarNeedsAttention => '同期を確認してください';
+
+  @override
+  String syncSidebarDeviceLastSynced(String device, String date) {
+    return '$device の最終同期：$date';
+  }
+
+  @override
+  String syncSidebarDevicesSilent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count台のデバイスがしばらく同期していません',
+      one: '$count台のデバイスがしばらく同期していません',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMissingChanges(String device, String date) {
+    return '$date以降の $device での変更が反映されていない可能性があります。';
+  }
+
+  @override
+  String syncMissingChangesDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count台のデバイスでの最近の変更が反映されていない可能性があります。',
+      one: '$count台のデバイスでの最近の変更が反映されていない可能性があります。',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get syncNow => '今すぐ同期';
@@ -4753,7 +4889,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get syncJoinMergeHelp =>
-      'ここにあるものをすべて残し、ほかのデバイスのリストと組み合わせます。各デバイスで別々に作った項目は別々のまま残ります。';
+      'ここにあるものをほかのデバイスのリストに加えます。同じ項目がすでにある場合は、ほかのデバイスの内容が残ります。各デバイスで別々に作った項目は別々のまま残ります。先にバックアップが保存されます。';
 
   @override
   String get syncJoinReplace => 'このデバイスのデータを置き換える';
@@ -4820,7 +4956,61 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get syncReplaceChanged =>
-      'バックアップの作成後にこのデバイスで変更があったため、何も置き換えていません。もう一度やり直して、新しいバックアップを作成してください。';
+      'バックアップの作成後にこのデバイスで編集があったため、何も変更していません。もう一度やり直して、新しいバックアップを作成してください。';
+
+  @override
+  String syncSafetyBackupFolder(String folder) {
+    return 'バックアップはバックアップフォルダ「$folder」に保存されます。';
+  }
+
+  @override
+  String get syncSafetyBackupShare =>
+      'Trayzeroは共有シートを開きます。バックアップを安全な場所に保存してください。保存せずに閉じた場合、何も変更されません。';
+
+  @override
+  String get syncSafetyBackupStillGood =>
+      '先ほど保存したバックアップは最新のままなので、もう一度保存する必要はありません。';
+
+  @override
+  String get syncSafetyBackupFile =>
+      'Trayzeroはバックアップの保存先を尋ねます。キャンセルした場合、何も変更されません。';
+
+  @override
+  String get syncSafetyBackupSavedBody =>
+      '共有シートでは、ファイルが保存されたかどうかを確認できません。バックアップを保存し、再び開けることを確認できた場合のみ続けてください。';
+
+  @override
+  String syncMergeAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'このデバイスの$count件の項目を、ほかのデバイスのリストに追加しました。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMergeReplaced(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ここにある$count件の項目はほかのデバイスと内容が違っていたため、ほかのデバイスの内容になりました。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMergeBackupInFolder(String folder) {
+    return '参加する前のバックアップがバックアップフォルダ「$folder」にあります。「その他」→「バックアップと復元」で元に戻せます。';
+  }
+
+  @override
+  String get syncMergeBackupSaved =>
+      '参加する前に保存したバックアップは保管してください。「その他」→「バックアップと復元」で元に戻せます。';
+
+  @override
+  String get syncRestoreAllDevices =>
+      '同期がオンなので、この復元は同期しているすべてのデバイスに反映され、バックアップ内の各項目の内容がそれらのデバイスの内容に置き換わります。先にこのデバイスのバックアップが保存されます。';
 
   @override
   String get syncSetupIntro =>
@@ -4846,9 +5036,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get syncBluetoothPermissionHelp =>
       'Mac と同期するには Trayzero に Bluetooth へのアクセスを許可するか、両方のデバイスを同じ Wi-Fi に接続してください。';
-
-  @override
-  String get syncBluetoothAllow => '付近のデバイスを許可';
 
   @override
   String get syncBluetoothOffHelp =>
@@ -4929,10 +5116,6 @@ class AppLocalizationsJa extends AppLocalizations {
       'この Mac で Wi-Fi 同期を開始できませんでした。ネットワーク接続を確認し、システム設定で Trayzero にローカルネットワークへのアクセスを許可してください。';
 
   @override
-  String get syncLanUnavailable =>
-      'Wi-Fi 経由で Mac に接続できません。Mac をスリープさせずに Trayzero を開き、両方のデバイスが同じ Wi-Fi に接続していることを確認してください。Mac のアドレスが変更された場合は、新しいペアリング用コードを読み取ってください。';
-
-  @override
   String get syncLanAccessRevoked =>
       'この Android デバイスのアクセス権がなくなりました。ここで同期を停止し、Mac の新しいペアリング用コードを読み取ってください。';
 
@@ -4996,7 +5179,8 @@ class AppLocalizationsJa extends AppLocalizations {
       'モバイルデバイスと Mac がリストを交換する間、Trayzero を開いたままにしてください。';
 
   @override
-  String get syncLanMergeHelp => '両方のデバイスのリストを残して一緒に同期します。別々に作った項目は別々のままです。';
+  String get syncLanMergeHelp =>
+      '両方のデバイスのリストを残して一緒に同期します。同じ項目が両方にある場合は、もう一方のデバイスの内容が残ります。別々に作った項目は別々のままです。先にこのデバイスのバックアップが保存されます。';
 
   @override
   String get syncLanPairAndSync => 'ペアリングして同期';
@@ -5101,6 +5285,119 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get syncLanWaitingHelp =>
       'Mac をスリープさせず、Trayzero を開いたままにしてください。同じ Wi-Fi に接続するか、Bluetooth をオンにして両方のデバイスを近づけてください。';
+
+  @override
+  String syncLanAccessTitle(String device) {
+    return '$device と同期するにはアクセスを許可してください';
+  }
+
+  @override
+  String get syncLanAccessTitleAny => '同期するにはアクセスを許可してください';
+
+  @override
+  String syncLanAccessHelp(String device) {
+    return 'Trayzero が Wi-Fi で $device に接続するには、Android での許可が必要です。';
+  }
+
+  @override
+  String get syncLanAccessHostHelp =>
+      'ほかのデバイスが Wi-Fi でこのデバイスに接続するには、Android での許可が必要です。';
+
+  @override
+  String get syncLanAccessBlockedHelp => '設定で Trayzero の「付近のデバイス」をオンにしてください。';
+
+  @override
+  String get syncLanAllowAccess => 'アクセスを許可';
+
+  @override
+  String get syncLanAccessHintMac =>
+      'Android が付近のデバイスについて確認します。Trayzero は Wi-Fi で Mac に接続するためにこれを使います。';
+
+  @override
+  String get syncLanAccessHintDevice =>
+      'Android が付近のデバイスについて確認します。Trayzero は Wi-Fi でもう一方のデバイスに接続するためにこれを使います。';
+
+  @override
+  String get syncLanNeedsAccess => '許可が必要';
+
+  @override
+  String get syncLanNoWifiTitle => '同期するには Wi-Fi に接続してください';
+
+  @override
+  String syncLanNoWifiHelp(String device) {
+    return '$device と同じ Wi-Fi を使ってください。接続すると自動で同期が始まります。';
+  }
+
+  @override
+  String get syncLanNoWifiHostHelp =>
+      'Wi-Fi に接続するか、このデバイスのテザリングをオンにして、ほかのデバイスをそこに接続してください。その後、自動で同期が始まります。';
+
+  @override
+  String get syncLanNoWifiHostStartHelp =>
+      'Wi-Fi に接続するか、このデバイスのテザリングをオンにして、もう一方のデバイスをそこに接続してください。';
+
+  @override
+  String get syncLanNoWifiPairHelp => 'コードを表示しているデバイスと同じ Wi-Fi を使ってください。';
+
+  @override
+  String get syncLanOpenWifiSettings => 'Wi-Fi 設定を開く';
+
+  @override
+  String syncLanNotFound(String device) {
+    return '$device が見つかりません';
+  }
+
+  @override
+  String get syncLanNotFoundHelp =>
+      'そのデバイスで Trayzero を開き、同じ Wi-Fi に接続しているか確認してください。Trayzero を開いている間、このデバイスは探し続けます。';
+
+  @override
+  String syncLanLookingFor(String device) {
+    return '$device を探しています…';
+  }
+
+  @override
+  String get syncLanTryAgain => '再試行';
+
+  @override
+  String get syncLanBluetoothAllowHelp =>
+      'Bluetooth へのアクセスを許可すると、Wi-Fi なしでも同期できます。';
+
+  @override
+  String get syncLanBluetoothOffHelp =>
+      '両方のデバイスで Bluetooth をオンにすると、Wi-Fi なしでも同期できます。';
+
+  @override
+  String get syncLanOpenBluetoothSettings => 'Bluetooth 設定を開く';
+
+  @override
+  String syncLanRemovedTitle(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'phone': 'このスマートフォンの接続が解除されました',
+      'other': 'このデバイスの接続が解除されました',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String syncLanRemovedHelp(String device, String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'phone': 'リストはこのスマートフォンに残っています。',
+      'other': 'リストはこのデバイスに残っています。',
+    });
+    return '$device で削除されました。$_temp0';
+  }
+
+  @override
+  String get syncLanWrongCodeTitle => '別のデバイスのコードです';
+
+  @override
+  String syncLanWrongCodeHelp(String device) {
+    return '$device に表示されているコードをスキャンしてください。';
+  }
+
+  @override
+  String get syncLanScanSameAgain => 'もう一度スキャン';
 
   @override
   String get syncLanChangesSaved => '変更はこのデバイスに保存されています。';
@@ -5396,7 +5693,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get assistantsPhoneStepInstall => 'コンピュータに Trayzero をインストール';
 
   @override
-  String get assistantsPhoneStepInstallBody => 'Mac、Windows、Linux に対応。';
+  String get assistantsPhoneStepInstallBody => 'Mac と Linux に対応（無料プレビュー版）。';
 
   @override
   String get assistantsPhoneStepTurnOn => 'そこで AI アシスタントをオンにする';
@@ -5723,6 +6020,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get syncLanNearbyConnecting => 'もう一方のデバイスに接続中…';
 
   @override
+  String get syncLanSavingBackup => '先にバックアップを保存中…';
+
+  @override
   String get syncLanNearbyConnectHelp =>
       'コードを表示しているデバイスで Trayzero を開いたままにしてください。';
 
@@ -5761,20 +6061,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get syncLanOtherPhone => 'ペアリングコードを表示しているスマートフォン';
 
   @override
-  String syncLanPhoneWaitingHelp(String device) {
-    return '$device で Trayzero を開き、両方のスマートフォンを同じ Wi-Fi に接続して追いつかせてください。';
-  }
-
-  @override
-  String get syncLanNearbyDisconnected => 'もう一方のデバイスとの接続が切れました';
-
-  @override
   String get syncLanPhoneRemoveHelp =>
       'このデバイスは、このスマートフォンを通じた同期をやめます。すでにあるリストはそのまま残ります。';
-
-  @override
-  String get syncLanNearbyAccessRevoked =>
-      'このデバイスはアクセスできなくなりました。同期を再開するにはもう一度ペアリングしてください。';
 
   @override
   String get syncLanNearbyPairAgainHelp =>
@@ -6148,6 +6436,11 @@ class AppLocalizationsJa extends AppLocalizations {
       other: '$count 日遅れ',
     );
     return '$_temp0';
+  }
+
+  @override
+  String dueMissedSince(String date) {
+    return '$dateから未実施';
   }
 
   @override

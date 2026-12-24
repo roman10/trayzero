@@ -5,4 +5,8 @@ export 'lan_sync_protocol.dart'
         LanAccessRevoked,
         LanHostUnavailable,
         LanIdentityMismatch,
-        LanPairingExpired;
+        LanNoWifi,
+        LanPairingExpired,
+        LanPermissionDenied,
+        LanWifiProblem,
+        LanWrongCode;

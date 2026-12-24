@@ -3,14 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/process_inbox_decision.dart';
 import '../../application/providers.dart';
+import '../../application/settle_reminders.dart';
+import '../../domain/calendar_slot.dart';
 import '../../domain/entities/entities.dart';
+import '../common/calendar_aware_date_picker.dart' show PickedDue;
 import '../inbox/inbox_filter_controller.dart';
 import '../settings/settings_controller.dart';
 
 /// Steps in the GTD clarify flow, in navigation order.
 enum ProcessStep { actionable, twoMin, delegate, singleStep, defer, detail }
 
+/// A saved decision, and the reminder work it still owes. [reminders] is
+/// already running and never fails.
+typedef SavedDecision = ({ProcessingResult result, Future<void> reminders});
+
 typedef ProcessCalendarDate = ({DateTime date, bool fromCapture});
+
+/// The appointment door goes from the first question straight to details.
+const _appointmentSteps = [ProcessStep.actionable, ProcessStep.detail];
 
 final _stepsWithoutDelegation = [
   for (final step in ProcessStep.values)
@@ -67,6 +77,7 @@ class ProcessInboxState {
     this.waitingOn,
     this.defer,
     this.dueAt,
+    this.dueDateOnly = false,
     this.calendarDate,
     this.appointment = false,
     this.calendarAllDay = false,
@@ -78,6 +89,8 @@ class ProcessInboxState {
     this.timeEstimate,
     this.selectedAreaId,
     this.selectedProjectId,
+    this.contextFromProject = false,
+    this.contextClearedIn,
     this.doneNow = 0,
     this.filed = 0,
     this.trashed = 0,
@@ -92,9 +105,14 @@ class ProcessInboxState {
   final String? waitingOn;
   final DateTime? defer;
   final DateTime? dueAt;
+
+  /// Whether [dueAt] is a day without a time.
+  final bool dueDateOnly;
   final ProcessCalendarDate? calendarDate;
 
-  /// "Just show up" for a Calendar filing (ADR 0016). Off by default.
+  /// The Calendar filing is an appointment (ADR 0016): chosen with
+  /// Clarify's "Appointment or event to attend", which skips the questions
+  /// between the first step and the details. Off by default.
   final bool appointment;
 
   /// "All day" for a Calendar filing (ADR 0019): [calendarDate] is then
@@ -110,21 +128,37 @@ class ProcessInboxState {
   final int? timeEstimate;
   final String? selectedAreaId;
   final String? selectedProjectId;
+
+  /// [selectedContextId] was filled in from the project's default context
+  /// (ADR 0027), so choosing another project may replace it.
+  final bool contextFromProject;
+
+  /// The project whose context the user cleared: its default is not filled
+  /// in again until another project is chosen.
+  final String? contextClearedIn;
   final int doneNow;
   final int filed;
   final int trashed;
 
-  List<ProcessStep> get _steps =>
-      skipDelegation ? _stepsWithoutDelegation : ProcessStep.values;
+  List<ProcessStep> get _steps => appointment
+      ? _appointmentSteps
+      : skipDelegation
+      ? _stepsWithoutDelegation
+      : ProcessStep.values;
   int get stepCount => _steps.length;
   int get stepIndex => _steps.indexOf(step);
   bool get canGoBack => stepIndex > 0;
+
+  /// Whether a next action has a date its repeat can advance: recurrence
+  /// moves both the defer date and the deadline forward, so either will do.
+  bool get hasRepeatAnchor => defer != null || dueAt != null;
 
   bool get deadlineBeforeStart =>
       calendarDate == null &&
       dueAt != null &&
       defer != null &&
-      dueAt!.isBefore(defer!);
+      // A due day without a time lasts until its end.
+      dueAt!.isBefore(dueDateOnly ? startOfDay(defer!) : defer!);
 
   ProcessingDecision detailDecision() {
     final details = InboxActionDetails(
@@ -142,6 +176,7 @@ class ProcessInboxState {
             details: details,
             deferUntil: defer,
             dueAt: dueAt,
+            dueDateOnly: dueDateOnly,
             clearDueAt: dueAt == null,
             recurrence: recurrence,
             replaceRecurrence: replaceRecurrence,
@@ -166,6 +201,7 @@ class ProcessInboxState {
     DateTime? defer,
     bool clearDefer = false,
     DateTime? dueAt,
+    bool? dueDateOnly,
     bool clearDueAt = false,
     ProcessCalendarDate? calendarDate,
     bool clearCalendarDate = false,
@@ -184,6 +220,9 @@ class ProcessInboxState {
     bool clearTimeEstimate = false,
     String? selectedProjectId,
     bool clearSelectedProject = false,
+    bool? contextFromProject,
+    String? contextClearedIn,
+    bool clearContextClearedIn = false,
     String? selectedAreaId,
     bool clearSelectedArea = false,
     int? doneNow,
@@ -198,6 +237,7 @@ class ProcessInboxState {
             clearWaitingOn ? null : (waitingOn ?? this.waitingOn),
         defer: clearDefer ? null : (defer ?? this.defer),
         dueAt: clearDueAt ? null : (dueAt ?? this.dueAt),
+        dueDateOnly: dueDateOnly ?? this.dueDateOnly,
         calendarDate:
             clearCalendarDate ? null : (calendarDate ?? this.calendarDate),
         appointment: appointment ?? this.appointment,
@@ -216,6 +256,10 @@ class ProcessInboxState {
         selectedProjectId: clearSelectedProject
             ? null
             : (selectedProjectId ?? this.selectedProjectId),
+        contextFromProject: contextFromProject ?? this.contextFromProject,
+        contextClearedIn: clearContextClearedIn
+            ? null
+            : (contextClearedIn ?? this.contextClearedIn),
         doneNow: doneNow ?? this.doneNow,
         filed: filed ?? this.filed,
         trashed: trashed ?? this.trashed,
@@ -286,6 +330,13 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
             : state.step,
       );
     });
+    // An item that arrived with a project before the projects were loaded
+    // gets its default context now.
+    ref.listen(projectsProvider, (previous, next) {
+      if (previous?.hasValue != true && next.hasValue) {
+        state = _withProjectContext(state);
+      }
+    });
     ref.listen(inboxItemsProvider, (_, _) => _queueChanged());
     ref.listen(inboxAddedByFilterProvider, (_, _) {
       if (_followsPage) _queueChanged();
@@ -324,10 +375,11 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
   /// A restarted flow for [head], keeping the session tally. Any captured
   /// metadata is preselected and can be changed or cleared in Add details.
   ProcessInboxState _fresh(Item? head, ProcessInboxState session) =>
-      ProcessInboxState(
+      _withProjectContext(ProcessInboxState(
         itemId: head?.id,
         skipDelegation: session.skipDelegation,
         dueAt: head?.dueAt,
+        dueDateOnly: head?.dueIsDate ?? false,
         selectedContextId: head?.contextId,
         priority: head?.priority,
         energy: head?.energy,
@@ -337,7 +389,30 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
         doneNow: session.doneNow,
         filed: session.filed,
         trashed: session.trashed,
-      );
+      ));
+
+  /// [draft] with its project's default context filled in (or the previous
+  /// project's taken out), unless the user chose a context or cleared this
+  /// project's.
+  ProcessInboxState _withProjectContext(ProcessInboxState draft) {
+    if (draft.selectedContextId != null && !draft.contextFromProject) {
+      return draft;
+    }
+    final projectId = draft.selectedProjectId;
+    final contextId = projectId == null || projectId == draft.contextClearedIn
+        ? null
+        : ref
+              .read(projectsProvider)
+              .valueOrNull
+              ?.where((p) => p.id == projectId)
+              .firstOrNull
+              ?.defaultContextId;
+    return draft.copyWith(
+      selectedContextId: contextId,
+      clearSelectedContext: contextId == null,
+      contextFromProject: contextId != null,
+    );
+  }
 
   /// Clarifies [item] from the queue instead of the head of the inbox, from
   /// fresh choices, and keeps to it from now on (see [_chosenId]). Choosing
@@ -355,6 +430,19 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
   }
 
   void back() {
+    if (state.appointment) {
+      // Back from an appointment's details is the first question again,
+      // with its date dropped: any answer there starts afresh.
+      state = state.copyWith(
+        step: ProcessStep.actionable,
+        appointment: false,
+        clearCalendarDate: true,
+        calendarAllDay: false,
+        clearRecurrence: true,
+        replaceRecurrence: false,
+      );
+      return;
+    }
     final prev = (state.stepIndex - 1).clamp(0, state.stepCount - 1);
     state = state.copyWith(step: state._steps[prev]);
   }
@@ -367,9 +455,11 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
     bool allDay = false,
     Recurrence? recurrence,
     bool replaceRecurrence = false,
+    bool appointment = false,
   }) {
     state = state.copyWith(
       step: ProcessStep.detail,
+      appointment: calendarDate != null && appointment,
       calendarAllDay: calendarDate != null && allDay,
       defer: deferUntil,
       clearDefer: deferUntil == null,
@@ -381,8 +471,20 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
     );
   }
 
-  void setAppointment(bool value) =>
-      state = state.copyWith(appointment: value);
+  /// Switches a Calendar filing between appointment and day-specific
+  /// action, keeping its date (desktop one-screen Clarify).
+  void setAppointment(bool value) {
+    if (state.calendarDate == null) return;
+    state = state.copyWith(appointment: value);
+  }
+
+  /// The Repeat row of a next action's details: a quick cadence, or null for
+  /// none. It replaces any repeat the item arrived with.
+  void setRecurrence(Recurrence? value) => state = state.copyWith(
+        recurrence: value,
+        clearRecurrence: value == null,
+        replaceRecurrence: true,
+      );
 
   /// Turns All day on or off for the Calendar filing, moving it to [date] on
   /// the same day: local midnight for All day, a chosen time otherwise
@@ -397,12 +499,23 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
     );
   }
 
-  void setDeadline(DateTime? date) =>
-      state = state.copyWith(dueAt: date, clearDueAt: date == null);
+  /// Sets a next action's deadline. Clearing the last date also drops the
+  /// repeat chosen for it: with nothing to advance it could not repeat.
+  void setDeadline(PickedDue? due) {
+    final noDate = due == null && state.defer == null;
+    state = state.copyWith(
+      dueAt: due?.at,
+      dueDateOnly: due?.dateOnly,
+      clearDueAt: due == null,
+      clearRecurrence: noDate,
+    );
+  }
 
   void setSelectedContext(String? v) => state = state.copyWith(
         selectedContextId: v,
         clearSelectedContext: v == null,
+        contextFromProject: false,
+        contextClearedIn: v == null ? state.selectedProjectId : null,
       );
   void setSelectedArea(String? id) =>
       state = state.copyWith(selectedAreaId: id, clearSelectedArea: id == null);
@@ -412,50 +525,75 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
       state = state.copyWith(energy: v, clearEnergy: v == null);
   void setTimeEstimate(int? v) =>
       state = state.copyWith(timeEstimate: v, clearTimeEstimate: v == null);
-  void setSelectedProject(String? v) => state = state.copyWith(
+  void setSelectedProject(String? v) {
+    if (v == state.selectedProjectId) return;
+    state = _withProjectContext(
+      state.copyWith(
         selectedProjectId: v,
         clearSelectedProject: v == null,
-      );
+        clearContextClearedIn: v != null && v != state.contextClearedIn,
+      ),
+    );
+  }
 
   /// Persists the decision, then bumps the session tally. The step pointer
   /// resets itself once [inboxItemsProvider] drops [current] and the build
   /// listener sees a new head item — so a thrown decision leaves the item,
   /// step, and tally untouched for a clean retry.
   ///
-  Future<ProcessingResult> decide(
+  /// Completes once the decision is saved; its reminders follow.
+  Future<SavedDecision> decide(
     Item current,
     ProcessingDecision decision,
   ) async {
-    final result =
-        await ref.read(processInboxDecisionProvider).call(current, decision);
+    final decisions = ref.read(processInboxDecisionProvider);
+    final result = await decisions.write(current, decision);
+    final reminders = settleReminders(
+      () => decisions.reconcileReminders(current, result),
+    );
     state = switch (decision) {
       TrashDecision() => state.copyWith(trashed: state.trashed + 1),
       DoItNowDecision() => state.copyWith(doneNow: state.doneNow + 1),
       _ => state.copyWith(filed: state.filed + 1),
     };
-    return result;
+    return (result: result, reminders: reminders);
   }
 
   /// Reverses [decide]: [original] returns to the inbox (the build listener
   /// then restarts the flow on it when it becomes the head again, or once it
   /// is back when items are chosen from the queue) and the session tally
   /// drops the decision.
+  ///
+  /// [reminders] is the decision's own reminder work, from [decide]. The item
+  /// is back without waiting for it, but its reminders are set again after it.
   Future<void> undoDecision(
     Item original,
     ProcessingDecision decision, {
     String? spawnedRecurrenceId,
+    Future<void>? reminders,
   }) async {
+    final undo = ref.read(undoProcessDecisionProvider);
+    Future<void> rearm() => settleReminders(() async {
+      await reminders;
+      await undo.reconcileReminders(
+        original,
+        spawnedRecurrenceId: spawnedRecurrenceId,
+      );
+    });
+
     final choosing = _chosenId != null;
     if (choosing) _chosenId = original.id;
     try {
-      await ref.read(undoProcessDecisionProvider).call(
-            original,
-            decision,
-            spawnedRecurrenceId: spawnedRecurrenceId,
-          );
+      await undo.write(
+        original,
+        decision,
+        spawnedRecurrenceId: spawnedRecurrenceId,
+      );
     } catch (_) {
       // Keep to the item on screen; the restored one is not coming.
       if (choosing) _chosenId = _clarifyingId;
+      // Part of the undo may have been saved.
+      await rearm();
       rethrow;
     }
     int dec(int n) => n > 0 ? n - 1 : 0;
@@ -464,6 +602,7 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
       DoItNowDecision() => state.copyWith(doneNow: dec(state.doneNow)),
       _ => state.copyWith(filed: dec(state.filed)),
     };
+    await rearm();
   }
 
   /// Rewords [current] in place. It stays the head of the inbox, so the build

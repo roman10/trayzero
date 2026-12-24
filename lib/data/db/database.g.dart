@@ -328,6 +328,41 @@ class $ProjectsTable extends Projects
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _defaultContextIdMeta = const VerificationMeta(
+    'defaultContextId',
+  );
+  @override
+  late final GeneratedColumn<String> defaultContextId = GeneratedColumn<String>(
+    'default_context_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _phasedMeta = const VerificationMeta('phased');
+  @override
+  late final GeneratedColumn<bool> phased = GeneratedColumn<bool>(
+    'phased',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("phased" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _dueDateMeta = const VerificationMeta(
+    'dueDate',
+  );
+  @override
+  late final GeneratedColumn<String> dueDate = GeneratedColumn<String>(
+    'due_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -341,6 +376,9 @@ class $ProjectsTable extends Projects
     lastReviewedAt,
     sequential,
     addedBy,
+    defaultContextId,
+    phased,
+    dueDate,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -422,6 +460,27 @@ class $ProjectsTable extends Projects
         addedBy.isAcceptableOrUnknown(data['added_by']!, _addedByMeta),
       );
     }
+    if (data.containsKey('default_context_id')) {
+      context.handle(
+        _defaultContextIdMeta,
+        defaultContextId.isAcceptableOrUnknown(
+          data['default_context_id']!,
+          _defaultContextIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('phased')) {
+      context.handle(
+        _phasedMeta,
+        phased.isAcceptableOrUnknown(data['phased']!, _phasedMeta),
+      );
+    }
+    if (data.containsKey('due_date')) {
+      context.handle(
+        _dueDateMeta,
+        dueDate.isAcceptableOrUnknown(data['due_date']!, _dueDateMeta),
+      );
+    }
     return context;
   }
 
@@ -477,6 +536,18 @@ class $ProjectsTable extends Projects
         DriftSqlType.string,
         data['${effectivePrefix}added_by'],
       ),
+      defaultContextId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}default_context_id'],
+      ),
+      phased: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}phased'],
+      )!,
+      dueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}due_date'],
+      ),
     );
   }
 
@@ -508,6 +579,14 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
 
   /// The AI assistant that created the Project (ADR 0023 §7), or null.
   final String? addedBy;
+
+  /// The context new next actions of this Project get (ADR 0027), or null
+  /// for none.
+  final String? defaultContextId;
+  final bool phased;
+
+  /// The day of a date-only [dueAt], as on Items (ADR 0032).
+  final String? dueDate;
   const ProjectRow({
     required this.id,
     required this.title,
@@ -520,6 +599,9 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
     this.lastReviewedAt,
     required this.sequential,
     this.addedBy,
+    this.defaultContextId,
+    required this.phased,
+    this.dueDate,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -549,6 +631,13 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
     if (!nullToAbsent || addedBy != null) {
       map['added_by'] = Variable<String>(addedBy);
     }
+    if (!nullToAbsent || defaultContextId != null) {
+      map['default_context_id'] = Variable<String>(defaultContextId);
+    }
+    map['phased'] = Variable<bool>(phased);
+    if (!nullToAbsent || dueDate != null) {
+      map['due_date'] = Variable<String>(dueDate);
+    }
     return map;
   }
 
@@ -575,6 +664,13 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
       addedBy: addedBy == null && nullToAbsent
           ? const Value.absent()
           : Value(addedBy),
+      defaultContextId: defaultContextId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(defaultContextId),
+      phased: Value(phased),
+      dueDate: dueDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dueDate),
     );
   }
 
@@ -595,6 +691,9 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
       lastReviewedAt: serializer.fromJson<DateTime?>(json['lastReviewedAt']),
       sequential: serializer.fromJson<bool>(json['sequential']),
       addedBy: serializer.fromJson<String?>(json['addedBy']),
+      defaultContextId: serializer.fromJson<String?>(json['defaultContextId']),
+      phased: serializer.fromJson<bool>(json['phased']),
+      dueDate: serializer.fromJson<String?>(json['dueDate']),
     );
   }
   @override
@@ -612,6 +711,9 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
       'lastReviewedAt': serializer.toJson<DateTime?>(lastReviewedAt),
       'sequential': serializer.toJson<bool>(sequential),
       'addedBy': serializer.toJson<String?>(addedBy),
+      'defaultContextId': serializer.toJson<String?>(defaultContextId),
+      'phased': serializer.toJson<bool>(phased),
+      'dueDate': serializer.toJson<String?>(dueDate),
     };
   }
 
@@ -627,6 +729,9 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
     Value<DateTime?> lastReviewedAt = const Value.absent(),
     bool? sequential,
     Value<String?> addedBy = const Value.absent(),
+    Value<String?> defaultContextId = const Value.absent(),
+    bool? phased,
+    Value<String?> dueDate = const Value.absent(),
   }) => ProjectRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -641,6 +746,11 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
         : this.lastReviewedAt,
     sequential: sequential ?? this.sequential,
     addedBy: addedBy.present ? addedBy.value : this.addedBy,
+    defaultContextId: defaultContextId.present
+        ? defaultContextId.value
+        : this.defaultContextId,
+    phased: phased ?? this.phased,
+    dueDate: dueDate.present ? dueDate.value : this.dueDate,
   );
   ProjectRow copyWithCompanion(ProjectsCompanion data) {
     return ProjectRow(
@@ -659,6 +769,11 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
           ? data.sequential.value
           : this.sequential,
       addedBy: data.addedBy.present ? data.addedBy.value : this.addedBy,
+      defaultContextId: data.defaultContextId.present
+          ? data.defaultContextId.value
+          : this.defaultContextId,
+      phased: data.phased.present ? data.phased.value : this.phased,
+      dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
     );
   }
 
@@ -675,7 +790,10 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
           ..write('updatedAt: $updatedAt, ')
           ..write('lastReviewedAt: $lastReviewedAt, ')
           ..write('sequential: $sequential, ')
-          ..write('addedBy: $addedBy')
+          ..write('addedBy: $addedBy, ')
+          ..write('defaultContextId: $defaultContextId, ')
+          ..write('phased: $phased, ')
+          ..write('dueDate: $dueDate')
           ..write(')'))
         .toString();
   }
@@ -693,6 +811,9 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
     lastReviewedAt,
     sequential,
     addedBy,
+    defaultContextId,
+    phased,
+    dueDate,
   );
   @override
   bool operator ==(Object other) =>
@@ -708,7 +829,10 @@ class ProjectRow extends DataClass implements Insertable<ProjectRow> {
           other.updatedAt == this.updatedAt &&
           other.lastReviewedAt == this.lastReviewedAt &&
           other.sequential == this.sequential &&
-          other.addedBy == this.addedBy);
+          other.addedBy == this.addedBy &&
+          other.defaultContextId == this.defaultContextId &&
+          other.phased == this.phased &&
+          other.dueDate == this.dueDate);
 }
 
 class ProjectsCompanion extends UpdateCompanion<ProjectRow> {
@@ -723,6 +847,9 @@ class ProjectsCompanion extends UpdateCompanion<ProjectRow> {
   final Value<DateTime?> lastReviewedAt;
   final Value<bool> sequential;
   final Value<String?> addedBy;
+  final Value<String?> defaultContextId;
+  final Value<bool> phased;
+  final Value<String?> dueDate;
   final Value<int> rowid;
   const ProjectsCompanion({
     this.id = const Value.absent(),
@@ -736,6 +863,9 @@ class ProjectsCompanion extends UpdateCompanion<ProjectRow> {
     this.lastReviewedAt = const Value.absent(),
     this.sequential = const Value.absent(),
     this.addedBy = const Value.absent(),
+    this.defaultContextId = const Value.absent(),
+    this.phased = const Value.absent(),
+    this.dueDate = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ProjectsCompanion.insert({
@@ -750,6 +880,9 @@ class ProjectsCompanion extends UpdateCompanion<ProjectRow> {
     this.lastReviewedAt = const Value.absent(),
     this.sequential = const Value.absent(),
     this.addedBy = const Value.absent(),
+    this.defaultContextId = const Value.absent(),
+    this.phased = const Value.absent(),
+    this.dueDate = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -767,6 +900,9 @@ class ProjectsCompanion extends UpdateCompanion<ProjectRow> {
     Expression<DateTime>? lastReviewedAt,
     Expression<bool>? sequential,
     Expression<String>? addedBy,
+    Expression<String>? defaultContextId,
+    Expression<bool>? phased,
+    Expression<String>? dueDate,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -781,6 +917,9 @@ class ProjectsCompanion extends UpdateCompanion<ProjectRow> {
       if (lastReviewedAt != null) 'last_reviewed_at': lastReviewedAt,
       if (sequential != null) 'sequential': sequential,
       if (addedBy != null) 'added_by': addedBy,
+      if (defaultContextId != null) 'default_context_id': defaultContextId,
+      if (phased != null) 'phased': phased,
+      if (dueDate != null) 'due_date': dueDate,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -797,6 +936,9 @@ class ProjectsCompanion extends UpdateCompanion<ProjectRow> {
     Value<DateTime?>? lastReviewedAt,
     Value<bool>? sequential,
     Value<String?>? addedBy,
+    Value<String?>? defaultContextId,
+    Value<bool>? phased,
+    Value<String?>? dueDate,
     Value<int>? rowid,
   }) {
     return ProjectsCompanion(
@@ -811,6 +953,9 @@ class ProjectsCompanion extends UpdateCompanion<ProjectRow> {
       lastReviewedAt: lastReviewedAt ?? this.lastReviewedAt,
       sequential: sequential ?? this.sequential,
       addedBy: addedBy ?? this.addedBy,
+      defaultContextId: defaultContextId ?? this.defaultContextId,
+      phased: phased ?? this.phased,
+      dueDate: dueDate ?? this.dueDate,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -853,6 +998,15 @@ class ProjectsCompanion extends UpdateCompanion<ProjectRow> {
     if (addedBy.present) {
       map['added_by'] = Variable<String>(addedBy.value);
     }
+    if (defaultContextId.present) {
+      map['default_context_id'] = Variable<String>(defaultContextId.value);
+    }
+    if (phased.present) {
+      map['phased'] = Variable<bool>(phased.value);
+    }
+    if (dueDate.present) {
+      map['due_date'] = Variable<String>(dueDate.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -873,6 +1027,9 @@ class ProjectsCompanion extends UpdateCompanion<ProjectRow> {
           ..write('lastReviewedAt: $lastReviewedAt, ')
           ..write('sequential: $sequential, ')
           ..write('addedBy: $addedBy, ')
+          ..write('defaultContextId: $defaultContextId, ')
+          ..write('phased: $phased, ')
+          ..write('dueDate: $dueDate, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -929,8 +1086,29 @@ class $ProjectSectionsTable extends ProjectSections
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _oneAtATimeMeta = const VerificationMeta(
+    'oneAtATime',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, projectId, title, sortOrder];
+  late final GeneratedColumn<bool> oneAtATime = GeneratedColumn<bool>(
+    'one_at_a_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("one_at_a_time" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    projectId,
+    title,
+    sortOrder,
+    oneAtATime,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -970,6 +1148,15 @@ class $ProjectSectionsTable extends ProjectSections
         sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
       );
     }
+    if (data.containsKey('one_at_a_time')) {
+      context.handle(
+        _oneAtATimeMeta,
+        oneAtATime.isAcceptableOrUnknown(
+          data['one_at_a_time']!,
+          _oneAtATimeMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -995,6 +1182,10 @@ class $ProjectSectionsTable extends ProjectSections
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
       )!,
+      oneAtATime: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}one_at_a_time'],
+      )!,
     );
   }
 
@@ -1010,11 +1201,13 @@ class ProjectSectionRow extends DataClass
   final String projectId;
   final String title;
   final int sortOrder;
+  final bool oneAtATime;
   const ProjectSectionRow({
     required this.id,
     required this.projectId,
     required this.title,
     required this.sortOrder,
+    required this.oneAtATime,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1023,6 +1216,7 @@ class ProjectSectionRow extends DataClass
     map['project_id'] = Variable<String>(projectId);
     map['title'] = Variable<String>(title);
     map['sort_order'] = Variable<int>(sortOrder);
+    map['one_at_a_time'] = Variable<bool>(oneAtATime);
     return map;
   }
 
@@ -1032,6 +1226,7 @@ class ProjectSectionRow extends DataClass
       projectId: Value(projectId),
       title: Value(title),
       sortOrder: Value(sortOrder),
+      oneAtATime: Value(oneAtATime),
     );
   }
 
@@ -1045,6 +1240,7 @@ class ProjectSectionRow extends DataClass
       projectId: serializer.fromJson<String>(json['projectId']),
       title: serializer.fromJson<String>(json['title']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      oneAtATime: serializer.fromJson<bool>(json['oneAtATime']),
     );
   }
   @override
@@ -1055,6 +1251,7 @@ class ProjectSectionRow extends DataClass
       'projectId': serializer.toJson<String>(projectId),
       'title': serializer.toJson<String>(title),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'oneAtATime': serializer.toJson<bool>(oneAtATime),
     };
   }
 
@@ -1063,11 +1260,13 @@ class ProjectSectionRow extends DataClass
     String? projectId,
     String? title,
     int? sortOrder,
+    bool? oneAtATime,
   }) => ProjectSectionRow(
     id: id ?? this.id,
     projectId: projectId ?? this.projectId,
     title: title ?? this.title,
     sortOrder: sortOrder ?? this.sortOrder,
+    oneAtATime: oneAtATime ?? this.oneAtATime,
   );
   ProjectSectionRow copyWithCompanion(ProjectSectionsCompanion data) {
     return ProjectSectionRow(
@@ -1075,6 +1274,9 @@ class ProjectSectionRow extends DataClass
       projectId: data.projectId.present ? data.projectId.value : this.projectId,
       title: data.title.present ? data.title.value : this.title,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      oneAtATime: data.oneAtATime.present
+          ? data.oneAtATime.value
+          : this.oneAtATime,
     );
   }
 
@@ -1084,13 +1286,14 @@ class ProjectSectionRow extends DataClass
           ..write('id: $id, ')
           ..write('projectId: $projectId, ')
           ..write('title: $title, ')
-          ..write('sortOrder: $sortOrder')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('oneAtATime: $oneAtATime')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, projectId, title, sortOrder);
+  int get hashCode => Object.hash(id, projectId, title, sortOrder, oneAtATime);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1098,7 +1301,8 @@ class ProjectSectionRow extends DataClass
           other.id == this.id &&
           other.projectId == this.projectId &&
           other.title == this.title &&
-          other.sortOrder == this.sortOrder);
+          other.sortOrder == this.sortOrder &&
+          other.oneAtATime == this.oneAtATime);
 }
 
 class ProjectSectionsCompanion extends UpdateCompanion<ProjectSectionRow> {
@@ -1106,12 +1310,14 @@ class ProjectSectionsCompanion extends UpdateCompanion<ProjectSectionRow> {
   final Value<String> projectId;
   final Value<String> title;
   final Value<int> sortOrder;
+  final Value<bool> oneAtATime;
   final Value<int> rowid;
   const ProjectSectionsCompanion({
     this.id = const Value.absent(),
     this.projectId = const Value.absent(),
     this.title = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.oneAtATime = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ProjectSectionsCompanion.insert({
@@ -1119,6 +1325,7 @@ class ProjectSectionsCompanion extends UpdateCompanion<ProjectSectionRow> {
     required String projectId,
     required String title,
     this.sortOrder = const Value.absent(),
+    this.oneAtATime = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        projectId = Value(projectId),
@@ -1128,6 +1335,7 @@ class ProjectSectionsCompanion extends UpdateCompanion<ProjectSectionRow> {
     Expression<String>? projectId,
     Expression<String>? title,
     Expression<int>? sortOrder,
+    Expression<bool>? oneAtATime,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1135,6 +1343,7 @@ class ProjectSectionsCompanion extends UpdateCompanion<ProjectSectionRow> {
       if (projectId != null) 'project_id': projectId,
       if (title != null) 'title': title,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (oneAtATime != null) 'one_at_a_time': oneAtATime,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1144,6 +1353,7 @@ class ProjectSectionsCompanion extends UpdateCompanion<ProjectSectionRow> {
     Value<String>? projectId,
     Value<String>? title,
     Value<int>? sortOrder,
+    Value<bool>? oneAtATime,
     Value<int>? rowid,
   }) {
     return ProjectSectionsCompanion(
@@ -1151,6 +1361,7 @@ class ProjectSectionsCompanion extends UpdateCompanion<ProjectSectionRow> {
       projectId: projectId ?? this.projectId,
       title: title ?? this.title,
       sortOrder: sortOrder ?? this.sortOrder,
+      oneAtATime: oneAtATime ?? this.oneAtATime,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1170,6 +1381,9 @@ class ProjectSectionsCompanion extends UpdateCompanion<ProjectSectionRow> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (oneAtATime.present) {
+      map['one_at_a_time'] = Variable<bool>(oneAtATime.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1183,6 +1397,7 @@ class ProjectSectionsCompanion extends UpdateCompanion<ProjectSectionRow> {
           ..write('projectId: $projectId, ')
           ..write('title: $title, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('oneAtATime: $oneAtATime, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1591,6 +1806,39 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, ItemRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _dueDateMeta = const VerificationMeta(
+    'dueDate',
+  );
+  @override
+  late final GeneratedColumn<String> dueDate = GeneratedColumn<String>(
+    'due_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deferDateMeta = const VerificationMeta(
+    'deferDate',
+  );
+  @override
+  late final GeneratedColumn<String> deferDate = GeneratedColumn<String>(
+    'defer_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _recurrenceUntilDateMeta =
+      const VerificationMeta('recurrenceUntilDate');
+  @override
+  late final GeneratedColumn<String> recurrenceUntilDate =
+      GeneratedColumn<String>(
+        'recurrence_until_date',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1629,6 +1877,9 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, ItemRow> {
     isAllDay,
     focusRank,
     addedBy,
+    dueDate,
+    deferDate,
+    recurrenceUntilDate,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1869,6 +2120,27 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, ItemRow> {
         addedBy.isAcceptableOrUnknown(data['added_by']!, _addedByMeta),
       );
     }
+    if (data.containsKey('due_date')) {
+      context.handle(
+        _dueDateMeta,
+        dueDate.isAcceptableOrUnknown(data['due_date']!, _dueDateMeta),
+      );
+    }
+    if (data.containsKey('defer_date')) {
+      context.handle(
+        _deferDateMeta,
+        deferDate.isAcceptableOrUnknown(data['defer_date']!, _deferDateMeta),
+      );
+    }
+    if (data.containsKey('recurrence_until_date')) {
+      context.handle(
+        _recurrenceUntilDateMeta,
+        recurrenceUntilDate.isAcceptableOrUnknown(
+          data['recurrence_until_date']!,
+          _recurrenceUntilDateMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2032,6 +2304,18 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, ItemRow> {
         DriftSqlType.string,
         data['${effectivePrefix}added_by'],
       ),
+      dueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}due_date'],
+      ),
+      deferDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}defer_date'],
+      ),
+      recurrenceUntilDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recurrence_until_date'],
+      ),
     );
   }
 
@@ -2132,8 +2416,8 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
   /// existing Calendar item an action that waits to be checked off.
   final bool isAppointment;
 
-  /// Calendar item for a day, not a time (ADR 0019); its dueAt is local
-  /// midnight. Defaults to `false`, so the v24→v25 column add keeps every
+  /// Calendar item for a day, not a time (ADR 0019); its day is [dueDate]
+  /// (ADR 0032). Defaults to `false`, so the v24→v25 column add keeps every
   /// existing Calendar item timed.
   final bool isAllDay;
 
@@ -2146,6 +2430,19 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
   /// Code"; ADR 0023 §7). Null for everything the person added. Synced, so
   /// other devices show where an Inbox item came from.
   final String? addedBy;
+
+  /// The day of a date-only [dueAt], [deferUntil] and [recurrenceUntil]
+  /// (ADR 0032), `YYYY-MM-DD`: the same day in every time zone. The instant
+  /// column beside each then holds that day's local midnight where it was
+  /// saved, for versions before schema v37, the home-screen widget's quick
+  /// checks and `IS NULL` tests; this version reads the day. Null: the
+  /// instant is a moment (or there is no value). Empty: written by a version
+  /// before v37 and received through sync, so the instant is read as such
+  /// versions read it, until this device saves the Item again. Kept last,
+  /// matching the v36 → v37 column add.
+  final String? dueDate;
+  final String? deferDate;
+  final String? recurrenceUntilDate;
   const ItemRow({
     required this.id,
     required this.title,
@@ -2183,6 +2480,9 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
     required this.isAllDay,
     this.focusRank,
     this.addedBy,
+    this.dueDate,
+    this.deferDate,
+    this.recurrenceUntilDate,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2283,6 +2583,15 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
     if (!nullToAbsent || addedBy != null) {
       map['added_by'] = Variable<String>(addedBy);
     }
+    if (!nullToAbsent || dueDate != null) {
+      map['due_date'] = Variable<String>(dueDate);
+    }
+    if (!nullToAbsent || deferDate != null) {
+      map['defer_date'] = Variable<String>(deferDate);
+    }
+    if (!nullToAbsent || recurrenceUntilDate != null) {
+      map['recurrence_until_date'] = Variable<String>(recurrenceUntilDate);
+    }
     return map;
   }
 
@@ -2370,6 +2679,15 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
       addedBy: addedBy == null && nullToAbsent
           ? const Value.absent()
           : Value(addedBy),
+      dueDate: dueDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dueDate),
+      deferDate: deferDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deferDate),
+      recurrenceUntilDate: recurrenceUntilDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recurrenceUntilDate),
     );
   }
 
@@ -2427,6 +2745,11 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
       isAllDay: serializer.fromJson<bool>(json['isAllDay']),
       focusRank: serializer.fromJson<int?>(json['focusRank']),
       addedBy: serializer.fromJson<String?>(json['addedBy']),
+      dueDate: serializer.fromJson<String?>(json['dueDate']),
+      deferDate: serializer.fromJson<String?>(json['deferDate']),
+      recurrenceUntilDate: serializer.fromJson<String?>(
+        json['recurrenceUntilDate'],
+      ),
     );
   }
   @override
@@ -2473,6 +2796,9 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
       'isAllDay': serializer.toJson<bool>(isAllDay),
       'focusRank': serializer.toJson<int?>(focusRank),
       'addedBy': serializer.toJson<String?>(addedBy),
+      'dueDate': serializer.toJson<String?>(dueDate),
+      'deferDate': serializer.toJson<String?>(deferDate),
+      'recurrenceUntilDate': serializer.toJson<String?>(recurrenceUntilDate),
     };
   }
 
@@ -2513,6 +2839,9 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
     bool? isAllDay,
     Value<int?> focusRank = const Value.absent(),
     Value<String?> addedBy = const Value.absent(),
+    Value<String?> dueDate = const Value.absent(),
+    Value<String?> deferDate = const Value.absent(),
+    Value<String?> recurrenceUntilDate = const Value.absent(),
   }) => ItemRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -2566,6 +2895,11 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
     isAllDay: isAllDay ?? this.isAllDay,
     focusRank: focusRank.present ? focusRank.value : this.focusRank,
     addedBy: addedBy.present ? addedBy.value : this.addedBy,
+    dueDate: dueDate.present ? dueDate.value : this.dueDate,
+    deferDate: deferDate.present ? deferDate.value : this.deferDate,
+    recurrenceUntilDate: recurrenceUntilDate.present
+        ? recurrenceUntilDate.value
+        : this.recurrenceUntilDate,
   );
   ItemRow copyWithCompanion(ItemsCompanion data) {
     return ItemRow(
@@ -2637,6 +2971,11 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
       isAllDay: data.isAllDay.present ? data.isAllDay.value : this.isAllDay,
       focusRank: data.focusRank.present ? data.focusRank.value : this.focusRank,
       addedBy: data.addedBy.present ? data.addedBy.value : this.addedBy,
+      dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
+      deferDate: data.deferDate.present ? data.deferDate.value : this.deferDate,
+      recurrenceUntilDate: data.recurrenceUntilDate.present
+          ? data.recurrenceUntilDate.value
+          : this.recurrenceUntilDate,
     );
   }
 
@@ -2678,7 +3017,10 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
           ..write('isAppointment: $isAppointment, ')
           ..write('isAllDay: $isAllDay, ')
           ..write('focusRank: $focusRank, ')
-          ..write('addedBy: $addedBy')
+          ..write('addedBy: $addedBy, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('deferDate: $deferDate, ')
+          ..write('recurrenceUntilDate: $recurrenceUntilDate')
           ..write(')'))
         .toString();
   }
@@ -2721,6 +3063,9 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
     isAllDay,
     focusRank,
     addedBy,
+    dueDate,
+    deferDate,
+    recurrenceUntilDate,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -2761,7 +3106,10 @@ class ItemRow extends DataClass implements Insertable<ItemRow> {
           other.isAppointment == this.isAppointment &&
           other.isAllDay == this.isAllDay &&
           other.focusRank == this.focusRank &&
-          other.addedBy == this.addedBy);
+          other.addedBy == this.addedBy &&
+          other.dueDate == this.dueDate &&
+          other.deferDate == this.deferDate &&
+          other.recurrenceUntilDate == this.recurrenceUntilDate);
 }
 
 class ItemsCompanion extends UpdateCompanion<ItemRow> {
@@ -2801,6 +3149,9 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
   final Value<bool> isAllDay;
   final Value<int?> focusRank;
   final Value<String?> addedBy;
+  final Value<String?> dueDate;
+  final Value<String?> deferDate;
+  final Value<String?> recurrenceUntilDate;
   final Value<int> rowid;
   const ItemsCompanion({
     this.id = const Value.absent(),
@@ -2839,6 +3190,9 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
     this.isAllDay = const Value.absent(),
     this.focusRank = const Value.absent(),
     this.addedBy = const Value.absent(),
+    this.dueDate = const Value.absent(),
+    this.deferDate = const Value.absent(),
+    this.recurrenceUntilDate = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ItemsCompanion.insert({
@@ -2878,6 +3232,9 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
     this.isAllDay = const Value.absent(),
     this.focusRank = const Value.absent(),
     this.addedBy = const Value.absent(),
+    this.dueDate = const Value.absent(),
+    this.deferDate = const Value.absent(),
+    this.recurrenceUntilDate = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -2920,6 +3277,9 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
     Expression<bool>? isAllDay,
     Expression<int>? focusRank,
     Expression<String>? addedBy,
+    Expression<String>? dueDate,
+    Expression<String>? deferDate,
+    Expression<String>? recurrenceUntilDate,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2964,6 +3324,10 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
       if (isAllDay != null) 'is_all_day': isAllDay,
       if (focusRank != null) 'focus_rank': focusRank,
       if (addedBy != null) 'added_by': addedBy,
+      if (dueDate != null) 'due_date': dueDate,
+      if (deferDate != null) 'defer_date': deferDate,
+      if (recurrenceUntilDate != null)
+        'recurrence_until_date': recurrenceUntilDate,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3005,6 +3369,9 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
     Value<bool>? isAllDay,
     Value<int?>? focusRank,
     Value<String?>? addedBy,
+    Value<String?>? dueDate,
+    Value<String?>? deferDate,
+    Value<String?>? recurrenceUntilDate,
     Value<int>? rowid,
   }) {
     return ItemsCompanion(
@@ -3046,6 +3413,9 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
       isAllDay: isAllDay ?? this.isAllDay,
       focusRank: focusRank ?? this.focusRank,
       addedBy: addedBy ?? this.addedBy,
+      dueDate: dueDate ?? this.dueDate,
+      deferDate: deferDate ?? this.deferDate,
+      recurrenceUntilDate: recurrenceUntilDate ?? this.recurrenceUntilDate,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3177,6 +3547,17 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
     if (addedBy.present) {
       map['added_by'] = Variable<String>(addedBy.value);
     }
+    if (dueDate.present) {
+      map['due_date'] = Variable<String>(dueDate.value);
+    }
+    if (deferDate.present) {
+      map['defer_date'] = Variable<String>(deferDate.value);
+    }
+    if (recurrenceUntilDate.present) {
+      map['recurrence_until_date'] = Variable<String>(
+        recurrenceUntilDate.value,
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3222,6 +3603,9 @@ class ItemsCompanion extends UpdateCompanion<ItemRow> {
           ..write('isAllDay: $isAllDay, ')
           ..write('focusRank: $focusRank, ')
           ..write('addedBy: $addedBy, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('deferDate: $deferDate, ')
+          ..write('recurrenceUntilDate: $recurrenceUntilDate, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7535,6 +7919,17 @@ class $SyncOutboxTable extends SyncOutbox
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _changedAtMeta = const VerificationMeta(
+    'changedAt',
+  );
+  @override
+  late final GeneratedColumn<int> changedAt = GeneratedColumn<int>(
+    'changed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     seq,
@@ -7542,6 +7937,7 @@ class $SyncOutboxTable extends SyncOutbox
     rowId,
     kind,
     changedColumns,
+    changedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -7594,6 +7990,12 @@ class $SyncOutboxTable extends SyncOutbox
         ),
       );
     }
+    if (data.containsKey('changed_at')) {
+      context.handle(
+        _changedAtMeta,
+        changedAt.isAcceptableOrUnknown(data['changed_at']!, _changedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -7623,6 +8025,10 @@ class $SyncOutboxTable extends SyncOutbox
         DriftSqlType.string,
         data['${effectivePrefix}changed_columns'],
       ),
+      changedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}changed_at'],
+      ),
     );
   }
 
@@ -7642,12 +8048,18 @@ class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
 
   /// For an update, the changed columns, comma-separated.
   final String? changedColumns;
+
+  /// When the change was made, in Unix milliseconds: what stamps it, not
+  /// when it is sent (schema v36). Null for a change recorded by an older
+  /// schema's triggers; it counts as made when it is sent.
+  final int? changedAt;
   const SyncOutboxRow({
     required this.seq,
     required this.entity,
     required this.rowId,
     required this.kind,
     this.changedColumns,
+    this.changedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -7658,6 +8070,9 @@ class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
     map['kind'] = Variable<String>(kind);
     if (!nullToAbsent || changedColumns != null) {
       map['changed_columns'] = Variable<String>(changedColumns);
+    }
+    if (!nullToAbsent || changedAt != null) {
+      map['changed_at'] = Variable<int>(changedAt);
     }
     return map;
   }
@@ -7671,6 +8086,9 @@ class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
       changedColumns: changedColumns == null && nullToAbsent
           ? const Value.absent()
           : Value(changedColumns),
+      changedAt: changedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(changedAt),
     );
   }
 
@@ -7685,6 +8103,7 @@ class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
       rowId: serializer.fromJson<String>(json['rowId']),
       kind: serializer.fromJson<String>(json['kind']),
       changedColumns: serializer.fromJson<String?>(json['changedColumns']),
+      changedAt: serializer.fromJson<int?>(json['changedAt']),
     );
   }
   @override
@@ -7696,6 +8115,7 @@ class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
       'rowId': serializer.toJson<String>(rowId),
       'kind': serializer.toJson<String>(kind),
       'changedColumns': serializer.toJson<String?>(changedColumns),
+      'changedAt': serializer.toJson<int?>(changedAt),
     };
   }
 
@@ -7705,6 +8125,7 @@ class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
     String? rowId,
     String? kind,
     Value<String?> changedColumns = const Value.absent(),
+    Value<int?> changedAt = const Value.absent(),
   }) => SyncOutboxRow(
     seq: seq ?? this.seq,
     entity: entity ?? this.entity,
@@ -7713,6 +8134,7 @@ class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
     changedColumns: changedColumns.present
         ? changedColumns.value
         : this.changedColumns,
+    changedAt: changedAt.present ? changedAt.value : this.changedAt,
   );
   SyncOutboxRow copyWithCompanion(SyncOutboxCompanion data) {
     return SyncOutboxRow(
@@ -7723,6 +8145,7 @@ class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
       changedColumns: data.changedColumns.present
           ? data.changedColumns.value
           : this.changedColumns,
+      changedAt: data.changedAt.present ? data.changedAt.value : this.changedAt,
     );
   }
 
@@ -7733,13 +8156,15 @@ class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
           ..write('entity: $entity, ')
           ..write('rowId: $rowId, ')
           ..write('kind: $kind, ')
-          ..write('changedColumns: $changedColumns')
+          ..write('changedColumns: $changedColumns, ')
+          ..write('changedAt: $changedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(seq, entity, rowId, kind, changedColumns);
+  int get hashCode =>
+      Object.hash(seq, entity, rowId, kind, changedColumns, changedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -7748,7 +8173,8 @@ class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
           other.entity == this.entity &&
           other.rowId == this.rowId &&
           other.kind == this.kind &&
-          other.changedColumns == this.changedColumns);
+          other.changedColumns == this.changedColumns &&
+          other.changedAt == this.changedAt);
 }
 
 class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxRow> {
@@ -7757,12 +8183,14 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxRow> {
   final Value<String> rowId;
   final Value<String> kind;
   final Value<String?> changedColumns;
+  final Value<int?> changedAt;
   const SyncOutboxCompanion({
     this.seq = const Value.absent(),
     this.entity = const Value.absent(),
     this.rowId = const Value.absent(),
     this.kind = const Value.absent(),
     this.changedColumns = const Value.absent(),
+    this.changedAt = const Value.absent(),
   });
   SyncOutboxCompanion.insert({
     this.seq = const Value.absent(),
@@ -7770,6 +8198,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxRow> {
     required String rowId,
     required String kind,
     this.changedColumns = const Value.absent(),
+    this.changedAt = const Value.absent(),
   }) : entity = Value(entity),
        rowId = Value(rowId),
        kind = Value(kind);
@@ -7779,6 +8208,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxRow> {
     Expression<String>? rowId,
     Expression<String>? kind,
     Expression<String>? changedColumns,
+    Expression<int>? changedAt,
   }) {
     return RawValuesInsertable({
       if (seq != null) 'seq': seq,
@@ -7786,6 +8216,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxRow> {
       if (rowId != null) 'row_id': rowId,
       if (kind != null) 'kind': kind,
       if (changedColumns != null) 'changed_columns': changedColumns,
+      if (changedAt != null) 'changed_at': changedAt,
     });
   }
 
@@ -7795,6 +8226,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxRow> {
     Value<String>? rowId,
     Value<String>? kind,
     Value<String?>? changedColumns,
+    Value<int?>? changedAt,
   }) {
     return SyncOutboxCompanion(
       seq: seq ?? this.seq,
@@ -7802,6 +8234,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxRow> {
       rowId: rowId ?? this.rowId,
       kind: kind ?? this.kind,
       changedColumns: changedColumns ?? this.changedColumns,
+      changedAt: changedAt ?? this.changedAt,
     );
   }
 
@@ -7823,6 +8256,9 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxRow> {
     if (changedColumns.present) {
       map['changed_columns'] = Variable<String>(changedColumns.value);
     }
+    if (changedAt.present) {
+      map['changed_at'] = Variable<int>(changedAt.value);
+    }
     return map;
   }
 
@@ -7833,7 +8269,8 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxRow> {
           ..write('entity: $entity, ')
           ..write('rowId: $rowId, ')
           ..write('kind: $kind, ')
-          ..write('changedColumns: $changedColumns')
+          ..write('changedColumns: $changedColumns, ')
+          ..write('changedAt: $changedAt')
           ..write(')'))
         .toString();
   }
@@ -11649,6 +12086,9 @@ typedef $$ProjectsTableCreateCompanionBuilder =
       Value<DateTime?> lastReviewedAt,
       Value<bool> sequential,
       Value<String?> addedBy,
+      Value<String?> defaultContextId,
+      Value<bool> phased,
+      Value<String?> dueDate,
       Value<int> rowid,
     });
 typedef $$ProjectsTableUpdateCompanionBuilder =
@@ -11664,6 +12104,9 @@ typedef $$ProjectsTableUpdateCompanionBuilder =
       Value<DateTime?> lastReviewedAt,
       Value<bool> sequential,
       Value<String?> addedBy,
+      Value<String?> defaultContextId,
+      Value<bool> phased,
+      Value<String?> dueDate,
       Value<int> rowid,
     });
 
@@ -11760,6 +12203,21 @@ class $$ProjectsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get defaultContextId => $composableBuilder(
+    column: $table.defaultContextId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get phased => $composableBuilder(
+    column: $table.phased,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
   Expression<bool> projectSectionsRefs(
     Expression<bool> Function($$ProjectSectionsTableFilterComposer f) f,
   ) {
@@ -11849,6 +12307,21 @@ class $$ProjectsTableOrderingComposer
     column: $table.addedBy,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get defaultContextId => $composableBuilder(
+    column: $table.defaultContextId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get phased => $composableBuilder(
+    column: $table.phased,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ProjectsTableAnnotationComposer
@@ -11896,6 +12369,17 @@ class $$ProjectsTableAnnotationComposer
 
   GeneratedColumn<String> get addedBy =>
       $composableBuilder(column: $table.addedBy, builder: (column) => column);
+
+  GeneratedColumn<String> get defaultContextId => $composableBuilder(
+    column: $table.defaultContextId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get phased =>
+      $composableBuilder(column: $table.phased, builder: (column) => column);
+
+  GeneratedColumn<String> get dueDate =>
+      $composableBuilder(column: $table.dueDate, builder: (column) => column);
 
   Expression<T> projectSectionsRefs<T extends Object>(
     Expression<T> Function($$ProjectSectionsTableAnnotationComposer a) f,
@@ -11962,6 +12446,9 @@ class $$ProjectsTableTableManager
                 Value<DateTime?> lastReviewedAt = const Value.absent(),
                 Value<bool> sequential = const Value.absent(),
                 Value<String?> addedBy = const Value.absent(),
+                Value<String?> defaultContextId = const Value.absent(),
+                Value<bool> phased = const Value.absent(),
+                Value<String?> dueDate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProjectsCompanion(
                 id: id,
@@ -11975,6 +12462,9 @@ class $$ProjectsTableTableManager
                 lastReviewedAt: lastReviewedAt,
                 sequential: sequential,
                 addedBy: addedBy,
+                defaultContextId: defaultContextId,
+                phased: phased,
+                dueDate: dueDate,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -11990,6 +12480,9 @@ class $$ProjectsTableTableManager
                 Value<DateTime?> lastReviewedAt = const Value.absent(),
                 Value<bool> sequential = const Value.absent(),
                 Value<String?> addedBy = const Value.absent(),
+                Value<String?> defaultContextId = const Value.absent(),
+                Value<bool> phased = const Value.absent(),
+                Value<String?> dueDate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProjectsCompanion.insert(
                 id: id,
@@ -12003,6 +12496,9 @@ class $$ProjectsTableTableManager
                 lastReviewedAt: lastReviewedAt,
                 sequential: sequential,
                 addedBy: addedBy,
+                defaultContextId: defaultContextId,
+                phased: phased,
+                dueDate: dueDate,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -12068,6 +12564,7 @@ typedef $$ProjectSectionsTableCreateCompanionBuilder =
       required String projectId,
       required String title,
       Value<int> sortOrder,
+      Value<bool> oneAtATime,
       Value<int> rowid,
     });
 typedef $$ProjectSectionsTableUpdateCompanionBuilder =
@@ -12076,6 +12573,7 @@ typedef $$ProjectSectionsTableUpdateCompanionBuilder =
       Value<String> projectId,
       Value<String> title,
       Value<int> sortOrder,
+      Value<bool> oneAtATime,
       Value<int> rowid,
     });
 
@@ -12155,6 +12653,11 @@ class $$ProjectSectionsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get oneAtATime => $composableBuilder(
+    column: $table.oneAtATime,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$ProjectsTableFilterComposer get projectId {
     final $$ProjectsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -12228,6 +12731,11 @@ class $$ProjectSectionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get oneAtATime => $composableBuilder(
+    column: $table.oneAtATime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ProjectsTableOrderingComposer get projectId {
     final $$ProjectsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -12269,6 +12777,11 @@ class $$ProjectSectionsTableAnnotationComposer
 
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<bool> get oneAtATime => $composableBuilder(
+    column: $table.oneAtATime,
+    builder: (column) => column,
+  );
 
   $$ProjectsTableAnnotationComposer get projectId {
     final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
@@ -12353,12 +12866,14 @@ class $$ProjectSectionsTableTableManager
                 Value<String> projectId = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<bool> oneAtATime = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProjectSectionsCompanion(
                 id: id,
                 projectId: projectId,
                 title: title,
                 sortOrder: sortOrder,
+                oneAtATime: oneAtATime,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -12367,12 +12882,14 @@ class $$ProjectSectionsTableTableManager
                 required String projectId,
                 required String title,
                 Value<int> sortOrder = const Value.absent(),
+                Value<bool> oneAtATime = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProjectSectionsCompanion.insert(
                 id: id,
                 projectId: projectId,
                 title: title,
                 sortOrder: sortOrder,
+                oneAtATime: oneAtATime,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -12502,6 +13019,9 @@ typedef $$ItemsTableCreateCompanionBuilder =
       Value<bool> isAllDay,
       Value<int?> focusRank,
       Value<String?> addedBy,
+      Value<String?> dueDate,
+      Value<String?> deferDate,
+      Value<String?> recurrenceUntilDate,
       Value<int> rowid,
     });
 typedef $$ItemsTableUpdateCompanionBuilder =
@@ -12542,6 +13062,9 @@ typedef $$ItemsTableUpdateCompanionBuilder =
       Value<bool> isAllDay,
       Value<int?> focusRank,
       Value<String?> addedBy,
+      Value<String?> dueDate,
+      Value<String?> deferDate,
+      Value<String?> recurrenceUntilDate,
       Value<int> rowid,
     });
 
@@ -12849,6 +13372,21 @@ class $$ItemsTableFilterComposer extends Composer<_$AppDatabase, $ItemsTable> {
 
   ColumnFilters<String> get addedBy => $composableBuilder(
     column: $table.addedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deferDate => $composableBuilder(
+    column: $table.deferDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recurrenceUntilDate => $composableBuilder(
+    column: $table.recurrenceUntilDate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -13178,6 +13716,21 @@ class $$ItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deferDate => $composableBuilder(
+    column: $table.deferDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recurrenceUntilDate => $composableBuilder(
+    column: $table.recurrenceUntilDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$AreasTableOrderingComposer get areaId {
     final $$AreasTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -13369,6 +13922,17 @@ class $$ItemsTableAnnotationComposer
 
   GeneratedColumn<String> get addedBy =>
       $composableBuilder(column: $table.addedBy, builder: (column) => column);
+
+  GeneratedColumn<String> get dueDate =>
+      $composableBuilder(column: $table.dueDate, builder: (column) => column);
+
+  GeneratedColumn<String> get deferDate =>
+      $composableBuilder(column: $table.deferDate, builder: (column) => column);
+
+  GeneratedColumn<String> get recurrenceUntilDate => $composableBuilder(
+    column: $table.recurrenceUntilDate,
+    builder: (column) => column,
+  );
 
   $$AreasTableAnnotationComposer get areaId {
     final $$AreasTableAnnotationComposer composer = $composerBuilder(
@@ -13589,6 +14153,9 @@ class $$ItemsTableTableManager
                 Value<bool> isAllDay = const Value.absent(),
                 Value<int?> focusRank = const Value.absent(),
                 Value<String?> addedBy = const Value.absent(),
+                Value<String?> dueDate = const Value.absent(),
+                Value<String?> deferDate = const Value.absent(),
+                Value<String?> recurrenceUntilDate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ItemsCompanion(
                 id: id,
@@ -13627,6 +14194,9 @@ class $$ItemsTableTableManager
                 isAllDay: isAllDay,
                 focusRank: focusRank,
                 addedBy: addedBy,
+                dueDate: dueDate,
+                deferDate: deferDate,
+                recurrenceUntilDate: recurrenceUntilDate,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -13667,6 +14237,9 @@ class $$ItemsTableTableManager
                 Value<bool> isAllDay = const Value.absent(),
                 Value<int?> focusRank = const Value.absent(),
                 Value<String?> addedBy = const Value.absent(),
+                Value<String?> dueDate = const Value.absent(),
+                Value<String?> deferDate = const Value.absent(),
+                Value<String?> recurrenceUntilDate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ItemsCompanion.insert(
                 id: id,
@@ -13705,6 +14278,9 @@ class $$ItemsTableTableManager
                 isAllDay: isAllDay,
                 focusRank: focusRank,
                 addedBy: addedBy,
+                dueDate: dueDate,
+                deferDate: deferDate,
+                recurrenceUntilDate: recurrenceUntilDate,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -17418,6 +17994,7 @@ typedef $$SyncOutboxTableCreateCompanionBuilder =
       required String rowId,
       required String kind,
       Value<String?> changedColumns,
+      Value<int?> changedAt,
     });
 typedef $$SyncOutboxTableUpdateCompanionBuilder =
     SyncOutboxCompanion Function({
@@ -17426,6 +18003,7 @@ typedef $$SyncOutboxTableUpdateCompanionBuilder =
       Value<String> rowId,
       Value<String> kind,
       Value<String?> changedColumns,
+      Value<int?> changedAt,
     });
 
 class $$SyncOutboxTableFilterComposer
@@ -17459,6 +18037,11 @@ class $$SyncOutboxTableFilterComposer
 
   ColumnFilters<String> get changedColumns => $composableBuilder(
     column: $table.changedColumns,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get changedAt => $composableBuilder(
+    column: $table.changedAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -17496,6 +18079,11 @@ class $$SyncOutboxTableOrderingComposer
     column: $table.changedColumns,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SyncOutboxTableAnnotationComposer
@@ -17523,6 +18111,9 @@ class $$SyncOutboxTableAnnotationComposer
     column: $table.changedColumns,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get changedAt =>
+      $composableBuilder(column: $table.changedAt, builder: (column) => column);
 }
 
 class $$SyncOutboxTableTableManager
@@ -17561,12 +18152,14 @@ class $$SyncOutboxTableTableManager
                 Value<String> rowId = const Value.absent(),
                 Value<String> kind = const Value.absent(),
                 Value<String?> changedColumns = const Value.absent(),
+                Value<int?> changedAt = const Value.absent(),
               }) => SyncOutboxCompanion(
                 seq: seq,
                 entity: entity,
                 rowId: rowId,
                 kind: kind,
                 changedColumns: changedColumns,
+                changedAt: changedAt,
               ),
           createCompanionCallback:
               ({
@@ -17575,12 +18168,14 @@ class $$SyncOutboxTableTableManager
                 required String rowId,
                 required String kind,
                 Value<String?> changedColumns = const Value.absent(),
+                Value<int?> changedAt = const Value.absent(),
               }) => SyncOutboxCompanion.insert(
                 seq: seq,
                 entity: entity,
                 rowId: rowId,
                 kind: kind,
                 changedColumns: changedColumns,
+                changedAt: changedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))

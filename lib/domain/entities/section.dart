@@ -10,6 +10,7 @@ class Section {
     required this.projectId,
     required this.title,
     this.sortOrder = 0,
+    this.oneAtATime = false,
   });
 
   final String id;
@@ -19,12 +20,17 @@ class Section {
   /// Position among the Project's sections, ascending.
   final int sortOrder;
 
-  Section copyWith({String? title, int? sortOrder}) => Section(
-    id: id,
-    projectId: projectId,
-    title: title ?? this.title,
-    sortOrder: sortOrder ?? this.sortOrder,
-  );
+  /// Used only in Phases mode.
+  final bool oneAtATime;
+
+  Section copyWith({String? title, int? sortOrder, bool? oneAtATime}) =>
+      Section(
+        id: id,
+        projectId: projectId,
+        title: title ?? this.title,
+        sortOrder: sortOrder ?? this.sortOrder,
+        oneAtATime: oneAtATime ?? this.oneAtATime,
+      );
 }
 
 /// The display order of one Project's [sections]: manual order, then id so

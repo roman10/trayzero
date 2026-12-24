@@ -121,12 +121,13 @@ final class SyncHousekeeping {
     required SnapshotInfo? recorded,
   }) async {
     final pruned = _prunedBefore((await _store.logPositions()).first);
+    final present = await space.deviceFiles(deviceId);
     await space.removeSegments(deviceId, [
-      for (final seq in await space.segmentSeqs(deviceId))
+      for (final seq in present.segments)
         if (seq <= pruned) seq,
     ]);
     if (recorded != null) {
-      for (final n in await space.snapshotNumbers(deviceId)) {
+      for (final n in present.snapshots) {
         if (n < recorded.n) await space.removeSnapshot(deviceId, n);
       }
     }
@@ -135,6 +136,11 @@ final class SyncHousekeeping {
   /// The last segment removed, given the first still logged.
   static int _prunedBefore(int first) => first > 0 ? first - 1 : 0;
 
+  /// Numbers the snapshot from a fresh listing, not the one from the start
+  /// of the run: blob pruning can run in between, and a copy of this device
+  /// that shares its ID (found only at the next sync start) may have written
+  /// one meanwhile. A snapshot is written at most hourly, so this costs one
+  /// request then. [present] gains the new snapshot.
   Future<SnapshotInfo?> _writeSnapshot(
     SyncSpace space,
     String deviceId,

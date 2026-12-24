@@ -39,6 +39,8 @@ import 'permission_handler_system_settings.dart';
 import 'uuid_id_generator.dart';
 import 'speech_to_text_dictation.dart';
 import 'sync/device_sync_locations.dart';
+import '../application/limited_notification_scheduler.dart';
+import '../application/reminder_overflow.dart';
 import 'sync/lan_sync_locations.dart';
 import '../core/app_updates.dart';
 import 'updates/appcast_update_feed.dart';
@@ -70,11 +72,13 @@ List<Override> defaultInfrastructureOverrides() => [
   textShareProvider.overrideWithValue(const SharePlusTextShare()),
   clockProvider.overrideWithValue(const SystemClock()),
   idGeneratorProvider.overrideWithValue(const UuidIdGenerator()),
-  notificationSchedulerProvider.overrideWithValue(
-    isDesktop
-        ? const DisabledNotificationScheduler()
-        : LocalNotificationScheduler(),
-  ),
+  notificationSchedulerProvider.overrideWith((ref) {
+    if (isDesktop) return const DisabledNotificationScheduler();
+    final overflow = ref.watch(reminderOverflowProvider);
+    return overflow == null
+        ? LocalNotificationScheduler()
+        : LimitedNotificationScheduler(LocalNotificationScheduler(), overflow);
+  }),
   secretStoreProvider.overrideWithValue(const KeystoreSecretStore()),
   lanSyncLocationsProvider.overrideWith((ref) {
     final locations = LanSyncLocations(

@@ -16,7 +16,6 @@ void main() {
       existingProjects: [],
       newId: () => 'id${id++}',
       now: DateTime(2026, 11, 28),
-      dueMinutesOfDay: 585,
     );
   }
 
@@ -71,7 +70,7 @@ void main() {
     expect(plants.areaId, area.id);
     expect(plants.projectId, isNull);
     expect(plants.status, ItemStatus.calendar);
-    expect(plants.dueAt, DateTime(2026, 11, 30, 9, 45));
+    expect(plants.dueAt, DateTime(2026, 11, 30));
     expect(plants.recurrence, Recurrence.weekly);
     expect(filter.dueAt, DateTime(2026, 12, 1));
     expect(filter.recurrence, isNull);

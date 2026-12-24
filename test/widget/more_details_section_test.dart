@@ -1,5 +1,6 @@
 import 'package:cleartray/features/common/more_details_section.dart';
-import 'package:cleartray/features/item_edit/sections.dart' show nextFullHour;
+import 'package:cleartray/features/common/calendar_aware_date_picker.dart'
+    show nextFullHour;
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

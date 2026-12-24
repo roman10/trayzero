@@ -60,6 +60,51 @@ void main() {
     return [for (final i in c.read(nextActionsProvider).requireValue) i.id];
   }
 
+  test(
+    'phases advance together, then singly, then together, with live edits',
+    () async {
+      await project('p');
+      final sections = c.read(projectSectionRepositoryProvider);
+      final projects = c.read(projectRepositoryProvider);
+      for (final id in ['a', 'empty', 'b', 'c']) {
+        await sections.create('p', id, id: id);
+        if (id == 'empty') continue;
+        for (var i = 1; i <= 3; i++) {
+          await step('$id$i', sectionId: id);
+        }
+      }
+      await step('loose');
+      await sections.setOneAtATime('b', true);
+      await projects.setMode('p', ProjectMode.phases, env.clock.now());
+      expect(await available(), unorderedEquals(['loose', 'a1', 'a2', 'a3']));
+      Future<void> finish(String id) async {
+        final repo = c.read(itemRepositoryProvider);
+        final item = (await repo.getById(id))!;
+        await repo.upsert(
+          item.copyWith(status: ItemStatus.done, completedAt: env.clock.now()),
+        );
+      }
+
+      await finish('a2');
+      await finish('a1');
+      expect(await available(), unorderedEquals(['loose', 'a3']));
+      await finish('a3');
+      for (var i = 1; i <= 3; i++) {
+        expect(await available(), unorderedEquals(['loose', 'b$i']));
+        await finish('b$i');
+      }
+      expect(await available(), unorderedEquals(['loose', 'c1', 'c2', 'c3']));
+      await sections.setOneAtATime('c', true);
+      expect(await available(), unorderedEquals(['loose', 'c1']));
+      await step('new', sectionId: 'a');
+      expect(await available(), unorderedEquals(['loose', 'new']));
+      await sections.reorder(['c', 'a', 'b', 'empty']);
+      expect(await available(), unorderedEquals(['loose', 'c1']));
+      await projects.setSequential('p', true, env.clock.now());
+      expect(await available(), unorderedEquals(['loose', 'new', 'c1']));
+    },
+  );
+
   group('nextActionsProvider', () {
     test('offers only the current step of a sequential project', () async {
       await project('p');

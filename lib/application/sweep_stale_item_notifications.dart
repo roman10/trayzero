@@ -2,6 +2,7 @@ import '../core/clock.dart';
 import '../core/notification_intent.dart';
 import '../core/notification_scheduler.dart';
 import '../data/repositories/item_repository.dart';
+import '../domain/due_reminder_times.dart';
 
 /// Cancels per-item "Soon:" / "Ready:" notifications that have outlived
 /// their meaning — the early-warning banner sitting next to (or instead of)
@@ -25,10 +26,10 @@ import '../data/repositories/item_repository.dart';
 /// What counts as stale:
 /// - The item was deleted or completed (defensive; the lifecycle paths
 ///   already cancel by id, but a sweep is cheap insurance).
-/// - Kind is `soon` and the item lost its `dueAt`, or its `dueAt` is now
-///   in the past (Due has already fired).
-/// - Kind is `ready` and the item now has a `dueAt` that's already in the
-///   past (Due took over; the "newly available" framing is irrelevant).
+/// - Kind is `soon` and the item lost its `dueAt`, or its Due reminder's
+///   time has passed (Due has already fired).
+/// - Kind is `ready` and the item now has a Due reminder whose time has
+///   passed (Due took over; the "newly available" framing is irrelevant).
 ///
 /// Standing-reminder kinds (`weeklyReview`, `backup`) are item-less and
 /// never stale by this definition — they're skipped.
@@ -37,13 +38,16 @@ final class SweepStaleItemNotifications {
     required ItemRepository items,
     required NotificationScheduler scheduler,
     required Clock clock,
+    required int deferSurfaceMinutes,
   })  : _items = items,
         _scheduler = scheduler,
-        _clock = clock;
+        _clock = clock,
+        _deferSurfaceMinutes = deferSurfaceMinutes;
 
   final ItemRepository _items;
   final NotificationScheduler _scheduler;
   final Clock _clock;
+  final int _deferSurfaceMinutes;
 
   Future<void> call() async {
     final active = await _scheduler.getActiveNotifications();
@@ -65,11 +69,17 @@ final class SweepStaleItemNotifications {
         await _scheduler.cancel(n.id);
         continue;
       }
+      // Only when Due fires matters here, not how far ahead Soon did.
+      final dueFiresAt = dueReminderTimes(
+        item,
+        leadTimeMinutes: 0,
+        morningMinutes: _deferSurfaceMinutes,
+      )?.due;
       final isStale = switch (payload.kind) {
         NotificationKind.soon =>
-          item.dueAt == null || !item.dueAt!.isAfter(now),
+          dueFiresAt == null || !dueFiresAt.isAfter(now),
         NotificationKind.ready =>
-          item.dueAt != null && !item.dueAt!.isAfter(now),
+          dueFiresAt != null && !dueFiresAt.isAfter(now),
         _ => false,
       };
       if (isStale) await _scheduler.cancel(n.id);

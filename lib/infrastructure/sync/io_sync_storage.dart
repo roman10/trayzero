@@ -43,6 +43,12 @@ final class IoSyncStorage implements SyncStorage {
       return await File(await _path(path)).readAsBytes();
     } on PathNotFoundException {
       return null;
+    } on FileSystemException catch (e) {
+      // A folder where a file is expected, or a file where a folder is
+      // (ENOTDIR, EISDIR): foreign entries, not records.
+      final code = e.osError?.errorCode;
+      if (!Platform.isWindows && (code == 20 || code == 21)) return null;
+      rethrow;
     }
   });
 

@@ -106,6 +106,33 @@ void main() {
     },
   );
 
+  test('project section edits trigger a folder backup', () async {
+    final env = await TestEnv.create();
+    addTearDown(env.dispose);
+    final files = MemoryFolderBackupFiles()
+      ..selection = const BackupFolder(handle: 'permission', label: 'Backups');
+    final container = env.container([
+      folderBackupFilesProvider.overrideWithValue(files),
+    ]);
+    await container
+        .read(projectRepositoryProvider)
+        .upsert(
+          Project(
+            id: 'p',
+            title: 'Launch',
+            status: ProjectStatus.active,
+            createdAt: env.clock.now(),
+            updatedAt: env.clock.now(),
+          ),
+        );
+    await container.read(automaticFolderBackupProvider.notifier).chooseFolder();
+    expect(files.snapshots, hasLength(1));
+    await container.read(projectSectionRepositoryProvider).create('p', 'Phase', id: 's');
+    await _settleScheduledBackup(env, container);
+    expect(files.snapshots, hasLength(2));
+    expect(jsonDecode(files.snapshots.last)['projectSections'], hasLength(1));
+  });
+
   test(
     'tag-only edits and assignments save complete automatic snapshots',
     () async {

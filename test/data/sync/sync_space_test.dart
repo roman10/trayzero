@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cleartray/core/sync_storage.dart';
+import 'package:crypto/crypto.dart';
 import 'package:cleartray/data/sync/sync_space.dart';
 import 'package:cleartray/domain/sync/hlc.dart';
 import 'package:cleartray/domain/sync/sync_device.dart';
@@ -11,6 +12,8 @@ import 'package:cleartray/domain/sync/sync_op.dart';
 import 'package:cleartray/domain/sync/sync_problem.dart';
 import 'package:cleartray/domain/sync/sync_segment.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/strict_sync_storage.dart';
 
 void main() {
   late MemorySyncStorage storage;
@@ -168,4 +171,47 @@ void main() {
       isNot(contains('iPhone')),
     );
   });
+
+  test('names a folder tool leaves behind are ignored everywhere', () async {
+    final strict = StrictSyncStorage();
+    final space = await SyncSpace.create(strict, key, spaceId: 's1');
+    await space.publish(segment(1, 'Kept'));
+    final photo = Uint8List.fromList([1, 2, 3]);
+    final blobHash = sha256.convert(photo).toString();
+    expect(await space.putBlob(blobHash, photo), isTrue);
+    final blob = space.blobName(blobHash);
+    final foreign = {
+      'devices/a b': 'x',
+      'devices/a (conflicted copy)/device.tzdev': 'x',
+      'devices/~tmp': 'x',
+      'devices/a/log-0000000002 (1).tzlog': 'x',
+      'devices/a/snapshot-0000000001.tzsnap~': 'x',
+      'devices/a/log-0000000009.sync-conflict-20260101-AAAA.tzlog': 'x',
+      'blobs/photo (1).bin': 'x',
+      'blobs/$blob.sync-conflict-20260101-AAAA': 'x',
+      'blobs/.syncthing.abc.tmp': 'x',
+    };
+    for (final MapEntry(:key, :value) in foreign.entries) {
+      strict.inner.files[key] = Uint8List.fromList(utf8.encode(value));
+    }
+
+    expect(await space.devices(), ['a']);
+    expect(await space.segmentSeqs('a'), {1});
+    expect(await space.snapshotNumbers('a'), isEmpty);
+    expect(await space.blobNames(), {blob});
+    expect((await space.peerRecords(except: 'z')).unknown, {'a'});
+    expect(await space.readDevices(), isEmpty);
+    expect(strict.inner.files.keys.toSet().containsAll(foreign.keys), isTrue);
+  });
+
+  test(
+    'a record that passes the name rule but is no record is damaged',
+    () async {
+      final space = await SyncSpace.create(storage, key, spaceId: 's1');
+      storage.files[SyncSpace.devicePath('a')] = Uint8List(0);
+      await expectLater(space.readDevice('a'), throwsA(isA<DamagedSyncFile>()));
+      expect((await space.peerRecords(except: 'z')).unknown, {'a'});
+      expect(await space.readDevices(), isEmpty);
+    },
+  );
 }

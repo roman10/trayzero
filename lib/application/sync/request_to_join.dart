@@ -68,11 +68,12 @@ final class RequestToJoin {
   final Random? _random;
 
   /// [mode] says what to do with the data this device holds once its key
-  /// arrives (see [JoinMode]); it is not touched before then.
+  /// arrives (see [JoinMode]), the backup included; it is not touched
+  /// before then.
   Future<JoinRequest> call(
     SyncLocation location, {
     required String deviceName,
-    JoinMode mode = const JoinMode.merge(),
+    required JoinMode mode,
   }) async {
     if (await _store.state() != null) throw StateError('Sync is already on');
     final storage = _locations.open(location);

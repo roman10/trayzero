@@ -28,7 +28,10 @@ Future<void> migrateNextActionDueDates(AppDatabase db) async {
         db.items,
         ItemsCompanion(
           deferUntil: Value(r.deferUntil ?? r.dueAt),
+          // A date's day moves with it (ADR 0032); empty before v37.
+          deferDate: Value(r.deferUntil == null ? r.dueDate : r.deferDate),
           dueAt: const Value(null),
+          dueDate: const Value(null),
         ),
         where: (t) => t.id.equals(r.id),
       );

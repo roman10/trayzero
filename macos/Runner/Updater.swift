@@ -1,6 +1,5 @@
 import Cocoa
 import FlutterMacOS
-import Security
 import Sparkle
 
 /// In-app updates on macOS with Sparkle 2 (ADR 0026).
@@ -28,28 +27,11 @@ final class AppUpdater: NSObject, SPUUpdaterDelegate {
   private var updater: SPUUpdater { controller.updater }
   private var started = false
 
-  private static let teamIdentifier = "368WCFCZ65"
   private static let releasesURL = URL(string: "https://github.com/roman10/trayzero/releases")!
 
-  /// Whether this copy is signed by the Trayzero team, as release builds
-  /// are. A build made from the public source is ad-hoc signed: updating it
-  /// to the official build would open that build's data under a different
-  /// signature, which hangs at launch, so it never runs Sparkle.
-  static let isTeamSigned: Bool = {
-    var code: SecCode?
-    guard SecCodeCopySelf([], &code) == errSecSuccess, let code = code else { return false }
-    var staticCode: SecStaticCode?
-    guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess,
-      let staticCode = staticCode
-    else { return false }
-    var info: CFDictionary?
-    guard
-      SecCodeCopySigningInformation(
-        staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-      let dict = info as? [String: Any]
-    else { return false }
-    return dict[kSecCodeInfoTeamIdentifier as String] as? String == teamIdentifier
-  }()
+  private static let canUpdate = DesktopIdentity.canUpdate(
+    id: Bundle.main.bundleIdentifier, team: AssistantHost.signingTeam(),
+    feed: Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String)
 
   private override init() {}
 
@@ -62,13 +44,13 @@ final class AppUpdater: NSObject, SPUUpdaterDelegate {
       }
       switch call.method {
       case "getAutomaticChecks":
-        result(AppUpdater.isTeamSigned && self.updater.automaticallyChecksForUpdates)
+        result(AppUpdater.canUpdate && self.updater.automaticallyChecksForUpdates)
       case "setAutomaticChecks":
         guard let on = call.arguments as? Bool else {
           result(FlutterError(code: "bad_args", message: "Expected a bool", details: nil))
           return
         }
-        if AppUpdater.isTeamSigned {
+        if AppUpdater.canUpdate {
           self.updater.automaticallyChecksForUpdates = on
         }
         result(nil)
@@ -85,10 +67,10 @@ final class AppUpdater: NSObject, SPUUpdaterDelegate {
   }
 
   /// Starts the updater, and with it the scheduled checks. Not during a
-  /// background launch, nor in a build not signed by the team; safe to call
+  /// background launch, nor outside the signed update channel; safe to call
   /// more than once.
   func start() {
-    guard !started, AppUpdater.isTeamSigned, !AssistantHost.shared.isInBackgroundMode
+    guard !started, AppUpdater.canUpdate, !AssistantHost.shared.isInBackgroundMode
     else { return }
     started = true
     controller.startUpdater()
@@ -96,7 +78,7 @@ final class AppUpdater: NSObject, SPUUpdaterDelegate {
 
   /// Check for Updates…: shows Sparkle's window with the result.
   func checkNow() {
-    guard AppUpdater.isTeamSigned else {
+    guard AppUpdater.canUpdate else {
       NSWorkspace.shared.open(AppUpdater.releasesURL)
       return
     }
@@ -105,18 +87,4 @@ final class AppUpdater: NSObject, SPUUpdaterDelegate {
     NSApp.activate(ignoringOtherApps: true)
     controller.checkForUpdates(nil)
   }
-
-  // MARK: - SPUUpdaterDelegate
-
-  #if DEBUG
-    /// Debug builds are not signed like releases and never update over
-    /// themselves in the background; Check for Updates… still works.
-    func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
-      if updateCheck == .updatesInBackground {
-        throw NSError(
-          domain: "app.trayzero.updates", code: 1,
-          userInfo: [NSLocalizedDescriptionKey: "Debug builds do not check in the background"])
-      }
-    }
-  #endif
 }

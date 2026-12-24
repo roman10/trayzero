@@ -23,6 +23,14 @@ final class MoveItemToNextActions {
   Future<void> call(String id) async {
     final item = await _items.getById(id);
     if (item == null) return;
+    // A notification can outlive the item's state: never reopen a finished or
+    // trashed item, and a project is not a next action.
+    if (item.completedAt != null ||
+        item.status == ItemStatus.done ||
+        item.status == ItemStatus.trashed ||
+        item.status == ItemStatus.project) {
+      return;
+    }
     await _saveItem(
       item.copyWith(
         status: item.status == ItemStatus.calendar

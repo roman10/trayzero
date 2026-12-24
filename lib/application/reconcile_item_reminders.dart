@@ -2,8 +2,9 @@ import '../core/defer_time.dart';
 import '../core/notification_intent.dart';
 import '../core/notification_scheduler.dart';
 import '../core/notification_strings.dart';
-import '../domain/calendar_slot.dart';
+import '../domain/due_reminder_times.dart';
 import '../domain/entities/entities.dart';
+import 'next_occurrence_reminders.dart';
 import 'notification_canceller.dart';
 
 /// Reconciles one item's Due:/Soon:/Ready: reminders against its current
@@ -46,7 +47,21 @@ Future<void> reconcileItemReminders(
     }
     return;
   }
-  // Schedule only when Due is still in the future. A past dueAt must take
+  // Done is offered on Due and Soon; from a closed app it sets the next
+  // occurrence's reminders from this (ADR 0031).
+  final next = nextOccurrenceSeed(
+    item,
+    strings: strings,
+    leadTimeMinutes: leadTimeMinutes,
+    deferSurfaceMinutes: deferSurfaceMinutes,
+  );
+  final dueTimes = dueReminderTimes(
+    item,
+    leadTimeMinutes: leadTimeMinutes,
+    morningMinutes: deferSurfaceMinutes,
+  );
+  final dueReminderAt = dueTimes?.due;
+  // Schedule only when Due is still in the future. A past one must take
   // the cancel branch, not the schedule branch: `scheduler.schedule` drops a
   // past `at` with an early return that skips `zonedSchedule` — and it is
   // `zonedSchedule` that *replaces* the existing notification for an id. So
@@ -54,15 +69,6 @@ Future<void> reconcileItemReminders(
   // previously-armed Due (from when the date was still future) alive to fire
   // at the old time. Reachable by editing a due date backward. Mirrors the
   // Soon/Ready branches, which already guard `isAfter(now)` then else-cancel.
-  //
-  // An all-day Calendar item (ADR 0019) is due at midnight; its reminder
-  // arrives at the same humane morning hour as a date-only defer.
-  final allDay = isAllDayCalendarItem(item);
-  final dueReminderAt = item.dueAt == null
-      ? null
-      : allDay
-      ? deferReminderAt(item.dueAt!, deferSurfaceMinutes)
-      : item.dueAt!;
   if (!(item.dueAt != null && preserveNotificationIds.contains(dueId))) {
     if (dueReminderAt != null && dueReminderAt.isAfter(now)) {
       final title = strings.dueTitle(item.title);
@@ -77,6 +83,7 @@ Future<void> reconcileItemReminders(
           itemId: item.id,
           title: title,
           body: body,
+          next: next,
         ).encode(),
       );
       cancels.scheduled(dueId);
@@ -88,29 +95,25 @@ Future<void> reconcileItemReminders(
   // lead moment is still in the future — if the lead window has already
   // passed (lead larger than time-until-due, or due itself past) we skip
   // it; the due reminder above is handled independently.
-  // An all-day item has no start time to lead up to.
-  final leadMoment = item.dueAt?.subtract(Duration(minutes: leadTimeMinutes));
-  if (item.dueAt != null &&
-      !allDay &&
-      leadTimeMinutes > 0 &&
-      leadMoment != null &&
-      leadMoment.isAfter(now)) {
+  final soonAt = dueTimes?.soon;
+  if (soonAt != null && soonAt.isAfter(now)) {
     final title = strings.soonTitle(item.title);
     final body = item.notes ?? '';
     await scheduler.schedule(
       id: soonId,
-      at: leadMoment,
+      at: soonAt,
       title: title,
       body: body,
-      // Android: auto-dismiss Soon at dueAt so the tray doesn't hold a
+      // Android: auto-dismiss Soon when Due fires so the tray doesn't hold a
       // stale "upcoming" banner once Due itself fires. iOS ignores this
       // (no equivalent OS property) — the foreground sweep covers iOS.
-      timeoutAfter: Duration(minutes: leadTimeMinutes),
+      timeoutAfter: dueTimes!.due.difference(soonAt),
       payload: NotificationPayload(
         kind: NotificationKind.soon,
         itemId: item.id,
         title: title,
         body: body,
+        next: next,
       ).encode(),
     );
     cancels.scheduled(soonId);
@@ -119,18 +122,24 @@ Future<void> reconcileItemReminders(
   }
   final readyAt = item.deferUntil == null
       ? null
-      : deferReminderAt(item.deferUntil!, deferSurfaceMinutes);
+      : deferReminderAt(
+          item.deferUntil!,
+          deferSurfaceMinutes,
+          dateOnly: item.deferIsDate,
+        );
   // Retained recurrence anchors must retire a spent Ready notification.
   if (!(item.deferUntil != null && preserveNotificationIds.contains(deferId))) {
-    if (readyAt != null && readyAt.isAfter(now)) {
+    // A start and a due day that are the same would alert twice at the same
+    // minute; Due says more, so it goes alone.
+    if (readyAt != null && readyAt.isAfter(now) && readyAt != dueReminderAt) {
       final title = strings.readyTitle(item.title);
       final body = strings.readyBody;
       // Same "retire when Due fires" trick: when a deferred item also carries
-      // a dueAt that lands after Ready surfaces, auto-dismiss Ready at dueAt.
-      // Without a dueAt (or with dueAt <= readyAt, which shouldn't happen but
-      // we don't trust it) Ready stays until the user touches it.
-      final readyTimeout = (item.dueAt != null && item.dueAt!.isAfter(readyAt))
-          ? item.dueAt!.difference(readyAt)
+      // a Due that fires after Ready surfaces, auto-dismiss Ready then.
+      // Without one, Ready stays until the user touches it.
+      final readyTimeout =
+          (dueReminderAt != null && dueReminderAt.isAfter(readyAt))
+          ? dueReminderAt.difference(readyAt)
           : null;
       await scheduler.schedule(
         id: deferId,

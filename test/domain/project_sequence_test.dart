@@ -29,6 +29,36 @@ void main() {
     updatedAt: t0,
   );
 
+  test(
+    'waiting, calendar and deferred steps hold the phase, loose work does not',
+    () {
+      const phases = [
+        Section(id: 'a', title: 'Prepare', projectId: 'p', oneAtATime: true),
+        Section(id: 'b', title: 'Ship', projectId: 'p'),
+      ];
+      for (final blocker in [
+        step('wait', sectionId: 'a', status: ItemStatus.waiting),
+        step('date', sectionId: 'a', status: ItemStatus.calendar),
+        step(
+          'later',
+          sectionId: 'a',
+          deferUntil: t0.add(const Duration(days: 1)),
+        ),
+      ]) {
+        final all = [
+          blocker,
+          step('also', sectionId: 'a', order: 1),
+          step('last', sectionId: 'b'),
+          step('loose'),
+          step('loose2'),
+        ];
+        expect(queuedStepIds(all, phases: {'p': phases}), {'also', 'last'});
+        expect(activePhase(all, phases)?.id, 'a');
+        expect(activePhase(all.skip(2), phases)?.id, 'b');
+      }
+    },
+  );
+
   group('currentProjectStep', () {
     test('is null without open steps', () {
       expect(currentProjectStep(const []), isNull);

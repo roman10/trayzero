@@ -1,0 +1,6 @@
+• Defina um prazo sem horário e receba o lembrete pela manhã em vez de à meia-noite.
+• Ao organizar a caixa de entrada, use a nova etapa para compromissos.
+• Escolha um contexto padrão por projeto e adicione várias ações em sequência.
+• A sincronização por proximidade funciona pelo roteador do celular e se reconecta ao mudar de rede.
+• Os lembretes acompanham o fuso horário.
+• Projetos grandes abrem mais rápido. A opção Desfazer aparece mais cedo após ações em lote.

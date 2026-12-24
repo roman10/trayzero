@@ -1,3 +1,4 @@
+import '../calendar_date.dart';
 import '../recurrence/recurrence_rule.dart';
 import 'enums.dart';
 
@@ -16,7 +17,9 @@ class Item {
     this.areaId,
     this.contextId,
     this.dueAt,
+    this.dueDateOnly,
     this.deferUntil,
+    this.deferDateOnly,
     this.waitingOn,
     this.priority,
     this.energy,
@@ -36,6 +39,7 @@ class Item {
     this.recurrenceByWeekdays = const [],
     this.recurrenceMonthlyWeek,
     this.recurrenceMonthlyWeekday,
+    this.recurrenceMonthDay,
     this.calendarEventId,
     this.focusedAt,
     this.focusRank,
@@ -55,8 +59,56 @@ class Item {
   /// A direct Area assignment. Null lets the task follow its Project’s Area.
   final String? areaId;
   final String? contextId;
+
+  /// The due date, as a local [DateTime]. A date-only one (see [dueIsDate])
+  /// is the local midnight of its day, whatever the time zone: the day is
+  /// what is stored (ADR 0032).
   final DateTime? dueAt;
+
+  /// Whether [dueAt] is a date without a time, as stored; null for a value
+  /// the app has just made, which is date-only when it is local midnight.
+  /// Read [dueIsDate] instead.
+  final bool? dueDateOnly;
+
+  /// The start ("defer until") date; date-only like [dueAt] (see
+  /// [deferIsDate]).
   final DateTime? deferUntil;
+
+  /// Whether [deferUntil] is a date without a time, as stored; null to read
+  /// it from the value. Read [deferIsDate] instead.
+  final bool? deferDateOnly;
+
+  /// Whether [dueAt] is a calendar date (the same day in every time zone)
+  /// rather than a moment (ADR 0032). An all-day Calendar item is. Otherwise
+  /// the stored answer decides, so a timed value read in a zone where it
+  /// falls on midnight stays timed. A value the app makes is a date when it
+  /// is local midnight, as a date picker gives it, but not on Calendar, where
+  /// a timed item at 12:00 AM stays timed (ADR 0019).
+  bool get dueIsDate {
+    final due = dueAt;
+    if (due == null) return false;
+    final onCalendar = isFromCalendar(status, previousStatus);
+    // The All day flag is dormant on other lists: an action there can carry
+    // it and still be due at a time.
+    if (onCalendar && isAllDay) return true;
+    return dueDateOnly ?? (!onCalendar && isLocalMidnight(due));
+  }
+
+  /// Whether an Item is a Calendar item, or was one until it was completed
+  /// or trashed, so its All day flag still says what its date is.
+  static bool isFromCalendar(ItemStatus status, ItemStatus? previousStatus) =>
+      status == ItemStatus.calendar ||
+      ((status == ItemStatus.done || status == ItemStatus.trashed) &&
+          previousStatus == ItemStatus.calendar);
+
+  /// Whether [deferUntil] is a calendar date rather than a moment
+  /// (ADR 0032): the stored answer, or local midnight for a value the app
+  /// makes.
+  bool get deferIsDate {
+    final start = deferUntil;
+    if (start == null) return false;
+    return deferDateOnly ?? isLocalMidnight(start);
+  }
   final String? waitingOn;
   final ActionPriority? priority;
   final Energy? energy;
@@ -116,6 +168,12 @@ class Item {
   final int? recurrenceMonthlyWeek;
   final int? recurrenceMonthlyWeekday;
 
+  /// The day (29..31) a monthly or yearly series returns to after a short
+  /// month shortened it, e.g. 31 for an occurrence on 28 February of a
+  /// series on the 31st ([RecurrenceRule.monthDay]). Null for a series on
+  /// the date's own day. Set by the recurrence policy, not by editing.
+  final int? recurrenceMonthDay;
+
   /// The structured pattern for this item, or null when non-recurring. The
   /// single source of recurrence date math (see [RecurrenceRule]).
   RecurrenceRule? get recurrenceRule => recurrence == null
@@ -126,6 +184,7 @@ class Item {
           byWeekdays: recurrenceByWeekdays.toSet(),
           monthlyWeek: recurrenceMonthlyWeek,
           monthlyWeekday: recurrenceMonthlyWeekday,
+          monthDay: recurrenceMonthDay,
         );
 
   /// Platform event id of the calendar event this item is mirrored to.
@@ -162,8 +221,10 @@ class Item {
     String? contextId,
     bool clearContext = false,
     DateTime? dueAt,
+    bool? dueDateOnly,
     bool clearDueAt = false,
     DateTime? deferUntil,
+    bool? deferDateOnly,
     bool clearDeferUntil = false,
     String? waitingOn,
     bool clearWaitingOn = false,
@@ -195,6 +256,8 @@ class Item {
     int? recurrenceMonthlyWeek,
     int? recurrenceMonthlyWeekday,
     bool clearRecurrenceMonthlyNth = false,
+    int? recurrenceMonthDay,
+    bool clearRecurrenceMonthDay = false,
     String? calendarEventId,
     bool clearCalendarEventId = false,
     DateTime? focusedAt,
@@ -213,7 +276,14 @@ class Item {
       areaId: clearArea ? null : (areaId ?? this.areaId),
       contextId: clearContext ? null : (contextId ?? this.contextId),
       dueAt: clearDueAt ? null : (dueAt ?? this.dueAt),
+      // A new value is judged afresh unless the caller says what it is.
+      dueDateOnly: dueAt != null || clearDueAt
+          ? dueDateOnly
+          : (dueDateOnly ?? this.dueDateOnly),
       deferUntil: clearDeferUntil ? null : (deferUntil ?? this.deferUntil),
+      deferDateOnly: deferUntil != null || clearDeferUntil
+          ? deferDateOnly
+          : (deferDateOnly ?? this.deferDateOnly),
       waitingOn: clearWaitingOn ? null : (waitingOn ?? this.waitingOn),
       priority: clearPriority ? null : (priority ?? this.priority),
       energy: clearEnergy ? null : (energy ?? this.energy),
@@ -252,6 +322,9 @@ class Item {
       recurrenceMonthlyWeekday: clearRecurrence || clearRecurrenceMonthlyNth
           ? null
           : (recurrenceMonthlyWeekday ?? this.recurrenceMonthlyWeekday),
+      recurrenceMonthDay: clearRecurrence || clearRecurrenceMonthDay
+          ? null
+          : (recurrenceMonthDay ?? this.recurrenceMonthDay),
       calendarEventId: clearCalendarEventId
           ? null
           : (calendarEventId ?? this.calendarEventId),

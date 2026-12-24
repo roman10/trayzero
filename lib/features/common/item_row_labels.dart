@@ -34,11 +34,19 @@ ItemRowDateTone itemRowDateTone(Item item, DateTime at, DateTime now) {
 
 /// When a Calendar item happens: "Today 10:00", "Wed 14:00",
 /// "Dec 14, all day", or just the day for a date without a time.
-String itemRowWhen(Item item, DateTime now, AppLocalizations l) {
+String itemRowWhen(
+  Item item,
+  DateTime now,
+  AppLocalizations l, {
+  bool use24h = false,
+}) {
   final at = item.dueAt;
   if (at == null) return '';
   final day = itemRowDay(at, now, l);
   if (isAllDayCalendarItem(item)) return l.itemRowAllDay(day);
-  if (isStartOfDay(at)) return day;
-  return l.itemRowDayTime(day, DateFormat.jm(l.dateLocaleName).format(at));
+  if (item.dueIsDate) return day;
+  return l.itemRowDayTime(
+    day,
+    localizedTimeFormat(l, use24h: use24h).format(at),
+  );
 }

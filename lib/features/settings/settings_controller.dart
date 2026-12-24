@@ -23,6 +23,7 @@ const _kNotificationPrimed = 'notification_primed_v1';
 const _kBackupPromptDone = 'backup_prompt_done_v1';
 const _kTodayEnabled = todayEnabledPrefKey;
 const _kWidgetTextSize = 'widget_text_size';
+const _kShowKeyHints = 'show_key_hints_v1';
 const _kDesktopBackupLastSaved = 'desktop_backup_last_saved_ms';
 const _kDesktopBackupPromptSnoozed = 'desktop_backup_prompt_snoozed_ms';
 
@@ -93,8 +94,9 @@ final weeklyReviewReminderProvider =
 /// (a GTD tickler). 0 means off; defaults to 60 (a one-hour heads-up) so a
 /// fresh install warns ahead of the deadline rather than only at it. The
 /// launch re-arm ([RearmItemReminders]) reconciles every active dated item
-/// against this value, so changing it (or the default) takes effect for
-/// existing items on the next launch — no per-item re-save needed.
+/// against this value, so a new default takes effect for existing
+/// items on the next launch, and a change in Settings at once
+/// ([RearmOnSettingChange]) — no per-item re-save needed.
 final reminderLeadTimeProvider =
     StateNotifierProvider<_IntPref, int>((ref) {
   return _IntPref(
@@ -104,10 +106,12 @@ final reminderLeadTimeProvider =
   );
 });
 
-/// Minutes since local midnight at which a no-time deferred item fires its
-/// "Ready:" reminder (default 09:00 = 540). The item itself becomes visible
-/// in Next Actions at the start of its defer day regardless; only the nudge
-/// is bound to this hour. Applies to items saved after the change.
+/// Minutes since local midnight at which a date without a time reminds
+/// (default 09:00 = 540): the "Ready:" of a start date, the "Due:" of a due
+/// date or an all-day Calendar item. A deferred item itself becomes visible
+/// in Next Actions at the start of its day regardless; only the nudge is
+/// bound to this hour. Existing reminders move
+/// with it ([RearmOnSettingChange]).
 final deferSurfaceMinutesProvider =
     StateNotifierProvider<_IntPref, int>((ref) {
   return _IntPref(
@@ -224,6 +228,17 @@ final todayEnabledProvider = StateNotifierProvider<_BoolPref, bool>((ref) {
     prefs: ref.watch(sharedPreferencesProvider),
     key: _kTodayEnabled,
     defaultValue: false,
+  );
+});
+
+/// Whether desktop lists and Clarify name their keys (J, K, Space…). On until
+/// the hints' ✕ closes them, everywhere at once; the macOS View menu and the
+/// command palette bring them back. The keys themselves always work.
+final showKeyHintsProvider = StateNotifierProvider<_BoolPref, bool>((ref) {
+  return _BoolPref(
+    prefs: ref.watch(sharedPreferencesProvider),
+    key: _kShowKeyHints,
+    defaultValue: true,
   );
 });
 

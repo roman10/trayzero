@@ -93,7 +93,13 @@ void main() {
         ).emptyPlan;
       }
 
-      expect(emptyPlanAt(now.subtract(const Duration(days: 2))), isFalse);
+      // A date-only start two days ago leaves today's repeat available; a
+      // timed one that has passed moves on to tomorrow's (ADR 0030).
+      expect(
+        emptyPlanAt(DateTime(now.year, now.month, now.day - 2)),
+        isFalse,
+      );
+      expect(emptyPlanAt(now.subtract(const Duration(days: 2))), isTrue);
       expect(emptyPlanAt(now), isTrue);
     },
   );

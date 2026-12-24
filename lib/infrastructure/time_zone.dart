@@ -18,12 +18,28 @@ import 'package:timezone/timezone.dart' as tz;
 /// at UTC would re-arm them at the wrong local hour.
 Future<void> configureLocalTimeZone() async {
   tzdata.initializeTimeZones();
+  final location = await _deviceLocation();
+  if (location != null) tz.setLocalLocation(location);
+}
+
+/// Points `tz.local` at the device's zone again when it changed while the app
+/// was in memory (a trip), and returns whether it did. Unlike
+/// [configureLocalTimeZone] it never passes through UTC, so it is safe while
+/// other work reads `tz.local`.
+Future<bool> refreshLocalTimeZone() async {
+  final location = await _deviceLocation();
+  if (location == null || location.name == tz.local.name) return false;
+  tz.setLocalLocation(location);
+  return true;
+}
+
+/// The device's zone, or null to keep the current one.
+Future<tz.Location?> _deviceLocation() async {
   String? attemptedId;
   try {
     final tzInfo = await FlutterTimezone.getLocalTimezone();
     attemptedId = tzInfo.identifier;
-    tz.setLocalLocation(tz.getLocation(attemptedId));
-    return;
+    return tz.getLocation(attemptedId);
   } catch (e) {
     // FlutterTimezone failed or returned an id absent from the IANA db
     // (seen on some OPPO / Android 16 builds). Log the raw cause once so a
@@ -37,12 +53,12 @@ Future<void> configureLocalTimeZone() async {
     );
   }
   final name = etcZoneNameForOffset(DateTime.now().timeZoneOffset);
-  if (name != null) {
-    try {
-      tz.setLocalLocation(tz.getLocation(name));
-    } catch (_) {
-      // Even the Etc zone is unavailable — keep the UTC default.
-    }
+  if (name == null) return null;
+  try {
+    return tz.getLocation(name);
+  } catch (_) {
+    // Even the Etc zone is unavailable.
+    return null;
   }
 }
 

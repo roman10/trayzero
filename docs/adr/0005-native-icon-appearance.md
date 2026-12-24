@@ -20,9 +20,10 @@ Extend the device-local appearance choices in ADR 0003 to native surfaces:
   change Snooze times solely to recolor them. Icon/cache read failures fall
   back to amber and must not block delivery.
 - App icon selection is separate from App color. Offer the seven existing
-  palette names, with amber restoring the original brand icon. Read the OS's
-  current selection; the notification fallback cache is never authoritative. No
-  automatic startup changes, task-backup entries, or per-notification picker.
+  palette names, with amber restoring the original brand icon. On mobile,
+  read the current selection from the OS. The notification fallback cache
+  never controls icon selection. Keep mobile startup free of automatic icon
+  changes and exclude icon choices from task backups.
 - OPPO/ColorOS may replace the notification glyph with the original package
   icon even when the requested accent matches the selected launcher icon. Accept
   this system behavior; do not use private APIs or custom notification layouts.
@@ -30,6 +31,16 @@ Extend the device-local appearance choices in ADR 0003 to native surfaces:
   explicitly selects an icon because iOS shows a system alert. Include dark
   and tinted artwork; system appearance can override colors. Notification
   identity remains system-owned; do not promise a separately colored header.
+- macOS (2026-12-18) shows the seven previews inline in Appearance alongside
+  System. By default the Dock uses the installed icon, including any
+  custom Finder artwork. An explicit color sets the running app's Dock icon
+  immediately. Store the palette ID in native user defaults and restore on
+  launch, including after a same-bundle update. System clears that
+  preference. Never prompt, open Finder or touch the clipboard on startup.
+- Finder, search and the inactive Dock shortcut use the installed icon.
+  Offer a separate, explicit copy-and-reveal action and Get Info instructions.
+  A replacement bundle can lose Finder customizations. Keep the signed bundle
+  untouched by the app. Windows and Linux keep their existing system icons.
 - Platform operations sit behind a core port and infrastructure adapter. The
   application controller waits for native success, rejects overlapping changes,
   and preserves the previous selection on failure. Unsupported hosts hide the

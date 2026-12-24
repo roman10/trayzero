@@ -142,9 +142,27 @@ class AttachmentRepository {
   /// it (device sync stores equal files once, ADR 0020 §5).
   Future<void> delete(Attachment a) async {
     await (_db.delete(_db.attachments)..where((t) => t.id.equals(a.id))).go();
-    if (await pathInUse(a.path)) return;
+    await deleteFileOf(a);
+  }
+
+  /// Removes the attachment rows of [itemIds] and returns them, leaving the
+  /// files alone, for use in a larger transaction. Pass the result to
+  /// [deleteFileOf] once that commits.
+  Future<List<Attachment>> deleteRowsForItems(Iterable<String> itemIds) async {
+    final rows = await allForItems(itemIds);
+    if (rows.isEmpty) return rows;
+    await (_db.delete(
+      _db.attachments,
+    )..where((t) => t.itemId.isIn(itemIds))).go();
+    return rows;
+  }
+
+  /// Deletes the file of [removed], an attachment whose row is gone, unless
+  /// another attachment shares it.
+  Future<void> deleteFileOf(Attachment removed) async {
+    if (await pathInUse(removed.path)) return;
     final dataDir = await getAppDataDirectory();
-    final f = File(p.join(dataDir.path, a.path));
+    final f = File(p.join(dataDir.path, removed.path));
     if (await f.exists()) {
       await f.delete();
     }

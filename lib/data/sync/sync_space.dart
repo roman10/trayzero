@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-
 import '../../core/sync_storage.dart';
 import '../../domain/sync/sync_device.dart';
 import '../../domain/sync/sync_key.dart';
@@ -35,6 +34,7 @@ final class SyncSpace {
   static const _deviceFile = 'device.tzdev';
   static final _segmentName = RegExp(r'^log-(\d{10})\.tzlog$');
   static final _snapshotName = RegExp(r'^snapshot-(\d{10})\.tzsnap$');
+  static final _blobFile = RegExp(r'^[0-9a-f]{64}$');
   static final _keyCheck = utf8.encode('trayzero sync key check');
 
   final SyncStorage _storage;
@@ -137,7 +137,7 @@ final class SyncSpace {
   }
 
   /// Every device that has published to the space.
-  Future<List<String>> devices() => _storage.list(_devices);
+  Future<List<String>> devices() => _storage.listSyncNames(_devices);
 
   /// [device]'s segments after [afterSeq], in order, up to the first one
   /// missing (still on its way through a folder sync tool).
@@ -158,13 +158,17 @@ final class SyncSpace {
 
   /// The segments of every device but [self] after the positions in
   /// [readFrom] (none read where a device is missing), each device's in
-  /// order and up to its first missing one; see [segmentsAfter].
+  /// order and up to its first missing one; see [segmentsAfter]. [listed]
+  /// is the devices as a sync already listed them ([PeerRecords.listed]),
+  /// to save listing them again: a device that appeared since is read at
+  /// the next sync, as if it had appeared a moment later.
   Future<List<SyncSegment>> segmentsOfOthers(
     String self,
-    Map<String, int> readFrom,
-  ) async {
+    Map<String, int> readFrom, {
+    Iterable<String>? listed,
+  }) async {
     final segments = <SyncSegment>[];
-    for (final device in await devices()) {
+    for (final device in listed ?? await devices()) {
       if (device == self) continue;
       segments.addAll(await segmentsAfter(device, readFrom[device] ?? 0));
     }
@@ -173,7 +177,7 @@ final class SyncSpace {
 
   /// The numbers of [device]'s segments present in the space.
   Future<Set<int>> segmentSeqs(String device) async => {
-    for (final name in await _storage.list('$_devices/$device'))
+    for (final name in await _storage.listSyncNames('$_devices/$device'))
       if (_segmentName.firstMatch(name) case final match?)
         int.parse(match.group(1)!),
   };
@@ -202,11 +206,22 @@ final class SyncSpace {
   );
 
   /// The numbers of [device]'s snapshots present in the space.
-  Future<Set<int>> snapshotNumbers(String device) async => {
-    for (final name in await _storage.list('$_devices/$device'))
-      if (_snapshotName.firstMatch(name) case final match?)
-        int.parse(match.group(1)!),
-  };
+  Future<Set<int>> snapshotNumbers(String device) async =>
+      (await deviceFiles(device)).snapshots;
+
+  /// The numbers of [device]'s segments and snapshots present in the space,
+  /// from one listing.
+  Future<({Set<int> segments, Set<int> snapshots})> deviceFiles(
+    String device,
+  ) async {
+    final names = await _storage.listSyncNames('$_devices/$device');
+    Set<int> numbers(RegExp pattern) => {
+      for (final name in names)
+        if (pattern.firstMatch(name) case final match?)
+          int.parse(match.group(1)!),
+    };
+    return (segments: numbers(_segmentName), snapshots: numbers(_snapshotName));
+  }
 
   /// [device]'s snapshot [n], or null when it is not there. Throws
   /// [DamagedSyncFile] when it does not open or is not what its name says,
@@ -241,7 +256,12 @@ final class SyncSpace {
   }
 
   /// Names of the attachment files in the space.
-  Future<Set<String>> blobNames() async => {...await _storage.list(_blobs)};
+  /// Only names this space could have given a blob (a keyed SHA-256 in hex):
+  /// other files, such as a folder tool's conflict copies, are not ours.
+  Future<Set<String>> blobNames() async => {
+    for (final name in await _storage.listSyncNames(_blobs))
+      if (_blobFile.hasMatch(name)) name,
+  };
 
   /// The name of the blob for content with SHA-256 [contentHash].
   String blobName(String contentHash) => _cipher.blobName(contentHash);
@@ -294,9 +314,17 @@ final class SyncSpace {
   }
 
   /// The records of every device that has written one.
-  Future<List<SyncDeviceRecord>> readDevices() async => [
-    for (final device in await devices()) ?await readDevice(device),
-  ];
+  Future<List<SyncDeviceRecord>> readDevices() async {
+    final records = <SyncDeviceRecord>[];
+    for (final device in await devices()) {
+      try {
+        if (await readDevice(device) case final record?) records.add(record);
+      } on DamagedSyncFile {
+        // Not a record: the list shows the devices that wrote a good one.
+      }
+    }
+    return records;
+  }
 
   /// The records of every device but [except], and the devices whose
   /// record is not there (yet) or does not open: what housekeeping can
@@ -304,7 +332,8 @@ final class SyncSpace {
   Future<PeerRecords> peerRecords({required String except}) async {
     final records = <SyncDeviceRecord>[];
     final unknown = <String>{};
-    for (final device in await devices()) {
+    final listed = await devices();
+    for (final device in listed) {
       if (device == except) continue;
       try {
         final record = await readDevice(device);
@@ -313,7 +342,7 @@ final class SyncSpace {
         unknown.add(device);
       }
     }
-    return PeerRecords(records: records, unknown: unknown);
+    return PeerRecords(records: records, unknown: unknown, listed: listed);
   }
 
   Future<void> _write(String path, List<int> plain) async =>
@@ -327,10 +356,17 @@ final class SyncSpace {
 
 /// The other devices' records, and the devices that have none to read.
 final class PeerRecords {
-  const PeerRecords({required this.records, required this.unknown});
+  const PeerRecords({
+    required this.records,
+    required this.unknown,
+    this.listed,
+  });
 
   final List<SyncDeviceRecord> records;
   final Set<String> unknown;
+
+  /// Every device in the space when these were read, this one included.
+  final List<String>? listed;
 }
 
 /// What `space.json` says, before the key is known.

@@ -144,8 +144,8 @@ class Items extends Table {
   BoolColumn get isAppointment =>
       boolean().withDefault(const Constant(false))();
 
-  /// Calendar item for a day, not a time (ADR 0019); its dueAt is local
-  /// midnight. Defaults to `false`, so the v24→v25 column add keeps every
+  /// Calendar item for a day, not a time (ADR 0019); its day is [dueDate]
+  /// (ADR 0032). Defaults to `false`, so the v24→v25 column add keeps every
   /// existing Calendar item timed.
   BoolColumn get isAllDay => boolean().withDefault(const Constant(false))();
 
@@ -158,6 +158,19 @@ class Items extends Table {
   /// Code"; ADR 0023 §7). Null for everything the person added. Synced, so
   /// other devices show where an Inbox item came from.
   TextColumn get addedBy => text().nullable()();
+
+  /// The day of a date-only [dueAt], [deferUntil] and [recurrenceUntil]
+  /// (ADR 0032), `YYYY-MM-DD`: the same day in every time zone. The instant
+  /// column beside each then holds that day's local midnight where it was
+  /// saved, for versions before schema v37, the home-screen widget's quick
+  /// checks and `IS NULL` tests; this version reads the day. Null: the
+  /// instant is a moment (or there is no value). Empty: written by a version
+  /// before v37 and received through sync, so the instant is read as such
+  /// versions read it, until this device saves the Item again. Kept last,
+  /// matching the v36 → v37 column add.
+  TextColumn get dueDate => text().nullable()();
+  TextColumn get deferDate => text().nullable()();
+  TextColumn get recurrenceUntilDate => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -186,6 +199,14 @@ class Projects extends Table {
   /// The AI assistant that created the Project (ADR 0023 §7), or null.
   TextColumn get addedBy => text().nullable()();
 
+  /// The context new next actions of this Project get (ADR 0027), or null
+  /// for none.
+  TextColumn get defaultContextId => text().nullable()();
+  BoolColumn get phased => boolean().withDefault(const Constant(false))();
+
+  /// The day of a date-only [dueAt], as on Items (ADR 0032).
+  TextColumn get dueDate => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -200,6 +221,7 @@ class ProjectSections extends Table {
       text().references(Projects, #id, onDelete: KeyAction.cascade)();
   TextColumn get title => text()();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  BoolColumn get oneAtATime => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

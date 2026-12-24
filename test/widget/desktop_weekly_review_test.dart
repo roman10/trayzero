@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cleartray/app/app.dart';
 import 'package:cleartray/app/router.dart';
+import 'package:cleartray/app/theme.dart';
 import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/desktop_menu.dart';
@@ -29,6 +30,11 @@ void main() {
 
   /// Two stalled projects (one with a reviewed-looking sibling), one moving.
   Future<void> seed(ProviderContainer c) async {
+    for (final id in ['office', 'phone']) {
+      await c
+          .read(contextRepositoryProvider)
+          .upsert(GtdContext(id: id, name: '@$id', icon: 'label', color: 1));
+    }
     final projects = c.read(projectRepositoryProvider);
     for (final entry in {
       'site': 'Launch site',
@@ -40,6 +46,7 @@ void main() {
           id: entry.key,
           title: entry.value,
           status: ProjectStatus.active,
+          defaultContextId: entry.key == 'taxes' ? 'office' : null,
           createdAt: now,
           updatedAt: now,
         ),
@@ -161,17 +168,19 @@ void main() {
     expect(inBar(find.text('Weekly review')), findsOneWidget);
     expect(inBar(find.text('Step 1 of 7')), findsOneWidget);
     expect(inFrame(find.text('Step 1 of 7')), findsNothing);
-    final card = find
-        .ancestor(
-          of: find.descendant(
-            of: sidebar,
-            matching: find.text('Weekly review'),
-          ),
-          matching: find.byType(Material),
-        )
-        .first;
-    final shape = tester.widget<Material>(card).shape as RoundedRectangleBorder;
-    expect(shape.side.width, 1.5);
+    // A plain row that shows it is open, with how far the review has got.
+    Finder inSidebar(Finder f) => find.descendant(of: sidebar, matching: f);
+    final row = tester.widget<Material>(
+      find
+          .ancestor(
+            of: inSidebar(find.text('Weekly review')),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    final context = tester.element(sidebar);
+    expect(row.color, DesktopColors.of(context).sidebarSelection);
+    expect(inSidebar(find.text('Step 1 of 7')), findsOneWidget);
     expect(find.text('Your place is saved when you leave.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   }, variant: desktop);
@@ -298,6 +307,31 @@ void main() {
     expect(find.text('Reviewed'), findsOneWidget);
     expect(find.text('Mark reviewed'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
+  }, variant: mac);
+
+  testWidgets('an inline next action gets the default or typed context', (
+    tester,
+  ) async {
+    final container = await boot(tester, step: WeeklyReviewStep.projects);
+    Future<void> add(String projectId, String text) async {
+      final row = inFrame(find.byKey(ValueKey(projectId)));
+      await tester.enterText(
+        find.descendant(of: row, matching: find.byType(TextField)),
+        text,
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    await add('taxes', 'Gather receipts');
+    await add('garden', 'Call the host @phone');
+    final added = {
+      for (final i
+          in await container.read(itemRepositoryProvider).allActive())
+        if (i.projectId != null) i.title: i.contextId,
+    };
+    expect(added, containsPair('Gather receipts', 'office'));
+    expect(added, containsPair('Call the host', 'phone'));
   }, variant: mac);
 
   testWidgets('capturing from the toolbar updates the counts', (tester) async {

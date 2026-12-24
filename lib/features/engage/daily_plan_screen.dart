@@ -395,7 +395,14 @@ class _PlanRow extends ConsumerWidget {
     ));
     final due = item.dueAt?.toLocal();
     final start = item.deferUntil?.toLocal();
-    String date(DateTime at) => localizedDeferLabel(at, l, now: now);
+    String date(DateTime at, {bool hasTime = false}) => localizedDeferLabel(
+      at,
+      l,
+      now: now,
+      alwaysShowTime: hasTime,
+      use24h: use24HourOf(context),
+    );
+    final dueHasTime = !item.dueIsDate;
 
     if (item.status == ItemStatus.waiting) {
       final person = item.waitingOn?.trim();
@@ -408,11 +415,18 @@ class _PlanRow extends ConsumerWidget {
       );
       final followUp = start ?? due;
       if (followUp != null) {
-        meta(l.planFollowUpOnDate(date(followUp)), Icons.event_outlined);
+        meta(
+          l.planFollowUpOnDate(
+            date(followUp, hasTime: start == null && dueHasTime),
+          ),
+          Icons.event_outlined,
+        );
       }
     } else if (item.status == ItemStatus.calendar) {
       meta(
-        due == null ? l.scheduled : l.planScheduledOnDate(date(due)),
+        due == null
+            ? l.scheduled
+            : l.planScheduledOnDate(date(due, hasTime: dueHasTime)),
         Icons.event_outlined,
       );
     } else if (start != null &&
@@ -432,9 +446,15 @@ class _PlanRow extends ConsumerWidget {
       meta(
         dueStatusOf(due, now).phase == DuePhase.upcoming
             ? item.status == ItemStatus.nextAction
-                  ? l.dueByDate(date(due))
-                  : l.dueOnDate(date(due))
-            : localizedDueChipLabel(due, now, l),
+                  ? l.dueByDate(date(due, hasTime: dueHasTime))
+                  : l.dueOnDate(date(due, hasTime: dueHasTime))
+            : localizedDueChipLabel(
+                due,
+                now,
+                l,
+                dateOnly: !dueHasTime,
+                use24h: use24HourOf(context),
+              ),
         Icons.event_outlined,
         scheme.error,
       );
@@ -443,7 +463,13 @@ class _PlanRow extends ConsumerWidget {
         due != null &&
         dueStatusOf(due, now).phase == DuePhase.overdue) {
       meta(
-        localizedDueChipLabel(due, now, l),
+        localizedDueChipLabel(
+          due,
+          now,
+          l,
+          dateOnly: !dueHasTime,
+          use24h: use24HourOf(context),
+        ),
         Icons.event_busy_outlined,
         scheme.error,
       );

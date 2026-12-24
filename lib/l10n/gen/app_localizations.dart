@@ -115,6 +115,30 @@ abstract class AppLocalizations {
     Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
   ];
 
+  /// No description provided for @assistantsPlanPhase.
+  ///
+  /// In en, this message translates to:
+  /// **'Active phase'**
+  String get assistantsPlanPhase;
+
+  /// No description provided for @assistantsPlanLeaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaving Next actions'**
+  String get assistantsPlanLeaving;
+
+  /// No description provided for @assistantsPlanEntering.
+  ///
+  /// In en, this message translates to:
+  /// **'Joining Next actions'**
+  String get assistantsPlanEntering;
+
+  /// No description provided for @assistantsPlanEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'end'**
+  String get assistantsPlanEnd;
+
   /// App brand name. Do not translate.
   ///
   /// In en, this message translates to:
@@ -1015,6 +1039,18 @@ abstract class AppLocalizations {
   /// **'Move'**
   String get listKeysMoveHint;
 
+  /// Desktop: View menu item and command palette action that brings back the hints naming the keys a list or Clarify answers to (J, K, Space…). Shown while they are hidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Show key hints'**
+  String get showKeyHints;
+
+  /// Desktop: tooltip of the ✕ that closes the key hints at the foot of a list or of Clarify; also the View menu item and command palette action while they show.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide key hints'**
+  String get hideKeyHints;
+
   /// Name of the space bar, shown on a small key cap in the desktop list status bar (Space completes the selected item).
   ///
   /// In en, this message translates to:
@@ -1279,6 +1315,12 @@ abstract class AppLocalizations {
   /// **'e.g. Email Sara the timeline'**
   String get addNextActionHint;
 
+  /// Shown in the Add next action dialog after Add & continue saved an action, while the dialog stays open for another.
+  ///
+  /// In en, this message translates to:
+  /// **'Added: {title}'**
+  String projectActionAdded(String title);
+
   /// No description provided for @addExistingActions.
   ///
   /// In en, this message translates to:
@@ -1326,6 +1368,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Area of focus (optional)'**
   String get areaOfFocusOptional;
+
+  /// Optional field in Edit project: the context that next actions added to the project get unless another is chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Default context for new actions'**
+  String get projectDefaultContext;
 
   /// No description provided for @unfiledOption.
   ///
@@ -1873,6 +1921,24 @@ abstract class AppLocalizations {
   /// **'Active projects'**
   String get sidebarActiveProjects;
 
+  /// No description provided for @widenSidebar.
+  ///
+  /// In en, this message translates to:
+  /// **'Widen sidebar'**
+  String get widenSidebar;
+
+  /// No description provided for @narrowSidebar.
+  ///
+  /// In en, this message translates to:
+  /// **'Narrow sidebar'**
+  String get narrowSidebar;
+
+  /// Desktop sidebar: screen reader name of the divider at its edge, which makes the sidebar wider or narrower.
+  ///
+  /// In en, this message translates to:
+  /// **'Sidebar width'**
+  String get sidebarWidth;
+
   /// No description provided for @calendarSyncLabel.
   ///
   /// In en, this message translates to:
@@ -1909,22 +1975,16 @@ abstract class AppLocalizations {
   /// **'Off · only an alert at the due time'**
   String get remindBeforeDueOff;
 
-  /// No description provided for @remindBeforeDueSuffix.
-  ///
-  /// In en, this message translates to:
-  /// **'applies to items saved from now on'**
-  String get remindBeforeDueSuffix;
-
   /// No description provided for @deferSurfaceLabel.
   ///
   /// In en, this message translates to:
-  /// **'Deferred items remind me at'**
+  /// **'Items without a time remind me at'**
   String get deferSurfaceLabel;
 
   /// No description provided for @deferSurfaceDescription.
   ///
   /// In en, this message translates to:
-  /// **'no-time deferred items stay in the list all day and nudge at this hour'**
+  /// **'for start dates, due dates and all-day items'**
   String get deferSurfaceDescription;
 
   /// No description provided for @checkingNotificationStatus.
@@ -3019,6 +3079,54 @@ abstract class AppLocalizations {
   /// **'Your previously selected calendar is no longer available. Choose a calendar to continue.'**
   String get calendarSelectionUnavailable;
 
+  /// No description provided for @dockIconAmber.
+  ///
+  /// In en, this message translates to:
+  /// **'Amber'**
+  String get dockIconAmber;
+
+  /// No description provided for @dockIconSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get dockIconSystem;
+
+  /// No description provided for @dockIcon.
+  ///
+  /// In en, this message translates to:
+  /// **'Dock icon'**
+  String get dockIcon;
+
+  /// No description provided for @dockIconDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how Trayzero looks in the Dock while open. Your choice stays on this Mac through updates.'**
+  String get dockIconDescription;
+
+  /// No description provided for @finderIcon.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this icon in Finder and search'**
+  String get finderIcon;
+
+  /// No description provided for @finderIconInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the icon and open Finder. With Trayzero selected, press ⌘I, click the small icon at the top left, then press ⌘V. You may need to repeat this after an update.'**
+  String get finderIconInstructions;
+
+  /// No description provided for @finderIconCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not copy the icon. Try again.'**
+  String get finderIconCopyFailed;
+
+  /// No description provided for @copyIconAndOpenFinder.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy icon and open Finder'**
+  String get copyIconAndOpenFinder;
+
   /// No description provided for @appIcon.
   ///
   /// In en, this message translates to:
@@ -3268,7 +3376,7 @@ abstract class AppLocalizations {
   /// No description provided for @deferCalendar.
   ///
   /// In en, this message translates to:
-  /// **'Schedule on the calendar'**
+  /// **'On a specific day or time'**
   String get deferCalendar;
 
   /// No description provided for @deferChooseDate.
@@ -3312,12 +3420,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deferred until {date}'**
   String deferredUntilSummary(String date);
-
-  /// Clarify detail summary with a localized date and recurrence cadence.
-  ///
-  /// In en, this message translates to:
-  /// **'Deferred until {date} · Repeat: {recurrence}'**
-  String deferredRepeatingSummary(String date, String recurrence);
 
   /// No description provided for @recurrenceDaily.
   ///
@@ -5695,6 +5797,36 @@ abstract class AppLocalizations {
   /// **'{status, select, active{Project is active again} onHold{Project put on hold} someday{Project moved to Someday} done{Project marked done} dropped{Project dropped} other{Project status changed}}'**
   String projectStatusChanged(String status);
 
+  /// No description provided for @projectModePhases.
+  ///
+  /// In en, this message translates to:
+  /// **'Phases'**
+  String get projectModePhases;
+
+  /// No description provided for @projectPhaseProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Phase {number} of {total}'**
+  String projectPhaseProgress(int number, int total);
+
+  /// No description provided for @projectPhasesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish each section before the next starts. Unsectioned actions stay independent.'**
+  String get projectPhasesHint;
+
+  /// No description provided for @projectAllAtOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'All at once'**
+  String get projectAllAtOnce;
+
+  /// No description provided for @projectOneAtATime.
+  ///
+  /// In en, this message translates to:
+  /// **'One at a time'**
+  String get projectOneAtATime;
+
   /// Project screen: mode where every next action is available in Do at once.
   ///
   /// In en, this message translates to:
@@ -6877,6 +7009,12 @@ abstract class AppLocalizations {
   /// **'Send feedback'**
   String get sendFeedback;
 
+  /// Subject line of the feedback email.
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero feedback'**
+  String get feedbackEmailSubject;
+
   /// No description provided for @referenceBrowse.
   ///
   /// In en, this message translates to:
@@ -7129,6 +7267,42 @@ abstract class AppLocalizations {
   /// **'Done when it’s over'**
   String get appointmentSwitchHelp;
 
+  /// Clarify, first step: a button under "Yes — there is something to do" that files the item to the Calendar as an appointment (done once it is over) after picking its date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment or event to attend'**
+  String get clarifyAppointmentDoor;
+
+  /// Desktop one-screen Clarify: the question beside the Appointment outcome in the actionable ladder.
+  ///
+  /// In en, this message translates to:
+  /// **'Is it an appointment or event to attend?'**
+  String get clarifyAppointmentQuestion;
+
+  /// Desktop one-screen Clarify: the outcome that files the item to the Calendar as an appointment.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment'**
+  String get clarifyAppointment;
+
+  /// Chip after the Calendar length presets (15 min … 3 h) that asks for a custom number of minutes. Refers to another length.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get calendarLengthOther;
+
+  /// No description provided for @calendarLengthOtherTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Length in minutes'**
+  String get calendarLengthOtherTitle;
+
+  /// Shown under the minutes field when the number is out of range.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter 1 to {max} minutes'**
+  String calendarLengthOtherError(int max);
+
   /// Switch on a Calendar item: scheduled for a day with no time; stored as local midnight (ADR 0019).
   ///
   /// In en, this message translates to:
@@ -7194,6 +7368,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show less'**
   String get datePickerShowLess;
+
+  /// Due date picker: the row under the calendar that adds an optional time to the chosen day.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a time'**
+  String get datePickerAddTime;
+
+  /// Under 'Add a time' in the due date picker. 'One' is a time of day; {time} is when a due day without a time reminds, such as 9:00 AM.
+  ///
+  /// In en, this message translates to:
+  /// **'Without one, you\'re reminded at {time}'**
+  String datePickerNoTimeHelp(String time);
+
+  /// Due date picker: tooltip of the × that removes the chosen time, leaving the day.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove time'**
+  String get datePickerRemoveTime;
 
   /// Calm hint on a project just created from the inbox, in place of the Stalled warning.
   ///
@@ -7374,6 +7566,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sync needs attention'**
   String get syncSidebarNeedsAttention;
+
+  /// Desktop sidebar foot: another device has not synced for days. date = short day, e.g. Dec 9. Opens Sync devices.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} last synced {date}'**
+  String syncSidebarDeviceLastSynced(String device, String date);
+
+  /// Desktop sidebar foot: two or more other devices have not synced for days. Opens Sync devices.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} device hasn\'t synced lately} other{{count} devices haven\'t synced lately}}'**
+  String syncSidebarDevicesSilent(int count);
+
+  /// Quiet note above the desktop Next actions list: device has not synced since date (short day, e.g. Dec 9).
+  ///
+  /// In en, this message translates to:
+  /// **'Changes from {device} since {date} may be missing.'**
+  String syncMissingChanges(String device, String date);
+
+  /// Quiet note above the desktop Next actions list: two or more devices have not synced for days.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Recent changes from {count} device may be missing.} other{Recent changes from {count} devices may be missing.}}'**
+  String syncMissingChangesDevices(int count);
 
   /// Button: sync immediately.
   ///
@@ -7666,7 +7882,7 @@ abstract class AppLocalizations {
   /// Join choice help: merge.
   ///
   /// In en, this message translates to:
-  /// **'Keep everything here and combine it with your other devices\' lists. Items you made separately on each device stay separate.'**
+  /// **'Add what\'s here to your other devices\' lists. Where they already have the same item, their copy is kept. Items you made separately on each device stay separate. A backup is saved first.'**
   String get syncJoinMergeHelp;
 
   /// Join choice: replace this device's data.
@@ -7771,11 +7987,71 @@ abstract class AppLocalizations {
   /// **'Yes, it\'s saved'**
   String get syncReplaceSavedYes;
 
-  /// Error: data changed on this device after the backup, so nothing was replaced.
+  /// Error: something on this device was edited after the safety backup (before replacing, joining with Merge, or restoring), so nothing changed.
   ///
   /// In en, this message translates to:
-  /// **'Something on this device changed after the backup was made, so nothing was replaced. Try again to make a new backup.'**
+  /// **'Something on this device was edited after the backup was made, so nothing was changed. Try again to make a new backup.'**
   String get syncReplaceChanged;
+
+  /// Line before joining with Merge or restoring on a synced device: the safety backup goes to the automatic backup folder. folder = its name.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup goes to your backup folder “{folder}”.'**
+  String syncSafetyBackupFolder(String folder);
+
+  /// Line before joining with Merge or restoring on a synced device: the safety backup is saved through the share sheet (phones).
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero opens the share sheet so you can save the backup somewhere safe. If you close it without saving, nothing is changed.'**
+  String get syncSafetyBackupShare;
+
+  /// Nearby join, after scanning a new pairing code: the backup saved for the previous code still covers this device, so no new one is asked for.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup you just saved is still up to date, so you don\'t need another.'**
+  String get syncSafetyBackupStillGood;
+
+  /// Line before joining with Merge or restoring on a synced device: the safety backup is saved through a save dialog (desktop).
+  ///
+  /// In en, this message translates to:
+  /// **'Trayzero asks where to save the backup. If you cancel, nothing is changed.'**
+  String get syncSafetyBackupFile;
+
+  /// Dialog body after sharing a safety backup (joining with Merge, restoring on a synced device): the share sheet cannot confirm the file was kept.
+  ///
+  /// In en, this message translates to:
+  /// **'The share sheet cannot tell whether the file was kept. Only continue if you saved the backup and can open it again.'**
+  String get syncSafetyBackupSavedBody;
+
+  /// After joining with Merge: how many items and projects only this device had, now also on the other devices. Not shown for 0.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} item from this device was added to your other devices\' lists.} other{{count} items from this device were added to your other devices\' lists.}}'**
+  String syncMergeAdded(int count);
+
+  /// After joining with Merge: how many items and projects both sides had with a visible difference; this device now has the other devices' copy. Not shown for 0.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} item here was different on your other devices, so it now has their copy.} other{{count} items here were different on your other devices, so they now have their copy.}}'**
+  String syncMergeReplaced(int count);
+
+  /// After joining with Merge: the backup made first is in the backup folder. folder = its name.
+  ///
+  /// In en, this message translates to:
+  /// **'A backup from before joining is in your backup folder “{folder}”. More → Backup & restore can bring it back.'**
+  String syncMergeBackupInFolder(String folder);
+
+  /// After joining with Merge: the person saved the backup made first themselves.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the backup you saved before joining: More → Backup & restore can bring it back.'**
+  String get syncMergeBackupSaved;
+
+  /// Restore confirmation, when this device syncs: the restore reaches every synced device and wins there; a safety backup is saved first.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync is on, so this restore reaches all your synced devices: the backup\'s version of each item replaces theirs. A backup of this device is saved first.'**
+  String get syncRestoreAllDevices;
 
   /// No description provided for @syncSetupIntro.
   ///
@@ -7818,12 +8094,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Allow Bluetooth access for Trayzero to sync with your Mac, or connect both devices to the same Wi-Fi.'**
   String get syncBluetoothPermissionHelp;
-
-  /// No description provided for @syncBluetoothAllow.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow Nearby devices'**
-  String get syncBluetoothAllow;
 
   /// No description provided for @syncBluetoothOffHelp.
   ///
@@ -7957,12 +8227,6 @@ abstract class AppLocalizations {
   /// **'Couldn’t start Wi-Fi sync on this Mac. Check its network connection and allow local network access for Trayzero in System Settings.'**
   String get syncLanHostUnavailable;
 
-  /// No description provided for @syncLanUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn’t connect to the Mac over Wi-Fi. Keep it awake with Trayzero open, and check that both devices are on the same Wi-Fi. If the Mac’s address changed, scan a fresh pairing code.'**
-  String get syncLanUnavailable;
-
   /// No description provided for @syncLanAccessRevoked.
   ///
   /// In en, this message translates to:
@@ -7978,7 +8242,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncLanReconnect.
   ///
   /// In en, this message translates to:
-  /// **'Reconnect by QR'**
+  /// **'Reconnect with a QR code'**
   String get syncLanReconnect;
 
   /// No description provided for @syncLanReconnectFailed.
@@ -8074,7 +8338,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncLanMergeHelp.
   ///
   /// In en, this message translates to:
-  /// **'Keep the lists on both devices and sync them together. Items you created separately stay separate.'**
+  /// **'Keep the lists on both devices and sync them together. Where both have the same item, the other device\'s copy is kept. Items you created separately stay separate. A backup of this device is saved first.'**
   String get syncLanMergeHelp;
 
   /// No description provided for @syncLanPairAndSync.
@@ -8098,7 +8362,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncLanOpenSettings.
   ///
   /// In en, this message translates to:
-  /// **'Open app settings'**
+  /// **'Open settings'**
   String get syncLanOpenSettings;
 
   /// No description provided for @syncLanCodeExpired.
@@ -8226,6 +8490,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keep your Mac awake with Trayzero open. Connect to the same Wi-Fi or move both devices closer with Bluetooth on.'**
   String get syncLanWaitingHelp;
+
+  /// No description provided for @syncLanAccessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access to sync with {device}'**
+  String syncLanAccessTitle(String device);
+
+  /// No description provided for @syncLanAccessTitleAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access to sync'**
+  String get syncLanAccessTitleAny;
+
+  /// No description provided for @syncLanAccessHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Android needs your OK before Trayzero can reach {device} over Wi-Fi.'**
+  String syncLanAccessHelp(String device);
+
+  /// No description provided for @syncLanAccessHostHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Android needs your OK before your other devices can reach this one over Wi-Fi.'**
+  String get syncLanAccessHostHelp;
+
+  /// No description provided for @syncLanAccessBlockedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Nearby devices for Trayzero in Settings.'**
+  String get syncLanAccessBlockedHelp;
+
+  /// No description provided for @syncLanAllowAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access'**
+  String get syncLanAllowAccess;
+
+  /// No description provided for @syncLanAccessHintMac.
+  ///
+  /// In en, this message translates to:
+  /// **'Android will ask about nearby devices. Trayzero uses this to reach your Mac over Wi-Fi.'**
+  String get syncLanAccessHintMac;
+
+  /// No description provided for @syncLanAccessHintDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Android will ask about nearby devices. Trayzero uses this to reach the other device over Wi-Fi.'**
+  String get syncLanAccessHintDevice;
+
+  /// No description provided for @syncLanNeedsAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs access'**
+  String get syncLanNeedsAccess;
+
+  /// No description provided for @syncLanNoWifiTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to Wi-Fi to sync'**
+  String get syncLanNoWifiTitle;
+
+  /// No description provided for @syncLanNoWifiHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the same Wi-Fi as {device}. Sync starts by itself once you’re connected.'**
+  String syncLanNoWifiHelp(String device);
+
+  /// No description provided for @syncLanNoWifiHostHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to Wi-Fi, or turn on this device’s hotspot and join it from your other devices. Sync starts by itself after that.'**
+  String get syncLanNoWifiHostHelp;
+
+  /// No description provided for @syncLanNoWifiHostStartHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to Wi-Fi, or turn on this device’s hotspot and join it from the other device.'**
+  String get syncLanNoWifiHostStartHelp;
+
+  /// No description provided for @syncLanNoWifiPairHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the same Wi-Fi as the device showing the code.'**
+  String get syncLanNoWifiPairHelp;
+
+  /// No description provided for @syncLanOpenWifiSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Wi-Fi settings'**
+  String get syncLanOpenWifiSettings;
+
+  /// No description provided for @syncLanNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Can’t find {device}'**
+  String syncLanNotFound(String device);
+
+  /// No description provided for @syncLanNotFoundHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Trayzero on it and check that it’s on the same Wi-Fi. This device keeps looking while Trayzero is open.'**
+  String get syncLanNotFoundHelp;
+
+  /// Card title while looking again for a paired device that was not found.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for {device}…'**
+  String syncLanLookingFor(String device);
+
+  /// No description provided for @syncLanTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get syncLanTryAgain;
+
+  /// No description provided for @syncLanBluetoothAllowHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'You can also allow Bluetooth access to sync without Wi-Fi.'**
+  String get syncLanBluetoothAllowHelp;
+
+  /// No description provided for @syncLanBluetoothOffHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'You can also turn on Bluetooth on both devices to sync without Wi-Fi.'**
+  String get syncLanBluetoothOffHelp;
+
+  /// No description provided for @syncLanOpenBluetoothSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Bluetooth settings'**
+  String get syncLanOpenBluetoothSettings;
+
+  /// No description provided for @syncLanRemovedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, phone{This phone was disconnected} other{This device was disconnected}}'**
+  String syncLanRemovedTitle(String kind);
+
+  /// No description provided for @syncLanRemovedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'It was removed on {device}. {kind, select, phone{Your lists are still on this phone.} other{Your lists are still on this device.}}'**
+  String syncLanRemovedHelp(String device, String kind);
+
+  /// No description provided for @syncLanWrongCodeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'That code is from another device'**
+  String get syncLanWrongCodeTitle;
+
+  /// No description provided for @syncLanWrongCodeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the code shown on {device}.'**
+  String syncLanWrongCodeHelp(String device);
+
+  /// No description provided for @syncLanScanSameAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan again'**
+  String get syncLanScanSameAgain;
 
   /// No description provided for @syncLanChangesSaved.
   ///
@@ -8728,7 +9154,7 @@ abstract class AppLocalizations {
   /// No description provided for @assistantsPhoneStepInstallBody.
   ///
   /// In en, this message translates to:
-  /// **'Mac, Windows or Linux.'**
+  /// **'Mac or Linux, as a free preview.'**
   String get assistantsPhoneStepInstallBody;
 
   /// No description provided for @assistantsPhoneStepTurnOn.
@@ -9193,6 +9619,12 @@ abstract class AppLocalizations {
   /// **'Connecting to the other device…'**
   String get syncLanNearbyConnecting;
 
+  /// Title of the nearby join dialog while the safety backup is saved, before the device connects to the host.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving a backup first…'**
+  String get syncLanSavingBackup;
+
   /// No description provided for @syncLanNearbyConnectHelp.
   ///
   /// In en, this message translates to:
@@ -9253,29 +9685,11 @@ abstract class AppLocalizations {
   /// **'the phone showing the pairing code'**
   String get syncLanOtherPhone;
 
-  /// No description provided for @syncLanPhoneWaitingHelp.
-  ///
-  /// In en, this message translates to:
-  /// **'Open Trayzero on {device} and connect both phones to the same Wi-Fi to catch up.'**
-  String syncLanPhoneWaitingHelp(String device);
-
-  /// No description provided for @syncLanNearbyDisconnected.
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnected from the other device'**
-  String get syncLanNearbyDisconnected;
-
   /// No description provided for @syncLanPhoneRemoveHelp.
   ///
   /// In en, this message translates to:
   /// **'This device will stop syncing through this phone. It keeps the lists it already has.'**
   String get syncLanPhoneRemoveHelp;
-
-  /// No description provided for @syncLanNearbyAccessRevoked.
-  ///
-  /// In en, this message translates to:
-  /// **'This device no longer has access. Pair again to resume syncing.'**
-  String get syncLanNearbyAccessRevoked;
 
   /// No description provided for @syncLanNearbyPairAgainHelp.
   ///
@@ -9726,6 +10140,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{{count} day late} other{{count} days late}}'**
   String dueDaysLate(int count);
+
+  /// Desktop list row: a repeating Calendar item last due two or more days ago and not done since. date is that day, such as 'Dec 10'. Keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'Missed since {date}'**
+  String dueMissedSince(String date);
 
   /// Desktop list row: a Calendar item that was due yesterday and is still open.
   ///

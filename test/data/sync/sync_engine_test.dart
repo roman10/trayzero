@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:cleartray/core/clock.dart';
+import 'package:cleartray/core/sync_location.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/assistant_limits_repository.dart';
@@ -10,6 +12,7 @@ import 'package:cleartray/data/repositories/project_section_repository.dart';
 import 'package:cleartray/data/repositories/tag_repository.dart';
 import 'package:cleartray/data/sync/capture_triggers.dart';
 import 'package:cleartray/data/sync/sync_space.dart';
+import 'package:cleartray/data/sync/sync_store.dart';
 import 'package:cleartray/data/sync/synced_schema.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/domain/recurrence/recurrence_policy.dart';
@@ -17,6 +20,8 @@ import 'package:cleartray/domain/recurrence/successor_id.dart';
 import 'package:cleartray/domain/sync/hlc.dart';
 import 'package:cleartray/domain/sync/sync_op.dart';
 import 'package:cleartray/domain/sync/sync_segment.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/assistant_fakes.dart';
@@ -58,6 +63,24 @@ void main() {
     SyncSegment(device: device, seq: seq, dependencies: deps, ops: ops),
   );
 
+  test('phase settings sync in both directions', () async {
+    final a = await space.device('a');
+    final b = await space.device('b');
+    final projects = ProjectRepository(a.db);
+    await projects.upsert(Project(id: 'p', title: 'Launch', status: ProjectStatus.active,
+      createdAt: day, updatedAt: day));
+    final sections = ProjectSectionRepository(a.db);
+    await sections.create('p', 'Prepare', id: 'a');
+    await sections.create('p', 'Run', id: 'b');
+    await space.settle();
+    await projects.setMode('p', ProjectMode.phases, day);
+    await ProjectSectionRepository(b.db).setOneAtATime('b', true);
+    await space.settle();
+    expect((await ProjectRepository(b.db).getById('p'))!.mode, ProjectMode.phases);
+    expect((await sections.getForProject('p')).last.oneAtATime, isTrue);
+    await expectConverged();
+  });
+
   group('capture', () {
     test('records nothing until sync is turned on, then sends what the '
         'device already holds', () async {
@@ -96,6 +119,145 @@ void main() {
           .customSelect("SELECT search_text FROM items WHERE id = 'i1'")
           .getSingle();
       expect(searchable.read<String>('search_text'), contains('back'));
+    });
+  });
+
+  group('stamped when made', () {
+    test('the trigger records the wall clock with each change', () async {
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      await SyncStore(db).enable(
+        deviceId: 'd',
+        spaceId: 's',
+        deviceName: 'Phone',
+        location: const FolderLocation(handle: 'h', label: 'Sync'),
+      );
+      await db.delete(db.syncOutbox).go();
+      final before = DateTime.now().millisecondsSinceEpoch;
+      await ItemRepository(db, FakeClock(day)).upsert(item('i1', 'Now'));
+      final after = DateTime.now().millisecondsSinceEpoch;
+
+      final recorded = await db.select(db.syncOutbox).getSingle();
+      expect(recorded.changedAt, inInclusiveRange(before, after));
+    });
+
+    test('an edit made offline loses to a later one sent before it', () async {
+      final phone = await space.device('phone');
+      final mac = await space.device('mac');
+      await items(phone).upsert(item('i1', 'Draft'));
+      await space.settle();
+      final sunday = phone.clock.now();
+
+      // Away from its host on Monday; the notes change comes from a
+      // notification action, written without the repository.
+      phone.clock.setTo(sunday.add(const Duration(days: 1)));
+      await items(phone).upsert(
+        (await items(phone).getById('i1'))!.copyWith(title: 'Monday'),
+      );
+      await phone.db.customStatement(
+        "UPDATE items SET notes = 'Monday notes' WHERE id = 'i1'",
+      );
+      mac.clock.setTo(sunday.add(const Duration(days: 2)));
+      await items(mac).upsert(
+        (await items(mac).getById('i1'))!.copyWith(
+          title: 'Tuesday',
+          notes: 'Tuesday notes',
+        ),
+      );
+      await mac.sync();
+      phone.clock.setTo(sunday.add(const Duration(days: 3)));
+      await space.settle();
+
+      for (final d in space.devices) {
+        final synced = (await items(d).getById('i1'))!;
+        expect(synced.title, 'Tuesday', reason: d.name);
+        expect(synced.notes, 'Tuesday notes', reason: d.name);
+      }
+      await expectConverged();
+    });
+
+    test('an edit made after reading a change still wins over it, even from '
+        'a clock that runs ahead', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await items(a).upsert(item('i1', 'Draft'));
+      await space.settle();
+
+      b.clock.advance(const Duration(days: 1));
+      await items(
+        b,
+      ).upsert((await items(b).getById('i1'))!.copyWith(title: 'From b'));
+      await b.sync();
+      await a.sync();
+      a.clock.advance(const Duration(minutes: 1));
+      await items(
+        a,
+      ).upsert((await items(a).getById('i1'))!.copyWith(title: 'From a'));
+      await space.settle();
+
+      expect((await items(b).getById('i1'))!.title, 'From a');
+      await expectConverged();
+    });
+
+    test('each edit of a row made offline keeps its own time', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      final start = a.clock.now();
+      // Both make one row (as two devices completing one repeating item
+      // make one successor): a on Monday, b on Tuesday. a then changes its
+      // notes on Wednesday, before it sends anything.
+      a.clock.setTo(start.add(const Duration(days: 1)));
+      await items(a).upsert(
+        item('x', 'Monday on a').copyWith(notes: 'Monday notes'),
+      );
+      b.clock.setTo(start.add(const Duration(days: 2)));
+      await items(b).upsert(
+        item('x', 'Tuesday on b').copyWith(notes: 'Tuesday notes'),
+      );
+      a.clock.setTo(start.add(const Duration(days: 3)));
+      await items(a).upsert(
+        (await items(a).getById('x'))!.copyWith(notes: 'Wednesday notes'),
+      );
+      await b.sync();
+      a.clock.setTo(start.add(const Duration(days: 4)));
+      await space.settle();
+
+      final merged = (await items(b).getById('x'))!;
+      expect(merged.title, 'Tuesday on b');
+      expect(merged.notes, 'Wednesday notes');
+      await expectConverged();
+    });
+
+    test('stamps never go back, also when the clock does', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      await items(a).upsert(item('i1', 'Draft'));
+      await space.settle();
+
+      a.clock.advance(const Duration(hours: 1));
+      await items(
+        a,
+      ).upsert((await items(a).getById('i1'))!.copyWith(title: 'First'));
+      await a.sync();
+      // Set back by an hour and a half, after the first edit was sent.
+      a.clock.advance(const Duration(minutes: -90));
+      await items(
+        a,
+      ).upsert((await items(a).getById('i1'))!.copyWith(title: 'Second'));
+      await items(a).upsert(item('i2', 'Made after'));
+      await space.settle();
+
+      final opened = await SyncSpace.open(space.storage, space.key!);
+      final stamps = [
+        for (final segment in await opened.segmentsAfter('a', 0))
+          for (final op in segment.ops) op.hlc,
+      ];
+      for (var i = 1; i < stamps.length; i++) {
+        expect(stamps[i] > stamps[i - 1], isTrue, reason: '${stamps[i]}');
+      }
+      expect((await items(b).getById('i1'))!.title, 'Second');
+      await expectConverged();
     });
   });
 
@@ -253,6 +415,133 @@ void main() {
       await expectConverged();
     });
 
+    test('a link saved again outlives an older delete heard of later, on '
+        'every device', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      final c = await space.device('c');
+      await items(a).upsert(item('i1', 'Plan trip'));
+      final tags = TagRepository(a.db);
+      await tags.upsert(const Tag(id: 't1', name: 'Travel'), createdAt: day);
+      await tags.replaceItemTags({
+        'i1': ['t1'],
+      });
+      await space.settle();
+
+      // c removes the tag; later by the clocks, a saves the item's tags
+      // again, keeping it (a delete and an insert of the link).
+      c.clock.advance(const Duration(minutes: 5));
+      await TagRepository(c.db).replaceItemTags({'i1': []});
+      a.clock.advance(const Duration(minutes: 6));
+      await tags.replaceItemTags({
+        'i1': ['t1'],
+      });
+      // b takes a's insert of a link it holds; c's older delete comes after.
+      await a.sync();
+      await b.sync();
+      await c.sync();
+      await space.settle();
+
+      for (final d in space.devices) {
+        expect(
+          await TagRepository(d.db).tagIdsFor('i1'),
+          ['t1'],
+          reason: d.name,
+        );
+      }
+      await expectConverged();
+    });
+
+    test('a repeating item\'s successor made again after Undo outlives the '
+        'Undo heard of later', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      final c = await space.device('c');
+      await items(a).upsert(
+        item(
+          'rec',
+          'Water plants',
+        ).copyWith(recurrence: Recurrence.weekly, deferUntil: day),
+      );
+      Future<void> complete(SimDevice d) => items(d).completeWithSuccessor(
+        'rec',
+        d.clock.now(),
+        (current) => nextRecurrenceOf(
+          current,
+          completedAt: d.clock.now(),
+          newId: recurrenceSuccessorId(current.id),
+        ),
+      );
+      await complete(a);
+      await space.settle();
+      final successor = recurrenceSuccessorId('rec');
+
+      // c takes the completion back (Undo deletes the successor); a, later
+      // by the clocks, makes the same successor again.
+      Future<void> undo(SimDevice d) async {
+        await items(d).reopen('rec', d.clock.now());
+        await items(d).delete(successor);
+      }
+
+      c.clock.advance(const Duration(minutes: 5));
+      await undo(c);
+      a.clock.advance(const Duration(minutes: 6));
+      await undo(a);
+      await complete(a);
+      await a.sync();
+      await b.sync();
+      await c.sync();
+      await space.settle();
+
+      for (final d in space.devices) {
+        expect(await items(d).getById(successor), isNotNull, reason: d.name);
+      }
+      await expectConverged();
+    });
+
+    test('an insert that lacks a column moves no clock of that column', () async {
+      final a = await space.device('a');
+      await items(a).upsert(item('i1', 'Plan trip'));
+      await a.sync();
+      final created = Hlc.parse(
+        (await a.db
+                .customSelect("SELECT hlc FROM sync_rows WHERE row_id = 'i1'")
+                .getSingle())
+            .read<String>('hlc'),
+      );
+      final row = (await a.db
+              .customSelect("SELECT * FROM items WHERE id = 'i1'")
+              .getSingle())
+          .data;
+      // From a version without `notes`: the row made again, later.
+      await publish('old', 1, [
+        SyncOp(
+          table: 'items',
+          rowId: 'i1',
+          hlc: Hlc(created.millis + 6000, 0, 'old'),
+          kind: SyncOpKind.insert,
+          fields: {
+            for (final c in SyncSchema.of(a.db).tables['items']!.syncedColumns)
+              if (c != 'notes') c: row[c],
+          },
+        ),
+      ]);
+      await a.sync();
+      // An edit of `notes` made before that insert, after the row's.
+      await publish('other', 1, [
+        SyncOp(
+          table: 'items',
+          rowId: 'i1',
+          hlc: Hlc(created.millis + 3000, 0, 'other'),
+          kind: SyncOpKind.update,
+          fields: {'notes': 'Book the train'},
+        ),
+      ]);
+      await a.sync();
+
+      expect((await items(a).getById('i1'))!.notes, 'Book the train');
+    });
+
     test('a field merge that breaks an Item invariant is repaired the same '
         'way everywhere', () async {
       final a = await space.device('a');
@@ -303,6 +592,43 @@ void main() {
         await expectConverged();
       },
     );
+  });
+
+  test('two devices completing a late repeating item on different days agree '
+      'on one successor and one date', () async {
+    final a = await space.device('a');
+    final b = await space.device('b');
+    await items(a).upsert(
+      item('rec', 'Water plants').copyWith(
+        recurrence: Recurrence.daily,
+        deferUntil: day.subtract(const Duration(days: 9)),
+      ),
+    );
+    await space.settle();
+
+    final dates = <DateTime?>{};
+    for (final (d, at) in [
+      (a, day),
+      (b, day.add(const Duration(days: 2))),
+    ]) {
+      final done = await items(d).completeWithSuccessor(
+        'rec',
+        at,
+        (current) => nextRecurrenceOf(
+          current,
+          completedAt: at,
+          newId: recurrenceSuccessorId(current.id),
+        ),
+      );
+      dates.add(done!.successor!.deferUntil);
+    }
+    expect(dates, hasLength(2), reason: 'each computed its own date');
+    await space.settle();
+
+    final open = (await items(a).allActive()).single;
+    expect(open.id, recurrenceSuccessorId('rec'));
+    expect(dates, contains(open.deferUntil));
+    await expectConverged();
   });
 
   group('references', () {
@@ -393,6 +719,85 @@ void main() {
         expect((await items(d).getById('z'))!.contextId, 'ctx-a');
       }
       await expectConverged();
+    });
+
+    group('a project\'s default context', () {
+      Project project({String? defaultContextId}) => Project(
+        id: 'p',
+        title: 'Paint the hallway',
+        status: ProjectStatus.active,
+        defaultContextId: defaultContextId,
+        createdAt: day,
+        updatedAt: day,
+      );
+      Future<String?> defaultOn(SimDevice d) async =>
+          (await ProjectRepository(d.db).getById('p'))!.defaultContextId;
+
+      test('syncs, and is cleared when its context was deleted elsewhere',
+          () async {
+        final a = await space.device('a');
+        final b = await space.device('b');
+        await ContextRepository(a.db).upsert(context('c1', '@errands'));
+        await ContextRepository(a.db).upsert(context('c2', '@phone'));
+        await ProjectRepository(
+          a.db,
+        ).upsert(project(defaultContextId: 'c1'));
+        await space.settle();
+        expect(await defaultOn(b), 'c1');
+
+        // Offline, one device deletes the context another just chose.
+        await ContextRepository(a.db).delete('c2');
+        await ProjectRepository(b.db).updateDetails(
+          'p',
+          title: 'Paint the hallway',
+          areaId: null,
+          dueAt: null,
+          now: day,
+          defaultContextId: () => 'c2',
+        );
+        await space.settle();
+        for (final d in space.devices) {
+          expect(await defaultOn(d), isNull, reason: d.name);
+        }
+        await expectConverged();
+      });
+
+      test('follows a context merged into its duplicate', () async {
+        final a = await space.device('a');
+        final b = await space.device('b');
+        await ContextRepository(b.db).upsert(context('ctx-b', '@home'));
+        await ProjectRepository(
+          b.db,
+        ).upsert(project(defaultContextId: 'ctx-b'));
+        await b.sync();
+        await ContextRepository(a.db).upsert(context('ctx-a', '@home'));
+        await space.settle();
+        for (final d in space.devices) {
+          expect(await defaultOn(d), 'ctx-a', reason: d.name);
+        }
+        await expectConverged();
+      });
+
+      test('is none for a project sent by a version without it', () async {
+        final b = await space.device('b');
+        await publish('z', 1, [
+          SyncOp(
+            table: 'projects',
+            rowId: 'p',
+            hlc: Hlc(day.millisecondsSinceEpoch, 1, 'z'),
+            kind: SyncOpKind.insert,
+            fields: {
+              'id': 'p',
+              'title': 'Paint the hallway',
+              'status': 'active',
+              'created_at': 1,
+              'updated_at': 1,
+            },
+          ),
+        ]);
+        await b.sync();
+        expect(await defaultOn(b), isNull);
+      });
     });
 
     test('tags created twice offline merge and keep every link', () async {

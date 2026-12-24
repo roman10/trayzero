@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 class MainFlutterWindow: NSWindow {
   // Retained so its handler stays registered.
   private var desktopCommands: FlutterMethodChannel?
+  private var iconChannel: FlutterMethodChannel?
   private var imageChannel: FlutterMethodChannel?
   private var syncFolderGrants: SyncFolderGrants?
   private var lanDiscovery: LanDiscoveryChannel?
@@ -13,6 +14,13 @@ class MainFlutterWindow: NSWindow {
   private var assistantSetup: AssistantSetupChannel?
   /// The menu-bar icon and global capture shortcut (ADR 0024).
   private(set) var quickCapture: QuickCaptureController?
+  /// The title bar merged with the app's own bar (ADR 0029).
+  private(set) var titleBar: TitleBar?
+
+  override func sendEvent(_ event: NSEvent) {
+    titleBar?.willSend(event)
+    super.sendEvent(event)
+  }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     // AppKit can report ⌘K while Flutter's modifier state still says plain K.
@@ -43,7 +51,11 @@ class MainFlutterWindow: NSWindow {
 
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
+    // The whole window, as the content will fill it: 480 x 430 under an
+    // ordinary title bar, as before the two were merged.
+    let smallest = frameRect(forContentRect: NSRect(x: 0, y: 0, width: 480, height: 430)).size
     self.contentViewController = flutterViewController
+    titleBar = TitleBar(window: self, flutter: flutterViewController)
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
@@ -59,11 +71,23 @@ class MainFlutterWindow: NSWindow {
       case "showWindow":
         self?.showIfHidden()
         result(nil)
+      case "raiseWindow":
+        self?.raise()
+        result(nil)
+      case "quitAccepted", "quitCancelled":
+        (NSApp.delegate as? AppDelegate)?.quitAnswered(call.method == "quitAccepted")
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
     desktopCommands = channel
+
+    let icons = FlutterMethodChannel(
+      name: "app.cleartray/app_icon",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    icons.setMethodCallHandler(DockIcon.handle)
+    iconChannel = icons
 
     let images = FlutterMethodChannel(
       name: "app.trayzero/image_downscale",
@@ -95,7 +119,10 @@ class MainFlutterWindow: NSWindow {
     AppUpdater.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
-    contentMinSize = NSSize(width: 480, height: 430)
+    minSize = smallest
+    // AppKit adds the toolbar's height, though the content lies under it.
+    let added = minSize.height - smallest.height
+    if added > 0 { minSize.height = smallest.height - added }
     center()
     setFrameAutosaveName("TrayzeroMainWindow")
     // The engine starts when its view first appears, which a hidden launch
@@ -103,6 +130,19 @@ class MainFlutterWindow: NSWindow {
     if assistant.isBackgroundLaunch {
       flutterViewController.engine.run(withEntrypoint: nil)
     }
+  }
+
+  /// Puts the window in front of everything for a question Flutter asks
+  /// while the app may be hidden, minimized or behind other apps (a quit
+  /// that needs an answer).
+  func raise() {
+    if AssistantHost.shared.isInBackgroundMode {
+      AssistantHost.shared.showWindow()
+      return
+    }
+    if isMiniaturized { deminiaturize(nil) }
+    NSApp.activate(ignoringOtherApps: true)
+    makeKeyAndOrderFront(nil)
   }
 
   /// Brings back a window that closing it hid (ADR 0024), or that a
@@ -173,5 +213,66 @@ enum AttachmentImageDownscaler {
       destination, image,
       [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
     return CGImageDestinationFinalize(destination) ? output.path : nil
+  }
+}
+
+/// Only change the running app. Finder owns the signed bundle's on-disk icon.
+enum DockIcon {
+  private static let key = "trayzero.dockIcon"
+  private static let palettes = ["amber", "blue", "cyan", "teal", "green", "violet", "rose"]
+
+  private static func artwork(_ id: String) -> NSImage? {
+    guard palettes.contains(id) else { return nil }
+    return NSImage(named: "Dock-\(id)")
+  }
+
+  private static var selection: String {
+    guard let id = UserDefaults.standard.string(forKey: key), artwork(id) != nil
+    else { return "system" }
+    return id
+  }
+
+  static func restore() {
+    // Respect Finder customizations until the user explicitly picks a Dock icon.
+    if let image = artwork(selection) {
+      NSApp.applicationIconImage = image
+    }
+  }
+
+  static func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "getState":
+      break
+    case "setIcon":
+      guard let args = call.arguments as? [String: Any], let id = args["icon"] as? String,
+        let image = artwork(id)
+      else {
+        result(FlutterError(code: "icon_unavailable", message: nil, details: nil))
+        return
+      }
+      NSApp.applicationIconImage = image
+      UserDefaults.standard.set(id, forKey: key)
+    case "resetDockIcon":
+      UserDefaults.standard.removeObject(forKey: key)
+      NSApp.applicationIconImage = nil
+    case "copyIcon":
+      guard let image = artwork(selection), let data = image.tiffRepresentation else {
+        result(false)
+        return
+      }
+      let board = NSPasteboard.general
+      board.clearContents()
+      guard board.setData(data, forType: .tiff) else {
+        result(false)
+        return
+      }
+      NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+      result(true)
+      return
+    default:
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    result(["supported": true, "icon": selection])
   }
 }

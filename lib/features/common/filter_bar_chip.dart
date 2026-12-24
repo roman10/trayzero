@@ -82,7 +82,9 @@ class FilterBarChip<T> extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final onClear = this.onClear;
     final ink = active ? scheme.onSecondaryContainer : scheme.onSurface;
-    const shape = StadiumBorder();
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(6)),
+    );
     final menu = PopupMenuButton<(T,)>(
       tooltip: tooltip,
       position: PopupMenuPosition.under,
@@ -99,9 +101,9 @@ class FilterBarChip<T> extends StatelessWidget {
       child: Padding(
         padding: EdgeInsetsDirectional.fromSTEB(
           _padding,
-          4,
+          3,
           onClear == null ? _padding : 2,
-          4,
+          3,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

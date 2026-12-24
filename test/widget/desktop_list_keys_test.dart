@@ -79,6 +79,14 @@ EditableText _titleEditable(WidgetTester tester) => tester.widget<EditableText>(
 
 Finder _statusBar() => find.byType(ItemListStatusBar);
 
+Finder _toolbar() => find.byType(DesktopToolbar);
+
+/// Move to project's title, not its key hint in the status bar.
+Finder _projectPicker() => find.descendant(
+  of: find.byType(Dialog),
+  matching: find.text('Move to project'),
+);
+
 Finder _keyCap(String key) => find.descendant(
   of: _statusBar(),
   matching: find.widgetWithText(KeyCap, key),
@@ -198,7 +206,7 @@ void main() {
       final c = await _boot(tester);
       await _key(tester, LogicalKeyboardKey.keyJ);
       await _key(tester, LogicalKeyboardKey.keyM);
-      expect(find.text('Move to project'), findsWidgets);
+      expect(_projectPicker(), findsWidgets);
       await tester.tap(
         find.descendant(
           of: find.byType(Dialog),
@@ -210,14 +218,14 @@ void main() {
       await _finish(tester);
     }, variant: _mac);
 
-    testWidgets('the status bar counts the list, names the hidden ones and '
-        'clears the filters', (tester) async {
+    testWidgets('the toolbar counts the list; the status bar names the '
+        'hidden ones and clears the filters', (tester) async {
       final c = await _boot(tester);
       expect(_statusBar(), findsOneWidget);
       expect(
         find.descendant(
-          of: _statusBar(),
-          matching: find.textContaining('4 next actions'),
+          of: _toolbar(),
+          matching: find.textContaining('4 actions'),
         ),
         findsOneWidget,
       );
@@ -229,13 +237,7 @@ void main() {
       // other contexts' actions are not hidden ones.
       c.read(engageFilterProvider.notifier).setContext('calls');
       await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: _statusBar(),
-          matching: find.textContaining('2 next actions'),
-        ),
-        findsOneWidget,
-      );
+      expect(_rows(), hasLength(2));
       expect(
         find.descendant(
           of: _statusBar(),
@@ -255,9 +257,7 @@ void main() {
       expect(
         find.descendant(
           of: _statusBar(),
-          matching: find.textContaining(
-            '0 next actions · 2 hidden by filters',
-          ),
+          matching: find.textContaining('2 hidden by filters'),
         ),
         findsOneWidget,
       );
@@ -292,9 +292,9 @@ void main() {
         expect(rows, isNotEmpty);
         expect(
           find.descendant(
-            of: _statusBar(),
+            of: _toolbar(),
             matching: find.text(
-              rows.length == 1 ? '1 item' : '${rows.length} items',
+              rows.length == 1 ? '1 open item' : '${rows.length} open items',
             ),
           ),
           findsOneWidget,
@@ -360,7 +360,7 @@ void main() {
       expect(find.byKey(const Key('someday-new-section')), findsOneWidget);
       expect(_keyCap('S'), findsOneWidget);
       expect(
-        find.descendant(of: _statusBar(), matching: find.text('2 items')),
+        find.descendant(of: _toolbar(), matching: find.text('2 open items')),
         findsOneWidget,
       );
 
@@ -419,7 +419,7 @@ void main() {
       expect(_keyCap('M'), findsNothing);
       await _key(tester, LogicalKeyboardKey.space);
       await _key(tester, LogicalKeyboardKey.keyM);
-      expect(find.text('Move to project'), findsNothing);
+      expect(_projectPicker(), findsNothing);
       expect((await _stored(c, 'lease'))!.completedAt, isNull);
       expect(_location(c), '/item/lease?workspace=calendar');
       // J goes on into today and upcoming, where both keys work again.
@@ -438,7 +438,7 @@ void main() {
     final rows = _rows();
     expect(rows, unorderedEquals(['ref', 'ref2']));
     expect(
-      find.descendant(of: _statusBar(), matching: find.text('2 items')),
+      find.descendant(of: _toolbar(), matching: find.text('2 items')),
       findsOneWidget,
     );
     expect(_keyCap('J'), findsOneWidget);
@@ -452,7 +452,7 @@ void main() {
     expect(_location(c), '/item/${rows.last}?workspace=reference');
     await _key(tester, LogicalKeyboardKey.space);
     await _key(tester, LogicalKeyboardKey.keyM);
-    expect(find.text('Move to project'), findsNothing);
+    expect(_projectPicker(), findsNothing);
     expect((await _stored(c, rows.last))!.completedAt, isNull);
     await _key(tester, LogicalKeyboardKey.keyE);
     expect(_titleEditable(tester).focusNode.hasFocus, isTrue);
@@ -532,7 +532,7 @@ void main() {
         await _chord(tester, modifier, LogicalKeyboardKey.keyM);
       }
       expect((await _stored(c, 'call'))!.completedAt, isNull);
-      expect(find.text('Move to project'), findsNothing);
+      expect(_projectPicker(), findsNothing);
       await _finish(tester);
     }, variant: _mac);
 
@@ -540,11 +540,11 @@ void main() {
       final c = await _boot(tester);
       await _key(tester, LogicalKeyboardKey.keyJ);
       await _key(tester, LogicalKeyboardKey.keyM);
-      expect(find.text('Move to project'), findsWidgets);
+      expect(_projectPicker(), findsWidgets);
       await _key(tester, LogicalKeyboardKey.keyJ);
       await _key(tester, LogicalKeyboardKey.keyK);
       expect(_location(c), '/item/call?workspace=do');
-      expect(find.text('Move to project'), findsWidgets);
+      expect(_projectPicker(), findsWidgets);
       await _finish(tester);
     }, variant: _mac);
 

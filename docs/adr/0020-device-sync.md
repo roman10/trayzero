@@ -2,6 +2,7 @@
 
 - Status: Accepted (phase 1 built)
 - Date: 2026-12-05
+- Amended by: ADR 0032 (a date without a time is a day)
 - Builds on: ADR 0006 (automatic folder backups), ADR 0013 (backup restore
   and context identity), ADR 0018 (no Trayzero server holds task data).
 
@@ -58,11 +59,12 @@ Synced settings may come later as their own small table.
 Schema v26 adds sync tables and leaves the domain tables unchanged
 (`lib/data/sync/sync_tables.dart`):
 
-- `sync_outbox(seq, table_name, row_id, kind, changed_columns)` — filled by
-  SQLite `AFTER INSERT/UPDATE/DELETE` triggers on every synced table. The
-  update trigger lists only columns where `OLD.c IS NOT NEW.c`, so the
-  mappers' whole-row upserts record only real changes; a changed primary key
-  is recorded as a delete of the old row and an insert of the new one.
+- `sync_outbox(seq, table_name, row_id, kind, changed_columns, changed_at)`
+  — filled by SQLite `AFTER INSERT/UPDATE/DELETE` triggers on every synced
+  table. The update trigger lists only columns where `OLD.c IS NOT NEW.c`,
+  so the mappers' whole-row upserts record only real changes; a changed
+  primary key is recorded as a delete of the old row and an insert of the
+  new one. `changed_at` is when the change was made (schema v36, below).
 - `sync_rows(table_name, row_id, hlc, deleted, field_clocks)` — merge state
   of every synced row: the hybrid logical clock (HLC) stamp of its last
   insert or delete, and a JSON map of the stamps of fields changed since. One
@@ -95,10 +97,45 @@ once.
 Draining the outbox stamps each changed row with an HLC (wall-clock
 milliseconds, a counter and the device id; monotonic on this device), reads
 the row's current values and appends one **op**: an insert carrying every
-synced column, an update carrying the changed ones, or a delete. Several
-changes to a row since the last drain become one op. Ops carry SQLite storage
-values by SQL name, not domain entities, so a device can carry columns and
-tables it does not know. Drained ops form one segment in `sync_log`.
+synced column, an update carrying the changed ones, or a delete. Ops carry
+SQLite storage values by SQL name, not domain entities, so a device can
+carry columns and tables it does not know. Drained ops form one segment in
+`sync_log`.
+
+**Stamped when made, not when sent (schema v36, 2026-12-20).** The drain
+runs only inside a sync, and stamped with the time of the drain an edit
+made offline on Monday and sent on Wednesday beat one made elsewhere on
+Tuesday, on every device; so did edits from widgets and notification
+actions made while the app was closed. The triggers now record SQLite's
+wall clock in Unix milliseconds in `changed_at` (plain SQL, so every
+connection that writes the database records it, whatever opened it), and
+the drain stamps each op with `Hlc.send(last stamp, changed_at)`:
+
+- *Never backwards.* The stamp is later than every stamp this device issued
+  or read before. A sync logs local changes before it applies remote ones,
+  so every change waiting in the outbox was made after everything the
+  device had read: an edit made after reading a change stamped by a clock
+  that runs ahead still wins over it (the far-future rule is unchanged).
+  So the time only matters between the last sync and the next: an edit made
+  long after the last sync keeps its own time; one made just after it, or
+  under a clock that was behind, is stamped just after what was read.
+- *Never later than now.* `changed_at` is capped at the drain's time, so a
+  clock set back since the edit cannot stamp it ahead of the device's time;
+  a wrong clock does what it did before and no more.
+- *Folding.* Several changes to one row still become as few ops as their
+  times allow, with the row's current values: an insert stamped when the
+  row was made, then one update per time for the columns edited after it,
+  each stamped when it was last edited (so a deterministic repeating
+  successor made on Monday and renamed on Wednesday does not bring Monday's
+  other fields in at Wednesday's stamp). Ops are stamped in time order, a
+  row's insert before its updates; a column edited twice keeps the last
+  edit's time.
+- *Upgrade.* Changes waiting when the app updates get the migration's time,
+  which is what they would have been stamped with soon after anyway; a
+  change without a time counts as made at the drain.
+
+The ops and segments are as before: only the stamps' times differ, so
+1.0.12 and later read and merge them unchanged.
 
 ### 3. Merge rules
 
@@ -113,6 +150,24 @@ tables it does not know. Drained ops form one segment in `sync_log`.
   deterministic id, below). User-facing deletes are already soft (Trash), so
   a permanent delete is otherwise final. Foreign-key cascades of a remote
   delete run the same way on every device and are not sent.
+- **An insert of a row a device still holds** (added 2026-12-20). The row's
+  stamp is the one of its *last* insert, also where the row never went:
+  saving an Item's tags deletes and inserts its links, which reaches others
+  as one insert of a link they hold, and so does completing a repeating Item
+  again after Undo. Before, such an insert left the row's stamp as it was,
+  and three devices could part for good: a link L on A, B and C; C deletes
+  it (t5) but is heard of late; A saves the tags keeping L (t6). B takes A's
+  insert of a row it holds, then C's delete (t5 is later than L's old
+  stamp) and drops L; A and C keep it (t6 beats t5). Now B takes t6 as L's
+  stamp and C's delete loses there too. Fields keep their own clocks where
+  they changed after t6 (`RowState.insertedAgain`), and every other field
+  takes the insert's value, which only an insert carrying every column
+  gives: so the stamp moves only for such an insert, as this version and
+  later ones send. An insert from a version without some column (1.0.12,
+  schema v33, lacks the newest Project and section columns) leaves the
+  stamp, so no clock moves past a value it did not bring; the three-device
+  split stays possible for those, and for devices still on 1.0.12, which
+  never move the stamp.
 - **Link rows** (`item_tags`, `reference_filings`) use the joined key as the
   row id, so adding and removing a link is an ordinary insert or tombstone.
 - **Order of arrival (causal delivery).** Each segment lists, for every
@@ -379,31 +434,168 @@ files in the space.
 - **Local Wi-Fi.** Trayzero on macOS, iOS, or Android hosts a dedicated space
   in its app data. Android and iOS can join on the same local network. The host
   advertises a stable ID through Bonjour or Android Network Service Discovery,
-  and clients resolve that ID again after their cached address fails. The
-  pairing QR supplies a direct private IPv4 address when discovery is blocked.
+  and clients resolve that ID again when no address they know answers quickly
+  (about 300 ms). A paired client tries all its addresses at once with a bare
+  TLS handshake that checks the host's certificate, then sends each request
+  only to the first address that passes. Pairing sends its one-use invitation
+  to one address at a time: when the code lists several, the client first
+  races the same handshake across them and dials the first that passes, and
+  keeps the code's order when none does (iOS fails every connection while it
+  asks for local network access, and the request itself retries). The pairing
+  QR supplies direct private IPv4 addresses when discovery is blocked.
   On phones, **Show a QR code** starts hosting and **Scan a QR code** joins an
   existing host.
 
   Pairing uses a versioned QR carrying the host ID, local endpoint, server
-  certificate fingerprint and a short-lived invitation. The client pins the
+  certificate fingerprint and a short-lived invitation
+  (`trayzero-lan://pair/v1?endpoint=…&pin=…&host=…&token=…`; `/v2` has no
+  endpoint, for a Bluetooth-only Mac). A host that listens on more than one
+  network adds `alt`: its other addresses, comma-separated, on the
+  endpoint's port, at most three. `endpoint` stays the preferred address.
+  Link-local addresses (`169.254.x.x`) are left out (`pairingEndpoints`):
+  an iPhone charging from a Mac lists its USB link as `en*`, other devices
+  practically never reach a host there, and one in `alt` would make a code
+  versions before 1.0.13 can't read. The host still listens on them, and
+  one is the endpoint only when the host has no other address.
+  Readers ignore parameters they don't know and skip an `alt` address that
+  isn't a private IPv4 address; the pin decides which host answers either
+  way. Versions before 1.0.13 reject any parameter they don't know, so `alt`
+  appears only when there is a second address; they call such a code not a
+  pairing code, and pair once updated. The client pins the
   certificate before sending the invitation. An authorized exchange returns
   the space key and a separate revocable credential for that peer. The
   credential and space key live in the platform keystore. The same encrypted
   space format, atomic file operations and merge rules apply. Each client joins
   by merging existing data. The QR can also update the endpoint for an
   existing peer, after authenticating the same host and space.
-  The client remembers the last address used for a successful Wi-Fi sync.
+  A client that leaves while its host is unreachable keeps the old credential
+  in the keystore until it pairs with that host again. The pairing request then
+  carries it, and the host removes the old peer in the same write that adds the
+  new one. A credential the host doesn't recognize is ignored, so a device can
+  only replace its own entry.
+  The client remembers the last four addresses used for a successful Wi-Fi
+  sync, so moving between networks works where Bonjour is blocked.
+
+  *One connection per sync.* A sync is a series of requests, one at a time,
+  and on real Wi-Fi a new TCP and TLS connection costs 49–290 ms against
+  15–24 ms for a request on an open one (an emulator sync took 9.7 s with a
+  connection per request, 1.3 s with one in all). So the storage a sync
+  opens (`LanSyncStorage`) keeps its Wi-Fi connection alive between
+  requests (`LanWifiSession`), and the host keeps a connection when the
+  client asks; versions before 1.0.13 ask it to close, as before. The
+  client lets an idle connection go after 3 seconds, well before the host's 15,
+  and closes it on any failure or when a request goes to another address.
+  Every new connection passes the pin check before a request, and so a
+  credential, is sent on it, and the host checks the credential on every
+  request, so a device removed mid-sync is refused on its next request on
+  the same connection. A request that fails on a kept-alive connection
+  (the host closed it just then, or restarted) is sent once more on a new
+  one when sending it twice is harmless: listings, reads, deletes, the
+  completion report, and writes, which replace a file with the same bytes
+  through a temporary name. Other failures fall back to other addresses and
+  discovery as before. The Bluetooth relay has its own session, unchanged.
+  The storage reads its credential from the keystore once; each sync opens
+  a new one. The engine also avoids asking twice: the devices listing serves
+  both the records and the segments, and a device with no file to upload
+  doesn't list the blobs. A sync that brings no changes makes 8 requests
+  (7 reads and listings and the completion report; housekeeping, at the
+  first sync and then hourly, adds 3), on one connection besides the
+  probe's handshake.
   QR recovery saves the address that answered the paired credential, including
   an address found through Bonjour if the QR address has gone stale.
 
-  The Mac listens while Trayzero is running. A phone listens on its Wi-Fi
-  address while Trayzero is open in the foreground. Leaving the foreground
+  The Mac listens while Trayzero is running. A phone listens on its local
+  addresses while Trayzero is open in the foreground. Leaving the foreground
   stops its listener and advertisement. Reopening the app keeps the same
   host identity and paired devices. Other phones join this host one at a
   time and can sync with it independently. Remote log and attachment writes
   schedule a coalesced sync on the host. Clients can keep editing while the
   host is unavailable. The transport uses one active space per device, as
   folder sync does.
+
+  *A phone's own hotspot.* Where there is no shared Wi-Fi, a phone can host
+  on the hotspot it shares, and the other devices join that hotspot; and a
+  phone on Wi-Fi that shares its hotspot (hotel Wi-Fi that keeps guests
+  apart, with a laptop on the phone's hotspot) is reached on both. Android
+  and iOS list the phone's addresses with what the system knows about each,
+  and one Dart rule (`pickLocalAddresses`) keeps the usable ones in order:
+  Wi-Fi first, the active network before others, then the hotspot. The
+  hotspot is an interface that is up, has a broadcast address and no
+  point-to-point link, and doesn't carry mobile data or a VPN. Android doesn't
+  list a hotspot among its networks, so it reads the interfaces themselves
+  (`ap0`, `wlan1`, `swlan0`, …) and takes the mobile data and VPN interface
+  names from ConnectivityManager. iOS lists `en*` as Wi-Fi and `bridge*`
+  (Personal Hotspot, usually `172.20.10.1`) as the hotspot. Only private IPv4
+  addresses count, and link-local ones come last of their kind; the rules for
+  a scanned endpoint are unchanged.
+
+  The phone host binds one listener per address (`LanSyncHost.listenOn`),
+  never the wildcard address, which would include mobile data. All share one
+  TLS identity, server state and port, so one QR port and one Bonjour record
+  serve every network. A fresh start tries the preferred port, then the one
+  used so far, then ports the system picks for the first address, and binds
+  the others on the same port; if one still can't have it, the host listens
+  on the rest and tries that address again at the next check. When the set
+  changes, listeners on addresses that stay keep running with their
+  connections and keep the port; only a host left with no listener moves
+  port. The QR lists every address but link-local ones (`alt`, above). A change ends a pairing
+  code no one has used, since it lists the old addresses, and the open QR
+  dialog shows a new one without a tap; it announces the service again so
+  that Bonjour reaches a hotspot that just started.
+
+  Bonjour and Android NSD publish on every interface that supports
+  multicast. Android NSD does include the hotspot (seen on Android 17); iOS
+  isn't confirmed. This isn't relied on: the QR addresses and remembered
+  addresses reach the host while its networks stay. A paired client
+  remembers only addresses that answered, so the hotspot address in a QR
+  scanned on Wi-Fi isn't saved until it's used. Android can pick a new
+  hotspot subnet each time the hotspot starts; where Bonjour doesn't find the
+  host then, scanning its QR again updates the address. A Mac that joined a
+  phone's hotspot sees it as ordinary Wi-Fi and needs nothing more; a Mac
+  host listens on every interface and its QR keeps one address. The status
+  card and the setup screen of a phone host without Wi-Fi suggest the
+  hotspot; a joining device is still told to use the same Wi-Fi, which a
+  hotspot is from its side.
+
+  *Local network access on Android 17.* Android 17 (API 37) puts the local
+  network behind `ACCESS_LOCAL_NETWORK`. Apps that target an older SDK get it
+  implicitly through `INTERNET`, but Android withdraws that grant from an app
+  whose manifest declares the permission, as Trayzero's does. So on API 37 and
+  later the permission decides, never the target SDK: trusting the target let
+  sync run into blocked connections and blame the other device. Turning it off
+  in Settings ("designed for an older version of Android") leaves an
+  older-target app's permission granted and denies its app op instead, which
+  blocks connections just the same; so a granted permission whose app op
+  (`AppOpsManager.permissionToOp`) is ignored counts as refused for good. The
+  permission is checked without a prompt before every Wi-Fi connection and
+  before a phone hosts. The prompt appears only after a tap (**Allow access**,
+  **Pair and sync**, **Show a QR code**, a reconnect scan), never for a sync
+  that starts by itself. Android reports "never asked", "dismissed" and
+  "refused for good" alike, so **Open settings** replaces the prompt after a
+  request that showed no prompt (the activity never paused for Android's
+  prompt activity), or after one that takes away a rationale that was there
+  before it; that is stored until access is granted, so it survives a
+  restart. Coming back to the app with access granted carries on what the
+  missing access stopped: joining, hosting, or the paired device's sync.
+
+  A client also checks that it is on a local network before dialing. Missing
+  access or Wi-Fi skips the connection attempts but not the Bluetooth
+  fallback, and is what the person is told if Bluetooth doesn't connect. While
+  the app is open without Wi-Fi it looks for a network every three seconds and
+  then syncs. iOS and macOS don't report local network access, so Trayzero
+  never claims it is missing there.
+
+  *Looking again.* A client that can't find its Mac tries again after 15, 30
+  and 60 seconds, then at the usual five-minute poll. A success, coming back to
+  the app, a sync the person asks for, or a new network starts this over. Phone
+  hosts are looked for every 15 seconds. These quick attempts use Wi-Fi only,
+  so they cost no Bluetooth scan and don't replace what an earlier attempt
+  learned about Bluetooth. The status card keeps its help and buttons until the
+  host answers. On phones the same three-second check reads the local
+  addresses, and a set that changed or came back starts a sync, which also
+  moves a phone host's listeners to it. Turning the hotspot on or off is such
+  a change, with Wi-Fi or without. Two reads in a row without any address
+  make the host say it has no Wi-Fi.
 - **Bluetooth fallback.** The Mac can advertise a BLE service for Android and
   iOS clients. The phone's in-app scanner accepts the Mac's pairing QR, including
   the Bluetooth-only format. A BLE characteristic supplies the L2CAP channel
@@ -486,15 +678,113 @@ key, it asks first, before any request is made: **Merge** (the default) or
 install is seeded with).
 
 - **Merge** (`JoinMode.merge`): this device's rows are added as changes.
-  Rows with the same ids (e.g. both devices restored one backup) merge;
-  separately created Items stay separate, and contexts and tags merge by
-  name.
+  Rows with the same ids (e.g. both devices restored one backup) merge, and
+  **the space's copy wins** (below); separately created Items stay
+  separate, and contexts and tags merge by name. A backup is saved first,
+  and the first sync says what it did here (both below).
 - **Replace** (`JoinMode.replace`): this device's synced data is discarded
   and the space's state loaded in its place. Nothing of what is discarded
   reaches the space.
 
-Restoring a backup on a synced device writes its rows as new changes, so they
-reach every device. The restore screen says so.
+**What a device held before sync (2026-12-20).** Turning sync on records
+every row the device holds as an insert. These were stamped like any
+change, with the time of the first sync, so they beat every field clock and
+every delete in the space: a tablet that restored a two-week-old backup and
+joined with Merge reverted, on every device, what was completed or edited in
+those two weeks, and brought back Items emptied from the Trash. Two devices
+that restored one backup before sync existed did the same when the second
+joined. Now these inserts are stamped *as held from before sync*:
+`changed_at` is `Hlc.heldBeforeSyncMillis(now)`, a time before 2026-01-01
+(before any build that could sync) that moves earlier the later sync is
+turned on, mirrored around that date (`2 × 2026-01-01 − now`, never below
+zero). The drain stamps them with `Hlc.send` like everything else; the
+device's clock is still at zero then, since its first sync logs before it
+applies, so they keep that time, with rising counters, and stay before all
+of its later stamps.
+
+- A row the space holds, alive or deleted (and the delete not yet
+  forgotten, §11), keeps the space's state on every device, the joining one
+  included: every change made under sync, and every row a device that
+  turned sync on earlier held, is stamped later. Rows only the joining
+  device holds are added. An edit made on it after turning sync on is
+  stamped when made and wins as usual, also before its first sync: a row
+  held before and edited after goes as the insert of what was held plus an
+  update of the edited columns (§2).
+- Creating a space stamps the creator's rows the same way. Nothing in the
+  space is older, so nothing changes for it, and a device that restored the
+  same backup and joins later loses to the creator's copy.
+- *Why not read the space first and send only rows it lacks?* A device can
+  see the space only in part (a folder tool still copying, a peer whose
+  record cannot be read), and anything it then sent with a current stamp
+  would win over what it did not see. Stamps decide on every device without
+  knowing what the joining device saw. *Why not the rows' `updatedAt`?* Only
+  Items and Projects have one, imports and restores set it from elsewhere,
+  and an edit made after a restore would still win over the space.
+- *Versions.* The ops are ordinary inserts in the same format; only their
+  stamps are early. A device on 1.0.12 merges them by the same stamps, so
+  the space's copy wins there too. A device still on 1.0.12 that joins
+  stamps its rows with the time of its first sync, as before.
+- *Limits.* A delete that every device has already forgotten (§11) leaves
+  nothing to compare with: a joining device that holds the row brings it
+  back. Deletes are forgotten soon after every live device has read them, so
+  for most deletes older than a day or so this still happens; keeping
+  deletes longer is a separate decision. A device that left the space and
+  joins again with Merge also loses, for rows the space holds, edits it made
+  that never reached the space (leaving syncs once first, and that sync can
+  fail); the Merge text says the other devices' copy is kept, and the
+  backup below still holds them.
+
+**Merge: a backup first (2026-12-20).** The space's copy wins, so a Merge can
+overwrite what this device held. Every Merge join (by key, by approval, and
+nearby, also when a device pairs again) therefore takes the same
+`SafetyBackup` as Replace (step 4 below) before sync is turned on:
+
+- `JoinMode.merge` cannot be made without its `backUp` callback, and
+  `JoinMode.mergeBackedUp` without a `MergeBackup`, which only
+  `JoinSyncSpace.backUpForMerge` makes, so no join path can leave it out. A
+  device without data of its own is not asked for one.
+- A backup that fails or is not saved stops the join with nothing changed. The
+  fingerprint Replace uses (step 5) is taken before the backup, compared again
+  once it is saved and in the transaction that turns sync on, so an edit made
+  while a share sheet was open is a refusal (`LocalDataChanged`), not a row
+  missing from the backup.
+- Nearby, the backup runs before pairing (2026-12-20; at first it ran after
+  the host had accepted the device): the join dialog says "Saving a backup
+  first…" while it runs, and only then connects. A backup not saved sends
+  nothing, so the host's one-use code stays unused and **Try again** backs up
+  and pairs with it. A retry in the same dialog with nothing edited since
+  reuses the backup (`earlier`), so a Wi-Fi or permission problem doesn't ask
+  again. So does a new code scanned from that dialog: the first one lasts two
+  minutes and can expire while the backup is saved. Anything that fails after pairing and before sync is on here (an
+  edit since the backup) asks the host to drop the new device
+  (`discardUncommittedPeer`, the self-revoke a leaving client sends), so the
+  host is not left listing a device that will never sync; that code is spent.
+- By key the backup comes before anything changes; by approval, once the key
+  arrives, and a backup not saved is asked for again on the next poll.
+  Neither leaves anything behind: a device is in a folder space only once it
+  writes there.
+
+**Merge: what it did (2026-12-20).** The first sync after a Merge counts, in
+the transaction that applies the space (`JoinTally`), the Items and Projects
+held here that were *added* (not in what it read of the space) and *replaced*
+(in the space, and visibly different from what was here, or deleted there).
+The joined screen shows the two counts and where the backup is.
+
+- Rows that were alike count as neither, and a count of zero is not shown.
+  `updated_at`, device-local columns, and a context or area that merged with
+  its namesake are not a difference. An Item in the Trash on both sides, and
+  one that only stands for its Project, do not count.
+- With part of the space visible (a folder tool still copying) the counts are
+  of what that sync saw; an Item whose copy arrives later counted as added.
+- The counts are held in memory (`MergeJoinReports`) and shown once. An app
+  closed before the first sync finishes shows none; the backup is there
+  either way.
+
+**Restoring a backup on a synced device** writes its rows as new changes, so
+they reach every device. The confirmation says so, on every way to restore,
+and a `SafetyBackup` of this device is saved first; without it nothing is
+restored. Unlike a join, a restore does not check the fingerprint: an edit
+made between that backup and the restore is not in the backup.
 
 **Replace, step by step** (`JoinSyncSpace`). The destructive part is one
 database transaction, and everything that can fail comes before it:
@@ -601,6 +891,32 @@ transaction, so capture stops at once, forgets the key and gives up the
 folder grant. A grant is shared with folder backups when both use the
 same folder: leaving keeps it while backups use it, and backups (changing
 folder, restoring) keep it while sync uses it (`syncHoldsFolderProvider`).
+
+**Devices that have gone quiet (added 2026-12-19).** A phone can stop syncing
+without the Mac noticing: the Mac's own sync still succeeds, and the items the
+phone completed look late. On the desktop layout the sidebar's sync line then
+says "Android phone last synced Dec 9", and Next actions carries one note that
+changes may be missing. The note can be closed for that silence; both go once
+the device syncs. The rule (`staleDevices`):
+
+- *Which devices.* A host uses its registry of paired devices and the time each
+  last reported a finished sync. Removed devices are not in it, and the times
+  are by the host's own clock. A peer's id is not its device id in the space,
+  so the two lists cannot be matched; the records also keep devices that left.
+  A shared folder has only the records, so it uses their `lastSeen`. A device
+  that joined a host says nothing.
+- *When.* From the third calendar day without a sync to the thirtieth. After
+  that the device is taken to be gone. This also ends the notice for a device
+  that left a shared folder, which looks the same as a silent one.
+- *Paired again.* Of devices with the same name only the one that synced last
+  counts, because pairing again gives a phone a new id under its old name. The
+  cost: of two phones that share a name, one that goes quiet is not noticed
+  while the other syncs.
+- *Clocks.* A time in the future is not stale.
+
+The list is read at launch, after each sync on this device and when a paired
+device reports one (`LanSyncHosting.peersChanged`); a new day only applies the
+rule again.
 
 ### 11. Housekeeping
 
@@ -784,7 +1100,9 @@ file uploads the blob again, one without it asks again at its next sync.
   `attachments.content_hash` and `file_extension` and the device-local
   `attachment_file_removals` (schema v28); backups do not carry them. Schema
   v29 adds `sync_peers.applied_hlc` and the device-local
-  `sync_blob_candidates` (§11, §13).
+  `sync_blob_candidates` (§11, §13). Schema v36 adds the device-local
+  `sync_outbox.changed_at` (§2); the triggers that fill it are reinstalled
+  on the first open after the update, as whenever their SQL changes.
 - A column added to a synced table syncs automatically; a new table must be
   declared synced or device-local in `SyncSchema`.
 - Older-schema migration fixtures built from a fresh database must drop the

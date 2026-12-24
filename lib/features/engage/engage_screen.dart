@@ -54,6 +54,7 @@ import '../settings/settings_controller.dart';
 import 'today_controller.dart';
 import '../common/list_entrance.dart';
 import '../shell/desktop_toolbar.dart' show DesktopShellScope, ShellAppBar;
+import '../sync/missing_changes_note.dart';
 
 /// Time-available chips (in minutes). null = any.
 List<({String label, int? minutes})> _timeChips(AppLocalizations l) => [
@@ -396,7 +397,12 @@ class _NextActionsView extends ConsumerWidget {
           rulerShown: rulerShown,
         );
         final calendarRows = group.items;
-        final dueLabels = dueGroupLabels(group, minute, l);
+        final dueLabels = dueGroupLabels(
+          group,
+          minute,
+          l,
+          use24h: use24HourOf(context),
+        );
         final inGroup = {for (final item in calendarRows) item.id};
         // The day line's open items the Due group does not list.
         final onLine = [
@@ -409,7 +415,6 @@ class _NextActionsView extends ConsumerWidget {
         if (!readOnly && shown != null) {
           final hidden = pageTotal - shown.length - upcomingCount;
           statusBar = ItemListStatusBar(
-            summary: l.projectNextActionCount(shown.length),
             hidden: hidden > 0 ? l.statusBarHiddenByFilters(hidden) : null,
             onClearFilters: hidden > 0 ? clear : null,
             keys: const [
@@ -439,6 +444,18 @@ class _NextActionsView extends ConsumerWidget {
               ),
             ),
             const Divider(height: 1),
+            // Over the list, not in it: it stays in view beside late items,
+            // and the list keeps its scroll position when it goes.
+            column.box(
+              const MissingChangesNote(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  doHeaderStart,
+                  6,
+                  doHeaderEnd,
+                  0,
+                ),
+              ),
+            ),
             Expanded(
               child: actions.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -505,6 +522,7 @@ class _NextActionsView extends ConsumerWidget {
                         upcoming.first.deferUntil!.toLocal(),
                         l,
                         now: now,
+                        use24h: use24HourOf(context),
                       ),
                       onViewUpcoming: openUpcoming,
                       inline: calendarRows.isNotEmpty,
@@ -720,7 +738,7 @@ class _NextActionsView extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final now = ref.watch(currentTimeProvider);
 
-    // Desktop: how many show, how many the filters hide, and the keys.
+    // Desktop: how many the filters hide, and the keys.
     Widget? statusBar;
     final shown = actions.valueOrNull;
     if (ItemListTile.dense && !readOnly && shown != null) {
@@ -729,8 +747,6 @@ class _NextActionsView extends ConsumerWidget {
           shown.length -
           (ref.watch(filteredUpcomingActionsProvider).valueOrNull?.length ?? 0);
       statusBar = ItemListStatusBar(
-        summary: l.projectNextActionCount(shown.length),
-        // Short: it follows "N next actions".
         hidden: hidden > 0 ? l.statusBarHiddenByFilters(hidden) : null,
         onClearFilters: hidden > 0
             ? ref.read(engageFilterProvider.notifier).clear
@@ -821,6 +837,7 @@ class _NextActionsView extends ConsumerWidget {
                     upcoming.first.deferUntil!.toLocal(),
                     l,
                     now: ref.watch(currentTimeProvider),
+                    use24h: use24HourOf(context),
                   ),
                   onViewUpcoming: openUpcoming,
                   inline: band.isNotEmpty,
@@ -1015,9 +1032,10 @@ bool _overdue(Item item, DateTime now) =>
 Map<String, ItemRowDueLabel?> dueGroupLabels(
   DueGroup group,
   DateTime now,
-  AppLocalizations l,
-) {
-  final time = DateFormat.jm(l.dateLocaleName);
+  AppLocalizations l, {
+  bool use24h = false,
+}) {
+  final time = localizedTimeFormat(l, use24h: use24h);
   final pinned = group.pinned;
   ItemRowDueLabel? pinnedLabel(DayLineEvent event) {
     if (group.pin == DuePin.now) {
@@ -1037,15 +1055,15 @@ Map<String, ItemRowDueLabel?> dueGroupLabels(
   }
 
   ItemRowDueLabel? lateLabel(Item item) {
-    final late = localizedLatenessLabel(item, now, l);
+    final late = localizedLatenessLabel(item, now, l, use24h: use24h);
     if (late == null) return null;
     final due = item.dueAt!;
-    final timed = due.hour != 0 || due.minute != 0;
     final day = DateFormat.MMMEd(l.dateLocaleName);
     // The whole label, should the column still cut it, then when it was due.
     return (
       text: late,
-      tooltip: '$late · ${(timed ? day.add_jm() : day).format(due)}',
+      tooltip:
+          '$late · ${(item.dueIsDate ? day : dayWithTime(day, use24h: use24h)).format(due)}',
       tone: ItemRowDateTone.late,
     );
   }
@@ -1352,6 +1370,7 @@ class _UpcomingActionsSheet extends ConsumerWidget {
                                     item.deferUntil!.toLocal(),
                                     l,
                                     now: now,
+                                    use24h: use24HourOf(context),
                                   ),
                                 ),
                                 if (due != null)
@@ -1359,7 +1378,9 @@ class _UpcomingActionsSheet extends ConsumerWidget {
                                     due.toLocal(),
                                     now,
                                     l,
+                                    dateOnly: item.dueIsDate,
                                     deadline: true,
+                                    use24h: use24HourOf(context),
                                   ),
                               ].join('\n'),
                             ),
@@ -1946,7 +1967,12 @@ class _TodayView extends ConsumerWidget {
           rulerShown: rulerShown,
         );
         final calendarRows = group.items;
-        final dueLabels = dueGroupLabels(group, minute, l);
+        final dueLabels = dueGroupLabels(
+          group,
+          minute,
+          l,
+          use24h: use24HourOf(context),
+        );
         final inGroup = {for (final item in calendarRows) item.id};
         // The day line's open items the Due group does not list.
         final onLine = [
@@ -2168,11 +2194,6 @@ class _TodayView extends ConsumerWidget {
             Expanded(child: list),
             if (!readOnly)
               ItemListStatusBar(
-                summary: l.bucketCount(
-                  onLine.length +
-                      calendarRows.length +
-                      (view?.focused.length ?? 0),
-                ),
                 keys: const [
                   ItemListKeyHint.move,
                   ItemListKeyHint.complete,
@@ -2240,13 +2261,12 @@ class _TodayView extends ConsumerWidget {
         if (selectedItemId != null) {
           scrollController.prepare(selectedItemId, shownIds);
         }
-        // Desktop: how many show, and the keys (Today rows have no move).
+        // Desktop: the keys (Today rows have no move).
         Widget withStatusBar(Widget list) => ItemListTile.dense && !readOnly
             ? Column(
                 children: [
                   Expanded(child: list),
                   ItemListStatusBar(
-                    summary: l.bucketCount(shownIds.length),
                     keys: const [
                       ItemListKeyHint.move,
                       ItemListKeyHint.complete,

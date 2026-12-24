@@ -278,4 +278,43 @@ void main() {
       expect((backup as OpenScreen).location, '/settings/backup');
     });
   });
+
+  group('next occurrence (ADR 0031)', () {
+    const next = {'v': 1, 'r': 'daily', 'w': [1, 3]};
+    const payload = NotificationPayload(
+      kind: NotificationKind.due,
+      itemId: 'i1',
+      title: 'Due: x',
+      body: '',
+      next: next,
+    );
+
+    test('round-trips, survives firingAt, and is absent from old payloads',
+        () {
+      final decoded = NotificationPayload.tryDecode(payload.encode())!;
+      expect(decoded.next, next);
+      expect(
+        NotificationPayload.tryDecode(
+          decoded.firingAt(DateTime.utc(2026, 5, 19, 8)).encode(),
+        )!.next,
+        next,
+      );
+      expect(
+        NotificationPayload.tryDecode(
+          '{"k":"due","id":"i1","t":"Due: x","b":""}',
+        )!.next,
+        isNull,
+      );
+    });
+
+    test('a Snooze keeps it, so Done on the snoozed reminder still sets the '
+        'next one', () {
+      final decision = decideNotificationResponse(
+        payload: payload,
+        actionId: NotificationAction.snooze.id,
+        now: DateTime(2026, 5, 18, 8),
+      );
+      expect((decision as RescheduleAt).payload.next, next);
+    });
+  });
 }

@@ -9,6 +9,18 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get assistantsPlanPhase => 'Активный этап';
+
+  @override
+  String get assistantsPlanLeaving => 'Исчезнут из следующих действий';
+
+  @override
+  String get assistantsPlanEntering => 'Появятся в следующих действиях';
+
+  @override
+  String get assistantsPlanEnd => 'конец';
+
+  @override
   String get appName => 'Trayzero';
 
   @override
@@ -601,6 +613,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get listKeysMoveHint => 'Перейти';
 
   @override
+  String get showKeyHints => 'Показать подсказки клавиш';
+
+  @override
+  String get hideKeyHints => 'Скрыть подсказки клавиш';
+
+  @override
   String get keySpace => 'Пробел';
 
   @override
@@ -768,6 +786,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get addNextActionHint => 'напр. Написать Саре о графике';
 
   @override
+  String projectActionAdded(String title) {
+    return 'Добавлено: $title';
+  }
+
+  @override
   String get addExistingActions => 'Добавить существующие действия';
 
   @override
@@ -801,6 +824,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get areaOfFocusOptional => 'Сфера ответственности (необязательно)';
+
+  @override
+  String get projectDefaultContext =>
+      'Контекст по умолчанию для новых действий';
 
   @override
   String get unfiledOption => '— Без сферы —';
@@ -1117,6 +1144,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sidebarActiveProjects => 'Активные проекты';
 
   @override
+  String get widenSidebar => 'Расширить боковую панель';
+
+  @override
+  String get narrowSidebar => 'Сузить боковую панель';
+
+  @override
+  String get sidebarWidth => 'Ширина боковой панели';
+
+  @override
   String get calendarSyncLabel => 'Синхронизация календаря';
 
   @override
@@ -1136,15 +1172,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get remindBeforeDueOff => 'Выкл. · только уведомление в момент срока';
 
   @override
-  String get remindBeforeDueSuffix =>
-      'применяется к пунктам, сохранённым с этого момента';
-
-  @override
-  String get deferSurfaceLabel => 'Напоминать об отложенных пунктах в';
+  String get deferSurfaceLabel => 'Напоминать о пунктах без времени в';
 
   @override
   String get deferSurfaceDescription =>
-      'отложенные пункты без времени остаются в списке весь день и напоминают о себе в этот час';
+      'для дат начала, сроков и пунктов на весь день';
 
   @override
   String get checkingNotificationStatus => 'Проверка статуса уведомлений…';
@@ -1826,6 +1858,33 @@ class AppLocalizationsRu extends AppLocalizations {
       'Ранее выбранный календарь больше недоступен. Выберите другой календарь.';
 
   @override
+  String get dockIconAmber => 'Янтарный';
+
+  @override
+  String get dockIconSystem => 'Система';
+
+  @override
+  String get dockIcon => 'Значок в Dock';
+
+  @override
+  String get dockIconDescription =>
+      'Выберите значок в Dock для запущенного Trayzero. Выбор сохранится на этом Mac после обновления.';
+
+  @override
+  String get finderIcon => 'Использовать значок в Finder и поиске';
+
+  @override
+  String get finderIconInstructions =>
+      'Скопируйте значок и откройте Finder. Выделите Trayzero, нажмите ⌘I, щёлкните маленький значок слева вверху и нажмите ⌘V. После обновления может потребоваться повторить эти действия.';
+
+  @override
+  String get finderIconCopyFailed =>
+      'Не удалось скопировать значок. Повторите попытку.';
+
+  @override
+  String get copyIconAndOpenFinder => 'Скопировать значок и открыть Finder';
+
+  @override
   String get appIcon => 'Значок приложения';
 
   @override
@@ -1964,7 +2023,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get deferAsap => 'Доступно сейчас';
 
   @override
-  String get deferCalendar => 'Запланировать в календаре';
+  String get deferCalendar => 'В определённый день или время';
 
   @override
   String get deferChooseDate => 'Отложить до даты';
@@ -1991,11 +2050,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String deferredUntilSummary(String date) {
     return 'Отложено до $date';
-  }
-
-  @override
-  String deferredRepeatingSummary(String date, String recurrence) {
-    return 'Отложено до $date · Повтор: $recurrence';
   }
 
   @override
@@ -3841,6 +3895,24 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get projectModePhases => 'Этапы';
+
+  @override
+  String projectPhaseProgress(int number, int total) {
+    return 'Этап $number из $total';
+  }
+
+  @override
+  String get projectPhasesHint =>
+      'Завершите раздел, чтобы начать следующий. Действия вне разделов независимы.';
+
+  @override
+  String get projectAllAtOnce => 'Все сразу';
+
+  @override
+  String get projectOneAtATime => 'По одному';
+
+  @override
   String get projectModeParallel => 'Параллельно';
 
   @override
@@ -4712,6 +4784,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sendFeedback => 'Отправить отзыв';
 
   @override
+  String get feedbackEmailSubject => 'Отзыв о Trayzero';
+
+  @override
   String get referenceBrowse => 'Посмотреть все';
 
   @override
@@ -4868,6 +4943,28 @@ class AppLocalizationsRu extends AppLocalizations {
   String get appointmentSwitchHelp => 'Завершается само, когда пройдёт';
 
   @override
+  String get clarifyAppointmentDoor =>
+      'Встреча или событие, на котором нужно быть';
+
+  @override
+  String get clarifyAppointmentQuestion =>
+      'Это встреча или событие, на котором нужно быть?';
+
+  @override
+  String get clarifyAppointment => 'Встреча';
+
+  @override
+  String get calendarLengthOther => 'Другая';
+
+  @override
+  String get calendarLengthOtherTitle => 'Длительность в минутах';
+
+  @override
+  String calendarLengthOtherError(int max) {
+    return 'Введите от 1 до $max минут';
+  }
+
+  @override
   String get allDaySwitch => 'Весь день';
 
   @override
@@ -4923,6 +5020,17 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get datePickerShowLess => 'Показать меньше';
+
+  @override
+  String get datePickerAddTime => 'Добавить время';
+
+  @override
+  String datePickerNoTimeHelp(String time) {
+    return 'Без времени напоминание придёт в $time';
+  }
+
+  @override
+  String get datePickerRemoveTime => 'Убрать время';
 
   @override
   String get projectSetupFirstActionHint =>
@@ -5040,6 +5148,42 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get syncSidebarNeedsAttention => 'Синхронизация требует внимания';
+
+  @override
+  String syncSidebarDeviceLastSynced(String device, String date) {
+    return '«$device»: последняя синхронизация $date';
+  }
+
+  @override
+  String syncSidebarDevicesSilent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count устройства давно не синхронизировалось',
+      many: '$count устройств давно не синхронизировались',
+      few: '$count устройства давно не синхронизировались',
+      one: '$count устройство давно не синхронизировалось',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMissingChanges(String device, String date) {
+    return 'Изменения с устройства «$device» после $date могут отсутствовать.';
+  }
+
+  @override
+  String syncMissingChangesDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Последние изменения с $count устройства могут отсутствовать.',
+      many: 'Последние изменения с $count устройств могут отсутствовать.',
+      few: 'Последние изменения с $count устройств могут отсутствовать.',
+      one: 'Последние изменения с $count устройства могут отсутствовать.',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get syncNow => 'Синхронизировать сейчас';
@@ -5214,7 +5358,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get syncJoinMergeHelp =>
-      'Сохранить всё здесь и объединить со списками ваших других устройств. Элементы, созданные отдельно на каждом устройстве, останутся отдельными.';
+      'Добавить то, что здесь, к спискам ваших других устройств. Если на них уже есть тот же элемент, сохранится их версия. Элементы, созданные отдельно на каждом устройстве, останутся отдельными. Сначала сохраняется резервная копия.';
 
   @override
   String get syncJoinReplace => 'Заменить данные этого устройства';
@@ -5282,7 +5426,75 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get syncReplaceChanged =>
-      'После создания копии на этом устройстве что-то изменилось, поэтому ничего не заменено. Повторите попытку, чтобы создать новую копию.';
+      'После создания копии на этом устройстве что-то отредактировали, поэтому ничего не изменено. Повторите попытку, чтобы создать новую копию.';
+
+  @override
+  String syncSafetyBackupFolder(String folder) {
+    return 'Резервная копия будет сохранена в папке резервных копий «$folder».';
+  }
+
+  @override
+  String get syncSafetyBackupShare =>
+      'Trayzero откроет меню «Поделиться», чтобы вы сохранили резервную копию в надёжном месте. Если закрыть его без сохранения, ничего не изменится.';
+
+  @override
+  String get syncSafetyBackupStillGood =>
+      'Только что сохранённая копия всё ещё актуальна, новая не нужна.';
+
+  @override
+  String get syncSafetyBackupFile =>
+      'Trayzero спросит, куда сохранить резервную копию. Если отменить, ничего не изменится.';
+
+  @override
+  String get syncSafetyBackupSavedBody =>
+      'Меню «Поделиться» не может сказать, сохранён ли файл. Продолжайте, только если копия сохранена и её можно открыть снова.';
+
+  @override
+  String syncMergeAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count элемента с этого устройства добавлены в списки ваших других устройств.',
+      many:
+          '$count элементов с этого устройства добавлены в списки ваших других устройств.',
+      few:
+          '$count элемента с этого устройства добавлены в списки ваших других устройств.',
+      one:
+          '$count элемент с этого устройства добавлен в списки ваших других устройств.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMergeReplaced(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count элемента отличались на ваших других устройствах — теперь здесь их версия.',
+      many:
+          '$count элементов отличались на ваших других устройствах — теперь здесь их версия.',
+      few:
+          '$count элемента отличались на ваших других устройствах — теперь здесь их версия.',
+      one:
+          '$count элемент отличался на ваших других устройствах — теперь здесь их версия.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncMergeBackupInFolder(String folder) {
+    return 'Резервная копия, сделанная до подключения, лежит в папке резервных копий «$folder». Вернуть данные можно в разделе «Ещё» → «Резервные копии».';
+  }
+
+  @override
+  String get syncMergeBackupSaved =>
+      'Сохраните резервную копию, сделанную до подключения: вернуть данные можно в разделе «Ещё» → «Резервные копии».';
+
+  @override
+  String get syncRestoreAllDevices =>
+      'Синхронизация включена, поэтому восстановление затронет все синхронизируемые устройства: версия каждого элемента из копии заменит их версию. Сначала сохраняется резервная копия этого устройства.';
 
   @override
   String get syncSetupIntro =>
@@ -5308,9 +5520,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get syncBluetoothPermissionHelp =>
       'Разрешите Trayzero доступ к Bluetooth для синхронизации с Mac или подключите оба устройства к одной сети Wi-Fi.';
-
-  @override
-  String get syncBluetoothAllow => 'Разрешить «Устройства поблизости»';
 
   @override
   String get syncBluetoothOffHelp =>
@@ -5393,10 +5602,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось запустить синхронизацию по Wi-Fi на этом Mac. Проверьте сетевое подключение и разрешите Trayzero доступ к локальной сети в системных настройках.';
 
   @override
-  String get syncLanUnavailable =>
-      'Не удалось подключиться к Mac по Wi-Fi. Убедитесь, что он активен, Trayzero открыт и оба устройства подключены к одной сети Wi-Fi. Если адрес Mac изменился, отсканируйте новый код подключения.';
-
-  @override
   String get syncLanAccessRevoked =>
       'У этого устройства Android больше нет доступа. Остановите синхронизацию на нём и отсканируйте новый код подключения на Mac.';
 
@@ -5461,7 +5666,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get syncLanMergeHelp =>
-      'Списки на обоих устройствах сохранятся и будут синхронизироваться вместе. Пункты, созданные отдельно, останутся отдельными.';
+      'Списки на обоих устройствах сохранятся и будут синхронизироваться вместе. Если на обоих есть один и тот же пункт, сохранится версия другого устройства. Пункты, созданные отдельно, останутся отдельными. Сначала сохраняется резервная копия этого устройства.';
 
   @override
   String get syncLanPairAndSync => 'Подключить и синхронизировать';
@@ -5574,6 +5779,121 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get syncLanWaitingHelp =>
       'Не давайте Mac уснуть и держите Trayzero открытым. Подключитесь к одной сети Wi-Fi или поднесите устройства ближе друг к другу с включённым Bluetooth.';
+
+  @override
+  String syncLanAccessTitle(String device) {
+    return 'Разрешите доступ для синхронизации с «$device»';
+  }
+
+  @override
+  String get syncLanAccessTitleAny => 'Разрешите доступ для синхронизации';
+
+  @override
+  String syncLanAccessHelp(String device) {
+    return 'Android требуется ваше согласие, чтобы Trayzero мог подключиться к «$device» по Wi-Fi.';
+  }
+
+  @override
+  String get syncLanAccessHostHelp =>
+      'Android требуется ваше согласие, чтобы другие ваши устройства могли подключаться к этому по Wi-Fi.';
+
+  @override
+  String get syncLanAccessBlockedHelp =>
+      'Включите «Устройства поблизости» для Trayzero в настройках.';
+
+  @override
+  String get syncLanAllowAccess => 'Разрешить доступ';
+
+  @override
+  String get syncLanAccessHintMac =>
+      'Android спросит об устройствах поблизости. Это нужно Trayzero, чтобы подключиться к вашему Mac по Wi-Fi.';
+
+  @override
+  String get syncLanAccessHintDevice =>
+      'Android спросит об устройствах поблизости. Это нужно Trayzero, чтобы подключиться к другому устройству по Wi-Fi.';
+
+  @override
+  String get syncLanNeedsAccess => 'Нужен доступ';
+
+  @override
+  String get syncLanNoWifiTitle => 'Подключитесь к Wi-Fi для синхронизации';
+
+  @override
+  String syncLanNoWifiHelp(String device) {
+    return 'Используйте ту же сеть Wi-Fi, что и «$device». Синхронизация начнётся сама после подключения.';
+  }
+
+  @override
+  String get syncLanNoWifiHostHelp =>
+      'Подключитесь к Wi-Fi или включите точку доступа на этом устройстве и подключите к ней другие свои устройства. После этого синхронизация начнётся сама.';
+
+  @override
+  String get syncLanNoWifiHostStartHelp =>
+      'Подключитесь к Wi-Fi или включите точку доступа на этом устройстве и подключите к ней другое устройство.';
+
+  @override
+  String get syncLanNoWifiPairHelp =>
+      'Используйте ту же сеть Wi-Fi, что и устройство, показывающее код.';
+
+  @override
+  String get syncLanOpenWifiSettings => 'Открыть настройки Wi-Fi';
+
+  @override
+  String syncLanNotFound(String device) {
+    return 'Не удалось найти «$device»';
+  }
+
+  @override
+  String get syncLanNotFoundHelp =>
+      'Откройте на нём Trayzero и проверьте, что оно в той же сети Wi-Fi. Это устройство продолжает поиск, пока Trayzero открыт.';
+
+  @override
+  String syncLanLookingFor(String device) {
+    return 'Поиск устройства «$device»…';
+  }
+
+  @override
+  String get syncLanTryAgain => 'Повторить';
+
+  @override
+  String get syncLanBluetoothAllowHelp =>
+      'Можно также разрешить доступ к Bluetooth, чтобы синхронизироваться без Wi-Fi.';
+
+  @override
+  String get syncLanBluetoothOffHelp =>
+      'Можно также включить Bluetooth на обоих устройствах, чтобы синхронизироваться без Wi-Fi.';
+
+  @override
+  String get syncLanOpenBluetoothSettings => 'Открыть настройки Bluetooth';
+
+  @override
+  String syncLanRemovedTitle(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'phone': 'Этот телефон отключён',
+      'other': 'Это устройство отключено',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String syncLanRemovedHelp(String device, String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'phone': 'Ваши списки по-прежнему на этом телефоне.',
+      'other': 'Ваши списки по-прежнему на этом устройстве.',
+    });
+    return 'Его удалили на устройстве «$device». $_temp0';
+  }
+
+  @override
+  String get syncLanWrongCodeTitle => 'Этот код с другого устройства';
+
+  @override
+  String syncLanWrongCodeHelp(String device) {
+    return 'Отсканируйте код, который показывает «$device».';
+  }
+
+  @override
+  String get syncLanScanSameAgain => 'Сканировать ещё раз';
 
   @override
   String get syncLanChangesSaved =>
@@ -5880,7 +6200,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get assistantsPhoneStepInstall => 'Установите Trayzero на компьютер';
 
   @override
-  String get assistantsPhoneStepInstallBody => 'Mac, Windows или Linux.';
+  String get assistantsPhoneStepInstallBody =>
+      'Mac или Linux, бесплатная предварительная версия.';
 
   @override
   String get assistantsPhoneStepTurnOn => 'Включите там ИИ-ассистентов';
@@ -6244,6 +6565,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get syncLanNearbyConnecting => 'Подключение к другому устройству…';
 
   @override
+  String get syncLanSavingBackup => 'Сначала сохраняется резервная копия…';
+
+  @override
   String get syncLanNearbyConnectHelp =>
       'Держите Trayzero открытым на устройстве, где показан код.';
 
@@ -6283,20 +6607,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get syncLanOtherPhone => 'телефон с кодом подключения';
 
   @override
-  String syncLanPhoneWaitingHelp(String device) {
-    return 'Откройте Trayzero на устройстве «$device» и подключите оба телефона к одной сети Wi-Fi, чтобы догнать изменения.';
-  }
-
-  @override
-  String get syncLanNearbyDisconnected => 'Отключено от другого устройства';
-
-  @override
   String get syncLanPhoneRemoveHelp =>
       'Это устройство перестанет синхронизироваться через этот телефон. Оно сохранит уже имеющиеся списки.';
-
-  @override
-  String get syncLanNearbyAccessRevoked =>
-      'У этого устройства больше нет доступа. Подключите его снова, чтобы продолжить синхронизацию.';
 
   @override
   String get syncLanNearbyPairAgainHelp =>
@@ -6716,6 +7028,11 @@ class AppLocalizationsRu extends AppLocalizations {
       one: 'просрочено на $count день',
     );
     return '$_temp0';
+  }
+
+  @override
+  String dueMissedSince(String date) {
+    return 'Пропущено с $date';
   }
 
   @override

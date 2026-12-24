@@ -281,4 +281,30 @@ void main() {
       expect(next.isUtc, isTrue);
     });
   });
+
+  test('several steps at once match stepping one at a time', () {
+    const rules = [
+      RecurrenceRule(frequency: Recurrence.daily, interval: 3),
+      RecurrenceRule(frequency: Recurrence.weekly, interval: 2),
+      RecurrenceRule(
+          frequency: Recurrence.weekly, interval: 2, byWeekdays: {1, 3, 6}),
+      RecurrenceRule(
+          frequency: Recurrence.monthly,
+          interval: 2,
+          monthlyWeek: -1,
+          monthlyWeekday: 5),
+      RecurrenceRule(frequency: Recurrence.monthly, interval: 5),
+      RecurrenceRule(frequency: Recurrence.yearly),
+    ];
+    // 14 May 2026 is a Thursday, off the weekday pattern above.
+    final base = DateTime(2026, 5, 14, 9, 30);
+    for (final rule in rules) {
+      var stepped = base;
+      for (var steps = 1; steps <= 20; steps++) {
+        stepped = rule.nextAfter(stepped);
+        expect(rule.nextAfter(base, steps: steps), stepped,
+            reason: '${rule.describe()}, $steps steps');
+      }
+    }
+  });
 }

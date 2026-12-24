@@ -5,8 +5,11 @@ import '../data/repositories/item_repository.dart';
 import '../domain/entities/entities.dart';
 import '../domain/item_invariants.dart';
 import '../domain/sectioned_list.dart';
+import '../domain/today_focus.dart';
+import 'notification_canceller.dart';
 import 'reconcile_item_reminders.dart';
 import 'reminder_inputs.dart';
+import 'settle_reminders.dart';
 
 /// Persists an edited item and reconciles its due/defer reminders.
 ///
@@ -62,8 +65,8 @@ final class SaveItem {
 
   /// Saves [item] filed in section [sectionId] of [list] (or in a new
   /// section named [newSection]) in one step, as Clarify files a Reference
-  /// or Someday item.
-  Future<void> saveSectionFiling(
+  /// or Someday item. Reminders are left to [reconcileStored], as in [write].
+  Future<void> writeSectionFiling(
     Item item,
     SectionedList list,
     String? sectionId, {
@@ -72,13 +75,12 @@ final class SaveItem {
     final stamped = enforceItemInvariants(
       item,
     ).copyWith(updatedAt: _clock.now());
-    final saved = await _items.saveSectionFiling(
+    await _items.saveSectionFiling(
       stamped,
       list,
       sectionId,
       newSection: newSection,
     );
-    await reconcileReminders(saved);
   }
 
   /// Normalise, stamp, and persist [updated] without touching reminders.
@@ -127,14 +129,99 @@ final class SaveItem {
     return _items.saveEdit(stamped);
   }
 
+  /// Saves all of [updated] as one step, then reconciles the reminders the
+  /// save changed. A reminder failure is logged: the save stands.
+  Future<void> saveMany(List<Item> updated) async {
+    final changed = await writeMany(updated);
+    await settleReminders(() => reconcileStored(changed));
+  }
+
+  /// [write] for all of [updated], in order, in one transaction: either all
+  /// are saved or none. Returns the ids whose reminders the save changed; pass
+  /// them to [reconcileStored] once this completes.
+  Future<List<String>> writeMany(List<Item> updated) =>
+      _items.inTransaction(() async {
+        final changed = <String>[];
+        for (final item in updated) {
+          final previous = await _items.getById(item.id);
+          final stamped = await write(item);
+          if (previous == null || reminderInputsChanged(previous, stamped)) {
+            changed.add(item.id);
+          }
+        }
+        return changed;
+      });
+
+  /// Undo for [writeMany]: saves [originals], the items as they were before
+  /// it, the same way. Today focus that the change dropped (its status could
+  /// not hold it) comes back too; focus it left alone is not touched, since
+  /// the user may have changed it meanwhile.
+  Future<List<String>> restoreMany(List<Item> originals) =>
+      _items.inTransaction(() async {
+        final stored = await _items.getByIds([for (final i in originals) i.id]);
+        final changed = await writeMany(originals);
+        await _items.setFocusedAt({
+          for (final original in originals)
+            if (original.focusedAt case final focus?)
+              if (stored[original.id] case final row?
+                  when !canHoldFocus(row.status))
+                original.id: focus,
+        });
+        return changed;
+      });
+
+  /// Makes the reminders of [ids] match the database, with one snapshot of
+  /// the schedule for all of them. An id without a row loses its reminders.
+  ///
+  /// The pass may run after the change that asked for it has been reported,
+  /// so an item can change again meanwhile. Each item is read again after its
+  /// reminders are set, and settled once more if they went stale, so a late
+  /// pass never leaves the reminders of an older version behind.
+  ///
+  /// One item's failure does not stop the others; the first is rethrown.
+  Future<void> reconcileStored(Iterable<String> ids) async {
+    final all = ids.toSet();
+    if (all.isEmpty) return;
+    final cancels = NotificationCanceller(_scheduler);
+    final stored = await _items.getByIds(all);
+    (Object, StackTrace)? failure;
+    for (final id in all) {
+      try {
+        var item = stored[id];
+        while (true) {
+          if (item == null) {
+            await cancels.cancelItem(id);
+          } else {
+            await _reconcile(item, cancels);
+          }
+          final latest = await _items.getById(id);
+          final settled = item == null || latest == null
+              ? item == latest
+              : !reminderInputsChanged(item, latest);
+          if (settled) break;
+          item = latest;
+        }
+      } catch (e, st) {
+        failure ??= (e, st);
+      }
+    }
+    if (failure case (final error, final stack)) {
+      Error.throwWithStackTrace(error, stack);
+    }
+  }
+
   /// Reconcile an already-persisted item without writing it again. Used
   /// after atomic completion has committed its recurrence successor.
-  Future<void> reconcileReminders(Item item) => reconcileItemReminders(
-    item,
-    scheduler: _scheduler,
-    strings: _strings,
-    now: _clock.now(),
-    leadTimeMinutes: _leadTimeMinutes,
-    deferSurfaceMinutes: _deferSurfaceMinutes,
-  );
+  Future<void> reconcileReminders(Item item) => _reconcile(item, null);
+
+  Future<void> _reconcile(Item item, NotificationCanceller? canceller) =>
+      reconcileItemReminders(
+        item,
+        scheduler: _scheduler,
+        strings: _strings,
+        now: _clock.now(),
+        leadTimeMinutes: _leadTimeMinutes,
+        deferSurfaceMinutes: _deferSurfaceMinutes,
+        canceller: canceller,
+      );
 }

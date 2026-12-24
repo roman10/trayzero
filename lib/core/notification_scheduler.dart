@@ -179,6 +179,22 @@ int notificationIdFor(String itemId, int salt) {
       1;
 }
 
+/// The previous Item reminder id scheme (29-bit hash + salt). Only the
+/// background isolates use it, so a Done from a closed app after an upgrade,
+/// before the first launch re-arm moved the requests, still cancels them.
+int legacyNotificationIdFor(String s, int salt) {
+  var h = 0;
+  for (var i = 0; i < s.length; i++) {
+    h = 0x1fffffff & (h + s.codeUnitAt(i));
+    h = 0x1fffffff & (h + ((0x0007ffff & h) << 10));
+    h ^= h >> 6;
+  }
+  h = 0x1fffffff & (h + ((0x03ffffff & h) << 3));
+  h ^= h >> 11;
+  h = 0x1fffffff & (h + ((0x00003fff & h) << 15));
+  return (h + salt).abs() % 0x7fffffff;
+}
+
 final notificationSchedulerProvider = Provider<NotificationScheduler>((ref) {
   throw UnimplementedError('notificationSchedulerProvider must be overridden');
 });

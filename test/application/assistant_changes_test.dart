@@ -178,7 +178,8 @@ void main() {
         'set_dates, a due day without a time',
         item('a'),
         {'type': 'set_dates', 'due': '2026-12-12'},
-        (Item i) => i.dueAt == DateTime(2026, 12, 12, 9) && !i.isAllDay,
+        (Item i) =>
+            i.dueAt == DateTime(2026, 12, 12) && i.dueIsDate && !i.isAllDay,
       ),
       (
         'set_dates, clearing one and setting the other',

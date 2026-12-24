@@ -7,6 +7,7 @@ import '../../domain/calendar_slot.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/item_invariants.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/calendar_aware_date_picker.dart' show PickedDue;
 import '../common/localized_entity_labels.dart';
 import '../common/undo_snack_bar.dart';
 import '../contexts/new_context_sheet.dart';
@@ -50,6 +51,7 @@ class ItemFieldEdits {
         context,
         ref,
         initial: item.dueAt,
+        initialIsDate: item.dueIsDate,
         excludeId: item.id,
       );
       if (due == null || !context.mounted) return;
@@ -82,12 +84,18 @@ class ItemFieldEdits {
   /// The due date, Scheduled for a Calendar item. A Calendar item needs its
   /// date, so clearing it takes the item off the calendar (issue #18), with
   /// Undo.
-  Future<void> setDue(BuildContext context, DateTime? date) async {
-    if (date == null && item.status == ItemStatus.calendar) {
+  Future<void> setDue(BuildContext context, PickedDue? due) async {
+    if (due == null && item.status == ItemStatus.calendar) {
       await _unschedule(context);
       return;
     }
-    await _apply((c) => c.copyWith(dueAt: date, clearDueAt: date == null));
+    await _apply(
+      (c) => c.copyWith(
+        dueAt: due?.at,
+        dueDateOnly: due?.dateOnly,
+        clearDueAt: due == null,
+      ),
+    );
   }
 
   /// Turns this Calendar item into a Next action with no date, offering Undo.
@@ -124,7 +132,7 @@ class ItemFieldEdits {
       if (picked == null || !context.mounted) return;
       next = picked;
     }
-    await _apply((c) => c.copyWith(dueAt: next, isAllDay: on));
+    await _apply((c) => c.copyWith(dueAt: next, dueDateOnly: on, isAllDay: on));
   }
 
   Future<void> setAppointment(bool value) =>

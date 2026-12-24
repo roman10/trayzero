@@ -275,7 +275,6 @@ class _ReviewListScreenState extends ConsumerState<ReviewListScreen> {
     final ids = [
       for (final item in [...pastDue, ...shown]) item.id,
     ];
-    final total = pastDue.length + items.length;
     final picked = dense || !grouped ? null : _picked;
     // Past-due Calendar items need a new decision, not a key.
     final pastDueIds = {for (final item in pastDue) item.id};
@@ -434,7 +433,6 @@ class _ReviewListScreenState extends ConsumerState<ReviewListScreen> {
         children: [
           Expanded(child: body),
           ItemListStatusBar(
-            summary: l.bucketCount(total),
             keys: const [
               ItemListKeyHint.move,
               ItemListKeyHint.complete,

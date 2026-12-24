@@ -369,6 +369,31 @@ void main() {
       expect((await repo.getById('r2'))!.calendarEventId, eventId);
     });
 
+    test('a late completion moves the same series to the next open date',
+        () async {
+      final start = DateTime(now.year, now.month, now.day - 9, 0, 1);
+      await seed(recurring('r').copyWith(
+        dueAt: start,
+        recurrence: Recurrence.daily,
+        recurrenceByWeekdays: const [],
+        recurrenceCount: 5,
+      ));
+      await svc.mirrorOut(calendarId: 'cal-1');
+      final original = (await repo.getById('r'))!;
+      await repo.markCompleted('r', now);
+      await repo.upsert(
+          nextRecurrenceOf(original, completedAt: now, newId: 'r2')!);
+
+      await svc.mirrorOut(calendarId: 'cal-1');
+
+      expect(gateway.deleted, isEmpty);
+      final event = gateway.events[original.calendarEventId]!;
+      expect(gateway.events, hasLength(1));
+      expect(event.start, DateTime(now.year, now.month, now.day + 1, 0, 1));
+      // One done; the skipped days did not use up the count.
+      expect(event.recurrence!.count, 4);
+    });
+
     test('cleanup finds a successor created during the native write', () async {
       final hookedGateway = _CalendarGatewayWithUpsertHook();
       final mirrors = CalendarMirrorRepository(db);

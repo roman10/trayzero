@@ -11,7 +11,18 @@ import 'entities/entities.dart';
 /// the next actions behind it stay queued: that sequence is blocked on it.
 ///
 /// Parallel projects (the default) have no current or queued steps; their
-/// sections only group.
+/// sections only group. In Phases mode, sections run in display order.
+/// Within the first nonempty phase, all steps are current unless the user
+/// selected one at a time. Unsectioned work runs independently.
+
+/// The first nonempty section in display order. Unsectioned and recurring
+/// work never holds up a phase. Only pass steps visible to the caller.
+Section? activePhase(Iterable<Item> items, List<Section> sections) {
+  final occupied = {
+    for (final item in items.where(_isOpenStep)) item.sectionId,
+  };
+  return sections.where((s) => occupied.contains(s.id)).firstOrNull;
+}
 
 /// Where a next action sits in a sequential project.
 enum ProjectStepState { current, queued }
@@ -70,15 +81,27 @@ Map<String?, Item> currentProjectSteps(Iterable<Item> items) {
 Map<String, ProjectStepState> projectStepStates(
   Iterable<Item> items, {
   bool allSteps = false,
+  // null means independent sequential sections (the original behavior).
+  List<Section>? phases,
 }) {
+  final active = phases == null ? null : activePhase(items, phases);
+  final known = phases?.map((s) => s.id).toSet();
   final current = {
     for (final step in currentProjectSteps(items).values) step.id,
   };
+  bool isCurrent(Item item) {
+    if (known == null) return current.contains(item.id);
+    if (!known.contains(item.sectionId)) return true;
+    return active != null &&
+        item.sectionId == active.id &&
+        (!active.oneAtATime || current.contains(item.id));
+  }
+
   return {
     for (final item in items)
       if (_isOpenStep(item) &&
           (allSteps || item.status == ItemStatus.nextAction))
-        item.id: current.contains(item.id)
+        item.id: isCurrent(item)
             ? ProjectStepState.current
             : ProjectStepState.queued,
   };
@@ -86,15 +109,21 @@ Map<String, ProjectStepState> projectStepStates(
 
 /// Ids of the queued next actions among [steps], the open Items of any
 /// number of sequential projects (Items outside a project are ignored).
-Set<String> queuedStepIds(Iterable<Item> steps) {
+Set<String> queuedStepIds(
+  Iterable<Item> steps, {
+  Map<String, List<Section>> phases = const {},
+}) {
   final byProject = <String, List<Item>>{};
   for (final item in steps) {
     final projectId = item.projectId;
     if (projectId != null) (byProject[projectId] ??= []).add(item);
   }
   return {
-    for (final items in byProject.values)
-      for (final MapEntry(:key, :value) in projectStepStates(items).entries)
+    for (final entry in byProject.entries)
+      for (final MapEntry(:key, :value) in projectStepStates(
+        entry.value,
+        phases: phases[entry.key],
+      ).entries)
         if (value == ProjectStepState.queued) key,
   };
 }

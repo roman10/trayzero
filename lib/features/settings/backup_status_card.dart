@@ -73,9 +73,10 @@ class BackupStatusCard extends ConsumerWidget {
       headline = l10n.folderBackupNever;
     } else {
       kind = _CardKind.healthy;
-      final exact = DateFormat.yMMMd(
-        l10n.dateLocaleName,
-      ).add_jm().format(lastSuccess.toLocal());
+      final exact = dayWithTime(
+        DateFormat.yMMMd(l10n.dateLocaleName),
+        use24h: use24HourOf(context),
+      ).format(lastSuccess.toLocal());
       final relative = backupRelativeHeadline(
         l10n,
         lastSuccess.toLocal(),

@@ -1,8 +1,12 @@
+import 'package:cleartray/core/clock.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cleartray/data/db/database.dart';
+import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
+
+import '../support/harness.dart' show anItem;
 
 void main() {
   late AppDatabase db;
@@ -87,6 +91,43 @@ void main() {
     expect(all, isEmpty);
   });
 
+  test('delete removes the capture the project was converted from', () async {
+    final items = ItemRepository(db, FakeClock(DateTime(2026, 5, 14, 9)));
+    await repo.upsert(project('a'));
+    await items.upsert(
+      anItem(id: 'origin', status: ItemStatus.project, projectId: 'a'),
+    );
+    await items.upsert(
+      anItem(id: 'step', status: ItemStatus.nextAction, projectId: 'a'),
+    );
+    await repo.delete('a');
+    expect(await items.getById('origin'), isNull);
+    final step = await items.getById('step');
+    expect(step!.status, ItemStatus.nextAction);
+    expect(step.projectId, isNull);
+  });
+
+  test('delete returns an attached capture to the Inbox', () async {
+    final items = ItemRepository(db, FakeClock(DateTime(2026, 5, 14, 9)));
+    await repo.upsert(project('a'));
+    await items.upsert(
+      anItem(id: 'origin', status: ItemStatus.project, projectId: 'a'),
+    );
+    await db.into(db.attachments).insert(
+      AttachmentsCompanion.insert(
+        id: 'att',
+        itemId: 'origin',
+        kind: 'image',
+        path: 'attachments/origin/att.png',
+        createdAt: DateTime(2026, 5, 14),
+      ),
+    );
+    await repo.delete('a');
+    final origin = await items.getById('origin');
+    expect(origin!.status, ItemStatus.inbox);
+    expect(origin.projectId, isNull);
+  });
+
   test('round-trips areaId through persistence', () async {
     await repo.upsert(project('a', areaId: 'area-1'));
     expect((await repo.getById('a'))?.areaId, 'area-1');
@@ -138,5 +179,28 @@ void main() {
         title: 'P', areaId: 'work', dueAt: null, now: DateTime(2026, 5, 15));
 
     expect((await repo.getById('a'))!.areaId, 'work');
+  });
+
+  test('updateDetails writes the default context only when given, and never '
+      'a deleted one', () async {
+    await db
+        .into(db.contexts)
+        .insert(ContextsCompanion.insert(id: 'errands', name: '@errands'));
+    await repo.upsert(project('a'));
+    Future<String?> save([String? Function()? defaultContextId]) async {
+      await repo.updateDetails('a',
+          title: 'P',
+          areaId: null,
+          dueAt: null,
+          now: DateTime(2026, 5, 15),
+          defaultContextId: defaultContextId);
+      return (await repo.getById('a'))!.defaultContextId;
+    }
+
+    expect(await save(() => 'errands'), 'errands');
+    expect(await save(), 'errands');
+    expect(await save(() => 'gone'), isNull);
+    expect(await save(() => 'errands'), 'errands');
+    expect(await save(() => null), isNull);
   });
 }

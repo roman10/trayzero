@@ -12,6 +12,7 @@ import '../core/clock.dart';
 import '../data/db/database.dart';
 import '../data/db/merge_duplicate_contexts.dart';
 import '../data/providers.dart';
+import '../data/recurrence_month_day_column.dart';
 import '../data/repositories/area_repository.dart';
 import '../data/repositories/attachment_repository.dart';
 import '../data/repositories/context_repository.dart';
@@ -20,6 +21,7 @@ import '../data/repositories/project_repository.dart';
 import '../data/repositories/project_section_repository.dart';
 import '../data/repositories/review_repository.dart';
 import '../data/repositories/tag_repository.dart';
+import '../domain/calendar_date.dart';
 import '../domain/entities/entities.dart';
 import '../domain/import/import_plan.dart' show normalizeContextName;
 import '../domain/tags.dart';
@@ -71,7 +73,14 @@ class BackupService {
   //   (ADR 0023 §7; optional, additive: older backups restore without it).
   // v13: + Someday sections and each Item's somedaySectionId (ADR 0025;
   //   optional, additive: older backups keep this device's filings).
-  static const int formatVersion = 13;
+  // v14: + a Project's default context, defaultContextId (ADR 0027; optional,
+  //   additive: older backups keep this device's).
+  // v15: phase ordering and the action order within each section.
+  // v16: a date-only due date, start date, repeat end or Project due date
+  //   is its day (`2026-05-10`), and one with a time its instant in UTC
+  //   (ADR 0032). Older backups wrote both as local wall-clock time, which
+  //   still reads as before: midnight is a date.
+  static const int formatVersion = 16;
 
   /// The backup as a map. Trashed items are left out unless [includeTrash]:
   /// a backup made before something discards the device's data must hold
@@ -154,6 +163,7 @@ class BackupService {
             'projectId': s.projectId,
             'title': s.title,
             'sortOrder': s.sortOrder,
+            'oneAtATime': s.oneAtATime,
           },
       ],
       'referenceSections': [
@@ -251,12 +261,27 @@ class BackupService {
         final knownAreaIds = {
           for (final a in await database.select(database.areas).get()) a.id,
         };
-        await projects.upsertAll([
-          for (final p in snapshot.projects)
-            p.areaId != null && !knownAreaIds.contains(p.areaId)
-                ? p.copyWith(clearArea: true)
-                : p,
-        ]);
+        // Default contexts follow the same rule, after landing where the
+        // backup's contexts did.
+        final knownContextIds = {for (final c in await contexts.all()) c.id};
+        final restoredProjects = <Project>[];
+        for (final p in snapshot.projects) {
+          var defaultContextId =
+              snapshot.projectsWithDefaultContextField.contains(p.id)
+              ? contextPlan.idMap[p.defaultContextId] ?? p.defaultContextId
+              : (await projects.getById(p.id))?.defaultContextId;
+          if (!knownContextIds.contains(defaultContextId)) {
+            defaultContextId = null;
+          }
+          restoredProjects.add(
+            p.copyWith(
+              clearArea: p.areaId != null && !knownAreaIds.contains(p.areaId),
+              defaultContextId: defaultContextId,
+              clearDefaultContext: defaultContextId == null,
+            ),
+          );
+        }
+        await projects.upsertAll(restoredProjects);
         await ProjectSectionRepository(
           database,
         ).upsertAll(snapshot.projectSections);
@@ -457,7 +482,8 @@ _BackupSnapshot _decode(Map<String, Object?> raw, DateTime now) {
     throw const FormatException('Unsupported backup format version');
   }
   final itemRows = _rows(raw, 'items');
-  final itms = itemRows.map((m) => _itemFromJson(m, now)).toList();
+  final days = version is int && version >= 16;
+  final itms = itemRows.map((m) => _itemFromJson(m, now, days)).toList();
   final areaRows = _rows(raw, 'areas').map(_areaFromJson).toList();
   final areaIds = areaRows.map((a) => a.id).toSet();
   if (itms.any((i) => i.areaId != null && !areaIds.contains(i.areaId))) {
@@ -504,7 +530,7 @@ _BackupSnapshot _decode(Map<String, Object?> raw, DateTime now) {
   final projectRows = _rows(
     raw,
     'projects',
-  ).map((m) => _projectFromJson(m, now)).toList();
+  ).map((m) => _projectFromJson(m, now, days)).toList();
   final projectIds = projectRows.map((p) => p.id).toSet();
   final projectSections = _rows(raw, 'projectSections').map((m) {
     final title = m['title'];
@@ -519,6 +545,7 @@ _BackupSnapshot _decode(Map<String, Object?> raw, DateTime now) {
       projectId: projectId! as String,
       title: title.trim(),
       sortOrder: (m['sortOrder'] as int?) ?? 0,
+      oneAtATime: (m['oneAtATime'] as bool?) ?? false,
     );
   }).toList();
   final sectionProjects = {for (final s in projectSections) s.id: s.projectId};
@@ -572,6 +599,10 @@ _BackupSnapshot _decode(Map<String, Object?> raw, DateTime now) {
     },
     projectSections: projectSections,
     projects: projectRows,
+    projectsWithDefaultContextField: {
+      for (final m in _rows(raw, 'projects'))
+        if (m.containsKey('defaultContextId')) m['id']! as String,
+    },
     attachments: media,
     reviews: _rows(raw, 'reviews').map((m) => _reviewFromJson(m, now)).toList(),
   );
@@ -616,6 +647,7 @@ class _BackupSnapshot {
     required this.somedayFilings,
     required this.projectSections,
     required this.itemsWithSectionField,
+    required this.projectsWithDefaultContextField,
   });
   final List<Item> items;
   final List<GtdContext> contexts;
@@ -641,6 +673,9 @@ class _BackupSnapshot {
 
   /// v11+ rows say which project section an Item is in, if any.
   final Set<String> itemsWithSectionField;
+
+  /// v14+ rows say which context a Project's new actions get, if any.
+  final Set<String> projectsWithDefaultContextField;
 }
 
 List<Map<String, Object?>> _rows(Map<String, Object?> raw, String key) {
@@ -725,8 +760,8 @@ Map<String, Object?> _itemToJson(Item i) => {
   'sectionId': i.sectionId,
   'areaId': i.areaId,
   'contextId': i.contextId,
-  'dueAt': i.dueAt?.toIso8601String(),
-  'deferUntil': i.deferUntil?.toIso8601String(),
+  'dueAt': _dateToJson(i.dueAt, i.dueIsDate),
+  'deferUntil': _dateToJson(i.deferUntil, i.deferIsDate),
   'waitingOn': i.waitingOn,
   'priority': i.priority?.name,
   'energy': i.energy?.name,
@@ -742,69 +777,81 @@ Map<String, Object?> _itemToJson(Item i) => {
   'projectSortOrder': i.projectSortOrder,
   'recurrence': i.recurrence?.name,
   'recurrenceInterval': i.recurrenceInterval,
-  'recurrenceUntil': i.recurrenceUntil?.toIso8601String(),
+  'recurrenceUntil': _dateToJson(i.recurrenceUntil, true),
   'recurrenceCount': i.recurrenceCount,
   'recurrenceDoneCount': i.recurrenceDoneCount,
   'recurrenceByWeekdays': i.recurrenceByWeekdays,
   'recurrenceMonthlyWeek': i.recurrenceMonthlyWeek,
-  'recurrenceMonthlyWeekday': i.recurrenceMonthlyWeekday,
+  // Also carries recurrenceMonthDay, as the database column does.
+  'recurrenceMonthlyWeekday': monthlyWeekdayColumn(i),
   'focusedAt': i.focusedAt?.toIso8601String(),
   'focusRank': i.focusRank,
   'addedBy': i.addedBy,
 };
 
-Item _itemFromJson(Map<String, Object?> m, DateTime fallback) => Item(
-  id: m['id']! as String,
-  title: m['title']! as String,
-  notes: m['notes'] as String?,
-  status: ItemStatus.values.byName((m['status'] as String?) ?? 'inbox'),
-  projectId: m['projectId'] as String?,
-  // v11+; older backups restore with no section.
-  sectionId: m['sectionId'] as String?,
-  areaId: m['areaId'] as String?,
-  contextId: m['contextId'] as String?,
-  dueAt: _parseDate(m['dueAt']),
-  deferUntil: _parseDate(m['deferUntil']),
-  waitingOn: m['waitingOn'] as String?,
-  priority: m['priority'] == null
-      ? null
-      : ActionPriority.values.byName(m['priority']! as String),
-  energy: m['energy'] == null
-      ? null
-      : Energy.values.byName(m['energy']! as String),
-  timeEstimateMinutes: m['timeEstimateMinutes'] as int?,
-  isTwoMin: (m['isTwoMin'] as bool?) ?? false,
-  isAppointment: (m['isAppointment'] as bool?) ?? false,
-  isAllDay: (m['isAllDay'] as bool?) ?? false,
-  createdAt: _parseDate(m['createdAt']) ?? fallback,
-  updatedAt: _parseDate(m['updatedAt']) ?? fallback,
-  completedAt: _parseDate(m['completedAt']),
-  previousStatus: m['previousStatus'] == null
-      ? null
-      : ItemStatus.values.byName(m['previousStatus']! as String),
-  sortOrder: (m['sortOrder'] as int?) ?? 0,
-  projectSortOrder: (m['projectSortOrder'] as int?) ?? 0,
-  recurrence: m['recurrence'] == null
-      ? null
-      : Recurrence.values.byName(m['recurrence']! as String),
-  recurrenceInterval: (m['recurrenceInterval'] as int?) ?? 1,
-  // v3+ fields; pre-v3 backups omit them → indefinite recurrence.
-  recurrenceUntil: _parseDate(m['recurrenceUntil']),
-  recurrenceCount: m['recurrenceCount'] as int?,
-  recurrenceDoneCount: (m['recurrenceDoneCount'] as int?) ?? 0,
-  // v4+ structured qualifiers; absent in older backups.
-  recurrenceByWeekdays:
-      (m['recurrenceByWeekdays'] as List?)?.map((e) => e as int).toList() ??
-      const [],
-  recurrenceMonthlyWeek: m['recurrenceMonthlyWeek'] as int?,
-  recurrenceMonthlyWeekday: m['recurrenceMonthlyWeekday'] as int?,
-  // v7+; older backups restore without Today focus.
-  focusedAt: _parseDate(m['focusedAt']),
-  // Optional; a backup without it restores Today in the order it was starred.
-  focusRank: m['focusRank'] as int?,
-  // v12+; older backups restore as added by the person.
-  addedBy: m['addedBy'] as String?,
-);
+Item _itemFromJson(Map<String, Object?> m, DateTime fallback, bool days) {
+  final due = _dateFromJson(m['dueAt'], days);
+  final defer = _dateFromJson(m['deferUntil'], days);
+  final monthly = readMonthlyWeekdayColumn(
+    m['recurrenceMonthlyWeek'] as int?,
+    m['recurrenceMonthlyWeekday'] as int?,
+  );
+  return Item(
+    id: m['id']! as String,
+    title: m['title']! as String,
+    notes: m['notes'] as String?,
+    status: ItemStatus.values.byName((m['status'] as String?) ?? 'inbox'),
+    projectId: m['projectId'] as String?,
+    // v11+; older backups restore with no section.
+    sectionId: m['sectionId'] as String?,
+    areaId: m['areaId'] as String?,
+    contextId: m['contextId'] as String?,
+    dueAt: due.at,
+    dueDateOnly: due.dateOnly,
+    deferUntil: defer.at,
+    deferDateOnly: defer.dateOnly,
+    waitingOn: m['waitingOn'] as String?,
+    priority: m['priority'] == null
+        ? null
+        : ActionPriority.values.byName(m['priority']! as String),
+    energy: m['energy'] == null
+        ? null
+        : Energy.values.byName(m['energy']! as String),
+    timeEstimateMinutes: m['timeEstimateMinutes'] as int?,
+    isTwoMin: (m['isTwoMin'] as bool?) ?? false,
+    isAppointment: (m['isAppointment'] as bool?) ?? false,
+    isAllDay: (m['isAllDay'] as bool?) ?? false,
+    createdAt: _parseDate(m['createdAt']) ?? fallback,
+    updatedAt: _parseDate(m['updatedAt']) ?? fallback,
+    completedAt: _parseDate(m['completedAt']),
+    previousStatus: m['previousStatus'] == null
+        ? null
+        : ItemStatus.values.byName(m['previousStatus']! as String),
+    sortOrder: (m['sortOrder'] as int?) ?? 0,
+    projectSortOrder: (m['projectSortOrder'] as int?) ?? 0,
+    recurrence: m['recurrence'] == null
+        ? null
+        : Recurrence.values.byName(m['recurrence']! as String),
+    recurrenceInterval: (m['recurrenceInterval'] as int?) ?? 1,
+    // v3+ fields; pre-v3 backups omit them → indefinite recurrence.
+    recurrenceUntil: _dateFromJson(m['recurrenceUntil'], days).at,
+    recurrenceCount: m['recurrenceCount'] as int?,
+    recurrenceDoneCount: (m['recurrenceDoneCount'] as int?) ?? 0,
+    // v4+ structured qualifiers; absent in older backups.
+    recurrenceByWeekdays:
+        (m['recurrenceByWeekdays'] as List?)?.map((e) => e as int).toList() ??
+        const [],
+    recurrenceMonthlyWeek: m['recurrenceMonthlyWeek'] as int?,
+    recurrenceMonthlyWeekday: monthly.monthlyWeekday,
+    recurrenceMonthDay: monthly.monthDay,
+    // v7+; older backups restore without Today focus.
+    focusedAt: _parseDate(m['focusedAt']),
+    // Optional; a backup without it restores Today in the order it was starred.
+    focusRank: m['focusRank'] as int?,
+    // v12+; older backups restore as added by the person.
+    addedBy: m['addedBy'] as String?,
+  );
+}
 
 Map<String, Object?> _areaToJson(Area a) => {'id': a.id, 'name': a.name};
 
@@ -817,30 +864,43 @@ Map<String, Object?> _projectToJson(Project p) => {
   'outcome': p.outcome,
   'areaId': p.areaId,
   'status': p.status.name,
-  'dueAt': p.dueAt?.toIso8601String(),
+  'dueAt': _dateToJson(p.dueAt, p.dueIsDate),
   'createdAt': p.createdAt.toIso8601String(),
   'updatedAt': p.updatedAt.toIso8601String(),
   'lastReviewedAt': p.lastReviewedAt?.toIso8601String(),
   'sequential': p.sequential,
+  'phased': p.phased,
   'addedBy': p.addedBy,
+  'defaultContextId': p.defaultContextId,
 };
 
-Project _projectFromJson(Map<String, Object?> m, DateTime fallback) => Project(
+Project _projectFromJson(
+  Map<String, Object?> m,
+  DateTime fallback,
+  bool days,
+) {
+  final due = _dateFromJson(m['dueAt'], days);
+  return Project(
   id: m['id']! as String,
   title: m['title']! as String,
   outcome: m['outcome'] as String?,
   areaId: m['areaId'] as String?,
   status: ProjectStatus.values.byName((m['status'] as String?) ?? 'active'),
-  dueAt: _parseDate(m['dueAt']),
+  dueAt: due.at,
+  dueDateOnly: due.dateOnly,
   createdAt: _parseDate(m['createdAt']) ?? fallback,
   updatedAt: _parseDate(m['updatedAt']) ?? fallback,
   // v7+; older backups restore as never reviewed.
   lastReviewedAt: _parseDate(m['lastReviewedAt']),
   // v10+; older backups restore as parallel.
   sequential: (m['sequential'] as bool?) ?? false,
+  phased: m['sequential'] == true && m['phased'] == true,
   // v12+; older backups restore as added by the person.
   addedBy: m['addedBy'] as String?,
+  // v14+; older backups keep this device's.
+  defaultContextId: m['defaultContextId'] as String?,
 );
+}
 
 Map<String, Object?> _contextToJson(GtdContext c) => {
   'id': c.id,
@@ -872,6 +932,26 @@ Tag _tagFromJson(Map<String, Object?> m) {
     name: name,
     isPerson: (m['isPerson'] as bool?) ?? false,
   );
+}
+
+/// A date-only value as its day, a moment as its instant in UTC (v16,
+/// ADR 0032), so a restore in another time zone keeps the day of the one
+/// and the moment of the other.
+String? _dateToJson(DateTime? at, bool dateOnly) => at == null
+    ? null
+    : dateOnly
+    ? isoDateOf(at)
+    : at.toUtc().toIso8601String();
+
+/// Reads [_dateToJson]'s form when [days] (v16 and later). Older backups
+/// hold local wall-clock time, read as such and judged by the value:
+/// midnight is a date, as the app read it then.
+({DateTime? at, bool? dateOnly}) _dateFromJson(Object? v, bool days) {
+  if (v == null) return (at: null, dateOnly: null);
+  final day = v is String ? localMidnightOf(v) : null;
+  if (day != null) return (at: day, dateOnly: true);
+  final at = _parseDate(v)!.toLocal();
+  return (at: at, dateOnly: days ? false : null);
 }
 
 DateTime? _parseDate(Object? v) {

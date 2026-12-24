@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/sync/sync_op.dart';
 import '../db/database.dart';
+import '../db/migrate_date_only_values.dart' show itemDatePairs, projectDatePairs;
 
 /// What sync does with rows that refer to a row that is gone.
 enum OnMissingParent { setNull, delete }
@@ -38,6 +39,7 @@ final class SyncedTable {
     required this.localColumns,
     required this.localInsertValues,
     required this.references,
+    required this.datePairs,
   });
 
   final String name;
@@ -55,6 +57,20 @@ final class SyncedTable {
   /// the row.
   final Map<String, Object?> localInsertValues;
   final List<SyncReference> references;
+
+  /// Each date's instant column and its day column (ADR 0032). The two always
+  /// travel together: an op that carries one carries the other, so an op
+  /// that carries only the instant came from a version before the day
+  /// column (`OpApplier` marks its day [fromOlderVersion]).
+  final Map<String, String> datePairs;
+
+  /// [datePairs] both ways: each column of a pair to the other.
+  late final Map<String, String> datePartners = {
+    for (final MapEntry(:key, :value) in datePairs.entries) ...{
+      key: value,
+      value: key,
+    },
+  };
 
   /// The columns a [SyncOp] carries, in table order.
   late final List<String> syncedColumns = [
@@ -111,6 +127,8 @@ final class SyncSchema {
       final mentioned = {
         ...decl.local,
         ...decl.localInsertValues.keys,
+        ...decl.datePairs.keys,
+        ...decl.datePairs.values,
         for (final r in decl.references) ...[r.column, ...r.alsoClear],
       };
       final unknown = mentioned.difference(columns.keys.toSet());
@@ -122,6 +140,7 @@ final class SyncSchema {
         localColumns: decl.local,
         localInsertValues: decl.localInsertValues,
         references: decl.references,
+        datePairs: decl.datePairs,
       );
     }
     for (final table in tables.values) {
@@ -169,6 +188,7 @@ final class SyncSchema {
       keys: ['id'],
       // A device calendar's event id, and text derived from title and notes.
       local: {'calendar_event_id', 'search_text'},
+      datePairs: itemDatePairs,
       references: [
         SyncReference('project_id', 'projects', alsoClear: ['section_id']),
         SyncReference('section_id', 'project_sections'),
@@ -178,7 +198,11 @@ final class SyncSchema {
     ),
     'projects': _Declaration(
       keys: ['id'],
-      references: [SyncReference('area_id', 'areas')],
+      datePairs: projectDatePairs,
+      references: [
+        SyncReference('area_id', 'areas'),
+        SyncReference('default_context_id', 'contexts'),
+      ],
     ),
     'project_sections': _Declaration(
       keys: ['id'],
@@ -249,12 +273,14 @@ final class _Declaration {
     this.local = const {},
     this.localInsertValues = const {},
     this.references = const [],
+    this.datePairs = const {},
   });
 
   final List<String> keys;
   final Set<String> local;
   final Map<String, Object?> localInsertValues;
   final List<SyncReference> references;
+  final Map<String, String> datePairs;
 }
 
 /// Builds [SyncSchema] once per database.

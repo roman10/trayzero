@@ -13,8 +13,8 @@ import 'synced_schema.dart';
 ///
 /// Field-by-field merging can produce combinations no single device wrote:
 /// an Item in a Project another device deleted, two `@home` contexts, an
-/// all-day Item whose date is not midnight. Everything here is decided from
-/// the merged rows alone, so every device that holds the same rows reaches
+/// Item whose section belongs to another Project. Everything here is
+/// decided from the merged rows alone, so every device that holds the same rows reaches
 /// the same result. Repairs run with capture paused; only [mergeDuplicates]
 /// writes changes that sync.
 final class Reconciler {
@@ -120,7 +120,9 @@ final class Reconciler {
   }
 
   /// Applies the Item invariants to merged Items and refreshes their search
-  /// text, writing only what differs.
+  /// text, writing only what differs. Dates are left alone: an all-day
+  /// Item's day is read as its local midnight wherever it is (ADR 0032), so
+  /// no zone's midnight is written here.
   Future<void> normalizeItems(Iterable<String> ids) async {
     final all = ids.toList();
     for (var i = 0; i < all.length; i += 500) {
@@ -139,9 +141,6 @@ final class Reconciler {
           sectionId: fixed.sectionId == item.sectionId
               ? const Value.absent()
               : Value(fixed.sectionId),
-          dueAt: fixed.dueAt == item.dueAt
-              ? const Value.absent()
-              : Value(fixed.dueAt),
           searchText: search == row.searchText
               ? const Value.absent()
               : Value(search),

@@ -9,6 +9,13 @@ import 'settings_tiles.dart';
 
 const trayzeroSupportEmail = 'support@trayzero.app';
 
+/// The feedback mail, its [subject] in the app language.
+Uri trayzeroFeedbackUri(String subject) => Uri(
+  scheme: 'mailto',
+  path: trayzeroSupportEmail,
+  query: 'subject=${Uri.encodeComponent(subject)}',
+);
+
 Uri trayzeroRatingUrl(TargetPlatform platform) => Uri.parse(
   platform == TargetPlatform.iOS || platform == TargetPlatform.macOS
       ? 'https://apps.apple.com/app/id6771756447?action=write-review'
@@ -77,11 +84,7 @@ class FeedbackSettingsRows extends ConsumerWidget {
           onTap: () => _open(
             context,
             ref,
-            Uri(
-              scheme: 'mailto',
-              path: trayzeroSupportEmail,
-              query: 'subject=${Uri.encodeComponent('Trayzero feedback')}',
-            ),
+            trayzeroFeedbackUri(l.feedbackEmailSubject),
             feedback: true,
           ),
         ),

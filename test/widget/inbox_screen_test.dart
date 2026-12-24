@@ -1,4 +1,5 @@
-import 'package:cleartray/application/providers.dart' show areaRepositoryProvider;
+import 'package:cleartray/application/providers.dart'
+    show areaRepositoryProvider, contextRepositoryProvider;
 import 'package:cleartray/core/haptic_feedback.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -37,6 +38,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Sample inbox item'), findsOneWidget);
     expect(find.textContaining('Process inbox'), findsOneWidget);
+  });
+
+  testWidgets('Back leaves selection instead of the screen', (tester) async {
+    await items.upsert(anItem(id: 'a', title: 'Sample inbox item'));
+    await pumpApp(tester, const InboxScreen(), env: env);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Sample inbox item'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomAppBar), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomAppBar), findsNothing);
+    expect(find.text('Sample inbox item'), findsOneWidget);
   });
 
   testWidgets('same-title Inbox tasks identify their Area during selection', (
@@ -426,6 +441,125 @@ void main() {
       expect((await items.getById('Two'))!.projectId, isNull);
 
       await drainSnackBar(tester);
+    });
+
+    group('Context', () {
+      Future<void> seedContexts() async {
+        final contexts = env.container().read(contextRepositoryProvider);
+        for (final (i, name) in ['Errands', 'Home'].indexed) {
+          await contexts.upsert(
+            GtdContext(
+              id: name.toLowerCase(),
+              name: '@$name',
+              icon: 'home',
+              color: 0,
+              sortOrder: i,
+            ),
+          );
+        }
+      }
+
+      Future<void> openPicker(WidgetTester tester) async {
+        await tester.tap(inBar(find.text('Context')));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('sits right after Project', (tester) async {
+        await selectItems(tester, [plain('One')]);
+        final labels = tester
+            .widgetList<Text>(inBar(find.byType(Text)))
+            .map((t) => t.data)
+            .toList();
+        expect(
+          labels,
+          ['Done', 'Project', 'Context', 'Someday', 'Next action'],
+        );
+      });
+
+      testWidgets('sets it on the selected items, which stay in the Inbox, '
+          'with Undo', (tester) async {
+        await seedContexts();
+        await selectItems(
+          tester,
+          [plain('One'), plain('Two').copyWith(contextId: 'home')],
+          unselected: [plain('Three')],
+        );
+
+        await openPicker(tester);
+        await tester.tap(find.text('@Errands'));
+        await tester.pumpAndSettle();
+
+        expect((await items.getById('One'))!.contextId, 'errands');
+        expect((await items.getById('Two'))!.contextId, 'errands');
+        expect((await items.getById('Three'))!.contextId, isNull);
+        expect(await inboxIds(), ['One', 'Three', 'Two']);
+        expect(find.text('Set the context of 2 items.'), findsOneWidget);
+        // Picking is over.
+        expect(find.byType(BottomAppBar), findsNothing);
+
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect((await items.getById('One'))!.contextId, isNull);
+        expect((await items.getById('Two'))!.contextId, 'home');
+
+        await drainSnackBar(tester);
+      });
+
+      testWidgets('No context clears it', (tester) async {
+        await seedContexts();
+        await selectItems(tester, [plain('One').copyWith(contextId: 'home')]);
+
+        await openPicker(tester);
+        await tester.tap(find.text('No context'));
+        await tester.pumpAndSettle();
+        expect((await items.getById('One'))!.contextId, isNull);
+        expect(await inboxIds(), ['One']);
+
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect((await items.getById('One'))!.contextId, 'home');
+
+        await drainSnackBar(tester);
+      });
+
+      testWidgets('dismissing the picker keeps the selection', (tester) async {
+        await seedContexts();
+        await selectItems(tester, [plain('One'), plain('Two')]);
+
+        await openPicker(tester);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+
+        expect(find.text('@Errands'), findsNothing);
+        expect(find.text('2 selected'), findsOneWidget);
+        expect((await items.getById('One'))!.contextId, isNull);
+      });
+
+      testWidgets('can be reached on a narrow phone at 2x text', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 640);
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await seedContexts();
+        await selectItems(tester, [plain('One')]);
+
+        for (final label in ['Context', 'Next action']) {
+          await tester.ensureVisible(inBar(find.text(label)));
+          await tester.pumpAndSettle();
+          expect(inBar(find.text(label)).hitTestable(), findsOneWidget);
+        }
+        await tester.ensureVisible(inBar(find.text('Context')));
+        await tester.pumpAndSettle();
+        await openPicker(tester);
+        await tester.tap(find.text('@Errands'));
+        await tester.pumpAndSettle();
+        expect((await items.getById('One'))!.contextId, 'errands');
+
+        await drainSnackBar(tester);
+      });
     });
 
     testWidgets('the delete is final once the Undo window closes',

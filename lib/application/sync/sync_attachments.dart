@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as p;
 
+import '../../core/sync_storage.dart';
 import '../../data/sync/attachment_files.dart';
 import '../../data/sync/attachment_sync_store.dart';
 import '../../data/sync/sync_space.dart';
@@ -46,65 +47,88 @@ final class SyncAttachments {
   }
 
   /// Uploads the blobs [space] lacks of files this device has. Returns how
-  /// many it wrote.
+  /// many it wrote. Lists the space's blobs only when this device holds a
+  /// file it could upload. A file that fails does not stop the others;
+  /// throws [SyncFilesFailed] after them, unless the location itself is
+  /// gone, which stops at once.
   Future<int> upload(SyncSpace space) async {
+    final held = [
+      for (final a in await _store.hashed())
+        if (a.localHash == a.contentHash) a,
+    ];
+    if (held.isEmpty) return 0;
     final present = await space.blobNames();
     var written = 0;
-    for (final a in await _store.hashed()) {
-      final hash = a.contentHash!;
-      if (a.localHash != hash || present.contains(space.blobName(hash))) {
-        continue;
+    var failed = 0;
+    for (final a in held) {
+      try {
+        final hash = a.contentHash!;
+        if (present.contains(space.blobName(hash))) continue;
+        final file = await _files.hash(a.path);
+        if (file == null || file.hash != hash || file.size > maxFileBytes) {
+          continue; // Gone or changed here, or too large to carry.
+        }
+        final bytes = await _files.read(a.path);
+        // Hashed again as it is sealed: the file may have changed since.
+        if (bytes == null || !await space.putBlob(hash, bytes)) continue;
+        present.add(space.blobName(hash));
+        written++;
+      } on SyncStorageGone {
+        rethrow;
+      } on Object {
+        failed++; // Tried again at the next sync.
       }
-      final file = await _files.hash(a.path);
-      if (file == null || file.hash != hash || file.size > maxFileBytes) {
-        continue; // Gone or changed here, or too large to carry.
-      }
-      final bytes = await _files.read(a.path);
-      // Hashed again as it is sealed: the file may have changed since.
-      if (bytes == null || !await space.putBlob(hash, bytes)) continue;
-      present.add(space.blobName(hash));
-      written++;
     }
+    if (failed > 0) throw SyncFilesFailed(failed);
     return written;
   }
 
   /// Downloads the files this device lacks. Returns how many are still
-  /// missing.
+  /// missing. A file that fails does not stop the others; see [upload].
   Future<int> download(SyncSpace space) async {
     final stored = <String, String>{}; // Hash to path, once per sync.
     var missing = 0;
+    var failed = 0;
     for (final a in await _store.hashed()) {
-      final hash = a.contentHash!;
-      if (a.localHash == hash && await _files.exists(a.path)) continue;
-      var path = stored[hash];
-      if (path == null) {
-        try {
-          final bytes = await space.blob(hash);
-          if (bytes == null) {
+      try {
+        final hash = a.contentHash!;
+        if (a.localHash == hash && await _files.exists(a.path)) continue;
+        var path = stored[hash];
+        if (path == null) {
+          try {
+            final bytes = await space.blob(hash);
+            if (bytes == null) {
+              missing++;
+              continue;
+            }
+            path = stored[hash] = await _files.store(
+              hash,
+              a.fileExtension,
+              bytes,
+            );
+          } on DamagedSyncFile {
+            await space.removeBlob(hash);
             missing++;
             continue;
+          } on ArgumentError {
+            continue; // Not a hash: nothing to fetch.
           }
-          path = stored[hash] = await _files.store(
-            hash,
-            a.fileExtension,
-            bytes,
-          );
-        } on DamagedSyncFile {
-          await space.removeBlob(hash);
-          missing++;
-          continue;
-        } on ArgumentError {
-          continue; // Not a hash: nothing to fetch.
         }
-      }
-      await _store.setPath(a.id, hash, path);
-      // The file it held before, with older content, unless still in use.
-      if (a.path.isNotEmpty &&
-          a.path != path &&
-          !await _store.pathInUse(a.path)) {
-        await _files.delete(a.path);
+        await _store.setPath(a.id, hash, path);
+        // The file it held before, with older content, unless still in use.
+        if (a.path.isNotEmpty &&
+            a.path != path &&
+            !await _store.pathInUse(a.path)) {
+          await _files.delete(a.path);
+        }
+      } on SyncStorageGone {
+        rethrow;
+      } on Object {
+        failed++;
+        missing++;
       }
     }
+    if (failed > 0) throw SyncFilesFailed(failed);
     return missing;
   }
 
@@ -116,4 +140,14 @@ final class SyncAttachments {
     }
     await _store.clearRemovals();
   }
+}
+
+/// [SyncAttachments.upload] or [SyncAttachments.download] finished the other
+/// files but [count] failed; they are tried again at the next sync.
+final class SyncFilesFailed implements Exception {
+  const SyncFilesFailed(this.count);
+  final int count;
+
+  @override
+  String toString() => '$count attachment files failed';
 }

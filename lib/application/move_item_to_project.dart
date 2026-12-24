@@ -9,7 +9,14 @@ final class MoveItemToProject {
 
   final SaveItem _saveItem;
 
-  Future<Item> call(Item item, String? projectId) => _saveItem(
-    item.copyWith(projectId: projectId, clearProject: projectId == null),
-  );
+  Future<Item> call(Item item, String? projectId) =>
+      _saveItem(_moved(item, projectId));
+
+  /// Moves all of [items] in one step. They join the end of the project in
+  /// the order given.
+  Future<void> many(List<Item> items, String? projectId) =>
+      _saveItem.saveMany([for (final item in items) _moved(item, projectId)]);
+
+  Item _moved(Item item, String? projectId) =>
+      item.copyWith(projectId: projectId, clearProject: projectId == null);
 }

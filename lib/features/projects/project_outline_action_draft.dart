@@ -42,9 +42,10 @@ class ProjectOutlineActionDraft extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> submit(Future<void> Function(String, String?) save) async {
-    final text = title.text.trim();
-    if (!_open || text.isEmpty || _saving) return false;
+  /// Runs [save] for the open destination, once at a time. Returns whether
+  /// the draft was saved and closed.
+  Future<bool> submit(Future<void> Function(String? sectionId) save) async {
+    if (!_open || _saving) return false;
     final sectionId = _sectionId;
     _saving = true;
     _failed = false;
@@ -52,7 +53,7 @@ class ProjectOutlineActionDraft extends ChangeNotifier {
 
     bool saved;
     try {
-      await save(text, sectionId);
+      await save(sectionId);
       saved = true;
     } catch (_) {
       saved = false;

@@ -24,3 +24,20 @@ Future<void> writeBesideEditor(
   }
   return controller.writeBeside((_) => write());
 }
+
+/// [writeBesideEditor] for one [write] that changes all of [itemIds]. Every
+/// open editor among them is held while it runs, so none of their drafts can
+/// save over it.
+Future<void> writeBesideEditors(
+  ProviderContainer container,
+  Iterable<String> itemIds,
+  Future<void> Function() write,
+) {
+  var run = write;
+  for (final id in itemIds) {
+    if (!container.exists(itemEditControllerProvider(id))) continue;
+    final inner = run;
+    run = () => writeBesideEditor(container, id, inner);
+  }
+  return run();
+}

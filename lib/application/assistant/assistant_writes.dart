@@ -130,6 +130,9 @@ final class AssistantWrites {
         final entry = entries[callOf[proposal]];
         if (entry == null ||
             !await _bestEffort(() => _activity.addStep(entry, step))) {
+          if (proposal is AssistantPlanProposal) {
+            throw const AssistantToolException(_noRecord);
+          }
           unrecorded.add(step);
         }
       },
@@ -247,7 +250,9 @@ final class AssistantWrites {
       );
 
   static String _toolOf(AssistantReviewCall call) =>
-      call.proposals.first is AssistantProjectProposal
+      call.proposals.first is AssistantPlanProposal
+      ? 'plan_project'
+      : call.proposals.first is AssistantProjectProposal
       ? 'create_project'
       : 'change_items';
 
@@ -261,6 +266,7 @@ final class AssistantWrites {
         for (final p in call.proposals)
           switch (p) {
             AssistantItemProposal(:final before) => before.title,
+            AssistantPlanProposal(:final plan) => plan.project.title,
             AssistantProjectProposal(:final title) => title,
           },
       ]),

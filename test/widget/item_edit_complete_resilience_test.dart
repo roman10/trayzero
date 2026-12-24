@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cleartray/app/router.dart';
 import 'package:cleartray/app/theme.dart';
+import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:cleartray/core/notification_scheduler.dart';
@@ -23,6 +24,17 @@ import '../support/harness.dart';
 class ThrowingScheduler extends FakeNotificationScheduler {
   @override
   Future<void> cancel(int id) async => throw StateError('plugin boom');
+}
+
+class _FailingItems extends ItemRepository {
+  _FailingItems(super.db, super.clock);
+  bool fail = false;
+
+  @override
+  Future<void> upsert(Item item) async {
+    if (fail) throw StateError('disk full');
+    await super.upsert(item);
+  }
 }
 
 void main() {
@@ -161,6 +173,120 @@ void main() {
     await tester.pumpAndSettle();
     expect((await items.getById('a'))!.status, ItemStatus.nextAction);
     await tester.pump(const Duration(seconds: 6));
+  });
+
+  group('reminders', () {
+    final dueId = notificationIdFor('a', 1);
+
+    Future<void> openEditor(
+      WidgetTester tester, [
+      List<Override> extra = const [],
+    ]) async {
+      await items.upsert(
+        anItem(
+          id: 'a',
+          title: 'Pay rent',
+          status: ItemStatus.nextAction,
+          dueAt: DateTime(2026, 5, 20, 9),
+        ),
+      );
+      env.scheduler.pending[dueId] = null;
+      final container = ProviderContainer(overrides: env.overrides(extra));
+      addTearDown(container.dispose);
+      final router = container.read(routerProvider);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      router.go('/inbox');
+      await tester.pumpAndSettle();
+      unawaited(router.push('/item/a'));
+      await tester.pumpAndSettle();
+    }
+
+    final complete = find.byKey(const Key('app-bar-complete'));
+
+    testWidgets('leaving and Undo do not wait for them; Undo sets them after', (
+      tester,
+    ) async {
+      final cues = <HapticCue>[];
+      await openEditor(tester, [
+        playHapticCueProvider.overrideWithValue((cue) async => cues.add(cue)),
+      ]);
+      final gate = Completer<void>();
+      env.scheduler.gate = gate.future;
+
+      await tester.tap(complete);
+      expect(cues, [HapticCue.taskCompleted]);
+      expect(find.text('Completed'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.byType(ItemEditScreen), findsNothing);
+      expect(find.text('Completed'), findsOneWidget);
+      expect(env.scheduler.pending, contains(dueId));
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect((await items.getById('a'))!.status, ItemStatus.nextAction);
+      expect(env.scheduler.scheduled, isEmpty);
+
+      env.scheduler.gate = null;
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(env.scheduler.scheduled.map((s) => s.id), contains(dueId));
+      expect(env.scheduler.pending, contains(dueId));
+      expect(cues, [HapticCue.taskCompleted]);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('a cancelled reminder follows the completion', (tester) async {
+      await openEditor(tester);
+      await tester.tap(complete);
+      await tester.pumpAndSettle();
+      expect(env.scheduler.pending, isEmpty);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('a failure shows no error and keeps Undo', (tester) async {
+      final scheduler = ThrowingScheduler()..pending[dueId] = null;
+      await openEditor(tester, [
+        notificationSchedulerProvider.overrideWithValue(scheduler),
+      ]);
+      await tester.tap(complete);
+      await tester.pumpAndSettle();
+      expect(find.text('Completed'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect((await items.getById('a'))!.status, ItemStatus.nextAction);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('an unsaved draft that cannot be saved is reported and the '
+        'item stays open', (tester) async {
+      final failing = _FailingItems(env.db, env.clock);
+      await openEditor(tester, [
+        itemRepositoryProvider.overrideWithValue(failing),
+      ]);
+      await tester.enterText(find.byType(TextField).first, 'Pay the rent');
+      failing.fail = true;
+      await tester.tap(complete);
+      await tester.pumpAndSettle();
+      final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+      // Leaving tries the draft once more, and reports that it failed.
+      expect(find.text(l10n.saveError), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+      final stored = (await items.getById('a'))!;
+      expect(stored.status, ItemStatus.nextAction);
+      expect(env.scheduler.pending, contains(dueId));
+      await tester.pump(const Duration(seconds: 6));
+    });
   });
 
   group('project follow-up', () {

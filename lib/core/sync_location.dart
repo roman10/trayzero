@@ -122,7 +122,7 @@ final class LanClientLocation extends SyncLocation {
 
 /// Thrown when a location can no longer be reached as it was granted: the
 /// folder was moved, deleted or its permission revoked. Choose it again.
-final class SyncLocationUnavailable implements Exception {
+final class SyncLocationUnavailable implements SyncStorageGone {
   const SyncLocationUnavailable(this.detail);
   final String detail;
 
@@ -136,8 +136,9 @@ abstract interface class SyncLocations {
   Future<FolderLocation?> chooseFolder();
 
   /// The files at [location]. Operations throw [SyncLocationUnavailable]
-  /// when the grant no longer works.
-  SyncStorage open(SyncLocation location);
+  /// when the grant no longer works. With [wifiOnly] a nearby host is not
+  /// looked for over Bluetooth.
+  SyncStorage open(SyncLocation location, {bool wifiOnly = false});
 
   /// Gives up the lasting grant, once the device leaves the space. Folder
   /// backups may use the same folder through the same grant: the caller
