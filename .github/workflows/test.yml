@@ -1,0 +1,66 @@
+# Analysis and the full test suite, for every change to the public repository.
+# desktop.yml builds the desktop apps and tests the packages.
+name: test
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'fastlane/**', 'metadata/**']
+  pull_request:
+    paths-ignore: ['**.md', 'fastlane/**', 'metadata/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.4'
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: dart run build_runner build --delete-conflicting-outputs
+      # Infos don't fail: Flutter 3.50 deprecates its own material library in
+      # favor of package:material_ui, which every screen would have to import.
+      - run: flutter analyze --no-fatal-infos
+      - name: Test a change of time zone
+        run: bash tool/test_time_zone_travel.sh
+
+  test:
+    name: test (${{ matrix.shard }} of 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: dart run build_runner build --delete-conflicting-outputs
+      # One at a time: the test runner sometimes crashes on shutdown when it
+      # runs files in parallel. A zone with daylight saving time makes the
+      # repeat-date tests meaningful.
+      - name: Test
+        env:
+          TZ: America/New_York
+          SHARD: ${{ matrix.shard }}
+        run: flutter test --concurrency=1 --total-shards 3 --shard-index "$((SHARD - 1))"
