@@ -81,6 +81,15 @@ void main() {
       (row as Map)['title'],
   ];
 
+  /// Waits for what [start] publishes by itself. How long the database takes
+  /// to answer depends on the computer.
+  Future<void> until(bool Function() reached) async {
+    final waited = Stopwatch()..start();
+    while (!reached() && waited.elapsed < const Duration(seconds: 20)) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  }
+
   Future<void> publish() => container.read(nextActionsWidgetProvider).publish();
 
   test('lists what Do offers now', () async {
@@ -138,18 +147,20 @@ void main() {
   test('follows writes, and an action whose start time comes', () async {
     await add(action('Later', deferUntil: now.add(const Duration(hours: 1))));
     container.read(nextActionsWidgetProvider).start();
-    await pumpEventQueue();
+    await until(() => shown.containsKey('next_actions'));
     expect(titles(), isEmpty);
 
     await add(action('Call Ada'));
-    await pumpEventQueue();
+    await until(() => titles().isNotEmpty);
     expect(titles(), ['Call Ada']);
 
-    // Four checks of 15 minutes.
+    // Four checks of 15 minutes, each set by the one before.
     for (var i = 0; i < 4; i++) {
+      await until(() => env.clock.hasAlarm);
+      expect(env.clock.hasAlarm, isTrue);
       env.clock.advance(const Duration(minutes: 15));
-      await pumpEventQueue();
     }
+    await until(() => titles().length == 2);
     expect(titles(), unorderedEquals(['Call Ada', 'Later']));
   });
 
