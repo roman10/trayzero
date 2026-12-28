@@ -1,13 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:paired_store/paired_store.dart' show SecretStore;
 
-/// Small secrets kept in the platform keystore (Keychain, Android Keystore,
-/// desktop secret services): sync keys and, later, server passwords. Never
-/// in the database, backups or logs.
-abstract interface class SecretStore {
-  Future<String?> read(String name);
-  Future<void> write(String name, String value);
-  Future<void> delete(String name);
-}
+export 'package:paired_store/paired_store.dart' show SecretStore;
 
 /// A [SecretStore] in memory: for tests.
 class MemorySecretStore implements SecretStore {

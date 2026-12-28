@@ -6,7 +6,7 @@ import 'package:cleartray/application/sync/sync_attachments.dart';
 import 'package:cleartray/core/sync_storage.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/sync/attachment_sync_store.dart';
-import 'package:cleartray/infrastructure/sync/lan_sync_protocol.dart';
+import 'package:paired_store/transport.dart' hide LanDiscovery;
 import 'package:cleartray/data/sync/sync_space.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:crypto/crypto.dart';

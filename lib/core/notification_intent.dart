@@ -30,6 +30,8 @@ class NotificationPayload {
     this.snoozedUntil,
     this.firesAt,
     this.next,
+    this.minutesOfDay,
+    this.wholeDay = false,
   });
 
   final NotificationKind kind;
@@ -56,6 +58,26 @@ class NotificationPayload {
   /// builds before it, whose Done leaves the next reminders to the app.
   final Map<String, Object?>? next;
 
+  /// The reminder's own time of day, in minutes past midnight, which "Snooze
+  /// until tomorrow" returns to. Null on kinds without that choice and on
+  /// requests scheduled by builds before it.
+  final int? minutesOfDay;
+
+  /// Whether a Due reminder is for a day without a time, which gets longer
+  /// Snooze choices ([actionsForKind]).
+  final bool wholeDay;
+
+  NotificationPayload snoozedTo(DateTime at) => NotificationPayload(
+    kind: kind,
+    itemId: itemId,
+    title: title,
+    body: body,
+    snoozedUntil: at,
+    next: next,
+    minutesOfDay: minutesOfDay,
+    wholeDay: wholeDay,
+  );
+
   NotificationPayload firingAt(DateTime at) => NotificationPayload(
     kind: kind,
     itemId: itemId,
@@ -64,6 +86,8 @@ class NotificationPayload {
     snoozedUntil: snoozedUntil,
     firesAt: at,
     next: next,
+    minutesOfDay: minutesOfDay,
+    wholeDay: wholeDay,
   );
 
   String encode() => jsonEncode({
@@ -75,6 +99,8 @@ class NotificationPayload {
       'snoozedUntil': snoozedUntil!.toUtc().toIso8601String(),
     if (firesAt != null) 'at': firesAt!.toUtc().toIso8601String(),
     if (next != null) 'nx': next,
+    if (minutesOfDay != null) 'tod': minutesOfDay,
+    if (wholeDay) 'day': true,
   });
 
   /// Decodes a payload string, returning null for anything malformed or
@@ -107,6 +133,8 @@ class NotificationPayload {
         next: decoded['nx'] is Map
             ? Map<String, Object?>.from(decoded['nx'] as Map)
             : null,
+        minutesOfDay: decoded['tod'] is int ? decoded['tod'] as int : null,
+        wholeDay: decoded['day'] == true,
       );
     } catch (_) {
       return null;
@@ -122,8 +150,18 @@ class NotificationPayload {
 enum NotificationAction {
   /// Re-arm the same notification one day out. Headless — the OS hands
   /// the tap to the background isolate, which reschedules and exits
-  /// without ever bringing the app to the foreground.
+  /// without ever bringing the app to the foreground. The only choice on
+  /// Ready and backup reminders; Due and weekly review ones scheduled by
+  /// older builds still carry it.
   snooze('snooze', foreground: false),
+
+  /// The shorter Snoozes on Due and weekly review reminders (ADR 0034).
+  /// Headless like [snooze].
+  snooze10Minutes('snooze_10m', foreground: false),
+  snooze1Hour('snooze_1h', foreground: false),
+
+  /// Tomorrow at the reminder's own time ([NotificationPayload.minutesOfDay]).
+  snoozeTomorrow('snooze_tomorrow', foreground: false),
 
   /// Mark the item complete. Headless: there's nothing for the user to
   /// see or confirm, so opening the app would be a pointless interrupt.
@@ -158,7 +196,7 @@ enum NotificationAction {
   final String id;
 
   /// Whether tapping this action brings the app to the foreground.
-  /// Headless actions (snooze, done, moveToNextActions) never open the
+  /// Headless actions (the Snoozes, done, moveToNextActions) never open the
   /// app — Snooze reschedules in place, the mutation actions are
   /// journaled for the next launch to apply.
   final bool foreground;
@@ -193,28 +231,70 @@ enum NotificationAction {
 /// re-posts land at the same id and are replaced/cancelled by the
 /// item-lifecycle paths ([CompleteItem], [DeleteItem],
 /// [reconcileItemReminders]).
-List<NotificationAction> actionsForKind(NotificationKind kind) {
+///
+/// Order matters: Android has room for three buttons and shows the first
+/// three, so a Due reminder with a time offers minutes and an hour there, and
+/// tomorrow too on iOS. One for a [wholeDay] skips the minutes (ADR 0034).
+List<NotificationAction> actionsForKind(
+  NotificationKind kind, {
+  bool wholeDay = false,
+}) {
   switch (kind) {
     case NotificationKind.soon:
       return const [NotificationAction.done];
     case NotificationKind.due:
-      return const [NotificationAction.done, NotificationAction.snooze];
+      return [
+        NotificationAction.done,
+        if (!wholeDay) NotificationAction.snooze10Minutes,
+        NotificationAction.snooze1Hour,
+        NotificationAction.snoozeTomorrow,
+      ];
     case NotificationKind.ready:
       return const [
         NotificationAction.moveToNextActions,
         NotificationAction.snooze,
       ];
     case NotificationKind.weeklyReview:
-      return const [NotificationAction.startReview, NotificationAction.snooze];
+      return const [
+        NotificationAction.startReview,
+        NotificationAction.snooze1Hour,
+        NotificationAction.snoozeTomorrow,
+      ];
     case NotificationKind.backup:
       return const [NotificationAction.backupNow, NotificationAction.snooze];
   }
 }
 
-/// One day past [now], same wall-clock time. Snooze must be decidable in a
-/// background isolate that has no clock or database beyond the value passed
-/// in, so the rule is intentionally trivial and pure.
-DateTime snoozeTarget(DateTime now) => now.add(const Duration(days: 1));
+/// When a Snooze [action] on [payload], tapped at [now], returns; null for
+/// any other action. Snooze must be decidable in a background isolate that
+/// has no clock or database beyond what is passed in, so the rule is pure.
+///
+/// Tomorrow is counted on the calendar, so a clock change overnight does not
+/// move the hour.
+DateTime? snoozeTarget(
+  NotificationAction? action,
+  NotificationPayload payload,
+  DateTime now,
+) => switch (action) {
+  NotificationAction.snooze => now.add(const Duration(days: 1)),
+  NotificationAction.snooze10Minutes => now.add(const Duration(minutes: 10)),
+  NotificationAction.snooze1Hour => now.add(const Duration(hours: 1)),
+  NotificationAction.snoozeTomorrow => DateTime(
+    now.year,
+    now.month,
+    now.day + 1,
+    0,
+    payload.minutesOfDay ?? now.hour * 60 + now.minute,
+  ),
+  _ => null,
+};
+
+/// Whether a tap on [action] is honoured for [kind]: every button it offers,
+/// for a whole day or not, and the one-day Snooze that older builds put on
+/// the kinds that now have shorter ones.
+bool _accepts(NotificationKind kind, NotificationAction action) =>
+    actionsForKind(kind).contains(action) ||
+    (action == NotificationAction.snooze && kind != NotificationKind.soon);
 
 /// OS ids reserved for a Snoozed standing reminder. The standing reminders
 /// repeat weekly under their own ids (`weeklyReviewReminderId` /
@@ -253,10 +333,7 @@ String routeForPayload(NotificationPayload payload) {
 /// Where [action] on a [payload]'s notification should navigate. Same as
 /// [routeForPayload] except Start review, which opens the weekly review
 /// wizard itself instead of the Review tab.
-String routeForAction(
-  NotificationPayload payload,
-  NotificationAction? action,
-) {
+String routeForAction(NotificationPayload payload, NotificationAction? action) {
   if (action == NotificationAction.startReview &&
       payload.kind == NotificationKind.weeklyReview) {
     return '/review/weekly';
@@ -323,27 +400,20 @@ NotificationDecision decideNotificationResponse({
   }
 
   final action = NotificationAction.fromId(actionId);
-  // A known action whose button has since been removed from this kind's
-  // `actionsForKind` set is treated identically to an unknown id —
+  // A known action whose button has since been retired from this kind
+  // ([_accepts]) is treated identically to an unknown id —
   // body-tap fallback. Same reason as the unknown-id case (see doc).
-  if (action != null && !actionsForKind(payload.kind).contains(action)) {
+  if (action != null && !_accepts(payload.kind, action)) {
     return OpenScreen(routeForPayload(payload));
   }
 
   switch (action) {
     case NotificationAction.snooze:
-      final at = snoozeTarget(now);
-      return RescheduleAt(
-        NotificationPayload(
-          kind: payload.kind,
-          itemId: payload.itemId,
-          title: payload.title,
-          body: payload.body,
-          snoozedUntil: at,
-          next: payload.next,
-        ),
-        at,
-      );
+    case NotificationAction.snooze10Minutes:
+    case NotificationAction.snooze1Hour:
+    case NotificationAction.snoozeTomorrow:
+      final at = snoozeTarget(action, payload, now)!;
+      return RescheduleAt(payload.snoozedTo(at), at);
     case NotificationAction.done:
       return itemScoped(CompleteItemDecision.new);
     case NotificationAction.moveToNextActions:

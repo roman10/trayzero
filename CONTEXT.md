@@ -44,6 +44,10 @@ Use these terms exactly; they match the code.
   values (ADR 0032).
 - **Project** — a multi-step outcome. **ProjectStatus**: `active`, `onHold`,
   `someday`, `done`, `dropped`.
+- **Checklist** — short lines inside one Item, each a title and a tick
+  (`ChecklistItem`). A line is not an action: it has no date or context, never
+  shows on a list, and ticking all of them does not complete the Item
+  (ADR 0037).
 - **Default context** — the GtdContext a Project gives to next actions added
   to it (`Project.defaultContextId`), copied when the action is created and
   beaten by any context chosen or typed (ADR 0027).

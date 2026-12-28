@@ -1,12 +1,16 @@
 import '../core/clock.dart';
+import '../core/notification_intent.dart';
 import '../core/notification_scheduler.dart';
 import '../core/notification_strings.dart';
 import '../data/repositories/item_repository.dart';
 import '../domain/entities/entities.dart';
+import '../domain/item_draft.dart';
 import '../domain/item_invariants.dart';
 import '../domain/sectioned_list.dart';
 import '../domain/today_focus.dart';
+import 'next_occurrence_reminders.dart';
 import 'notification_canceller.dart';
+import 'pending_snoozed_reminders.dart';
 import 'reconcile_item_reminders.dart';
 import 'reminder_inputs.dart';
 import 'settle_reminders.dart';
@@ -56,11 +60,87 @@ final class SaveItem {
       previous = null;
     }
     final stamped = await write(updated);
+    return _afterWrite(previous, stamped);
+  }
+
+  /// Existing rows only. Sync cannot land between the read and the write.
+  /// Keep device notification work outside the transaction.
+  Future<Item> saveDraft(Item base, Item draft) async {
+    final (previous, saved) = await _items.inTransaction(() async {
+      final current = await _items.getById(base.id);
+      if (current == null || current.status == ItemStatus.trashed) {
+        throw StateError('Item ${base.id} was deleted');
+      }
+      final merged = rebaseItemDraft(base, draft, current);
+      return (current, await write(merged));
+    });
+    return _afterWrite(previous, saved);
+  }
+
+  Future<Item> _afterWrite(Item? previous, Item stamped) async {
     if (previous != null && !reminderInputsChanged(previous, stamped)) {
       return stamped;
     }
-    await reconcileReminders(stamped);
+    if (previous == null || reminderDatesChanged(previous, stamped)) {
+      await reconcileReminders(stamped);
+    } else {
+      await _reconcileKeepingSnoozes(stamped);
+    }
     return stamped;
+  }
+
+  /// Reconciles [item], whose dates did not change, without losing a Snooze:
+  /// noting something on a task must not silence the reminder the user just
+  /// asked to have again. The Snooze is set again with the new words and
+  /// repeat (ADR 0034). A finished Item still loses it.
+  Future<void> _reconcileKeepingSnoozes(Item item) async {
+    if (item.dueAt == null && item.deferUntil == null) {
+      return reconcileReminders(item);
+    }
+    Future<List<(int, NotificationPayload)>> read() async => snoozedRemindersOf(
+      item.id,
+      await _scheduler.getPendingNotifications(),
+      now: _clock.now(),
+    );
+    final List<(int, NotificationPayload)> snoozed;
+    try {
+      snoozed = await read();
+    } catch (_) {
+      // Unreadable is treated as none, as before.
+      return reconcileReminders(item);
+    }
+    await _reconcile(item, null, {for (final (id, _) in snoozed) id});
+    if (snoozed.isEmpty || !canRemind(item)) return;
+    // Read again: one the user cancelled meanwhile must not come back.
+    for (final (id, old) in await read()) {
+      final due = old.kind == NotificationKind.due;
+      final payload = NotificationPayload(
+        kind: old.kind,
+        itemId: item.id,
+        title: due
+            ? _strings.dueTitle(item.title)
+            : _strings.readyTitle(item.title),
+        body: due ? item.notes ?? '' : _strings.readyBody,
+        snoozedUntil: old.snoozedUntil,
+        next: due
+            ? nextOccurrenceSeed(
+                item,
+                strings: _strings,
+                leadTimeMinutes: _leadTimeMinutes,
+                deferSurfaceMinutes: _deferSurfaceMinutes,
+              )
+            : null,
+        minutesOfDay: old.minutesOfDay,
+        wholeDay: old.wholeDay,
+      );
+      await _scheduler.schedule(
+        id: id,
+        at: old.snoozedUntil!,
+        title: payload.title,
+        body: payload.body,
+        payload: payload.encode(),
+      );
+    }
   }
 
   /// Saves [item] filed in section [sectionId] of [list] (or in a new
@@ -214,14 +294,18 @@ final class SaveItem {
   /// after atomic completion has committed its recurrence successor.
   Future<void> reconcileReminders(Item item) => _reconcile(item, null);
 
-  Future<void> _reconcile(Item item, NotificationCanceller? canceller) =>
-      reconcileItemReminders(
-        item,
-        scheduler: _scheduler,
-        strings: _strings,
-        now: _clock.now(),
-        leadTimeMinutes: _leadTimeMinutes,
-        deferSurfaceMinutes: _deferSurfaceMinutes,
-        canceller: canceller,
-      );
+  Future<void> _reconcile(
+    Item item,
+    NotificationCanceller? canceller, [
+    Set<int> preserveIds = const {},
+  ]) => reconcileItemReminders(
+    item,
+    scheduler: _scheduler,
+    strings: _strings,
+    now: _clock.now(),
+    leadTimeMinutes: _leadTimeMinutes,
+    deferSurfaceMinutes: _deferSurfaceMinutes,
+    canceller: canceller,
+    preserveNotificationIds: preserveIds,
+  );
 }

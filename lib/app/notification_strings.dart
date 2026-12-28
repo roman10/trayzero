@@ -68,11 +68,25 @@ NotificationStrings notificationStringsFor(AppLocalizations l10n) =>
       labels: NotificationLabels(
         actions: {
           NotificationAction.snooze: l10n.notificationActionSnooze,
+          NotificationAction.snooze10Minutes:
+              l10n.notificationActionSnooze10Minutes,
+          NotificationAction.snooze1Hour: l10n.notificationActionSnooze1Hour,
+          NotificationAction.snoozeTomorrow:
+              l10n.notificationActionSnoozeTomorrow,
           NotificationAction.done: l10n.notificationActionDone,
           NotificationAction.moveToNextActions:
               l10n.notificationActionMoveToNextActions,
           NotificationAction.startReview: l10n.notificationActionStartReview,
           NotificationAction.backupNow: l10n.notificationActionBackUpNow,
+        },
+        compactActions: {
+          NotificationAction.done: l10n.notificationActionDoneShort,
+          NotificationAction.snooze10Minutes:
+              l10n.notificationActionSnooze10MinutesShort,
+          NotificationAction.snooze1Hour:
+              l10n.notificationActionSnooze1HourShort,
+          NotificationAction.snoozeTomorrow:
+              l10n.notificationActionSnoozeTomorrowShort,
         },
         channelName: l10n.notificationChannelName,
         channelDescription: l10n.notificationChannelDescription,

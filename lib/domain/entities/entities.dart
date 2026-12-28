@@ -1,5 +1,6 @@
 export 'area.dart';
 export 'attachment.dart';
+export 'checklist_item.dart';
 export 'enums.dart';
 export 'gtd_context.dart';
 export 'item.dart';

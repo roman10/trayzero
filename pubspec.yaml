@@ -2,7 +2,7 @@
 name: cleartray
 description: "Trayzero — a GTD-method productivity app: capture, clarify, organize, reflect, engage."
 publish_to: 'none'
-version: 1.0.13+80
+version: 1.0.14+81
 
 environment:
   sdk: ^3.12.0
@@ -17,7 +17,6 @@ dependencies:
 
   # State management
   flutter_riverpod: ^2.6.1
-  riverpod_annotation: ^2.6.1
 
   # Routing
   go_router: ^14.6.2
@@ -104,8 +103,11 @@ dependencies:
   # Sync keys in the platform keystore (core/secret_store.dart), never in
   # the database or backups.
   flutter_secure_storage: ^10.3.4
-  basic_utils: ^5.8.2 # self-signed TLS identity for local Wi-Fi sync
-  synchronized: ^3.4.0+1 # serializes local Wi-Fi pairing and revocation
+  synchronized: ^3.4.0+1 # serializes Bluetooth hosting
+  paired_store: # pairing and sync over local Wi-Fi
+    git:
+      url: https://github.com/roman10/paired_store.git
+      ref: dec493b7abdc6871cac8b87d41e81f07d6a32c51
   # AI assistant connector (ADR 0023): the MCP server inside the desktop app.
   dart_mcp: ^0.5.2
   # The trayzero command (ADR 0028), a client of that server.
@@ -131,9 +133,6 @@ dev_dependencies:
   # Code generation
   build_runner: ^2.4.13
   drift_dev: ^2.22.0
-  riverpod_generator: ^2.6.4
-  custom_lint: ^0.7.0
-  riverpod_lint: ^2.6.4
 
   # Testing
   mocktail: ^1.0.4

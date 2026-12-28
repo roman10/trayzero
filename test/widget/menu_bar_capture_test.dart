@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cleartray/application/appearance_controller.dart';
 import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/capture/menu_bar_capture.dart';
@@ -132,6 +133,19 @@ void main() {
     variant: _mac,
   );
 
+  testWidgets('sends the text size, again whenever it changes', (tester) async {
+    mockNative(tester);
+    final container = await pumpSettings(tester);
+    expect(configured.single['textSize'], 100);
+    await container.read(appearanceProvider.notifier).setTextSize(150);
+    await tester.pumpAndSettle();
+    expect(configured, hasLength(2));
+    expect(configured.last['textSize'], 150);
+    // The rest of the configuration comes along unchanged.
+    expect(configured.last['hotkey'], configured.first['hotkey']);
+    expect(configured.last['strings'], configured.first['strings']);
+  }, variant: _mac);
+
   testWidgets(
     'turning the icon off tells native to quit with the window again',
     (tester) async {
@@ -220,7 +234,11 @@ void main() {
       );
 
       expect(
-        await captureFromNative(tester, 'Fix the tap @home +chores', 'washer'),
+        await captureFromNative(
+          tester,
+          'Fix the tap @home +chores 2027-03-05 at 6pm',
+          'washer',
+        ),
         isTrue,
       );
       final inbox = (await tester.runAsync(
@@ -230,6 +248,7 @@ void main() {
       expect(item.title, 'Fix the tap');
       expect(item.notes, 'washer');
       expect(item.contextId, 'ctx-home');
+      expect(item.deferUntil, DateTime(2027, 3, 5, 18));
       expect(item.status, ItemStatus.inbox);
       final tags = (await tester.runAsync(
         () => container.read(tagRepositoryProvider).watchAll().first,

@@ -6,6 +6,7 @@ import '../../core/search_text.dart';
 import '../../domain/calendar_date.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/item_invariants.dart';
+import '../../domain/recurrence/successor_id.dart';
 import '../../domain/sectioned_list.dart';
 import '../../domain/today_focus.dart';
 import '../date_columns.dart';
@@ -508,6 +509,15 @@ class ItemRepository {
                   ..where(_db.itemTags.tagId.isIn(tagIds)),
               );
         }
+        // A checklist line finds its Item (ADR 0037).
+        matches = matches |
+            t.id.isInQuery(
+              _db.selectOnly(_db.checklistItems)
+                ..addColumns([_db.checklistItems.itemId])
+                ..where(
+                  _db.checklistItems.searchText.like(pattern, escapeChar: '!'),
+                ),
+            );
         return matches & t.status.equals(ItemStatus.trashed.name).not();
       });
   }
@@ -892,10 +902,13 @@ class ItemRepository {
     ];
   }
 
-  /// Deletes the row. Its tag links cascade; deleting them explicitly too
-  /// lets Drift streams over `item_tags` notice (ADR 0010).
+  /// Deletes the row. Its tag links and checklist cascade; deleting them
+  /// explicitly too lets Drift streams over those tables notice (ADR 0010).
   Future<void> delete(String id) => _db.transaction(() async {
     await (_db.delete(_db.itemTags)..where((t) => t.itemId.equals(id))).go();
+    await (_db.delete(
+      _db.checklistItems,
+    )..where((t) => t.itemId.equals(id))).go();
     await (_db.delete(_db.items)..where((t) => t.id.equals(id))).go();
   });
 
@@ -931,6 +944,7 @@ class ItemRepository {
     if (ids.isEmpty) return;
     await _db.batch((b) {
       b.deleteWhere(_db.itemTags, (t) => t.itemId.isIn(ids));
+      b.deleteWhere(_db.checklistItems, (t) => t.itemId.isIn(ids));
       b.deleteWhere(_db.items, (t) => t.id.isIn(ids));
     });
   }
@@ -987,6 +1001,18 @@ class ItemRepository {
         [successor.id, id],
       );
       _db.notifyUpdates({TableUpdate.onTable(_db.itemTags)});
+      // And the same checklist, with every box empty (ADR 0037).
+      final lines = await _checklistRows([id]);
+      await _db.batch(
+        (b) => b.insertAll(_db.checklistItems, [
+          for (final line in lines)
+            line.copyWith(
+              id: checklistSuccessorId(successor.id, line.id),
+              itemId: successor.id,
+              done: false,
+            ),
+        ], mode: InsertMode.insertOrIgnore),
+      );
     }
     return (original: current, successor: successor);
   });
@@ -1051,8 +1077,18 @@ class ItemRepository {
     return [id, ?successorId];
   });
 
-  // Attachments and tag edits do not necessarily update the Item row.
-  // A fresh recurrence has no attachments and inherits the original tags.
+  Future<List<ChecklistItemRow>> _checklistRows(List<String> itemIds) =>
+      (_db.select(_db.checklistItems)
+            ..where((t) => t.itemId.isIn(itemIds))
+            ..orderBy([
+              (t) => OrderingTerm.asc(t.sortOrder),
+              (t) => OrderingTerm.asc(t.id),
+            ]))
+          .get();
+
+  // Attachments, tag and checklist edits do not update the Item row.
+  // A fresh recurrence has no attachments, inherits the original tags and
+  // repeats its checklist with nothing ticked.
   Future<bool> _canDiscardWidgetSuccessor(
     String original,
     String successor,
@@ -1074,8 +1110,24 @@ class ItemRepository {
       for (final l in links)
         if (l.itemId == successor) l.tagId,
     };
-    return nextTags.length == sourceTags.length &&
-        nextTags.containsAll(sourceTags);
+    if (nextTags.length != sourceTags.length ||
+        !nextTags.containsAll(sourceTags)) {
+      return false;
+    }
+    final lines = await _checklistRows([original, successor]);
+    final source = [
+      for (final l in lines)
+        if (l.itemId == original) l,
+    ];
+    final next = [
+      for (final l in lines)
+        if (l.itemId == successor) l,
+    ];
+    if (source.length != next.length) return false;
+    for (final (i, line) in next.indexed) {
+      if (line.done || line.title != source[i].title) return false;
+    }
+    return true;
   }
 
   /// Reverses a completion: restores the item to whatever list it was on

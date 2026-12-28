@@ -16,7 +16,6 @@ final class SyncReference {
     this.column,
     this.parent, {
     this.onMissing = OnMissingParent.setNull,
-    this.alsoClear = const [],
   });
 
   final String column;
@@ -24,10 +23,6 @@ final class SyncReference {
   /// The parent table; its key is a single column.
   final String parent;
   final OnMissingParent onMissing;
-
-  /// Columns cleared together with [column] (an Item's section only means
-  /// something inside its Project).
-  final List<String> alsoClear;
 }
 
 /// One synced table, by SQL names.
@@ -40,6 +35,7 @@ final class SyncedTable {
     required this.localInsertValues,
     required this.references,
     required this.datePairs,
+    required this.governs,
   });
 
   final String name;
@@ -64,6 +60,13 @@ final class SyncedTable {
   /// column (`OpApplier` marks its day [fromOlderVersion]).
   final Map<String, String> datePairs;
 
+  /// Columns that only mean something under the value of another, by that
+  /// other column: an Item's focus under its status, its section under its
+  /// Project. A person who changes the governing column has settled the
+  /// others as they saw them, so `OutboxDrain` sends those too where the
+  /// merged value was withheld (ADR 0020 §3).
+  final Map<String, List<String>> governs;
+
   /// [datePairs] both ways: each column of a pair to the other.
   late final Map<String, String> datePartners = {
     for (final MapEntry(:key, :value) in datePairs.entries) ...{
@@ -79,6 +82,10 @@ final class SyncedTable {
   ];
 
   bool get hasCompositeKey => keyColumns.length > 1;
+
+  /// The id of the row with the key column [values].
+  String rowIdOf(Map<String, Object?> values) =>
+      keyColumns.map((c) => values[c]! as String).join(SyncOp.rowIdSeparator);
 
   /// The key column values of [rowId], by column.
   Map<String, String> keyOf(String rowId) {
@@ -129,7 +136,9 @@ final class SyncSchema {
         ...decl.localInsertValues.keys,
         ...decl.datePairs.keys,
         ...decl.datePairs.values,
-        for (final r in decl.references) ...[r.column, ...r.alsoClear],
+        ...decl.governs.keys,
+        for (final governed in decl.governs.values) ...governed,
+        for (final r in decl.references) r.column,
       };
       final unknown = mentioned.difference(columns.keys.toSet());
       if (unknown.isNotEmpty) throw StateError('No columns $unknown in $name');
@@ -141,6 +150,7 @@ final class SyncSchema {
         localInsertValues: decl.localInsertValues,
         references: decl.references,
         datePairs: decl.datePairs,
+        governs: decl.governs,
       );
     }
     for (final table in tables.values) {
@@ -155,6 +165,21 @@ final class SyncSchema {
   }
 
   final Map<String, SyncedTable> tables;
+
+  /// [tables], each after the tables it refers to.
+  late final List<SyncedTable> parentsFirst = () {
+    final ordered = <SyncedTable>{};
+    void add(SyncedTable table) {
+      if (ordered.contains(table)) return;
+      for (final r in table.references) {
+        if (r.parent != table.name) add(tables[r.parent]!);
+      }
+      ordered.add(table);
+    }
+
+    tables.values.forEach(add);
+    return List<SyncedTable>.unmodifiable(ordered);
+  }();
 
   SyncedTable? operator [](String name) => tables[name];
 
@@ -172,6 +197,7 @@ final class SyncSchema {
     'sync_peers',
     'sync_parked',
     'sync_blob_candidates',
+    'sync_away',
     'attachment_file_removals',
     // AI assistant grants (ADR 0023 §3): an approval is for this computer's
     // apps only. So are the limits on them and the log of what they did
@@ -189,8 +215,12 @@ final class SyncSchema {
       // A device calendar's event id, and text derived from title and notes.
       local: {'calendar_event_id', 'search_text'},
       datePairs: itemDatePairs,
+      governs: {
+        'status': ['focused_at'],
+        'project_id': ['section_id'],
+      },
       references: [
-        SyncReference('project_id', 'projects', alsoClear: ['section_id']),
+        SyncReference('project_id', 'projects'),
         SyncReference('section_id', 'project_sections'),
         SyncReference('context_id', 'contexts'),
         SyncReference('area_id', 'areas'),
@@ -235,6 +265,14 @@ final class SyncSchema {
         SyncReference('tag_id', 'tags', onMissing: OnMissingParent.delete),
       ],
     ),
+    'checklist_items': _Declaration(
+      keys: ['id'],
+      // Derived from the title; refreshed on apply.
+      local: {'search_text'},
+      references: [
+        SyncReference('item_id', 'items', onMissing: OnMissingParent.delete),
+      ],
+    ),
     'reference_sections': _Declaration(keys: ['id']),
     'reference_filings': _Declaration(
       keys: ['item_id'],
@@ -274,6 +312,7 @@ final class _Declaration {
     this.localInsertValues = const {},
     this.references = const [],
     this.datePairs = const {},
+    this.governs = const {},
   });
 
   final List<String> keys;
@@ -281,6 +320,7 @@ final class _Declaration {
   final Map<String, Object?> localInsertValues;
   final List<SyncReference> references;
   final Map<String, String> datePairs;
+  final Map<String, List<String>> governs;
 }
 
 /// Builds [SyncSchema] once per database.

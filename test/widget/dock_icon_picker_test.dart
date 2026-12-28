@@ -56,6 +56,12 @@ void main() {
       extraOverrides: [appIconGatewayProvider.overrideWithValue(dock)],
     );
     await tester.pumpAndSettle();
+    // Below the fold, so not built until scrolled to.
+    await tester.scrollUntilVisible(
+      choice('blue'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.ensureVisible(choice('blue'));
     await tester.pumpAndSettle();
     Focus.of(

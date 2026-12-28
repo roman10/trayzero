@@ -1,4 +1,5 @@
 import '../entities/entities.dart';
+import '../checklist_text.dart';
 import 'import_plan.dart';
 import 'import_values.dart';
 import 'taskpaper_syntax.dart';
@@ -299,7 +300,8 @@ final class _Mapper {
     } else if (context.isNotEmpty) {
       warnings.tally(ImportWarning.sectionsInNotes);
     }
-    final notes = <String?>[node.notes.join('\n'), ...context];
+    final shared = splitSharedChecklist(node.notes);
+    final notes = <String?>[shared.rest.join('\n'), ...context];
     final tags = <String>[];
     DateTime? dueAt, deferUntil;
     String? rule;
@@ -374,6 +376,7 @@ final class _Mapper {
         dueAt: dueAt,
         deferUntil: deferUntil,
         timeEstimateMinutes: minutes,
+        checklist: shared.lines,
         repeat: repeat,
         warnings: warnings,
       ),

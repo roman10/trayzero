@@ -7,8 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../application/appearance_controller.dart';
 import '../application/providers.dart' show resumableWeeklyReviewProvider;
 import '../application/settle_reminders.dart';
+import '../core/appearance_preferences.dart';
 import '../core/desktop_window.dart';
 import '../core/platform_capabilities.dart';
 import '../features/capture/capture_sheet.dart';
@@ -209,12 +211,14 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
     final todayEnabled = ref.watch(todayEnabledProvider);
     final reviewInProgress = ref.watch(resumableWeeklyReviewProvider) != null;
     final keyHintsShown = ref.watch(showKeyHintsProvider);
+    final textSize = ref.watch(appearanceProvider.select((a) => a.textSize));
     final key = (
       l10n,
       _menuState,
       todayEnabled,
       reviewInProgress,
       keyHintsShown,
+      textSize,
     );
     if (_menus case final menus? when key == _menusKey) return menus;
     final page = _menuState.commands;
@@ -265,6 +269,9 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
         ],
         search: command(_AppCommand.search),
         commandPalette: command(_AppCommand.palette),
+        textSize: (change) => textSizeAfter(textSize, change) == null
+            ? null
+            : () => _changeTextSize(change),
         toggleKeyHints: () =>
             ref.read(showKeyHintsProvider.notifier).set(!keyHintsShown),
         help: _openHelp,
@@ -274,6 +281,9 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
       keyHintsShown: keyHintsShown,
     );
   }
+
+  void _changeTextSize(TextSizeChange change) =>
+      unawaited(ref.read(appearanceProvider.notifier).changeTextSize(change));
 
   KeyEventResult _handleKey(FocusNode _, KeyEvent event) {
     final platform = Theme.of(context).platform;
@@ -311,6 +321,13 @@ class _AppKeyboardShortcutsState extends ConsumerState<AppKeyboardShortcuts> {
       if (macBackShortcut.accepts(event, keyboard)) {
         return _popTopmost() ? KeyEventResult.handled : KeyEventResult.ignored;
       }
+    }
+    // Anywhere, dialogs and text fields included. Handled at the last step
+    // too, so macOS does not beep. After the sections: on a French keyboard
+    // the 6 key also types "-".
+    if (textSizeChangeFor(event, platform) case final change?) {
+      _changeTextSize(change);
+      return KeyEventResult.handled;
     }
     // Esc leaves a full page. Dialogs, menus and text fields keep their own
     // Esc handling: they sit closer to focus, and pages are only popped when

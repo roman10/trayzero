@@ -5,12 +5,11 @@ import '../../domain/sync/sync_op.dart';
 import '../../domain/sync/sync_segment.dart';
 import '../../domain/sync/sync_snapshot.dart';
 import '../db/database.dart';
-import 'alias_moves.dart';
 import 'op_applier.dart';
+import 'reconcile.dart';
 import 'row_state.dart';
 import 'sync_changes.dart';
 import 'synced_schema.dart';
-import 'table_rows.dart';
 
 /// A snapshot a device starts from (ADR 0020 §12).
 ///
@@ -43,17 +42,14 @@ final class SnapshotStart {
 /// The snapshot's ops are applied by the ordinary merge rules, field by
 /// field, so whatever the device holds that is newer stays.
 final class SnapshotLoader {
-  SnapshotLoader(this._db, this._applier)
+  SnapshotLoader(this._db, this._applier, this._reconciler)
     : _schema = syncSchemaOf(_db),
-      _aliases = AliasMoves(_db),
-      _rows = TableRows(_db),
       _states = RowStates(_db);
 
   final AppDatabase _db;
   final OpApplier _applier;
+  final Reconciler _reconciler;
   final SyncSchema _schema;
-  final AliasMoves _aliases;
-  final TableRows _rows;
   final RowStates _states;
 
   /// Applies [start] and returns this device's clock after reading it.
@@ -72,25 +68,74 @@ final class SnapshotLoader {
       await _applier(op, changes);
       if (op.hlc > clock) clock = Hlc.receive(clock, op.hlc, nowMillis);
     }
-    // Rows the snapshot deletes: changes made here meanwhile lose to it.
+    gone.addAll(await _withoutUnpublished(snapshot, self, changes));
+    await _dropUnpublishedChangesTo(gone);
+    await _moveOn(snapshot, self);
+    return clock;
+  }
+
+  /// The rows the snapshot deletes: changes made here meanwhile lose to it.
+  ///
+  /// Those not published are dropped, except deletes (see
+  /// [_dropUnpublishedChangesTo]), so no other device will ever hear of
+  /// them, and the row's state must not hold them either: it becomes what
+  /// the snapshot and the changes this device does send make it.
+  Future<Set<(String, String)>> _withoutUnpublished(
+    SyncSnapshot snapshot,
+    String self,
+    SyncChanges changes,
+  ) async {
+    final gone = <(String, String)>{};
     for (final op in snapshot.ops) {
       if (op.kind != SyncOpKind.delete) continue;
       if ((await _states.get(op.table, op.rowId))?.deleted ?? false) {
         gone.add((op.table, op.rowId));
       }
     }
-    await _dropUnpublishedChangesTo(gone);
-    await _moveOn(snapshot, self);
-    return clock;
+    if (gone.isEmpty) return gone;
+    final own = <SyncOp>[];
+    final dropped = <(String, String)>{};
+    Future<void> eachOp(bool isPublished, void Function(SyncOp op) note) =>
+        _eachSegment(
+          _db.syncLog.published.equals(isPublished) &
+              _db.syncLog.seq.isBiggerThanValue(snapshot.covers[self] ?? 0),
+          (segment) async {
+            segment.ops
+                .where((op) => gone.contains((op.table, op.rowId)))
+                .forEach(note);
+            return null;
+          },
+        );
+    await eachOp(true, own.add);
+    await eachOp(
+      false,
+      (op) => op.kind == SyncOpKind.delete
+          ? own.add(op)
+          : dropped.add((op.table, op.rowId)),
+    );
+    for (final (table, rowId) in dropped) {
+      await _forgetState(table, rowId);
+    }
+    final known = [
+      for (final op in [...snapshot.ops, ...own])
+        if (dropped.contains((op.table, op.rowId))) op,
+    ]..sort((a, b) => a.hlc.compareTo(b.hlc));
+    for (final op in known) {
+      await _applier(op, changes);
+    }
+    return gone;
   }
+
+  Future<void> _forgetState(String table, String rowId) => (_db.delete(
+    _db.syncRows,
+  )..where((r) => r.entity.equals(table) & r.rowId.equals(rowId))).go();
 
   /// Removes the rows, and the states, that the snapshot does not hold and
   /// that this device did not make itself since. Returns the rows removed.
   ///
-  /// A row with no state of its own is one that merging duplicates moved to
-  /// another key (a link to a merged-away tag): its state is under the key it
-  /// was sent with, and the snapshot holds it, or not, under that key. Either
-  /// way it goes, and comes back from the snapshot if it is held.
+  /// A link with no live state of its own is shown for one sent under
+  /// another key (to a merged-away tag). The snapshot holds that one or not;
+  /// `Reconciler.derive` shows the link or removes it accordingly.
   Future<Set<(String, String)>> _discardWhatItLacks(
     SyncSnapshot snapshot,
     String self,
@@ -127,15 +172,17 @@ final class SnapshotLoader {
       for (final row in ids) {
         final id = row.read<String>('id');
         if (keeps(id)) continue;
-        await _rows.delete(table, id);
+        if (table.hasCompositeKey && (states[id]?.deleted ?? true)) continue;
+        await _reconciler.remove(table, id);
         changes.removedRow(table.name, id);
         discarded.add((table.name, id));
       }
       for (final id in states.keys) {
         if (keeps(id)) continue;
-        await (_db.delete(
-          _db.syncRows,
-        )..where((r) => r.entity.equals(table.name) & r.rowId.equals(id))).go();
+        // Also a row that went with one discarded above (a checklist line
+        // with its Item): changes to it must not be sent.
+        discarded.add((table.name, id));
+        await _forgetState(table.name, id);
       }
     }
     // What was parked came from segments that will be read again.
@@ -144,8 +191,8 @@ final class SnapshotLoader {
     return discarded;
   }
 
-  /// The rows this device inserted in segments after [covered], under the
-  /// key they sit under now. Read a few segments at a time.
+  /// The rows this device inserted in segments after [covered]. Read a few
+  /// segments at a time.
   Future<Set<(String, String)>> _insertedHereSince(int covered) async {
     final mine = <(String, String)>{};
     await _eachSegment(_db.syncLog.seq.isBiggerThanValue(covered), (
@@ -154,10 +201,6 @@ final class SnapshotLoader {
       for (final op in segment.ops) {
         if (op.kind != SyncOpKind.insert) continue;
         mine.add((op.table, op.rowId));
-        final table = _schema[op.table];
-        if (table != null) {
-          mine.add((op.table, await _aliases.movedRowId(table, op.rowId)));
-        }
       }
       return null;
     });
@@ -196,13 +239,16 @@ final class SnapshotLoader {
   /// not yet published: they were logged before the snapshot told this
   /// device the rows are gone, they would lose anyway, and once the others
   /// have forgotten the delete they would only wait for rows that never
-  /// come.
+  /// come. Its own deletes stay: this device keeps their newer stamps, and
+  /// forgets them only once the others have read that far.
   Future<void> _dropUnpublishedChangesTo(Set<(String, String)> rows) async {
     if (rows.isEmpty) return;
     await _eachSegment(_db.syncLog.published.equals(false), (segment) async {
       final kept = [
         for (final op in segment.ops)
-          if (!rows.contains((op.table, op.rowId))) op,
+          if (op.kind == SyncOpKind.delete ||
+              !rows.contains((op.table, op.rowId)))
+            op,
       ];
       if (kept.length == segment.ops.length) return null;
       return SyncSegment(

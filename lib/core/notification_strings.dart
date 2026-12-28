@@ -12,11 +12,16 @@ import 'notification_intent.dart';
 class NotificationLabels {
   const NotificationLabels({
     required this.actions,
+    this.compactActions = const {},
     required this.channelName,
     required this.channelDescription,
   });
 
   final Map<NotificationAction, String> actions;
+
+  /// Shorter labels for a row of three buttons, which Android puts side by
+  /// side. An action without one uses its label in [actions].
+  final Map<NotificationAction, String> compactActions;
   final String channelName;
   final String channelDescription;
 
@@ -24,23 +29,35 @@ class NotificationLabels {
   static const english = NotificationLabels(
     actions: {
       NotificationAction.snooze: 'Snooze 1 day',
+      NotificationAction.snooze10Minutes: 'Snooze 10 minutes',
+      NotificationAction.snooze1Hour: 'Snooze 1 hour',
+      NotificationAction.snoozeTomorrow: 'Snooze until tomorrow',
       NotificationAction.done: 'Mark done',
       NotificationAction.moveToNextActions: 'Move to Next Actions',
       NotificationAction.startReview: 'Start review',
       NotificationAction.backupNow: 'Back up now',
     },
+    compactActions: {
+      NotificationAction.done: 'Done',
+      NotificationAction.snooze10Minutes: 'In 10 min',
+      NotificationAction.snooze1Hour: 'In 1 hour',
+      NotificationAction.snoozeTomorrow: 'Tomorrow',
+    },
     channelName: 'Reminders',
     channelDescription: 'Trayzero reminders for tasks and reviews',
   );
 
-  String actionLabel(NotificationAction action) =>
-      actions[action] ?? english.actions[action]!;
+  String actionLabel(NotificationAction action, {bool compact = false}) =>
+      (compact ? compactActions[action] : null) ??
+      actions[action] ??
+      english.actions[action]!;
 
   /// Keyed by the stable action ids, never enum names.
   String encode() => jsonEncode({
     'channel': channelName,
     'channelDescription': channelDescription,
     'actions': {for (final e in actions.entries) e.key.id: e.value},
+    'compact': {for (final e in compactActions.entries) e.key.id: e.value},
   });
 
   /// Null for anything missing or malformed; callers fall back to English.
@@ -49,14 +66,15 @@ class NotificationLabels {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return null;
-      final actions = decoded['actions'];
+      Map<NotificationAction, String> labels(Object? raw) => {
+        if (raw is Map)
+          for (final e in raw.entries)
+            if (NotificationAction.fromId(e.key as String?) case final a?)
+              if (e.value is String) a: e.value as String,
+      };
       return NotificationLabels(
-        actions: {
-          if (actions is Map)
-            for (final e in actions.entries)
-              if (NotificationAction.fromId(e.key as String?) case final a?)
-                if (e.value is String) a: e.value as String,
-        },
+        actions: labels(decoded['actions']),
+        compactActions: labels(decoded['compact']),
         channelName: decoded['channel'] as String? ?? english.channelName,
         channelDescription: decoded['channelDescription'] as String? ??
             english.channelDescription,

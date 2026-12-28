@@ -22,6 +22,7 @@ import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/assistant_activity_repository.dart';
 import 'package:cleartray/data/repositories/assistant_limits_repository.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
+import 'package:cleartray/data/repositories/checklist_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -43,6 +44,7 @@ AssistantLibrary assistantLibraryFor(AppDatabase db, Clock clock) =>
       contexts: ContextRepository(db),
       areas: AreaRepository(db),
       tags: TagRepository(db),
+      checklists: ChecklistRepository(db, FixedIdGenerator()),
       sections: ProjectSectionRepository(db),
       attachments: AttachmentRepository(db, clock, FixedIdGenerator()),
       reviews: ReviewRepository(db),

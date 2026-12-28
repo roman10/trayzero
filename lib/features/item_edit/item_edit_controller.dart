@@ -5,6 +5,7 @@ import '../../application/providers.dart';
 import '../../application/save_item.dart';
 import '../../data/repositories/item_repository.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/item_draft.dart';
 import '../../domain/item_invariants.dart';
 
 /// State container for the Item Edit screen.
@@ -15,12 +16,19 @@ import '../../domain/item_invariants.dart';
 /// in one place. The Save button is removed; the screen calls [commit]
 /// from text-field blur handlers and from immediate-select pickers.
 class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
+  // The version the current draft was edited against.
+  late Item _base;
   bool _dirty = false;
   int _revision = 0;
   Future<bool>? _pendingCommit;
   int _holds = 0;
   bool _gone = false;
   bool get hasUnsavedDraft => _dirty;
+
+  /// Saves what the editor holds beside the Item itself: its checklist's
+  /// text (ADR 0037). Runs with every [commit], so all that saves the draft
+  /// before acting on the Item saves this too.
+  Future<void> Function()? saveBeside;
 
   /// A save is being written (see [commit]).
   bool get isSaving => _pendingCommit != null;
@@ -31,6 +39,7 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
     if (item == null) {
       throw StateError('Item $id not found');
     }
+    _base = item;
     return item;
   }
 
@@ -58,10 +67,19 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
     // this visit alive until all revisions finish, including reminder IO;
     // the next visit must then load current database state.
     final saving = ref.keepAlive();
-    return _pendingCommit = _flushDraft().whenComplete(() {
+    return _pendingCommit = _flushAll().whenComplete(() {
       _pendingCommit = null;
       saving.close();
     });
+  }
+
+  Future<bool> _flushAll() async {
+    // Started first: a closing editor frees its text fields right after.
+    final beside = saveBeside?.call();
+    beside?.ignore();
+    final wrote = await _flushDraft();
+    await beside;
+    return wrote;
   }
 
   Future<bool> _flushDraft() async {
@@ -70,13 +88,17 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
       final cur = state.valueOrNull;
       if (cur == null) break;
       final revision = _revision;
-      final saved = await ref.read(saveItemProvider).call(cur);
+      final saved = await ref.read(saveItemProvider).saveDraft(_base, cur);
+      _base = saved;
       wrote = true;
       // Edits made during the await remain dirty and are saved next. Never
       // replace a newer draft with the result of an older save.
       if (revision == _revision) {
         _dirty = false;
         state = AsyncData(saved);
+      } else {
+        // Only edits since this save started are still pending.
+        state = AsyncData(rebaseItemDraft(cur, state.requireValue, saved));
       }
     }
     return wrote;
@@ -101,29 +123,46 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
   /// the database and saves any text typed meanwhile on top of it.
   ///
   /// Throws, without running [write], when the draft cannot be saved.
-  Future<T> writeBeside<T>(Future<T> Function(Item latest) write) async {
+  Future<void> writeBeside(Future<void> Function(Item latest) write) =>
+      withDraftHeld(() async {
+        // A clean draft can still be older than the row after sync.
+        final latest = await ref.read(itemRepositoryProvider).getById(arg);
+        if (latest == null || latest.status == ItemStatus.trashed) return;
+        await write(latest);
+      });
+
+  /// For actions that read their own data, including Undo of a deletion.
+  Future<T> withDraftHeld<T>(Future<T> Function() write) async {
     final keepAlive = ref.keepAlive();
     try {
       await commit();
-      final latest = state.requireValue;
       _holds++;
       try {
-        return await write(latest);
+        return await write();
       } finally {
-        _holds--;
-        if (_holds == 0) await _settleAfterHold();
+        await _releaseHold();
       }
     } finally {
       keepAlive.close();
     }
   }
 
-  /// Reloads the row a held write left, then saves text typed meanwhile:
+  Future<void> _releaseHold() async {
+    // Keep commits on hold during the read too: a debounce firing
+    // mid-reload must not race the replacement of the draft.
+    try {
+      if (_holds == 1) await _reload();
+    } finally {
+      _holds--;
+    }
+    if (_holds == 0) await _saveHeldEdits();
+  }
+
+  /// Saves edits made during the hold:
   /// a save the debounce asked for during the hold did not run, and the
   /// editor may already have closed. A failure keeps the draft dirty for
   /// the editor's next save, which reports it.
-  Future<void> _settleAfterHold() async {
-    await _reload();
+  Future<void> _saveHeldEdits() async {
     if (!_dirty) return;
     try {
       await commit();
@@ -140,23 +179,13 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
       _dirty = false;
       return;
     }
+    _gone = false;
     final draft = state.valueOrNull;
-    if (!_dirty || draft == null) {
-      state = AsyncData(fresh);
-      return;
-    }
-    // Text typed while the write ran stays; everything else is the row the
-    // write left behind.
-    _revision++;
-    state = AsyncData(
-      fresh.copyWith(
-        title: draft.title,
-        notes: draft.notes,
-        clearNotes: draft.notes == null,
-        waitingOn: draft.waitingOn,
-        clearWaitingOn: draft.waitingOn == null,
-      ),
-    );
+    final next = _dirty && draft != null
+        ? rebaseItemDraft(_base, draft, fresh)
+        : fresh;
+    _base = fresh;
+    state = AsyncData(next);
   }
 
   Future<ReferenceDetach?> detachReference(String projectId) async {
@@ -168,6 +197,7 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
           .detachReference(arg, projectId);
       final current = state.valueOrNull;
       if (removal != null && current != null) {
+        _base = _base.copyWith(clearProject: true, clearSection: true);
         state = AsyncData(
           current.copyWith(
             clearProject: true,

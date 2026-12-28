@@ -221,6 +221,9 @@ class ProjectRepository {
       await (_db.delete(
         _db.itemTags,
       )..where((t) => t.itemId.equals(capture.id))).go();
+      await (_db.delete(
+        _db.checklistItems,
+      )..where((t) => t.itemId.equals(capture.id))).go();
       await (_db.delete(_db.items)..where((t) => t.id.equals(capture.id))).go();
     }
   }

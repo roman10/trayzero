@@ -1,4 +1,5 @@
 import 'package:cleartray/domain/entities/entities.dart';
+import 'package:cleartray/features/common/calendar_aware_date_picker.dart';
 import 'package:cleartray/features/common/localized_recurrence.dart';
 import 'package:cleartray/features/item_edit/recurrence_section.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
@@ -164,8 +165,8 @@ void main() {
         );
         await tester.tap(find.text('On date'));
         await tester.pumpAndSettle();
-        final dialog = tester.widget<DatePickerDialog>(
-          find.byType(DatePickerDialog),
+        final dialog = tester.widget<CalendarAwareDatePickerDialog>(
+          find.byType(CalendarAwareDatePickerDialog),
         );
         final expected = until.isBefore(env.clock.now())
             ? env.clock.now()

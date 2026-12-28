@@ -14,6 +14,9 @@ import 'manage_tags.dart';
 /// and those fields pre-fill Process Inbox. A dated capture reconciles its
 /// reminders immediately (best effort), as the launch re-arm would.
 ///
+/// The date is a day unless [hasTime] says a time was typed with it; then it
+/// is that moment, midnight included (ADR 0032).
+///
 /// [addedBy] names the AI assistant that captured the text (ADR 0023 §7).
 ///
 /// `+tag` names (ADR 0010) attach existing tags or create missing ones in the
@@ -47,6 +50,7 @@ final class CaptureItem {
     String? projectId,
     DateTime? deferUntil,
     DateTime? dueAt,
+    bool hasTime = false,
     List<String> tagNames = const [],
     String? queuedCaptureId,
     DateTime? capturedAt,
@@ -66,9 +70,9 @@ final class CaptureItem {
       contextId: contextId,
       projectId: projectId,
       deferUntil: deferUntil,
-      // Quick capture parses days, never times.
-      dueAt: dueAt == null ? null : startOfDay(dueAt),
-      dueDateOnly: dueAt == null ? null : true,
+      deferDateOnly: deferUntil != null && hasTime ? false : null,
+      dueAt: dueAt == null || hasTime ? dueAt : startOfDay(dueAt),
+      dueDateOnly: dueAt == null ? null : !hasTime,
       createdAt: capturedAt ?? now,
       updatedAt: now,
       addedBy: addedBy,

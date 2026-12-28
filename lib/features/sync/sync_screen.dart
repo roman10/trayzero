@@ -291,7 +291,7 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
       },
       failureMessage: isPhonePlatform
           ? l10n.syncLanPhoneHostUnavailable
-          : l10n.syncLanHostUnavailable,
+          : lanComputerHostUnavailable(l10n),
     );
   }
 
@@ -407,6 +407,8 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
         content: Text(
           isPhonePlatform
               ? l10n.syncLanPhoneRemoveHelp
+              : isLinuxLanHost
+              ? l10n.syncLanLinuxRemoveHelp
               : l10n.syncLanRemoveHelp,
         ),
         actions: [
@@ -647,6 +649,8 @@ class _SyncOverviewState extends ConsumerState<_SyncOverview> {
                       ? null
                       : isPhonePlatform
                       ? l10n.syncLanPhoneHostStatus
+                      : isLinuxLanHost
+                      ? l10n.syncLanLinuxHostStatus
                       : l10n.syncLanHostStatus,
                   chevron: false,
                 ),
@@ -793,7 +797,11 @@ class _StatusCard extends StatelessWidget {
     };
     final hostName = location is LanClientLocation
         ? location.hostName ??
-              (phoneHost ? l10n.syncLanOtherPhone : l10n.syncDeviceNameMac)
+              (phoneHost
+                  ? l10n.syncLanOtherPhone
+                  : isMacLanHost(location.hostId)
+                  ? l10n.syncDeviceNameMac
+                  : l10n.syncDeviceNameLinux)
         : null;
     // What only this device or a moment can put right is no error.
     final waiting = switch (issue) {
@@ -845,11 +853,11 @@ class _StatusCard extends StatelessWidget {
       SyncIssue.lanUnavailable =>
         phoneHost
             ? l10n.syncLanPhoneHostUnavailable
-            : l10n.syncLanHostUnavailable,
+            : lanComputerHostUnavailable(l10n),
       SyncIssue.lanIdentityMismatch =>
-        phoneHost
-            ? l10n.syncLanNearbyReconnectFailed
-            : l10n.syncBluetoothIdentityMismatch,
+        location is LanClientLocation && isMacLanHost(location.hostId)
+            ? l10n.syncBluetoothIdentityMismatch
+            : l10n.syncLanNearbyReconnectFailed,
       _ => l10n.syncIssueFailed,
     };
     return Card(

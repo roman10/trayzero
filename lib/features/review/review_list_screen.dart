@@ -16,6 +16,7 @@ import '../common/item_list_keys.dart';
 import '../common/item_list_selection.dart';
 import '../common/item_list_status_bar.dart';
 import '../common/item_list_tile.dart';
+import '../common/item_selection_bars.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/pick_due_date.dart';
 import '../common/redecide_actions.dart';
@@ -46,7 +47,7 @@ String somedayReviewPath({String? section}) => Uri(
 ///
 /// Someday / Maybe shows its sections as collapsible headings once it has
 /// some (ADR 0025): the items in no section first, then each section. On a
-/// phone its page also selects items to move them to a section.
+/// phone its page also selects items to change them together.
 class ReviewListScreen extends ConsumerStatefulWidget {
   const ReviewListScreen({
     required this.list,
@@ -90,7 +91,7 @@ class _ReviewListScreenState extends ConsumerState<ReviewListScreen> {
       widget.onOpenItem != null &&
       ItemListSelectionScope.maybeOf(context) == null;
 
-  /// The items picked to move to a section (phones and tablets), or null
+  /// The items picked to change together (phones and tablets), or null
   /// while not picking. Desktop selects through [ItemListSelection].
   Set<String>? _picked;
   LocalHistoryEntry? _pickingHistory;
@@ -488,17 +489,6 @@ class _ReviewListScreenState extends ConsumerState<ReviewListScreen> {
                 ),
                 child: Text(allPicked ? l.selectNone : l.selectAll),
               ),
-              IconButton(
-                key: const Key('someday-move-to-section'),
-                tooltip: l.somedayMoveToSection,
-                icon: const Icon(Icons.drive_file_move_outlined),
-                onPressed: picked.isEmpty
-                    ? null
-                    : () => _moveToSection([
-                        for (final item in items)
-                          if (picked.contains(item.id)) item.id,
-                      ]),
-              ),
             ] else if (someday && ownPage) ...[
               if (grouped && !dense && items.isNotEmpty)
                 TextButton(onPressed: _startPicking, child: Text(l.select)),
@@ -532,6 +522,19 @@ class _ReviewListScreenState extends ConsumerState<ReviewListScreen> {
             ],
           ],
         ).inShell(context),
+        bottomNavigationBar: picked == null
+            ? null
+            : ItemSelectionActionBar(
+                picked: [
+                  for (final item in items)
+                    if (picked.contains(item.id)) item,
+                ],
+                onDone: () => _pickingHistory?.remove(),
+                moveToSection: () => _moveToSection([
+                  for (final item in items)
+                    if (picked.contains(item.id)) item.id,
+                ]),
+              ),
         body: body,
       ),
     );

@@ -4,6 +4,7 @@ import 'package:cleartray/core/id_generator.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
+import 'package:cleartray/data/repositories/checklist_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -41,6 +42,7 @@ void main() {
       projects: projects,
       contexts: ContextRepository(db),
       tags: TagRepository(db),
+      checklists: ChecklistRepository(db, FixedIdGenerator()),
       areas: AreaRepository(db),
       clock: clock,
     );
@@ -110,7 +112,7 @@ void main() {
   test('writes a date as its day and a moment as its UTC instant', () async {
     await seed();
     final snapshot = await backup.export();
-    expect(snapshot['version'], 16);
+    expect(snapshot['version'], BackupService.formatVersion);
     expect(rowOf(snapshot, 'all-day')['dueAt'], '2026-05-10');
     final dates = rowOf(snapshot, 'dates');
     expect(
@@ -202,7 +204,7 @@ void main() {
   test('a newer format is refused', () async {
     await seed();
     final snapshot = await backup.export();
-    snapshot['version'] = 17;
+    snapshot['version'] = BackupService.formatVersion + 1;
     await expectLater(backup.import(snapshot), throwsFormatException);
   });
 }

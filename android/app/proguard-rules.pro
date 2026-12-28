@@ -65,3 +65,8 @@
 # shrinking unless its Android implementation is retained.
 # https://github.com/builttoroam/device_calendar#proguard--r8-exceptions
 -keep class com.builttoroam.devicecalendar.** { *; }
+
+# WorkManager creates its Room database by reflection as the app starts. Room
+# 2.2.5's own rule keeps the class but not its constructor, which AGP 9 and
+# later remove, and then the release app crashes at launch.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }

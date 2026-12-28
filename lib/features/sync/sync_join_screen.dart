@@ -69,6 +69,9 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
   /// Whether this device holds data of its own, once known.
   bool? _holdsData;
 
+  /// Whether it keeps changes made since it left a space (ADR 0020 §9).
+  bool _keepsAwayChanges = false;
+
   /// Whether the person chose to replace it, rather than merge.
   bool _replace = false;
   bool _decided = false;
@@ -100,14 +103,18 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
   /// chooses first, and no request is made until they have.
   Future<void> _begin() async {
     var holds = true; // Ask when it cannot be told.
+    var away = false;
     try {
-      holds = await ref.read(syncStoreProvider).holdsData();
+      final store = ref.read(syncStoreProvider);
+      holds = await store.holdsData();
+      away = await store.awayJournal() != null;
     } on Object {
       // Asking is the safe answer.
     }
     if (!mounted) return;
     setState(() {
       _holdsData = holds;
+      _keepsAwayChanges = away;
       _decided = !holds;
     });
     if (!holds) await _start();
@@ -410,7 +417,12 @@ class _SyncJoinScreenState extends ConsumerState<SyncJoinScreen> {
                     contentPadding: EdgeInsets.zero,
                     value: false,
                     title: Text(l10n.syncJoinMerge),
-                    subtitle: Text(l10n.syncJoinMergeHelp),
+                    subtitle: Text(
+                      _keepsAwayChanges
+                          ? '${l10n.syncJoinMergeHelp}\n'
+                                '${l10n.syncMergeKeepsAwayChanges}'
+                          : l10n.syncJoinMergeHelp,
+                    ),
                   ),
                   RadioListTile<bool>(
                     dense: isDesktop,

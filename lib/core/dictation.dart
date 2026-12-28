@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// A capture-owned speech session. Starting may request device permission;
 /// constructing a session must not initialize speech or request permission.
 abstract class Dictation {
+  /// Listens in [languageCode], the app's language: the device's own locale
+  /// when it speaks that language, else a recognizer for it if there is one.
   Future<bool> start({
+    required String languageCode,
     required void Function(String text) onText,
     required void Function() onStopped,
     required void Function() onError,

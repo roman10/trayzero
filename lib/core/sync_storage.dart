@@ -1,33 +1,19 @@
 import 'dart:typed_data';
 
+import 'package:paired_store/paired_store.dart';
+
 /// Where a sync space's files live (ADR 0020): a folder the user chose, a
-/// WebDAV server, or memory in tests. Paths are relative to the space's root
-/// and use `/`.
-///
-/// Implementations must publish a write atomically: a reader sees either
-/// the whole new file or none of it (write a temporary name, then rename).
-abstract interface class SyncStorage {
-  /// Names of the files and folders directly inside [folder] (`''` is the
-  /// root). Empty when the folder does not exist.
-  Future<List<String>> list(String folder);
-
-  /// The file's bytes, or null when it does not exist.
-  Future<Uint8List?> read(String path);
-
-  /// Creates or replaces the file, creating its folders.
-  Future<void> write(String path, Uint8List bytes);
-
-  /// Removes the file; a missing file is not an error.
-  Future<void> delete(String path);
-}
+/// nearby device, or memory in tests. The Wi-Fi library defines it, since a
+/// host serves one to other devices.
+typedef SyncStorage = FileStore;
 
 /// An error that means the whole location is out of reach (folder gone,
 /// host away or revoked), as opposed to one file failing. A loop over many
 /// files stops on it instead of trying every file.
-abstract interface class SyncStorageGone implements Exception {}
+typedef SyncStorageGone = FileStoreGone;
 
 /// One segment of a sync path: plain names only (ADR 0020 §5).
-final syncPathSegment = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
+final syncPathSegment = storePathSegment;
 
 extension SyncStorageListing on SyncStorage {
   /// [SyncStorage.list] without the names that cannot be sync paths: copies

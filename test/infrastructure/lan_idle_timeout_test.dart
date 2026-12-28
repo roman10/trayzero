@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:cleartray/infrastructure/sync/lan_sync_protocol.dart';
+import 'package:paired_store/transport.dart' hide LanDiscovery;
 // ignore: depend_on_referenced_packages
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +19,10 @@ void main() {
           progress();
         }
         return 'done';
-      }).then((v) => result = v, onError: (Object e) => error = e);
+      }).then<void>(
+        (v) => result = v,
+        onError: (Object e) => error = e,
+      );
       async.elapse(const Duration(minutes: 11));
       expect(error, isNull);
       expect(result, 'done');

@@ -82,7 +82,16 @@ mixin LanSettingsReturn<T extends StatefulWidget> on State<T> {
 bool get canHostLanBluetooth =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
-bool get canHostLanSync => isPhonePlatform || canHostLanBluetooth;
+bool get isLinuxLanHost =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+
+bool get canHostLanSync =>
+    isPhonePlatform || canHostLanBluetooth || isLinuxLanHost;
+
+/// Why this computer can't host, when nothing more is known.
+String lanComputerHostUnavailable(AppLocalizations l10n) => isLinuxLanHost
+    ? l10n.syncLanLinuxHostUnavailable
+    : l10n.syncLanHostUnavailable;
 
 typedef LanSyncScanner = Future<String?> Function(BuildContext);
 
@@ -133,14 +142,17 @@ typedef LanJoinOutcome = ({JoinCounts? counts, BackupPlace? backup});
 /// [traffic] reads what the sync has moved so far, and [outcome] what it
 /// did to this device's items and where the backup went. [backupNote] says,
 /// before anything happens, where the backup made first will go; null when
-/// this device has nothing to back up. [access] reads whether the system
-/// will ask about the local network, without asking.
+/// this device has nothing to back up. [awayNote] follows the Merge help
+/// when this device keeps changes made since it left a space. [access]
+/// reads whether the system will ask about the local network, without
+/// asking.
 Future<bool> showLanJoin(
   BuildContext context, {
   required Future<bool> Function(VoidCallback onPaired) join,
   Future<void> Function()? backUp,
   String? invitation,
   String? backupNote,
+  String? awayNote,
   SyncTraffic Function()? traffic,
   LanJoinOutcome Function()? outcome,
   Future<LanAccess> Function()? access,
@@ -156,6 +168,7 @@ Future<bool> showLanJoin(
         backUp: backUp,
         invitation: invitation,
         backupNote: backupNote,
+        awayNote: awayNote,
         traffic: traffic,
         outcome: outcome,
         access: access,
@@ -172,6 +185,7 @@ class _LanJoinDialog extends StatefulWidget {
     required this.invitation,
     this.backUp,
     this.backupNote,
+    this.awayNote,
     this.traffic,
     this.outcome,
     this.access,
@@ -184,6 +198,7 @@ class _LanJoinDialog extends StatefulWidget {
   final Future<void> Function()? backUp;
   final String? invitation;
   final String? backupNote;
+  final String? awayNote;
   final SyncTraffic Function()? traffic;
   final LanJoinOutcome Function()? outcome;
   final Future<LanAccess> Function()? access;
@@ -327,7 +342,7 @@ class _LanJoinDialogState extends State<_LanJoinDialog> with LanSettingsReturn {
       _ => null,
     };
     final code = _parseCode(widget.invitation);
-    final accessHint = code != null && !isPhoneLanHost(code.hostId)
+    final accessHint = code != null && isMacLanHost(code.hostId)
         ? l10n.syncLanAccessHintMac
         : l10n.syncLanAccessHintDevice;
     final finished = _finished;
@@ -378,7 +393,9 @@ class _LanJoinDialogState extends State<_LanJoinDialog> with LanSettingsReturn {
         ? l10n.syncReplaceChanged
         : _error != null
         ? l10n.syncLanNearbyJoinFailed
-        : l10n.syncLanMergeHelp;
+        : widget.awayNote == null
+        ? l10n.syncLanMergeHelp
+        : '${l10n.syncLanMergeHelp}\n${widget.awayNote}';
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
@@ -920,7 +937,7 @@ class _PairingCodeDialogState extends State<_PairingCodeDialog> {
               Text(switch (_problem) {
                 final problem? => lanHostProblemText(l10n, problem),
                 _ when phoneHost => l10n.syncLanPhoneHostUnavailable,
-                _ => l10n.syncLanHostUnavailable,
+                _ => lanComputerHostUnavailable(l10n),
               }),
             ],
           ],

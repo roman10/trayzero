@@ -650,13 +650,129 @@ void main() {
 
     // No separate one-tap Calendar choice for the date.
     expect(find.textContaining('On calendar'), findsNothing);
-    expect(find.text('Due by Fri, May 22'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^Due by Fri, May 22,? 2:00\sPM$')),
+      findsOneWidget,
+    );
     await _tapStep(tester, find.text('Available now'));
     await _tapStep(tester, find.text('File as next action'));
 
     final filed = (await items.getById('a'))!;
     expect(filed.status, ItemStatus.nextAction);
     expect(filed.dueAt, due);
+  });
+
+  group('a captured start time', () {
+    final start = DateTime(2026, 5, 18, 15, 30);
+
+    Future<void> open(
+      WidgetTester tester, {
+      DateTime? at,
+      bool? dateOnly,
+      DateTime? dueAt,
+    }) async {
+      await items.upsert(
+        anItem(id: 'a', title: 'Call Bob').copyWith(
+          deferUntil: at ?? start,
+          deferDateOnly: dateOnly,
+          dueAt: dueAt,
+        ),
+      );
+      await pumpApp(tester, const ProcessInboxScreen(), env: env);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows on "Start on" and is kept', (tester) async {
+      await open(tester);
+      await _reachTimingStep(tester);
+      await _tapStep(
+        tester,
+        find.textContaining(RegExp(r'^Start on Mon, May 18,? 3:30\sPM$')),
+      );
+      expect(find.textContaining(RegExp(r'3:30\sPM')), findsOneWidget);
+      await _tapStep(tester, find.text('File as next action'));
+      final filed = (await items.getById('a'))!;
+      expect(filed.status, ItemStatus.nextAction);
+      expect(filed.deferUntil, start);
+      expect(filed.dueAt, isNull);
+      expect(env.scheduler.scheduled.map((r) => r.at), contains(start));
+    });
+
+    testWidgets('of midnight stays a time', (tester) async {
+      final midnight = DateTime(2026, 5, 18);
+      await open(tester, at: midnight, dateOnly: false);
+      await _reachTimingStep(tester);
+      await _tapStep(
+        tester,
+        find.textContaining(RegExp(r'^Start on Mon, May 18,? 12:00\sAM$')),
+      );
+      expect(find.textContaining(RegExp(r'12:00\sAM')), findsOneWidget);
+      await _tapStep(tester, find.text('File as next action'));
+      final filed = (await items.getById('a'))!;
+      expect((filed.deferUntil, filed.deferIsDate), (midnight, false));
+    });
+
+    testWidgets('is where the Calendar opens, and leaves no start date', (
+      tester,
+    ) async {
+      await open(tester);
+      await _reachTimingStep(tester);
+      await _keepDateOnCalendar(tester);
+      // The date it arrived with asks for no repeat.
+      expect(find.text("Doesn't repeat"), findsOneWidget);
+      await _tapStep(tester, find.text('File to calendar'));
+      final filed = (await items.getById('a'))!;
+      expect(filed.status, ItemStatus.calendar);
+      expect(filed.dueAt, start);
+      expect(filed.deferUntil, isNull);
+      expect(filed.isAllDay, isFalse);
+      expect(env.scheduler.scheduled.map((r) => r.at), contains(start));
+    });
+
+    testWidgets('is where an appointment opens', (tester) async {
+      await open(tester);
+      await _tapStep(tester, find.text('Appointment or event to attend'));
+      await _tapStep(tester, find.text('OK'));
+      await _tapStep(tester, find.text('OK'));
+      await _tapStep(tester, find.text('File to calendar'));
+      final filed = (await items.getById('a'))!;
+      expect(filed.isAppointment, isTrue);
+      expect(filed.dueAt, start);
+      expect(filed.deferUntil, isNull);
+    });
+
+    testWidgets('gives way to a captured due date', (tester) async {
+      final due = DateTime(2026, 5, 22, 14);
+      await open(tester, dueAt: due);
+      await _reachTimingStep(tester);
+      await _keepDateOnCalendar(tester);
+      await _tapStep(tester, find.text('File to calendar'));
+      expect((await items.getById('a'))!.dueAt, due);
+    });
+
+    testWidgets('without one, a start day opens the Calendar on that day', (
+      tester,
+    ) async {
+      await open(tester, at: DateTime(2026, 5, 18));
+      await _reachTimingStep(tester);
+      expect(find.text('Start on Mon, May 18'), findsOneWidget);
+      await _keepDateOnCalendar(tester);
+      await _tapStep(tester, find.text('File to calendar'));
+      final filed = (await items.getById('a'))!;
+      // The next whole hour is offered, as for a due day.
+      expect(filed.dueAt, DateTime(2026, 5, 18, 10));
+      expect(filed.isAllDay, isFalse);
+      expect(filed.deferUntil, isNull);
+    });
+
+    testWidgets('already past opens the Calendar on now', (tester) async {
+      await open(tester, at: DateTime(2026, 5, 14, 8));
+      await _reachTimingStep(tester);
+      await _keepDateOnCalendar(tester);
+      await _tapStep(tester, find.text("Doesn't repeat"));
+      await _tapStep(tester, find.text('File to calendar'));
+      expect((await items.getById('a'))!.dueAt, DateTime(2026, 5, 14, 10));
+    });
   });
 
   testWidgets('Available now shows no deadline line without a date', (

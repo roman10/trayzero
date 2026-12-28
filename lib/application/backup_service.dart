@@ -15,15 +15,18 @@ import '../data/providers.dart';
 import '../data/recurrence_month_day_column.dart';
 import '../data/repositories/area_repository.dart';
 import '../data/repositories/attachment_repository.dart';
+import '../data/repositories/checklist_repository.dart';
 import '../data/repositories/context_repository.dart';
 import '../data/repositories/item_repository.dart';
 import '../data/repositories/project_repository.dart';
 import '../data/repositories/project_section_repository.dart';
 import '../data/repositories/review_repository.dart';
 import '../data/repositories/tag_repository.dart';
+import '../data/sync/away_journal.dart';
 import '../domain/calendar_date.dart';
 import '../domain/entities/entities.dart';
 import '../domain/import/import_plan.dart' show normalizeContextName;
+import '../domain/checklist_text.dart' show cleanChecklistTitle;
 import '../domain/tags.dart';
 
 /// A portable JSON snapshot of user content. Native calendar ownership and
@@ -38,6 +41,7 @@ class BackupService {
     required this.attachments,
     required this.reviews,
     required this.tags,
+    required this.checklists,
     required this.files,
     required this.clock,
     this.runInBackground = runInIsolate,
@@ -50,6 +54,7 @@ class BackupService {
   final AttachmentRepository attachments;
   final ReviewRepository reviews;
   final TagRepository tags;
+  final ChecklistRepository checklists;
   final BackupFiles files;
   final Clock clock;
 
@@ -80,7 +85,9 @@ class BackupService {
   //   is its day (`2026-05-10`), and one with a time its instant in UTC
   //   (ADR 0032). Older backups wrote both as local wall-clock time, which
   //   still reads as before: midnight is a date.
-  static const int formatVersion = 16;
+  // v17: + each Item's checklist, in order (ADR 0037; additive: older backups
+  //   keep this device's).
+  static const int formatVersion = 17;
 
   /// The backup as a map. Trashed items are left out unless [includeTrash]:
   /// a backup made before something discards the device's data must hold
@@ -103,6 +110,7 @@ class BackupService {
     late List<Area> allAreas;
     late List<Tag> allTags;
     late Map<String, List<String>> itemTagIds;
+    late Map<String, Checklist> itemChecklists;
     late List<ReferenceSectionRow> sections;
     late Map<String, String> filings;
     late List<SomedaySectionRow> somedaySections;
@@ -130,6 +138,7 @@ class BackupService {
       };
       allTags = await tags.all();
       itemTagIds = await tags.allItemTagIds();
+      itemChecklists = await checklists.allByItem();
       projectSections = await ProjectSectionRepository(database).all();
     });
     final media = [
@@ -180,6 +189,10 @@ class BackupService {
             'referenceSectionId': filings[i.id],
             'somedaySectionId': somedayFilings[i.id],
             'tagIds': itemTagIds[i.id] ?? const <String>[],
+            'checklist': [
+              for (final line in itemChecklists[i.id] ?? Checklist.empty)
+                {'id': line.id, 'title': line.title, 'done': line.done},
+            ],
           },
       ],
       'attachments': media,
@@ -359,8 +372,12 @@ class BackupService {
               in snapshot.itemTagIds.entries)
             itemId: ids.map((id) => plan.idMap[id]!),
         });
+        await checklists.replaceAll(snapshot.checklists);
         await attachments.upsertAll(staged);
         await reviews.upsertAll(snapshot.reviews);
+        // Restored values are old: kept as changes made since leaving a sync
+        // space, they would go out as new (ADR 0020 §9).
+        await discardAwayJournal(database);
       });
     } catch (_) {
       for (final a in staged) {
@@ -509,6 +526,26 @@ _BackupSnapshot _decode(Map<String, Object?> raw, DateTime now) {
     }
     itemTagIds[m['id']! as String] = ids.cast<String>();
   }
+  final checklists = <String, List<ChecklistItem>>{};
+  final lineIds = <String>{};
+  for (final m in itemRows) {
+    if (!m.containsKey('checklist')) continue;
+    final itemId = m['id']! as String;
+    checklists[itemId] = [
+      for (final row in _rows(m, 'checklist'))
+        if (row['title'] case final String title
+            when cleanChecklistTitle(title).isNotEmpty &&
+                lineIds.add(row['id']! as String))
+          ChecklistItem(
+            id: row['id']! as String,
+            itemId: itemId,
+            title: cleanChecklistTitle(title),
+            done: (row['done'] as bool?) ?? false,
+          )
+        else
+          throw const FormatException('Invalid checklist entry'),
+    ];
+  }
   final sections = _rows(raw, 'referenceSections').map((row) {
     final name = row['name'];
     if (name is! String ||
@@ -583,6 +620,7 @@ _BackupSnapshot _decode(Map<String, Object?> raw, DateTime now) {
     items: itms,
     tags: tagRows,
     itemTagIds: itemTagIds,
+    checklists: checklists,
     contexts: _rows(raw, 'contexts').map(_contextFromJson).toList(),
     areas: areaRows,
     itemsWithPriorityField: {
@@ -623,6 +661,7 @@ final backupServiceProvider = Provider<BackupService>(
     attachments: ref.watch(attachmentRepositoryProvider),
     reviews: ref.watch(reviewRepositoryProvider),
     tags: ref.watch(tagRepositoryProvider),
+    checklists: ref.watch(checklistRepositoryProvider),
     files: ref.watch(backupFilesProvider),
     clock: ref.watch(clockProvider),
     runInBackground: ref.watch(backupBackgroundRunProvider),
@@ -639,6 +678,7 @@ class _BackupSnapshot {
     required this.reviews,
     required this.tags,
     required this.itemTagIds,
+    required this.checklists,
     required this.itemsWithAreaField,
     required this.itemsWithPriorityField,
     required this.sections,
@@ -659,6 +699,9 @@ class _BackupSnapshot {
 
   /// Item id → tag ids, only for Items whose backup row lists them (v8+).
   final Map<String, List<String>> itemTagIds;
+
+  /// v17+: Item id → its whole checklist; empty removes the device's.
+  final Map<String, List<ChecklistItem>> checklists;
 
   /// Older backups omit this field. An explicit null clears an assignment.
   final Set<String> itemsWithAreaField;

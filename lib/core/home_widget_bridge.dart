@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Platform port for home-screen widgets and other system entry points
 /// (ADR 0009). The Android widget providers, tile, and shortcuts live under
 /// android/app/src/main; the iOS WidgetKit extension and App Intents under
-/// ios/. This bridge is the only thing Dart code ever talks to.
+/// ios/; the Mac widgets (ADR 0036) under macos/TrayzeroWidgets. This bridge is the only thing Dart code ever talks to.
 abstract class HomeWidgetBridge {
   Future<void> init();
   Future<void> publishInbox(InboxWidgetSnapshot snapshot);
@@ -11,6 +11,10 @@ abstract class HomeWidgetBridge {
   /// Publishes Today's focused Items for the Today widget. Implementations
   /// skip the write when the snapshot is unchanged.
   Future<void> publishToday(TodayWidgetSnapshot snapshot);
+
+  /// Publishes the available next actions for the Mac widget (ADR 0036).
+  /// Implementations skip the write when the snapshot is unchanged.
+  Future<void> publishNextActions(NextActionsWidgetSnapshot snapshot);
 
   /// Shares the Appearance › Widget text choice with every home-screen
   /// widget and refreshes them. Implementations skip the write and refresh
@@ -117,6 +121,23 @@ class InboxWidgetSnapshot {
   /// are outside the visible page or have since left the Inbox.
   final List<String> appliedCaptureReceipts;
   static const maxRows = 8;
+  final int count;
+  final List<({String id, String title})> items;
+
+  Map<String, Object> toJson() => {
+    'v': 1,
+    'count': count,
+    'items': [
+      for (final i in items) {'id': i.id, 'title': i.title},
+    ],
+  };
+}
+
+/// What the Mac's Next actions widget renders (ADR 0036).
+class NextActionsWidgetSnapshot {
+  const NextActionsWidgetSnapshot({required this.count, required this.items});
+
+  /// All available next actions, including those not listed in [items].
   final int count;
   final List<({String id, String title})> items;
 

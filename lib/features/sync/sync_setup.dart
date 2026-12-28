@@ -175,6 +175,7 @@ class _SyncSetupState extends ConsumerState<SyncSetup> with LanSettingsReturn {
         deviceName,
         bluetooth: _bluetooth,
         phone: isPhonePlatform,
+        linux: isLinuxLanHost,
       );
       await showPairingCode(lan, code);
       await controller.syncNow();
@@ -192,7 +193,7 @@ class _SyncSetupState extends ConsumerState<SyncSetup> with LanSettingsReturn {
         setState(
           () => _error = isPhonePlatform
               ? l10n.syncLanPhoneHostUnavailable
-              : l10n.syncLanHostUnavailable,
+              : lanComputerHostUnavailable(l10n),
         );
       }
     } finally {
@@ -227,15 +228,20 @@ class _SyncSetupState extends ConsumerState<SyncSetup> with LanSettingsReturn {
         // Joining takes the other devices' copy of what both hold, so what
         // is here is backed up first (ADR 0020 §9).
         var holdsData = true; // Say so when it cannot be told.
+        var away = false;
         try {
-          holdsData = await providers.read(syncStoreProvider).holdsData();
+          final store = providers.read(syncStoreProvider);
+          holdsData = await store.holdsData();
+          away = await store.awayJournal() != null;
         } on Object {
           // Saying where the backup goes is the safe answer.
         }
         var saved = false;
         if (backup case final earlier?) {
           try {
-            saved = await providers.read(lanSyncProvider).stillBackedUp(earlier);
+            saved = await providers
+                .read(lanSyncProvider)
+                .stillBackedUp(earlier);
           } on Object {
             // As above.
           }
@@ -252,6 +258,7 @@ class _SyncSetupState extends ConsumerState<SyncSetup> with LanSettingsReturn {
                   l10n,
                   providers.read(safetyBackupProvider).folder,
                 ),
+          awayNote: away ? l10n.syncMergeKeepsAwayChanges : null,
           access: () => providers.read(lanSyncProvider).localNetworkAccess(),
           allowBluetooth: () =>
               providers.read(lanSyncProvider).bluetoothState(request: true),
@@ -412,7 +419,11 @@ class _SyncSetupState extends ConsumerState<SyncSetup> with LanSettingsReturn {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    phone ? l10n.syncLanNearbyHelp : l10n.syncLanRequirements,
+                    phone
+                        ? l10n.syncLanNearbyHelp
+                        : isLinuxLanHost
+                        ? l10n.syncLanLinuxRequirements
+                        : l10n.syncLanRequirements,
                   ),
                   if (canHostLanBluetooth)
                     SwitchListTile(

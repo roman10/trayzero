@@ -9,10 +9,8 @@ import 'package:cleartray/core/sync_storage.dart';
 import 'package:cleartray/domain/sync/lan_pairing_code.dart';
 import 'package:cleartray/domain/sync/sync_key.dart';
 import 'package:cleartray/domain/sync/sync_traffic.dart';
-import 'package:cleartray/infrastructure/sync/lan_probe.dart';
-import 'package:cleartray/infrastructure/sync/lan_routes.dart';
-import 'package:cleartray/infrastructure/sync/lan_sync_protocol.dart'
-    show LanProtocolError;
+import 'package:paired_store/paired_store.dart' show LanHost;
+import 'package:paired_store/transport.dart' hide LanDiscovery;
 import 'package:cleartray/infrastructure/sync/lan_sync_transport.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -224,7 +222,7 @@ void main() {
       LanSyncClient.pair(old, deviceName: 'Phone'),
       throwsA(isA<LanPairingExpired>()),
     );
-    now = now.add(LanSyncHost.invitationLifetime);
+    now = now.add(LanHost.invitationLifetime);
     await expectLater(
       LanSyncClient.pair(next, deviceName: 'Phone'),
       throwsA(isA<LanPairingExpired>()),
@@ -409,7 +407,7 @@ void main() {
       final routes = LanRoutes(
         wifi: () async => [endpoint],
         rediscover: () async => discovered,
-        bluetooth: () async => throw const LanHostUnavailable(),
+        relay: () async => throw const LanHostUnavailable(),
         fingerprint: invitation.fingerprint,
       );
       addTearDown(routes.close);

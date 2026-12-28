@@ -115,27 +115,33 @@ void main() {
     return ProviderScope.containerOf(tester.element(find.byType(SyncScreen)));
   }
 
-  testWidgets(
-    'Linux starts shared-folder sync without LAN pairing',
-    (tester) async {
-      final container = await pumpScreen(tester);
-      expect(find.text('Use a shared folder'), findsNothing);
-      expect(find.byIcon(Icons.qr_code_scanner), findsNothing);
-      await tester.enterText(find.byType(TextField), 'Ubuntu laptop');
-      await tester.tap(find.text('Choose sync folder'));
-      await settle(tester);
-      await tester.tap(find.text('Start syncing'));
-      await settle(tester);
-      expect(find.byType(SyncKeyQr), findsOneWidget);
-      await tester.tap(find.text('Done'));
-      await settle(tester);
-      expect(
-        container.read(syncControllerProvider).membership?.deviceName,
-        'Ubuntu laptop',
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.linux),
-  );
+  testWidgets('Linux offers hosting and still starts shared-folder sync', (
+    tester,
+  ) async {
+    final container = await pumpScreen(tester);
+    expect(find.text('Pair a mobile device'), findsOneWidget);
+    expect(find.textContaining('allow TCP port 43871'), findsOneWidget);
+    expect(find.textContaining('Mac'), findsNothing);
+    expect(find.textContaining('Bluetooth'), findsNothing);
+    expect(find.text('Use a shared folder'), findsNothing);
+    expect(find.byIcon(Icons.qr_code_scanner), findsNothing);
+    final name = find.text("This device's name");
+    await reveal(tester, name);
+    await tester.tap(name);
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Ubuntu laptop');
+    await tester.tap(find.text('Choose sync folder'));
+    await settle(tester);
+    await tester.tap(find.text('Start syncing'));
+    await settle(tester);
+    expect(find.byType(SyncKeyQr), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    expect(
+      container.read(syncControllerProvider).membership?.deviceName,
+      'Ubuntu laptop',
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets('starts a sync in an empty folder and offers the key', (
     tester,
@@ -201,7 +207,7 @@ void main() {
   );
 
   group('a paired phone that cannot sync', () {
-    const channel = MethodChannel('app.cleartray/lan_discovery');
+    const channel = MethodChannel('paired_store');
     late List<String> calls;
     late _Client controller;
     String access = 'denied';
@@ -236,6 +242,25 @@ void main() {
           lanSyncScannerProvider.overrideWithValue(scan ?? (_) async => null),
         ],
       );
+    }
+
+    for (final (hostId, name) in [
+      ('linux-host', 'Linux computer'),
+      ('host', 'Mac'),
+    ]) {
+      testWidgets('a host without a name is called "$name"', (tester) async {
+        await pumpIssue(
+          tester,
+          SyncIssue.lanUnavailable,
+          location: LanClientLocation(
+            hostId: hostId,
+            peerId: 'peer',
+            fingerprint: 'a' * 64,
+            endpoint: null,
+          ),
+        );
+        expect(find.text("Can’t find $name"), findsOneWidget);
+      });
     }
 
     Iterable<String> buttons(WidgetTester tester) => [

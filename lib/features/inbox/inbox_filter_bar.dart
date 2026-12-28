@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../common/added_by_filter_bar.dart';
+import '../common/item_selection.dart';
 import 'inbox_filter_controller.dart';
-import 'inbox_selection.dart';
 
 /// The Inbox page's "Added by" filter, above its rows. Nothing while no AI
 /// assistant added any of them.
@@ -14,7 +14,7 @@ import 'inbox_selection.dart';
 class InboxFilterBar extends ConsumerWidget {
   const InboxFilterBar({required this.selection, super.key});
 
-  final InboxSelection? selection;
+  final ItemSelection? selection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

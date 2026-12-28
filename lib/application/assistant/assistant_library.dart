@@ -3,6 +3,7 @@ import '../../data/db/database.dart';
 import '../../data/repositories/area_repository.dart';
 import '../../data/repositories/assistant_limits_repository.dart';
 import '../../data/repositories/attachment_repository.dart';
+import '../../data/repositories/checklist_repository.dart';
 import '../../data/repositories/context_repository.dart';
 import '../../data/repositories/item_repository.dart';
 import '../../data/repositories/project_repository.dart';
@@ -26,6 +27,7 @@ final class AssistantLibrary {
     required ContextRepository contexts,
     required AreaRepository areas,
     required TagRepository tags,
+    required ChecklistRepository checklists,
     required ProjectSectionRepository sections,
     required AttachmentRepository attachments,
     required ReviewRepository reviews,
@@ -36,6 +38,7 @@ final class AssistantLibrary {
        _contexts = contexts,
        _areas = areas,
        _tags = tags,
+       _checklists = checklists,
        _sections = sections,
        _attachments = attachments,
        _reviews = reviews,
@@ -47,6 +50,7 @@ final class AssistantLibrary {
   final ContextRepository _contexts;
   final AreaRepository _areas;
   final TagRepository _tags;
+  final ChecklistRepository _checklists;
   final ProjectSectionRepository _sections;
   final AttachmentRepository _attachments;
   final ReviewRepository _reviews;
@@ -236,6 +240,12 @@ final class AssistantSight {
       includeNotes && _sees(item)
       ? await _library._attachments.getForItem(item.id)
       : const [];
+
+  /// An Item's checklist. It is free text about the task, so it goes with
+  /// the notes too (ADR 0037).
+  Future<Checklist> checklist(Item item) async => includeNotes && _sees(item)
+      ? await _library._checklists.getForItem(item.id)
+      : Checklist.empty;
 
   /// The sections of a Project in [projects]. While anything is hidden, only
   /// those with an Item assistants can see, for the same reason as tags.

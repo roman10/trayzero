@@ -83,21 +83,18 @@ void main() {
     expect(item.notes, 'Name\tPhone\nBob\t123');
   });
 
-  test(
-    'skips completed parents and checked steps; flattens open steps once',
-    () {
-      final plan = parseMicrosoftTodo(snapshot());
-      expect(plan.items, hasLength(5));
-      expect(plan.warnings[ImportWarning.completedSkipped], 2);
-      expect(plan.warnings[ImportWarning.subtasksFlattened], 1);
-      final step = plan.items.singleWhere((i) => i.title == 'Buy brushes');
-      expect(step.notes, 'Subtask of: Paint shelves');
-      expect(step.project, 'Garage');
-      expect(step.tags, ['@home', 'weekend']);
-      expect(step.dueAt, isNull);
-      expect(step.deferUntil, isNull);
-    },
-  );
+  test('skips completed tasks; steps become the checklist, ticks kept', () {
+    final plan = parseMicrosoftTodo(snapshot());
+    expect(plan.items, hasLength(4));
+    expect(plan.warnings[ImportWarning.completedSkipped], 1);
+    expect(plan.warnings[ImportWarning.subtasksFlattened], isNull);
+    final paint = plan.items.singleWhere((i) => i.title == 'Paint shelves');
+    expect(paint.checklist, [
+      (title: 'Buy brushes', done: false),
+      (title: 'Clear space', done: true),
+    ]);
+    expect(paint.notes, isNot(contains('Buy brushes')));
+  });
 
   test(
     'preserves Waiting and Someday task states and conventional list names',
@@ -212,7 +209,7 @@ void main() {
         ],
       },
     ]);
-    expect(plan.items.map((i) => i.title), ['Good', 'Step']);
+    expect(plan.items.map((i) => i.title), ['Good']);
     expect(plan.warnings[ImportWarning.unreadableRows], 3);
     expect(
       () => task({'checklistItems': null}),

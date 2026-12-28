@@ -61,6 +61,19 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
     return true
   }
 
+  /// Widget links (ADR 0036). macOS hands them to the app that holds the
+  /// widget, so the scheme is not registered: the everyday app and a test
+  /// build would compete for it.
+  override func application(_ application: NSApplication, open urls: [URL]) {
+    let links = urls.filter(WidgetHost.isWidgetLink)
+    if !links.isEmpty {
+      (mainFlutterWindow as? MainFlutterWindow)?.raise()
+      links.forEach(WidgetHost.shared.open)
+    }
+    let others = urls.filter { !WidgetHost.isWidgetLink($0) }
+    if !others.isEmpty { super.application(application, open: others) }
+  }
+
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
   }

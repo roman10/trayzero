@@ -14,6 +14,7 @@ import 'app_icon_picker.dart';
 import 'dock_icon_picker.dart';
 import 'settings_controller.dart';
 import 'settings_tiles.dart';
+import 'text_size_settings.dart';
 import 'widget_color_settings.dart';
 
 /// Theme mode, app color (inline swatches), app icon, haptics and the
@@ -124,6 +125,11 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
                 ),
               ],
             ),
+            if (isDesktop)
+              SettingsGroup(
+                label: l10n.textSizeLabel,
+                children: const [TextSizeSettings()],
+              ),
             SettingsGroup(
               label: l10n.appColor,
               children: [

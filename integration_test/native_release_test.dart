@@ -12,6 +12,7 @@ import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
 import 'package:cleartray/data/repositories/calendar_mirror_repository.dart';
+import 'package:cleartray/data/repositories/checklist_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -68,9 +69,8 @@ void main() {
       for (final path in paths) {
         await files.deleteAttachment(path);
       }
-      if (exported != null && await exported.exists()) {
-        await exported.delete();
-      }
+      final copy = exported;
+      if (copy != null && await copy.exists()) await copy.delete();
       await root.delete(recursive: true);
     });
 
@@ -80,6 +80,7 @@ void main() {
       projects: ProjectRepository(db),
       contexts: ContextRepository(db),
       tags: TagRepository(db),
+      checklists: ChecklistRepository(db, FixedIdGenerator()),
       areas: AreaRepository(db),
       attachments: AttachmentRepository(db, clock, ids),
       reviews: ReviewRepository(db),

@@ -9,6 +9,7 @@ import 'repositories/assistant_client_repository.dart';
 import 'repositories/assistant_limits_repository.dart';
 import 'repositories/calendar_mirror_repository.dart';
 import 'repositories/attachment_repository.dart';
+import 'repositories/checklist_repository.dart';
 import 'repositories/context_repository.dart';
 import 'repositories/item_repository.dart';
 import 'repositories/project_repository.dart';
@@ -38,6 +39,13 @@ final contextRepositoryProvider = Provider<ContextRepository>(
 
 final tagRepositoryProvider = Provider<TagRepository>(
     (ref) => TagRepository(ref.watch(databaseProvider)));
+
+final checklistRepositoryProvider = Provider<ChecklistRepository>(
+  (ref) => ChecklistRepository(
+    ref.watch(databaseProvider),
+    ref.watch(idGeneratorProvider),
+  ),
+);
 
 final reviewRepositoryProvider = Provider<ReviewRepository>(
     (ref) => ReviewRepository(ref.watch(databaseProvider)));

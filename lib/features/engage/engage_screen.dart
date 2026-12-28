@@ -33,6 +33,8 @@ import '../common/item_list_status_bar.dart';
 import '../common/item_list_tile.dart';
 import '../common/item_row.dart' show ItemRowLayout, itemRowHeight;
 import '../common/item_row_labels.dart';
+import '../common/item_selection.dart';
+import '../common/item_selection_bars.dart';
 import '../../domain/day_horizon.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/manual_order.dart';
@@ -119,8 +121,17 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
   // Claimed when the list is first built: Do may open on Today.
   bool? _animateNextEntrance;
 
+  /// The Next actions picked together on phones and tablets. Desktop selects
+  /// through [ItemListSelection].
+  late final _selection = ItemSelection()..addListener(_selectionChanged);
+
+  void _selectionChanged() => setState(() {});
+
   @override
   void dispose() {
+    _selection
+      ..removeListener(_selectionChanged)
+      ..dispose();
     _todayScroll.dispose();
     _nextScroll.dispose();
     super.dispose();
@@ -153,24 +164,52 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
     final todayEnabled = ref.watch(todayEnabledProvider);
     final l = AppLocalizations.of(context);
     final readOnly = _readOnly(context);
+    // Leaving Next actions leaves its selection.
+    ref.listen(effectiveDoViewProvider, (_, _) => _selection.exit());
+    final canSelect = !isDesktop && !_inWorkspace && view == DoView.nextActions;
+    final actions = canSelect
+        ? ref.watch(filteredNextActionsProvider).valueOrNull
+        : null;
+    // While a changed filter loads, the picks wait for its rows.
+    if (actions != null) _selection.retain(actions);
+    final selecting = canSelect && _selection.active;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l.engageTitle),
-        automaticallyImplyLeading: !_inWorkspace,
-        actions: [
-          if (!_inWorkspace)
-            IconButton(
-              tooltip: l.howGtdWorks,
-              icon: const Icon(Icons.help_outline),
-              onPressed: () =>
-                  showGtdWorkflowSheet(context, highlight: GtdStage.engage),
-            ),
-          if (!_inWorkspace)
-            SearchShortcutButton(onPressed: () => context.push('/search')),
-        ],
-      ).inShell(context),
-      floatingActionButton: _inWorkspace
+    final scaffold = Scaffold(
+      appBar: selecting
+          ? itemSelectionAppBar(
+              context,
+              selection: _selection,
+              items: actions ?? const [],
+            )
+          : AppBar(
+              title: Text(l.engageTitle),
+              automaticallyImplyLeading: !_inWorkspace,
+              actions: [
+                if (actions != null && actions.isNotEmpty)
+                  IconButton(
+                    tooltip: l.select,
+                    icon: const Icon(Icons.checklist),
+                    onPressed: _selection.enter,
+                  ),
+                if (!_inWorkspace)
+                  IconButton(
+                    tooltip: l.howGtdWorks,
+                    icon: const Icon(Icons.help_outline),
+                    onPressed: () => showGtdWorkflowSheet(
+                      context,
+                      highlight: GtdStage.engage,
+                    ),
+                  ),
+                if (!_inWorkspace)
+                  SearchShortcutButton(
+                    onPressed: () => context.push('/search'),
+                  ),
+              ],
+            ).inShell(context),
+      bottomNavigationBar: selecting
+          ? ItemSelectionActionBar.of(_selection, actions ?? const [])
+          : null,
+      floatingActionButton: _inWorkspace || selecting
           ? null
           : CaptureShortcutButton(
               heroTag: 'engage-fab',
@@ -209,8 +248,11 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
                       ),
                     ],
                     selected: {view},
-                    onSelectionChanged: (s) =>
-                        ref.read(doViewProvider.notifier).set(s.single),
+                    // Kept in place while picking, so no row moves.
+                    onSelectionChanged: selecting
+                        ? null
+                        : (s) =>
+                              ref.read(doViewProvider.notifier).set(s.single),
                   ),
                 ),
               ),
@@ -230,6 +272,7 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
                 selectedItemId: widget.selectedItemId,
                 readOnly: readOnly,
                 inWorkspace: _inWorkspace,
+                selection: canSelect ? _selection : null,
                 animateEntrance: _animateNextEntrance ??=
                     !_inWorkspace && ListEntrance.claim('do'),
               ),
@@ -237,6 +280,14 @@ class _EngageScreenState extends ConsumerState<EngageScreen> {
           ),
         ],
       ),
+    );
+    return PopScope(
+      // Back leaves selection first, rather than the app.
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _selection.exit();
+      },
+      child: scaffold,
     );
   }
 }
@@ -251,6 +302,7 @@ class _NextActionsView extends ConsumerWidget {
     this.readOnly = false,
     this.inWorkspace = false,
     this.animateEntrance = false,
+    this.selection,
   });
   final WorkspaceScrollController scrollController;
   final ValueChanged<String> onOpenItem;
@@ -259,6 +311,11 @@ class _NextActionsView extends ConsumerWidget {
   final bool inWorkspace;
   final bool animateEntrance;
 
+  /// Picks rows to change together, on phones and tablets.
+  final ItemSelection? selection;
+
+  bool get _selecting => selection?.active ?? false;
+
   Widget _actionCard(
     BuildContext context,
     WidgetRef ref,
@@ -266,20 +323,32 @@ class _NextActionsView extends ConsumerWidget {
     bool showPriority,
     String? areaQualifier, {
     bool showContext = true,
-  }) => ItemListTile(
-    key: inWorkspace ? scrollController.itemKey(item.id) : null,
-    item: item,
-    areaQualifier: areaQualifier,
-    showPriority: showPriority,
-    showContext: showContext,
-    highlighted: item.id == selectedItemId,
-    onTap: item.id == selectedItemId ? null : () => onOpenItem(item.id),
-    onComplete: readOnly ? null : () => completeWithUndo(context, ref, item.id),
-    onDelete: readOnly ? null : () => deleteWithUndo(context, ref, item.id),
-    onMoveToProject: readOnly
+  }) => GestureDetector(
+    onLongPress: selection == null || _selecting
         ? null
-        : () => pickAndMoveToProject(context, ref, item),
-    onToggleFocus: readOnly ? null : () => toggleTodayFocus(context, ref, item),
+        : () => selection!.enter(item.id),
+    child: ItemListTile(
+      key: inWorkspace ? scrollController.itemKey(item.id) : null,
+      item: item,
+      areaQualifier: areaQualifier,
+      showPriority: showPriority,
+      showContext: showContext,
+      highlighted: item.id == selectedItemId,
+      onTap: item.id == selectedItemId ? null : () => onOpenItem(item.id),
+      onComplete: readOnly
+          ? null
+          : () => completeWithUndo(context, ref, item.id),
+      onDelete: readOnly ? null : () => deleteWithUndo(context, ref, item.id),
+      onMoveToProject: readOnly
+          ? null
+          : () => pickAndMoveToProject(context, ref, item),
+      onToggleFocus: readOnly
+          ? null
+          : () => toggleTodayFocus(context, ref, item),
+      selectionMode: _selecting,
+      selected: selection?.contains(item.id) ?? false,
+      onToggleSelected: () => selection?.toggle(item.id),
+    ),
   );
 
   SliverList _actionsSliver(
@@ -903,13 +972,16 @@ class _NextActionsView extends ConsumerWidget {
                                   scrollController: scrollController,
                                 ),
                               )
-                            : _HardLandscapeBand(
-                                items: band,
-                                onOpenItem: onOpenItem,
-                                selectedItemId: selectedItemId,
-                                readOnly: readOnly,
-                                inWorkspace: inWorkspace,
-                                scrollController: scrollController,
+                            : SelectionInactive(
+                                inactive: _selecting,
+                                child: _HardLandscapeBand(
+                                  items: band,
+                                  onOpenItem: onOpenItem,
+                                  selectedItemId: selectedItemId,
+                                  readOnly: readOnly,
+                                  inWorkspace: inWorkspace,
+                                  scrollController: scrollController,
+                                ),
                               ),
                       ),
                     ),
@@ -978,6 +1050,7 @@ class _NextActionsView extends ConsumerWidget {
                           leading: const Icon(Icons.schedule_outlined),
                           title: Text(l.engageUpcomingCount(upcomingCount)),
                           trailing: const Icon(Icons.chevron_right),
+                          enabled: !_selecting,
                           onTap: openUpcoming,
                         ),
                       ),
@@ -2509,6 +2582,8 @@ class _TodayFocusListState extends ConsumerState<_TodayFocusList> {
       for (final (index, item) in items.indexed)
         Row(
           key: ValueKey('today-row-${item.id}'),
+          // Beside the title, also with a checklist open below it.
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: _keyed(

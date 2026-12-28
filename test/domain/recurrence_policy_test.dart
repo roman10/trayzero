@@ -742,4 +742,51 @@ void main() {
       expect(week.recurrenceMonthDay, isNull);
     });
   });
+
+  group('last day of the month', () {
+    Item monthly(DateTime due, {int? monthDay = 31, int? count, DateTime? until}) =>
+        Item(
+          id: 'i',
+          title: 'Close the books',
+          status: ItemStatus.nextAction,
+          createdAt: due,
+          updatedAt: due,
+          dueAt: due,
+          recurrence: Recurrence.monthly,
+          recurrenceMonthDay: monthDay,
+          recurrenceCount: count,
+          recurrenceUntil: until,
+        );
+
+    test('repeats on every month end, whatever month it starts in', () {
+      expect(firstRepeats(monthly(DateTime(2027, 2, 28)), max: 4), [
+        DateTime(2027, 2, 28),
+        DateTime(2027, 3, 31),
+        DateTime(2027, 4, 30),
+        DateTime(2027, 5, 31),
+      ]);
+    });
+
+    test('is told apart from a fixed day', () {
+      bool last(DateTime date, int? monthDay) => monthly(
+        date,
+        monthDay: monthDay,
+      ).recurrenceRule!.isOnLastDay(date);
+      expect(last(DateTime(2027, 2, 28), 31), isTrue);
+      expect(last(DateTime(2027, 1, 31), null), isTrue);
+      expect(last(DateTime(2027, 2, 28), null), isFalse);
+      expect(last(DateTime(2027, 2, 28), 30), isFalse);
+      // Moved off the month's end, the series follows its new day.
+      expect(last(DateTime(2027, 2, 15), 31), isFalse);
+    });
+
+    test('the preview stops where the series does', () {
+      final start = DateTime(2027, 1, 31);
+      expect(firstRepeats(monthly(start, count: 2)), hasLength(2));
+      expect(
+        firstRepeats(monthly(start, until: DateTime(2027, 2, 28))),
+        [start, DateTime(2027, 2, 28)],
+      );
+    });
+  });
 }

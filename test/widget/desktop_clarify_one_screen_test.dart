@@ -795,6 +795,81 @@ void main() {
       expect(result.reminders, contains(due));
     }, variant: _mac);
 
+    group('a captured start time', () {
+      final start = DateTime(2026, 5, 18, 15, 30);
+      final label = find.textContaining(
+        RegExp(r'^Start on Mon, May 18,? 3:30\sPM$'),
+      );
+      Future<void> seed(TestEnv env) => _seedOne(
+        env,
+        item: _seed('a', 'Call Bob').copyWith(deferUntil: start),
+      );
+      Future<void> keepDate(WidgetTester tester) async {
+        await _tapText(tester, 'OK');
+        await _tapText(tester, 'OK');
+      }
+
+      testWidgets('stays on a Next action', (tester) async {
+        final result = await _expectSameAsSteps(
+          tester,
+          seed: seed,
+          steps: () async {
+            await _stepsToTiming(tester);
+            await _tap(tester, label);
+            await _tapText(tester, 'File as next action');
+          },
+          oneScreen: () async {
+            await _key(tester, LogicalKeyboardKey.keyN);
+            await _tap(tester, label);
+            await _key(tester, LogicalKeyboardKey.enter);
+          },
+        );
+        expect(result.item, containsAll([ItemStatus.nextAction, start]));
+        expect(result.reminders, contains(start));
+      }, variant: _mac);
+
+      testWidgets('is where the Calendar opens', (tester) async {
+        final result = await _expectSameAsSteps(
+          tester,
+          seed: seed,
+          steps: () async {
+            await _stepsToTiming(tester);
+            await _tapText(tester, 'On a specific day or time');
+            await keepDate(tester);
+            await _tapText(tester, 'File to calendar');
+          },
+          oneScreen: () async {
+            await _key(tester, LogicalKeyboardKey.keyC);
+            await keepDate(tester);
+            await _key(tester, LogicalKeyboardKey.enter);
+          },
+        );
+        expect(result.item[2], ItemStatus.calendar);
+        expect(result.item[7], start, reason: 'dueAt');
+        expect(result.item[8], isNull, reason: 'deferUntil');
+      }, variant: _mac);
+
+      testWidgets('is where an appointment opens', (tester) async {
+        final result = await _expectSameAsSteps(
+          tester,
+          seed: seed,
+          steps: () async {
+            await _tapText(tester, 'Appointment or event to attend');
+            await keepDate(tester);
+            await _tapText(tester, 'File to calendar');
+          },
+          oneScreen: () async {
+            await _key(tester, LogicalKeyboardKey.keyA);
+            await keepDate(tester);
+            await _key(tester, LogicalKeyboardKey.enter);
+          },
+        );
+        expect(result.item[7], start, reason: 'dueAt');
+        expect(result.item[8], isNull, reason: 'deferUntil');
+        expect(result.item[14], isTrue, reason: 'isAppointment');
+      }, variant: _mac);
+    });
+
     testWidgets('Next action from the start date it arrived with', (
       tester,
     ) async {

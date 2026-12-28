@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/router.dart';
+import '../../application/appearance_controller.dart';
 import '../../application/providers.dart';
 import '../../application/sync/sync_controller.dart';
 import '../../application/updates/update_controller.dart';
@@ -189,6 +190,8 @@ Future<void> runPaletteChoice(
       await ref
           .read(showKeyHintsProvider.notifier)
           .set(!ref.read(showKeyHintsProvider));
+    case PaletteTextSize(:final change):
+      await ref.read(appearanceProvider.notifier).changeTextSize(change);
     case PaletteNewProject():
       if (!await readyToLeavePage() || !context.mounted) return;
       final project = await showNewProjectSheet(context, ref);
@@ -324,6 +327,8 @@ class _CommandPaletteState extends ConsumerState<_CommandPalette> {
           updateControllerProvider.select((s) => s.mode != UpdateMode.none),
         ),
         keyHintsShown: ref.watch(showKeyHintsProvider),
+        textSize: ref.watch(appearanceProvider.select((a) => a.textSize)),
+        textSizeShortcut: (change) => textSizeShortcutLabel(change, platform),
       ),
       _query,
     );

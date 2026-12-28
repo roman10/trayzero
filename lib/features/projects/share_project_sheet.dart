@@ -61,6 +61,7 @@ class _ShareProjectSheetState extends ConsumerState<ShareProjectSheet> {
         for (final MapEntry(key: itemId, value: ids) in itemTags.entries)
           itemId: [for (final tagId in ids) ?tags[tagId]],
       },
+      checklists: ref.read(checklistsProvider).valueOrNull ?? const {},
     );
   }
 

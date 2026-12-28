@@ -57,6 +57,7 @@ void main() {
     String id,
     ItemStatus status, {
     DateTime? dueAt,
+    bool? dueDateOnly,
     DateTime? deferUntil,
     bool isAllDay = false,
     bool isAppointment = false,
@@ -66,6 +67,7 @@ void main() {
     title: id,
     status: status,
     dueAt: dueAt,
+    dueDateOnly: dueDateOnly,
     deferUntil: deferUntil,
     isAllDay: isAllDay,
     isAppointment: isAppointment,
@@ -254,8 +256,15 @@ void main() {
         'also where it falls on midnight', () async {
       final utcMidnight = DateTime.utc(2026, 5, 10);
       final localMidnight = DateTime(2026, 5, 10);
+      // Said to be a moment, as the due date picker does: under TZ=UTC this
+      // is local midnight, which alone would be taken for a date.
       await items.upsert(
-        item('utc', ItemStatus.nextAction, dueAt: utcMidnight.toLocal()),
+        item(
+          'utc',
+          ItemStatus.nextAction,
+          dueAt: utcMidnight.toLocal(),
+          dueDateOnly: false,
+        ),
       );
       await items.upsert(
         item(

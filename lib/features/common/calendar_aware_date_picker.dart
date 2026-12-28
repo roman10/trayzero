@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
 import '../../core/clock.dart';
+import '../../core/first_weekday.dart';
 import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../settings/settings_controller.dart';
@@ -15,6 +16,25 @@ typedef PickedDue = ({DateTime at, bool dateOnly});
 /// 7:16 suggests 8:00 rather than an odd 8:16.
 DateTime nextFullHour(DateTime now) =>
     DateTime(now.year, now.month, now.day, now.hour + 1);
+
+/// The day date pickers start their weeks on ([DateTime.monday]..
+/// [DateTime.sunday]): the one chosen in Settings, else the device region's,
+/// else the app language's. [automatic] skips the one chosen in Settings.
+int firstWeekdayOf(
+  BuildContext context,
+  WidgetRef ref, {
+  bool automatic = false,
+}) {
+  final chosen = ref.watch(firstWeekdayProvider).weekday;
+  if (chosen != null && !automatic) return chosen;
+  final locales = View.of(context).platformDispatcher.locales;
+  return firstWeekdayOfRegion(locales.firstOrNull?.countryCode) ??
+      // Material counts Sunday as 0.
+      switch (MaterialLocalizations.of(context).firstDayOfWeekIndex) {
+        0 => DateTime.sunday,
+        final index => index,
+      };
+}
 
 /// Every date picker in the app: the Material date picker's layout, with a
 /// dot under each day that already has something on it (an open Calendar
@@ -493,11 +513,9 @@ class _CalendarAwareDatePickerDialogState
     final textTheme = Theme.of(context).textTheme;
     final today = DateUtils.dateOnly(ref.read(clockProvider).now());
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final offset = DateUtils.firstDayOffset(
-      _month.year,
-      _month.month,
-      material,
-    );
+    final firstWeekday = firstWeekdayOf(context, ref);
+    final offset =
+        (DateTime(_month.year, _month.month).weekday - firstWeekday + 7) % 7;
     final days = DateUtils.getDaysInMonth(_month.year, _month.month);
 
     final cells = <Widget>[
@@ -505,7 +523,7 @@ class _CalendarAwareDatePickerDialogState
         Center(
           child: ExcludeSemantics(
             child: Text(
-              material.narrowWeekdays[(material.firstDayOfWeekIndex + i) % 7],
+              material.narrowWeekdays[(firstWeekday + i) % 7],
               style: textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),

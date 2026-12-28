@@ -75,6 +75,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get select => '选择';
 
   @override
+  String get selectItemsHint => '点按要更改的项目';
+
+  @override
   String get selectAll => '全选';
 
   @override
@@ -1059,6 +1062,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get languageFollowSystem => '跟随系统';
 
   @override
+  String get firstWeekdayLabel => '每周的第一天';
+
+  @override
+  String get firstWeekdaySystem => '自动';
+
+  @override
+  String firstWeekdaySystemDetail(String day) {
+    return '$day（根据设备地区）';
+  }
+
+  @override
   String get contextsLabel => '情境';
 
   @override
@@ -1148,6 +1162,33 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get notificationActionSnooze => '1 天后提醒';
+
+  @override
+  String get notificationActionSnooze10Minutes => '10 分钟后提醒';
+
+  @override
+  String get notificationActionSnooze1Hour => '1 小时后提醒';
+
+  @override
+  String get notificationActionSnoozeTomorrow => '明天提醒';
+
+  @override
+  String get notificationActionDoneShort => '完成';
+
+  @override
+  String get notificationActionSnooze10MinutesShort => '10 分钟后';
+
+  @override
+  String get notificationActionSnooze1HourShort => '1 小时后';
+
+  @override
+  String get notificationActionSnoozeTomorrowShort => '明天';
+
+  @override
+  String get snoozeRemindsAgain => '再次提醒';
+
+  @override
+  String get snoozeCancel => '取消再次提醒';
 
   @override
   String get notificationActionDone => '标记为完成';
@@ -1759,6 +1800,29 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appIconChangeFailed => '无法更改应用图标。请在 Trayzero 打开时重试。';
 
   @override
+  String get textSizeLabel => '文字大小';
+
+  @override
+  String textSizeDescription(String bigger, String smaller) {
+    return '在这台电脑上放大或缩小文字和图标。也可以按 $bigger 和 $smaller。';
+  }
+
+  @override
+  String get textSizeBigger => '放大文字';
+
+  @override
+  String get textSizeSmaller => '缩小文字';
+
+  @override
+  String get textSizeDefault => '默认文字大小';
+
+  @override
+  String get textSizeReset => '重置';
+
+  @override
+  String get textSizeSearchTerms => '缩放, zoom, 字体, 字号';
+
+  @override
   String get appColor => '应用颜色';
 
   @override
@@ -1957,6 +2021,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get repeatDayOfMonth => '按日期';
 
   @override
+  String repeatOnDayNumber(int day) {
+    return '$day 日';
+  }
+
+  @override
+  String get repeatLastDay => '最后一天';
+
+  @override
+  String repeatDatesPreview(String dates) {
+    return '日期：$dates';
+  }
+
+  @override
   String get repeatDayOfWeek => '按星期';
 
   @override
@@ -2096,6 +2173,11 @@ class AppLocalizationsZh extends AppLocalizations {
       'other': '最后一个',
     });
     return '$cadence的$_temp0$weekday';
+  }
+
+  @override
+  String recurrenceOnLastDay(String cadence) {
+    return '$cadence的最后一天';
   }
 
   @override
@@ -3018,7 +3100,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importGroupOther => '其他';
 
   @override
-  String get importSubGoogleTasks => 'Takeout · Tasks.json';
+  String get importSubGoogleTasks => 'Takeout · ZIP, JSON';
 
   @override
   String get importSubTodoist => 'CSV 模板或备份 ZIP';
@@ -3127,10 +3209,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importStepGoogleTasks1 => '打开 Google Takeout，只选择 Tasks。';
 
   @override
-  String get importStepGoogleTasks2 => '导出为 JSON，并解压下载的文件。';
+  String get importStepGoogleTasks2 => '导出后，等 Google 发来邮件再下载 ZIP。';
 
   @override
-  String get importStepGoogleTasks3 => '在下方选择 Tasks.json。';
+  String get importStepGoogleTasks3 => '在下方选择 ZIP，无需解压。';
+
+  @override
+  String get importOpenTakeout => '打开 Google Takeout';
+
+  @override
+  String importOpenLinkFailed(String host) {
+    return '无法打开页面。请在浏览器中访问 $host。';
+  }
+
+  @override
+  String get importSubSplendo => '通过 Google Tasks';
+
+  @override
+  String get importStepSplendo1 => '在 SplenDO 中开启与 Google Tasks 的同步，并等待完成。';
+
+  @override
+  String get importNoteSplendo =>
+      '时间和重复设置可能不会带过来，请在导入后检查这些任务。列表会保留在备注中；已完成的任务会进入“完成”。';
 
   @override
   String get importNoteGoogleTasks => '列表会保留在备注中；已完成的任务会进入“完成”。';
@@ -5076,6 +5176,19 @@ class AppLocalizationsZh extends AppLocalizations {
       '让 Mac 保持唤醒并打开 Trayzero。使用同一 Wi-Fi，或打开蓝牙并待在附近。';
 
   @override
+  String get syncLanLinuxRequirements =>
+      '让这台电脑保持唤醒并打开 Trayzero。使用同一 Wi-Fi 或本地网络。如果开启了防火墙，请允许 TCP 端口 43871。';
+
+  @override
+  String get syncLanLinuxHostStatus => '设备同步时，请让这台电脑保持唤醒，并保持 Trayzero 打开。';
+
+  @override
+  String get syncLanLinuxHostUnavailable => '无法在这台电脑上启动 Wi-Fi 同步。请检查网络连接，然后重试。';
+
+  @override
+  String get syncLanLinuxRemoveHelp => '这台设备将无法继续使用此电脑的 Wi-Fi 同步。设备上的现有清单会保留。';
+
+  @override
   String get syncLanPhoneSetupHint =>
       '在 Mac 上打开 Trayzero → 设置 → 数据 → 同步设备，然后选择“配对 移动设备”或“添加设备”。';
 
@@ -5097,6 +5210,9 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get syncLanMergeHelp =>
       '保留两台设备上的清单并一起同步。如果两台设备有相同的事项，则保留另一台设备的版本。分别创建的事项仍各自保留。会先保存此设备的备份。';
+
+  @override
+  String get syncMergeKeepsAwayChanges => '此设备停止同步后在这里所做的更改，如果较新则会保留。';
 
   @override
   String get syncLanPairAndSync => '配对并同步';
@@ -5837,12 +5953,23 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String batchRescheduledSnackbar(int count) {
+  String batchRescheduledSnackbar(int count, String date) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '已重新安排 $count 项。',
-      one: '已重新安排 $count 项。',
+      other: '已将 $count 项移至$date。',
+      one: '已将 $count 项移至$date。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String batchRescheduledTimesKeptSnackbar(int count, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已将 $count 项移至$date。时间保持不变。',
+      one: '已将 $count 项移至$date。时间保持不变。',
     );
     return '$_temp0';
   }
@@ -6495,6 +6622,73 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get projectsSortRecent => '最近更改';
+
+  @override
+  String get checklistTitle => '检查清单';
+
+  @override
+  String checklistProgress(int done, int total) {
+    return '$done/$total';
+  }
+
+  @override
+  String get checklistAdd => '添加检查清单';
+
+  @override
+  String get checklistAddItem => '添加条目';
+
+  @override
+  String get checklistNewItem => '新条目';
+
+  @override
+  String get checklistRemoveItem => '移除条目';
+
+  @override
+  String get checklistItemRemoved => '条目已移除。';
+
+  @override
+  String get checklistUntickAll => '全部取消勾选';
+
+  @override
+  String get checklistDelete => '删除检查清单';
+
+  @override
+  String get checklistDeleted => '检查清单已删除。';
+
+  @override
+  String get checklistTurnIntoProject => '转为项目';
+
+  @override
+  String checklistBecameProject(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已转为包含 $count 个行动的项目。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String checklistFromNotes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '将 $count 行转为检查清单',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get checklistFromNotesDone => '已从备注移到检查清单。';
+
+  @override
+  String get checklistAllTicked => '已全部勾选。';
+
+  @override
+  String get checklistShow => '显示检查清单';
+
+  @override
+  String get checklistHide => '隐藏检查清单';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -6566,6 +6760,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get select => '選擇';
+
+  @override
+  String get selectItemsHint => '點一下要變更的項目';
 
   @override
   String get selectAll => '全選';
@@ -7552,6 +7749,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get languageFollowSystem => '跟隨系統';
 
   @override
+  String get firstWeekdayLabel => '每週的第一天';
+
+  @override
+  String get firstWeekdaySystem => '自動';
+
+  @override
+  String firstWeekdaySystemDetail(String day) {
+    return '$day（依裝置地區）';
+  }
+
+  @override
   String get contextsLabel => '情境';
 
   @override
@@ -7641,6 +7849,33 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get notificationActionSnooze => '1 天後提醒';
+
+  @override
+  String get notificationActionSnooze10Minutes => '10 分鐘後提醒';
+
+  @override
+  String get notificationActionSnooze1Hour => '1 小時後提醒';
+
+  @override
+  String get notificationActionSnoozeTomorrow => '明天提醒';
+
+  @override
+  String get notificationActionDoneShort => '完成';
+
+  @override
+  String get notificationActionSnooze10MinutesShort => '10 分鐘後';
+
+  @override
+  String get notificationActionSnooze1HourShort => '1 小時後';
+
+  @override
+  String get notificationActionSnoozeTomorrowShort => '明天';
+
+  @override
+  String get snoozeRemindsAgain => '再次提醒';
+
+  @override
+  String get snoozeCancel => '取消再次提醒';
 
   @override
   String get notificationActionDone => '標記為完成';
@@ -8253,6 +8488,29 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get appIconChangeFailed => '無法變更應用程式圖示。請在 Trayzero 開啟時重試。';
 
   @override
+  String get textSizeLabel => '文字大小';
+
+  @override
+  String textSizeDescription(String bigger, String smaller) {
+    return '在這部電腦上放大或縮小文字和圖示。也可以按 $bigger 和 $smaller。';
+  }
+
+  @override
+  String get textSizeBigger => '放大文字';
+
+  @override
+  String get textSizeSmaller => '縮小文字';
+
+  @override
+  String get textSizeDefault => '預設文字大小';
+
+  @override
+  String get textSizeReset => '重設';
+
+  @override
+  String get textSizeSearchTerms => '縮放, zoom, 字型, 字級';
+
+  @override
   String get appColor => '應用程式顏色';
 
   @override
@@ -8451,6 +8709,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get repeatDayOfMonth => '按日期';
 
   @override
+  String repeatOnDayNumber(int day) {
+    return '$day 日';
+  }
+
+  @override
+  String get repeatLastDay => '最後一天';
+
+  @override
+  String repeatDatesPreview(String dates) {
+    return '日期：$dates';
+  }
+
+  @override
   String get repeatDayOfWeek => '按星期';
 
   @override
@@ -8590,6 +8861,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       'other': '最後一個',
     });
     return '$cadence的$_temp0$weekday';
+  }
+
+  @override
+  String recurrenceOnLastDay(String cadence) {
+    return '$cadence的最後一天';
   }
 
   @override
@@ -9512,7 +9788,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get importGroupOther => '其他';
 
   @override
-  String get importSubGoogleTasks => 'Takeout · Tasks.json';
+  String get importSubGoogleTasks => 'Takeout · ZIP, JSON';
 
   @override
   String get importSubTodoist => 'CSV 範本或備份 ZIP';
@@ -9621,10 +9897,28 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get importStepGoogleTasks1 => '開啟 Google Takeout，只選擇 Tasks。';
 
   @override
-  String get importStepGoogleTasks2 => '匯出為 JSON，並解壓縮下載的檔案。';
+  String get importStepGoogleTasks2 => '匯出後，等 Google 寄來電子郵件再下載 ZIP。';
 
   @override
-  String get importStepGoogleTasks3 => '在下方選擇 Tasks.json。';
+  String get importStepGoogleTasks3 => '在下方選擇 ZIP，不需解壓縮。';
+
+  @override
+  String get importOpenTakeout => '開啟 Google Takeout';
+
+  @override
+  String importOpenLinkFailed(String host) {
+    return '無法開啟頁面。請在瀏覽器中前往 $host。';
+  }
+
+  @override
+  String get importSubSplendo => '透過 Google Tasks';
+
+  @override
+  String get importStepSplendo1 => '在 SplenDO 中開啟與 Google Tasks 的同步，並等待完成。';
+
+  @override
+  String get importNoteSplendo =>
+      '時間和重複設定可能不會帶過來，請在匯入後檢查這些任務。清單會保留在備註中；已完成的任務會進入「完成」。';
 
   @override
   String get importNoteGoogleTasks => '清單會保留在備註中；已完成的任務會進入「完成」。';
@@ -11572,6 +11866,20 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '讓 Mac 保持喚醒並開啟 Trayzero。使用同一個 Wi-Fi，或開啟藍牙並待在附近。';
 
   @override
+  String get syncLanLinuxRequirements =>
+      '讓這台電腦保持喚醒並開啟 Trayzero。使用同一個 Wi-Fi 或區域網路。如果已開啟防火牆，請允許 TCP 連接埠 43871。';
+
+  @override
+  String get syncLanLinuxHostStatus => '裝置同步時，請讓這台電腦保持喚醒，並保持 Trayzero 開啟。';
+
+  @override
+  String get syncLanLinuxHostUnavailable =>
+      '無法在這台電腦上啟動 Wi-Fi 同步。請檢查網路連線，然後再試一次。';
+
+  @override
+  String get syncLanLinuxRemoveHelp => '這台裝置將無法再使用此電腦的 Wi-Fi 同步。原有的清單會保留。';
+
+  @override
   String get syncLanPhoneSetupHint =>
       '在 Mac 上開啟 Trayzero → 設定 → 資料 → 同步裝置，然後選擇「配對 行動裝置」或「新增裝置」。';
 
@@ -11593,6 +11901,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get syncLanMergeHelp =>
       '保留兩台裝置上的清單並一起同步。如果兩台裝置有相同的事項，則保留另一台裝置的版本。分別建立的事項仍會各自保留。會先儲存此裝置的備份。';
+
+  @override
+  String get syncMergeKeepsAwayChanges => '此裝置停止同步後在這裡所做的變更，如果較新則會保留。';
 
   @override
   String get syncLanPairAndSync => '配對並同步';
@@ -12333,12 +12644,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String batchRescheduledSnackbar(int count) {
+  String batchRescheduledSnackbar(int count, String date) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '已重新排定 $count 項。',
-      one: '已重新排定 $count 項。',
+      other: '已將 $count 項移至$date。',
+      one: '已將 $count 項移至$date。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String batchRescheduledTimesKeptSnackbar(int count, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已將 $count 項移至$date。時間維持不變。',
+      one: '已將 $count 項移至$date。時間維持不變。',
     );
     return '$_temp0';
   }
@@ -12991,4 +13313,71 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get projectsSortRecent => '最近變更';
+
+  @override
+  String get checklistTitle => '檢查清單';
+
+  @override
+  String checklistProgress(int done, int total) {
+    return '$done/$total';
+  }
+
+  @override
+  String get checklistAdd => '加入檢查清單';
+
+  @override
+  String get checklistAddItem => '加入條目';
+
+  @override
+  String get checklistNewItem => '新條目';
+
+  @override
+  String get checklistRemoveItem => '移除條目';
+
+  @override
+  String get checklistItemRemoved => '條目已移除。';
+
+  @override
+  String get checklistUntickAll => '全部取消勾選';
+
+  @override
+  String get checklistDelete => '刪除檢查清單';
+
+  @override
+  String get checklistDeleted => '檢查清單已刪除。';
+
+  @override
+  String get checklistTurnIntoProject => '轉為專案';
+
+  @override
+  String checklistBecameProject(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已轉為包含 $count 個行動的專案。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String checklistFromNotes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '將 $count 行轉為檢查清單',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get checklistFromNotesDone => '已從備註移到檢查清單。';
+
+  @override
+  String get checklistAllTicked => '已全部勾選。';
+
+  @override
+  String get checklistShow => '顯示檢查清單';
+
+  @override
+  String get checklistHide => '隱藏檢查清單';
 }

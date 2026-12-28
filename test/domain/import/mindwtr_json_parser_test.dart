@@ -96,7 +96,11 @@ void main() {
       unorderedEquals(['home', 'urgent', 'review']),
     );
     expect(waiting.notes, contains('Multi-line\ndescription text'));
-    expect(waiting.notes, contains('[x] Draft copy\n[ ] Get approval'));
+    expect(waiting.notes, isNot(contains('Draft copy')));
+    expect(result.checklists[waiting.id]!.map((i) => (i.title, i.done)), [
+      ('Draft copy', true),
+      ('Get approval', false),
+    ]);
     expect(waiting.notes, isNot(contains('Section:')));
     expect(result.newSections.single.title, 'Launch');
     expect(result.newSections.single.projectId, marketing.id);

@@ -33,8 +33,16 @@ String attachmentDisplayName(Attachment a, AppLocalizations l10n) =>
     : a.name ?? a.kind.name;
 
 class AttachmentsSection extends ConsumerStatefulWidget {
-  const AttachmentsSection({required this.itemId, this.denseRow, super.key});
+  const AttachmentsSection({
+    required this.itemId,
+    this.denseRow,
+    this.extraButton,
+    super.key,
+  });
   final String itemId;
+
+  /// Another thing to add, after the attachment buttons of the phone form.
+  final Widget? extraButton;
 
   /// The desktop inspector's compact form: [denseRow] wraps the add buttons
   /// in its property row, and the attachments follow as short rows.
@@ -327,6 +335,8 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
         // Compact icon buttons: adding is occasional, so the row stays small.
         Wrap(
           spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             IconButton.outlined(
               tooltip: l10n.attachmentPhoto,
@@ -347,6 +357,7 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
                 onPressed: _toggleRecord,
               ),
             ],
+            ?widget.extraButton,
           ],
         ),
         if (attachments.isNotEmpty) ...[

@@ -654,7 +654,7 @@ void main() {
     expect(find.byType(CaptureSheet), findsNothing);
     expect(focus.hasFocus, isTrue);
 
-    await tester.enterText(field, 'Call the plumber @Calls\nBuy stamps');
+    await tester.enterText(field, 'Call the plumber @Calls\nBuy stamps 2099-03-05 at 5pm');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     final inbox = [
@@ -665,6 +665,10 @@ void main() {
     expect(titles, containsAll(['Call the plumber', 'Buy stamps']));
     final plumber = inbox.firstWhere((i) => i.title == 'Call the plumber');
     expect(plumber.contextId, 'calls');
+    expect(
+      inbox.firstWhere((i) => i.title == 'Buy stamps').deferUntil,
+      DateTime(2099, 3, 5, 17),
+    );
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
     expect(focus.hasFocus, isTrue);
     expect(find.text('2 items added to inbox'), findsOneWidget);

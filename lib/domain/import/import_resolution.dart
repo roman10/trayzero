@@ -135,6 +135,7 @@ ResolvedImport resolveImport(
   final inferTagTypes = plan.source != ImportSourceApp.mindwtr;
   final items = <Item>[];
   final itemTagIds = <String, List<String>>{};
+  final checklists = <String, List<ChecklistItem>>{};
   final rowsByProject = <String, List<int>>{};
   for (final (index, src) in plan.items.indexed) {
     final notes = <String?>[src.notes];
@@ -192,6 +193,17 @@ ResolvedImport resolveImport(
     final created = now.subtract(Duration(milliseconds: index));
     final id = src.stableId ?? newId();
     if (tagIds.isNotEmpty) itemTagIds[id] = tagIds.toList();
+    if (src.checklist.isNotEmpty) {
+      checklists[id] = [
+        for (final line in src.checklist)
+          ChecklistItem(
+            id: newId(),
+            itemId: id,
+            title: line.title,
+            done: line.done,
+          ),
+      ];
+    }
     items.add(
       enforceItemInvariants(
         Item(
@@ -264,6 +276,7 @@ ResolvedImport resolveImport(
     mindwtrDetails: plan.mindwtrDetails,
     items: items,
     itemTagIds: itemTagIds,
+    checklists: checklists,
     newAreas: newAreas,
     existingAreasUsed: [
       for (final a in existingAreas)
@@ -320,6 +333,7 @@ final class ResolvedImport {
     this.mindwtrDetails,
     required this.items,
     this.itemTagIds = const {},
+    this.checklists = const {},
     this.newAreas = const [],
     this.existingAreasUsed = const [],
     required this.newProjects,
@@ -339,6 +353,9 @@ final class ResolvedImport {
 
   /// Item id → tag ids for imported Items that carry tags.
   final Map<String, List<String>> itemTagIds;
+
+  /// Item id → its checklist, in order (ADR 0037).
+  final Map<String, List<ChecklistItem>> checklists;
   final List<Project> newProjects;
 
   /// Sections this import creates, in new and existing Projects.

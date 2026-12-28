@@ -10,6 +10,7 @@ import '../core/things_snapshot_reader.dart';
 import '../data/repositories/area_repository.dart';
 import '../domain/import/things_parser.dart';
 import '../data/db/database.dart';
+import '../data/repositories/checklist_repository.dart';
 import '../data/repositories/context_repository.dart';
 import '../data/repositories/item_repository.dart';
 import '../data/repositories/import_history_repository.dart';
@@ -94,6 +95,7 @@ final class ImportFromApp {
        _thingsReader = thingsReader,
        _areas = AreaRepository(database),
        _sections = ProjectSectionRepository(database),
+       _checklists = ChecklistRepository(database, ids),
        _items = items,
        _projects = projects,
        _contexts = contexts,
@@ -108,6 +110,7 @@ final class ImportFromApp {
   final ThingsSnapshotReader? _thingsReader;
   final AreaRepository _areas;
   final ProjectSectionRepository _sections;
+  final ChecklistRepository _checklists;
   final ItemRepository _items;
   final ProjectRepository _projects;
   final ContextRepository _contexts;
@@ -118,7 +121,7 @@ final class ImportFromApp {
   final Future<void> Function(Item item)? _reconcileReminders;
   final int _morningMinutes;
 
-  /// Upper bound on a ZIP's uncompressed CSV content; a Todoist backup is
+  /// Upper bound on a ZIP's uncompressed content; a Todoist backup is
   /// far smaller, so anything larger is treated as unreadable.
   static const maxZipBytes = 50 * 1024 * 1024;
 
@@ -135,7 +138,7 @@ final class ImportFromApp {
       // Todoist derives its project name from the filename. Other sources
       // should still warn when an identical export has been renamed.
       jsonEncode([
-        source.name,
+        _fingerprintName(source),
         source == ImportSourceApp.todoist && !_isZip(bytes)
             ? todoistProjectName(fileName)
             : '',
@@ -155,10 +158,14 @@ final class ImportFromApp {
       return _checked(parseThings(reader.read(bytes)));
     }
     if (_isZip(bytes)) {
-      if (source != ImportSourceApp.todoist) {
-        throw const ImportFormatException(ImportFailure.unrecognized);
-      }
-      return _checked(parseTodoist(_zipCsvFiles(bytes), now: _clock.now()));
+      return switch (source) {
+        ImportSourceApp.todoist => _checked(
+          parseTodoist(_zipTextFiles(bytes, '.csv'), now: _clock.now()),
+        ),
+        ImportSourceApp.googleTasks ||
+        ImportSourceApp.splendo => _parseTakeout(source, bytes),
+        _ => throw const ImportFormatException(ImportFailure.unrecognized),
+      };
     }
     final text = decodeImportText(bytes);
     if (source == ImportSourceApp.todoist) {
@@ -169,10 +176,34 @@ final class ImportFromApp {
     return _parseText(source, text);
   }
 
+  /// The Tasks file inside a Google Takeout ZIP, found by its content: the
+  /// folder and file names follow the account's language, and other JSON files
+  /// may lie beside it.
+  ImportPlan _parseTakeout(ImportSourceApp source, List<int> bytes) {
+    for (final file in _zipTextFiles(bytes, '.json')) {
+      try {
+        return _parseText(source, file.text);
+      } on ImportFormatException catch (e) {
+        if (e.failure != ImportFailure.unrecognized) rethrow;
+      }
+    }
+    throw const ImportFormatException(ImportFailure.unrecognized);
+  }
+
+  /// Names [source] in a file's fingerprint. A SplenDO file is a Google Tasks
+  /// one, so importing it from either page is the same import.
+  static String _fingerprintName(ImportSourceApp source) =>
+      (source == ImportSourceApp.splendo ? ImportSourceApp.googleTasks : source)
+          .name;
+
   /// Parses pasted or decoded text as [source].
   ImportPlan parseText(ImportSourceApp source, String text) => _fingerprinted(
     _parseText(source, text),
-    jsonEncode([source.name, '', sha256.convert(utf8.encode(text)).toString()]),
+    jsonEncode([
+      _fingerprintName(source),
+      '',
+      sha256.convert(utf8.encode(text)).toString(),
+    ]),
   );
 
   ImportPlan _parseText(ImportSourceApp source, String text) {
@@ -186,7 +217,8 @@ final class ImportFromApp {
       ], now: now),
       ImportSourceApp.appleReminders || ImportSourceApp.things =>
         throw const ImportFormatException(ImportFailure.unrecognized),
-      ImportSourceApp.googleTasks => parseGoogleTasks(text, now: now),
+      ImportSourceApp.googleTasks || ImportSourceApp.splendo =>
+        parseGoogleTasks(text, now: now, source: source),
       ImportSourceApp.microsoftToDo => throw const ImportFormatException(
         ImportFailure.unrecognized,
       ),
@@ -248,6 +280,7 @@ final class ImportFromApp {
       await _items.upsertAll(resolved.items);
       await _tags.upsertAll(resolved.newTags, createdAt: _clock.now());
       await _tags.replaceItemTags(resolved.itemTagIds);
+      await _checklists.replaceAll(resolved.checklists);
       if (plan.source == ImportSourceApp.mindwtr) {
         for (final item in resolved.items) {
           (titlesByStatus[item.status] ??= []).add(item.title);
@@ -490,24 +523,27 @@ final class ImportFromApp {
       bytes[2] == 0x03 &&
       bytes[3] == 0x04;
 
-  static List<({String name, String text})> _zipCsvFiles(List<int> bytes) {
+  static List<({String name, String text})> _zipTextFiles(
+    List<int> bytes,
+    String extension,
+  ) {
     final Archive archive;
     try {
       archive = ZipDecoder().decodeBytes(bytes);
     } on Object {
       throw const ImportFormatException(ImportFailure.unreadable);
     }
-    final csv = archive.files.where(
+    final matching = archive.files.where(
       (f) =>
           f.isFile &&
-          f.name.toLowerCase().endsWith('.csv') &&
+          f.name.toLowerCase().endsWith(extension) &&
           !f.name.startsWith('__MACOSX/'),
     );
-    if (csv.fold<int>(0, (n, f) => n + f.size) > maxZipBytes) {
+    if (matching.fold<int>(0, (n, f) => n + f.size) > maxZipBytes) {
       throw const ImportFormatException(ImportFailure.unreadable);
     }
     final files = <({String name, String text})>[];
-    for (final f in csv) {
+    for (final f in matching) {
       try {
         files.add((name: f.name, text: decodeImportText(f.content)));
       } on Object {

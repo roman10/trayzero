@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/appearance_preferences.dart';
 import '../features/common/keyboard_shortcut_actions.dart';
 import '../features/shell/shell_destinations.dart';
 import '../l10n/gen/app_localizations.dart';
@@ -45,6 +46,9 @@ const _cut = SingleActivator(LogicalKeyboardKey.keyX, meta: true);
 const _copy = SingleActivator(LogicalKeyboardKey.keyC, meta: true);
 const _paste = SingleActivator(LogicalKeyboardKey.keyV, meta: true);
 const _selectAll = SingleActivator(LogicalKeyboardKey.keyA, meta: true);
+const _biggerText = CharacterActivator('+', meta: true);
+const _smallerText = CharacterActivator('-', meta: true);
+const _defaultTextSize = SingleActivator(LogicalKeyboardKey.digit0, meta: true);
 const _help = CharacterActivator('?', meta: true);
 
 /// What each item of the macOS menu bar runs. A null command disables its
@@ -77,6 +81,7 @@ class MacMenuCommands {
     required this.sections,
     required this.search,
     required this.commandPalette,
+    required this.textSize,
     required this.toggleKeyHints,
     required this.help,
     required this.feedback,
@@ -104,6 +109,10 @@ class MacMenuCommands {
   final List<VoidCallback?> sections;
   final VoidCallback? search;
   final VoidCallback? commandPalette;
+
+  /// Null for a change that would do nothing, such as Bigger at the last
+  /// step.
+  final VoidCallback? Function(TextSizeChange) textSize;
 
   /// Shows or hides the key hints (see `showKeyHintsProvider`).
   final VoidCallback? toggleKeyHints;
@@ -224,6 +233,26 @@ List<PlatformMenuItem> macMenus(
           l10n.commandPaletteTitle,
           commands.commandPalette,
           commandPaletteShortcut(TargetPlatform.macOS),
+        ),
+        // Not "Zoom": the Window menu's Zoom resizes the window.
+        PlatformMenuItemGroup(
+          members: [
+            item(
+              l10n.textSizeBigger,
+              commands.textSize(TextSizeChange.bigger),
+              _biggerText,
+            ),
+            item(
+              l10n.textSizeSmaller,
+              commands.textSize(TextSizeChange.smaller),
+              _smallerText,
+            ),
+            item(
+              l10n.textSizeDefault,
+              commands.textSize(TextSizeChange.reset),
+              _defaultTextSize,
+            ),
+          ],
         ),
         // Flutter's menu items have no check mark, so the item says what it
         // will do, as AppKit's own Show/Hide Toolbar does.

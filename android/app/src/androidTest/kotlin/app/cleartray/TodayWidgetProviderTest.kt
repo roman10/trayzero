@@ -267,7 +267,7 @@ class TodayWidgetProviderTest {
                     // The high-priority rows were added last. Both modes keep tie order.
                     val created = if (priorityFirst && index <= 9) index + 22 else index
                     db.execSQL("INSERT INTO items VALUES (?, ?, ?, ?, ?, NULL, ?, NULL)",
-                        arrayOf("id-$index", "Task $index", statuses[index % 3], focus, created, priority))
+                        arrayOf<Any?>("id-$index", "Task $index", statuses[index % 3], focus, created, priority))
                 }
                 db.execSQL("INSERT INTO items VALUES ('carry', 'Carry over', 'nextAction', ?, 0, NULL, NULL, NULL)",
                     arrayOf(focus - 86400 * 2))

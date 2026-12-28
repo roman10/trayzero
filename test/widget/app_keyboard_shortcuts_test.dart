@@ -897,6 +897,10 @@ void main() {
       expect(menu('View'), [
         'Search and commands',
         '—',
+        'Bigger text',
+        'Smaller text',
+        'Default text size',
+        '—',
         'Hide key hints',
         '—',
         PlatformProvidedMenuItemType.toggleFullScreen,
@@ -939,11 +943,14 @@ void main() {
         ('Search and commands', LogicalKeyboardKey.keyK, meta),
         ('Back', LogicalKeyboardKey.bracketLeft, meta),
         ('Search', LogicalKeyboardKey.keyF, meta),
+        ('Default text size', LogicalKeyboardKey.digit0, meta),
       ]) {
         final item = bar.item(label);
         expect(item['shortcutTrigger'], key.keyId, reason: label);
         expect(item['shortcutModifiers'], modifiers, reason: label);
       }
+      expect(bar.item('Bigger text')['shortcutCharacter'], '+');
+      expect(bar.item('Smaller text')['shortcutCharacter'], '-');
       expect(bar.item('Trayzero Help')['shortcutCharacter'], '?');
       expect(bar.item('Trayzero Help')['shortcutModifiers'], meta);
       for (final label in [

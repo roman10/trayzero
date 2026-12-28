@@ -571,6 +571,94 @@ void main() {
     expect(await areaNames(b), ['Home']);
   });
 
+  group('leaving the app', () {
+    test('sends an edit that has not settled, then stays quiet', () async {
+      final a = await space.device('a');
+      final b = await space.device('b');
+      final ca = controllerOf(a);
+      await ca.resume();
+      await addArea(a, 'Home');
+      await advance(a, const Duration(seconds: 1));
+
+      await ca.pause();
+      expect(runs[a], 2);
+      expect(await a.store.hasLocalChanges(), isFalse);
+      await b.sync();
+      expect(await areaNames(b), ['Home']);
+      await advance(a, const Duration(minutes: 10));
+      expect(runs[a], 2);
+    });
+
+    test('starts nothing without an edit', () async {
+      final a = await space.device('a');
+      final ca = controllerOf(a);
+      await ca.resume();
+      expect(ca.pause(), isNull);
+
+      await ca.resume();
+      changes[a]!.add(null); // What a sync's own writes notify.
+      await pumpEventQueue();
+      await ca.pause();
+      expect(runs[a], 2);
+    });
+
+    test(
+      'waits for a running sync, and sends an edit made during it',
+      () async {
+        final (d, host) = await paired();
+        final c = controllerOf(d);
+        await c.resume();
+        final gate = host.gate = Completer<void>();
+        final running = c.syncNow();
+        await pumpEventQueue();
+        await addArea(d, 'Home');
+        var done = false;
+        final left = c.pause()!.then((_) => done = true);
+        await pumpEventQueue();
+        expect(done, isFalse);
+        gate.complete();
+        await Future.wait([running, left]);
+        expect(await d.store.hasLocalChanges(), isFalse);
+        expect(c.state.running, isFalse);
+      },
+    );
+
+    test('looks on Wi-Fi only and keeps a failure to itself', () async {
+      final (d, host) = await paired();
+      final c = controllerOf(d);
+      await c.resume();
+      host.opened.clear();
+      for (final failure in [const LanHostUnavailable(), StateError('Cut')]) {
+        host.failure = (_) => failure;
+        await addArea(d, '$failure');
+        await c.pause();
+        expect(host.opened, [true]);
+        expect(c.state.issue, isNull);
+        expect(c.state.pendingLocalChanges, isTrue);
+
+        host.failure = (_) => null;
+        await c.resume();
+        expect(await d.store.hasLocalChanges(), isFalse);
+        host.opened.clear();
+      }
+    });
+
+    test('a phone host keeps its edits for the next resume', () async {
+      final d = await space.device('phone');
+      await d.store.updateLocation(
+        SimDevice.location,
+        const LanHostLocation(hostId: '${phoneLanHostPrefix}1'),
+      );
+      final c = controllerOf(d);
+      await c.resume();
+      final before = runs[d];
+      await addArea(d, 'Home');
+      expect(c.pause(), isNull);
+      await pumpEventQueue();
+      expect(runs[d], before);
+    });
+  });
+
   group('renaming this device', () {
     Future<List<String>> namesSeenBy(SimDevice d) async => [
       for (final device in await d.spaces.open().then(
@@ -734,9 +822,10 @@ void main() {
       await b.sync();
       expect(await areaNames(b), ['Home']);
 
-      // Edits no longer go anywhere.
+      // Edits no longer go anywhere: they are only kept, for joining this
+      // space again (ADR 0020 §9).
       await addArea(a, 'Work');
-      expect(await a.store.hasLocalChanges(), isFalse);
+      expect(await a.store.awayJournal(), isNotNull);
       await advance(a, const Duration(minutes: 10));
       expect(runs[a], 2);
     });

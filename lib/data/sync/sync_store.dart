@@ -13,16 +13,19 @@ import '../../domain/sync/sync_segment.dart';
 import '../../domain/sync/sync_snapshot.dart';
 import '../db/database.dart';
 import '../mappers.dart';
+import 'away_journal.dart';
 import 'capture_triggers.dart';
 import 'join_tally.dart';
 import 'local_data_eraser.dart';
 import 'op_applier.dart';
 import 'outbox_drain.dart';
 import 'reconcile.dart';
+import 'row_state.dart';
 import 'snapshot_export.dart';
 import 'snapshot_loader.dart';
 import 'sync_changes.dart';
 import 'synced_schema.dart';
+import 'table_rows.dart';
 
 export 'join_tally.dart' show JoinCounts, JoinTally;
 export 'snapshot_loader.dart' show SnapshotStart;
@@ -54,6 +57,11 @@ final class SyncStore {
   /// Throws [StateError] when sync is already on, and [LocalDataChanged]
   /// when [expectedFingerprint] is given and no longer matches (see
   /// [contentFingerprint]): what was backed up must be what is recorded.
+  ///
+  /// Joining again the space this device left, the changes it made since
+  /// leaving ([awayJournal]) go after the rows it holds, at the time they
+  /// were made, so they win where they are newer than the space's copy
+  /// (ADR 0020 §9). Any other space, or a new one, gives them up.
   Future<void> enable({
     required String deviceId,
     required String spaceId,
@@ -65,9 +73,68 @@ final class SyncStore {
         await contentFingerprint() != expectedFingerprint) {
       throw const LocalDataChanged();
     }
+    final away = await awayJournal();
+    final journal = away?.spaceId == spaceId
+        ? await (_db.select(
+            _db.syncOutbox,
+          )..orderBy([(o) => OrderingTerm.asc(o.seq)])).get()
+        : const <SyncOutboxRow>[];
+    await discardAwayJournal(_db);
     await _insertState(deviceId, spaceId, deviceName, location);
     await enqueueAllRows(_db);
+    await _keepJournal(journal, deviceId);
   });
+
+  /// The space this device left and when, while it keeps the changes made
+  /// since (see `away_journal.dart`); null otherwise.
+  Future<SyncAwayRow?> awayJournal() async {
+    if (await state() != null) return null;
+    return _db.select(_db.syncAway).getSingleOrNull();
+  }
+
+  /// Puts the changes made away ([journal]) back after the rows held, so
+  /// each folds into its row's held insert as an edit made later (§2):
+  /// an insert held from before sync, then the columns edited, at their
+  /// times. A row deleted away was never sent by this device under its new
+  /// id, so the drain would not tell the space; it is marked as sent, and
+  /// the delete goes out at its time.
+  Future<void> _keepJournal(
+    List<SyncOutboxRow> journal,
+    String deviceId,
+  ) async {
+    if (journal.isEmpty) return;
+    final schema = syncSchemaOf(_db);
+    final rows = TableRows(_db);
+    final states = RowStates(_db);
+    for (final e in journal) {
+      await _db
+          .into(_db.syncOutbox)
+          .insert(
+            SyncOutboxCompanion.insert(
+              entity: e.entity,
+              rowId: e.rowId,
+              kind: e.kind,
+              changedColumns: Value(e.changedColumns),
+              changedAt: Value(e.changedAt),
+            ),
+          );
+    }
+    final deleted = {
+      for (final e in journal)
+        if (e.kind == SyncOpKind.delete.name) (e.entity, e.rowId),
+    };
+    for (final (table, rowId) in deleted) {
+      final synced = schema[table];
+      if (synced == null) continue;
+      if (await rows.read(synced, rowId, synced.keyColumns) != null) continue;
+      if (await states.get(table, rowId) != null) continue;
+      await states.put(
+        table,
+        rowId,
+        RowState(hlc: Hlc.zero(deviceId), deleted: false),
+      );
+    }
+  }
 
   /// A hash of everything this device holds in the synced tables, in a
   /// fixed order. Two reads return the same value exactly when no synced
@@ -132,6 +199,9 @@ final class SyncStore {
         await contentFingerprint() != expectedFingerprint) {
       throw const LocalDataChanged();
     }
+    // Nothing of what was here reaches the space, changes made since
+    // leaving included.
+    await discardAwayJournal(_db);
     await _insertState(deviceId, spaceId, deviceName, location);
     return exchange(incoming, nowMillis, start: start, eraseLocal: true);
   });
@@ -188,17 +258,84 @@ final class SyncStore {
 
   /// Turns sync off and forgets the space: this device's log, what it
   /// applied from others, and every clock. The data itself stays. Joining
-  /// again, here or elsewhere, starts as a new device. Capture stops with
-  /// the state row, in the same transaction.
+  /// again, here or elsewhere, starts as a new device.
+  ///
+  /// Changes this device made that never reached the space are kept, with
+  /// the time each was made, and so is every change made from now on
+  /// (`away_journal.dart`): waiting in the outbox, or logged in a segment
+  /// not yet published, which becomes waiting changes again. Joining the
+  /// same space again with Merge sends them (ADR 0020 §9). Rows held from
+  /// before sync, not yet sent, are not changes and go.
   Future<void> leave() => _db.transaction(() async {
+    final state = await this.state();
+    if (state != null) await _keepUnsent(state.spaceId);
     await _db.delete(_db.syncState).go();
-    await _db.delete(_db.syncOutbox).go();
     await _db.delete(_db.syncRows).go();
     await _db.delete(_db.syncLog).go();
     await _db.delete(_db.syncPeers).go();
     await _db.delete(_db.syncParked).go();
     await _db.delete(_db.syncBlobCandidates).go();
   });
+
+  /// Turns what this device logged but did not publish back into waiting
+  /// changes, before what is waiting, and keeps them from now on as the
+  /// changes made away from [spaceId].
+  Future<void> _keepUnsent(String spaceId) async {
+    final waiting = await (_db.select(
+      _db.syncOutbox,
+    )..orderBy([(o) => OrderingTerm.asc(o.seq)])).get();
+    await _db.delete(_db.syncOutbox).go();
+    for (final seq in await unpublished()) {
+      for (final op in (await logged(seq))!.ops) {
+        await _keepChange(
+          op.table,
+          op.rowId,
+          op.kind,
+          op.kind == SyncOpKind.update ? op.fields.keys.join(',') : null,
+          op.hlc.millis,
+        );
+      }
+    }
+    for (final e in waiting) {
+      await _keepChange(
+        e.entity,
+        e.rowId,
+        SyncOpKind.values.byName(e.kind),
+        e.changedColumns,
+        e.changedAt,
+      );
+    }
+    await _db
+        .into(_db.syncAway)
+        .insertOnConflictUpdate(
+          SyncAwayCompanion.insert(
+            id: const Value(1),
+            spaceId: spaceId,
+            leftAt: await captureClockMillis(_db),
+          ),
+        );
+  }
+
+  Future<void> _keepChange(
+    String table,
+    String rowId,
+    SyncOpKind kind,
+    String? columns,
+    int? at,
+  ) async {
+    if (at != null && Hlc.isHeldBeforeSync(at)) return;
+    await _db
+        .into(_db.syncOutbox)
+        .insert(
+          SyncOutboxCompanion.insert(
+            entity: table,
+            rowId: rowId,
+            kind: kind.name,
+            changedColumns: Value(columns),
+            changedAt: Value(at),
+          ),
+        );
+  }
 
   /// Whether this device has changes not yet in the space: captured but
   /// not logged, or logged but not published.
@@ -248,7 +385,7 @@ final class SyncStore {
         if (!((await this.state())?.enabled ?? false)) {
           throw StateError('Sync is off');
         }
-        await _logLocalChanges(nowMillis);
+        final logged = await _logLocalChanges(nowMillis);
         // Read after logging: logging moved the clock on.
         final state = (await this.state())!;
 
@@ -258,8 +395,7 @@ final class SyncStore {
         final reconciler = Reconciler(_db);
         final applier = OpApplier(
           _db,
-          beforeDelete: (table, rowId) =>
-              reconciler.beforeDelete(table, rowId, changes),
+          remove: reconciler.remove,
         );
         final clock = await _pausingCapture(() async {
           await _db.customStatement('PRAGMA defer_foreign_keys = ON');
@@ -267,7 +403,7 @@ final class SyncStore {
           final eraser = eraseLocal ? LocalDataEraser(_db) : null;
           if (eraser != null) await eraser(changes);
           if (start != null) {
-            clock = await SnapshotLoader(_db, applier)(
+            clock = await SnapshotLoader(_db, applier, reconciler)(
               start,
               self: state.deviceId,
               clock: clock,
@@ -283,10 +419,15 @@ final class SyncStore {
             nowMillis,
             clock,
           );
-          await _retryParked(applier, changes);
+          final retried = await _retryParked(applier, changes);
           // What the space's changes did, before repairs and merges.
           tally?.applied(changes);
-          if (changes.isNotEmpty) await _repair(reconciler, changes);
+          // Also after changes that wrote no row but moved what the merge
+          // holds, and after local ones (a row made again here may show
+          // what others added to it).
+          if (logged || retried || start != null || incoming.isNotEmpty) {
+            await _derive(reconciler, changes);
+          }
           await eraser?.restoreReceipts();
           return clock;
         });
@@ -416,12 +557,12 @@ final class SyncStore {
             IdAliasesCompanion.insert(entity: table, fromId: from, toId: to),
           );
     }
-    await _pausingCapture(() => reconciler.resolveAliases(changes));
+    // Moves the references, so deleting the rows takes nothing with them.
+    await _pausingCapture(() => _derive(reconciler, changes));
     for (final (table, from, _) in merges) {
       await _db.customStatement('DELETE FROM "$table" WHERE id = ?', [from]);
       changes.removedRow(table, from);
     }
-    await _pausingCapture(() => _repair(reconciler, changes));
   }
 
   /// The numbers of this device's segments not yet published, oldest
@@ -610,16 +751,18 @@ final class SyncStore {
       );
 
   /// Logs the recorded local changes as segments of at most [drainBatch]
-  /// changes each.
-  Future<void> _logLocalChanges(int nowMillis) async {
+  /// changes each. Returns whether there were any.
+  Future<bool> _logLocalChanges(int nowMillis) async {
+    var any = false;
     while (true) {
       final state = await this.state();
-      if (state == null || !state.enabled) return;
+      if (state == null || !state.enabled) return any;
       final drained = await OutboxDrain(
         _db,
         batch: drainBatch,
       )(Hlc.parse(state.hlc), nowMillis);
-      if (drained.consumed == 0) return;
+      if (drained.consumed == 0) return any;
+      any = true;
       await _setClock(drained.clock);
       if (drained.ops.isEmpty) continue;
       final last =
@@ -644,28 +787,34 @@ final class SyncStore {
     }
   }
 
-  Future<void> _repair(Reconciler reconciler, SyncChanges changes) async {
-    await reconciler.resolveAliases(changes);
-    await reconciler.repairReferences(changes);
-    await reconciler.repairItemSections(changes);
-    await reconciler.normalizeItems(changes.written['items'] ?? const {});
+  Future<void> _derive(Reconciler reconciler, SyncChanges changes) async {
+    await reconciler.derive(changes);
+    await reconciler.refreshSearchText(changes.written['items'] ?? const {});
+    await reconciler.normalizeChecklists(
+      changes.written['checklist_items'] ?? const {},
+    );
   }
 
-  Future<void> _retryParked(OpApplier applier, SyncChanges changes) async {
+  /// Returns whether there were any parked changes to try.
+  Future<bool> _retryParked(OpApplier applier, SyncChanges changes) async {
     final parked = await _db.select(_db.syncParked).get();
-    if (parked.isEmpty) return;
+    if (parked.isEmpty) return false;
     await _db.delete(_db.syncParked).go();
     final ops = [for (final p in parked) SyncOp.fromJson(jsonDecode(p.payload))]
       ..sort((a, b) => a.hlc.compareTo(b.hlc));
     for (final op in ops) {
       await applier(op, changes);
     }
+    return true;
   }
 
   /// The deleted rows [settles] accepts, given the last segment applied
   /// from each other device (see `PeerProgress.settles`): the ones this
   /// device may stop remembering. Live rows keep their state, because
-  /// their field clocks decide later edits.
+  /// their field clocks decide later edits. So does a deleted row holding
+  /// an edit stamped after its delete ([RowState.withheld]) until that edit
+  /// is settled too: a device that has not read it can still make the row
+  /// again with a stamp between the two, and the edit then counts.
   Future<List<SettledDelete>> settledDeletes(
     bool Function(Hlc stamp, Map<String, int> applied) settles,
   ) async {
@@ -675,8 +824,12 @@ final class SyncStore {
     )..where((r) => r.deleted.equals(true))).get();
     return [
       for (final r in deleted)
-        if (settles(Hlc.parse(r.hlc), applied))
-          (entity: r.entity, rowId: r.rowId, stamp: Hlc.parse(r.hlc)),
+        if (RowStates.read(r) case final state
+            when [
+              state.hlc,
+              ...state.fieldClocks.values,
+            ].every((stamp) => settles(stamp, applied)))
+          (entity: r.entity, rowId: r.rowId, stamp: state.hlc),
     ];
   }
 

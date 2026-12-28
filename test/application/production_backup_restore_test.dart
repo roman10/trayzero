@@ -11,6 +11,7 @@ import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
 import 'package:cleartray/data/repositories/calendar_mirror_repository.dart';
+import 'package:cleartray/data/repositories/checklist_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -49,6 +50,7 @@ void main() {
         attachments: AttachmentRepository(db, clock, ids),
         reviews: ReviewRepository(db),
         tags: TagRepository(db),
+        checklists: ChecklistRepository(db, FixedIdGenerator()),
         files: files,
         clock: clock,
       );
@@ -123,6 +125,7 @@ void main() {
       }
       for (final item in actual['items'] as List) {
         final row = item as Map;
+        expect(row.remove('checklist'), isEmpty);
         expect(row.remove('addedBy'), isNull);
         expect(row.remove('focusRank'), isNull);
         expect(row.remove('somedaySectionId'), isNull);

@@ -10,6 +10,8 @@ import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
 import '../../core/platform_capabilities.dart';
 import '../../domain/entities/entities.dart';
 import '../app_data_directory.dart';
+import '../sync/alias_moves.dart';
+import '../sync/away_journal.dart';
 import '../sync/capture_triggers.dart';
 import '../sync/sync_tables.dart';
 import 'backfill_search_text.dart';
@@ -24,10 +26,10 @@ part 'database.g.dart';
   Items, Projects, Contexts, Areas, Attachments, Reviews, CalendarMirrors,
   Tags, ItemTags, ImportBatches, InboxWidgetReceipts,
   ReferenceSections, ReferenceFilings, ProjectSections,
-  SomedaySections, SomedayFilings,
+  SomedaySections, SomedayFilings, ChecklistItems,
   // Sync engine (ADR 0020).
   SyncState, SyncOutbox, SyncRows, SyncLog, SyncPeers, SyncParked, IdAliases,
-  AttachmentFileRemovals, SyncBlobCandidates,
+  AttachmentFileRemovals, SyncBlobCandidates, SyncAway,
   // AI assistant connector (ADR 0023).
   AssistantClients, AssistantHiddenAreas, AssistantSettings,
   AssistantActivities, AssistantUndoSteps,
@@ -47,7 +49,7 @@ class AppDatabase extends _$AppDatabase {
   final String captureClockSql;
 
   @override
-  int get schemaVersion => 37;
+  int get schemaVersion => 40;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -328,6 +330,24 @@ class AppDatabase extends _$AppDatabase {
           if (from < 37) {
             await migrateDateOnlyValues(this);
           }
+          // v37 → v38: the space this device left, so changes made since
+          // are kept for joining it again (ADR 0020 §9). Device-local; a
+          // device out of sync before the update left before it existed.
+          if (from < 38) {
+            await m.createTable(syncAway);
+          }
+          // v38 → v39: checklists (ADR 0037). A new table only; `[ ]` lines
+          // in notes stay there until the person turns them into one.
+          if (from < 39) {
+            await m.createTable(checklistItems);
+            await _createIndexIfMissing(checklistItemsItemId);
+          }
+          // v39 → v40: merged values the tables do not show (ADR 0020 §3).
+          // Null for every row but the links shown under another key.
+          if (from < 40) {
+            await _addColumnIfMissing(m, syncRows, syncRows.withheld);
+            await withholdMovedLinks(this);
+          }
           // Commit the version with the schema and backfills. Drift also
           // writes it after onUpgrade returns.
           await customStatement('PRAGMA user_version = $to');
@@ -336,6 +356,7 @@ class AppDatabase extends _$AppDatabase {
           await customStatement('PRAGMA foreign_keys = ON');
           // Derived from the schema, so kept current on every open.
           await installCaptureTriggers(this);
+          await expireAwayJournal(this);
         },
       );
 

@@ -175,7 +175,8 @@ falls back to the old query.
 - A due date set to exactly 12:00 AM is a time, on every list.
 - "Late" still treats a value at local midnight as a date, so a moment that
   falls on midnight in this zone is not late until its day is over. A start
-  date that does so shows without a time.
+  date that does so shows without a time, unless it was saved as one (quick
+  capture's "Monday at 12am").
 - Another device's all-day item no longer gets its instant snapped to this
   device's midnight after a sync (`Reconciler.normalizeItems` no longer
   writes dates).

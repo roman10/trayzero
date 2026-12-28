@@ -46,6 +46,8 @@ class _Bridge implements HomeWidgetBridge {
   @override
   Future<void> publishToday(TodayWidgetSnapshot snapshot) async {}
   @override
+  Future<void> publishNextActions(NextActionsWidgetSnapshot snapshot) async {}
+  @override
   Future<void> publishWidgetTextSize(WidgetTextSize size) async {}
   @override
   Future<void> publishWidgetClock(bool enabled) async {}

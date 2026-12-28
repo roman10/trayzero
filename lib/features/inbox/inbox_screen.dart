@@ -28,6 +28,7 @@ import '../shell/desktop_toolbar.dart' show DesktopShellScope;
 import 'inbox_filter_bar.dart';
 import 'inbox_filter_controller.dart';
 import 'inbox_selection.dart';
+import '../common/item_selection.dart';
 
 class InboxScreen extends ConsumerStatefulWidget {
   const InboxScreen({
@@ -46,7 +47,7 @@ class InboxScreen extends ConsumerStatefulWidget {
 }
 
 class _InboxScreenState extends ConsumerState<InboxScreen> {
-  final _selection = InboxSelection();
+  final _selection = ItemSelection();
   late final _scroll = WorkspaceScrollController(
     initialScrollOffset: widget.initialScrollOffset,
   );

@@ -235,6 +235,40 @@ void main() {
     variant: const TargetPlatformVariant({TargetPlatform.android}),
   );
 
+  testWidgets('the Merge help says changes made since leaving are kept', (
+    tester,
+  ) async {
+    final env = await TestEnv.create();
+    addTearDown(env.dispose);
+    const note =
+        'Changes made here since this device stopped syncing are kept where '
+        "they're newer.";
+    for (final away in [false, true]) {
+      await pumpApp(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showLanJoin(
+              context,
+              awayNote: away ? note : null,
+              join: (_) async => true,
+            ),
+            child: const Text('Connect'),
+          ),
+        ),
+        env: env,
+      );
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(note),
+        away ? findsOneWidget : findsNothing,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('an expired LAN code offers to open the scanner again', (
     tester,
   ) async {

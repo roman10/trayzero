@@ -108,6 +108,23 @@ Future<Map<ImportRowGroup, Map<String, String>>> importRowHashes(
       final slots = List.filled(chunk.length, '?').join(',');
       final links = <String, List<Object?>>{};
       if (group == ImportRowGroup.items) {
+        // Ticks, titles and order all count: each is someone's work. Items
+        // without a checklist hash as they did before there were any.
+        for (final row
+            in await db
+                .customSelect(
+                  'SELECT item_id, id, title, done, sort_order '
+                  'FROM checklist_items WHERE item_id IN ($slots) '
+                  'ORDER BY item_id, sort_order, id',
+                  variables: variables,
+                )
+                .get()) {
+          final fields = Map.of(row.data);
+          (links[fields.remove('item_id')! as String] ??= []).add([
+            'checklist_items',
+            ...fields.values,
+          ]);
+        }
         for (final (table, column) in [
           ('item_tags', 'tag_id'),
           ('attachments', 'id'),

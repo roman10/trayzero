@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../domain/calendar_slot.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/item_invariants.dart';
+import '../../domain/recurrence/recurrence_policy.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/calendar_aware_date_picker.dart' show PickedDue;
+import '../common/localized_dates.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/undo_snack_bar.dart';
 import '../contexts/new_context_sheet.dart';
@@ -171,8 +174,27 @@ class ItemFieldEdits {
   Future<void> setRecurrenceWeekdays(List<int> days) =>
       _apply((c) => c.copyWith(recurrenceByWeekdays: days));
 
-  Future<void> setRecurrenceDayOfMonth() =>
-      _apply((c) => c.copyWith(clearRecurrenceMonthlyNth: true));
+  /// Repeats on the date's own day of the month.
+  Future<void> setRecurrenceDayOfMonth() => _apply(
+    (c) => c.copyWith(
+      clearRecurrenceMonthlyNth: true,
+      clearRecurrenceMonthDay: true,
+    ),
+  );
+
+  /// Repeats on every month's last day. The date the series counts from (the
+  /// due date, else the start date) moves to its month's end, so the first
+  /// occurrence follows the rule too.
+  Future<void> setRecurrenceLastDay() => _apply((c) {
+    final due = c.dueAt;
+    final defer = c.deferUntil;
+    return c.copyWith(
+      clearRecurrenceMonthlyNth: true,
+      recurrenceMonthDay: 31,
+      dueAt: due == null ? null : lastDayOfMonth(due),
+      deferUntil: due == null && defer != null ? lastDayOfMonth(defer) : null,
+    );
+  });
 
   Future<void> setRecurrenceNthWeekday(int week, int weekday) => _apply(
     (c) => c.copyWith(
@@ -250,10 +272,28 @@ List<Widget> recurrenceEditorFields(
         byWeekdays: item.recurrenceByWeekdays,
         monthlyWeek: item.recurrenceMonthlyWeek,
         monthlyWeekday: item.recurrenceMonthlyWeekday,
+        anchor: item.dueAt ?? item.deferUntil,
+        monthDay: item.recurrenceMonthDay,
         onWeekdaysChanged: edits.setRecurrenceWeekdays,
         onDayOfMonth: edits.setRecurrenceDayOfMonth,
+        onLastDay: edits.setRecurrenceLastDay,
         onNthWeekday: edits.setRecurrenceNthWeekday,
       ),
+      // A monthly rule in dates: what a short month does to it, and where
+      // choosing the last day moved the first one.
+      if (item.recurrence == Recurrence.monthly && hasAnchor)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            l10n.repeatDatesPreview(
+              [
+                for (final date in firstRepeats(item))
+                  DateFormat.MMMd(l10n.dateLocaleName).format(date),
+              ].join(l10n.weekdayListSeparator),
+            ),
+            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+          ),
+        ),
       const SizedBox(height: 16),
       RecurrenceEndPicker(
         until: item.recurrenceUntil,
@@ -261,6 +301,7 @@ List<Widget> recurrenceEditorFields(
         onNever: edits.setRecurrenceEndsNever,
         onUntil: edits.setRecurrenceUntil,
         onCount: edits.setRecurrenceCount,
+        excludeId: item.id,
       ),
       const SizedBox(height: 8),
       if (item.dueAt == null && item.deferUntil == null)

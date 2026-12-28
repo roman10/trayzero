@@ -27,8 +27,9 @@ Future<void> reconcileItemReminders(
   required DateTime now,
   required int leadTimeMinutes,
   required int deferSurfaceMinutes,
-  // Startup alone supplies validated future Snoozes. Saves deliberately use
-  // the empty default so edits/completion still replace or cancel the alarm.
+  // Startup, and a save that leaves the dates alone, supply validated future
+  // Snoozes. Other saves deliberately use the empty default, so a new date or
+  // a completion still replaces or cancels the alarm.
   Set<int> preserveNotificationIds = const {},
   // Shared by a pass over many items; otherwise one per call. It skips
   // cancels of ids that are neither scheduled nor showing.
@@ -38,10 +39,7 @@ Future<void> reconcileItemReminders(
   final dueId = notificationIdFor(item.id, 1);
   final deferId = notificationIdFor(item.id, 2);
   final soonId = notificationIdFor(item.id, 3);
-  if (item.status == ItemStatus.done ||
-      item.status == ItemStatus.trashed ||
-      item.status == ItemStatus.project ||
-      item.completedAt != null) {
+  if (!canRemind(item)) {
     for (final id in [dueId, deferId, soonId]) {
       await cancels.cancel(id);
     }
@@ -84,6 +82,8 @@ Future<void> reconcileItemReminders(
           title: title,
           body: body,
           next: next,
+          minutesOfDay: dueReminderAt.hour * 60 + dueReminderAt.minute,
+          wholeDay: item.dueIsDate,
         ).encode(),
       );
       cancels.scheduled(dueId);
@@ -160,3 +160,10 @@ Future<void> reconcileItemReminders(
     }
   }
 }
+
+/// Whether [item] can still remind: finished Items and Project rows do not.
+bool canRemind(Item item) =>
+    item.status != ItemStatus.done &&
+    item.status != ItemStatus.trashed &&
+    item.status != ItemStatus.project &&
+    item.completedAt == null;

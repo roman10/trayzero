@@ -23,3 +23,8 @@ bool get hasHomeScreenWidgets =>
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS);
+
+/// The Mac's desktop and Notification Center widgets (ADR 0036). Whether this
+/// copy may use them (macOS version, signature) is for the native side to say.
+bool get hasMacWidgets =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;

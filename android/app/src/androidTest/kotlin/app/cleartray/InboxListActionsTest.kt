@@ -159,7 +159,7 @@ class InboxListActionsTest {
             SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
                 db.execSQL("CREATE TABLE items (id TEXT PRIMARY KEY, title TEXT, status TEXT, sort_order INT, created_at INT)")
                 for (i in 1..32) {
-                    db.execSQL("INSERT INTO items VALUES (?, ?, 'inbox', 0, ?)", arrayOf("id-$i", "Task $i", i))
+                    db.execSQL("INSERT INTO items VALUES (?, ?, 'inbox', 0, ?)", arrayOf<Any>("id-$i", "Task $i", i))
                 }
             }
             val firstPage = (32 downTo 25).joinToString(",") { """{"id":"id-$it","title":"Task $it"}""" }

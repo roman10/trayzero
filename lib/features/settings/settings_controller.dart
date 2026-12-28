@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/locale_resolution.dart';
+import '../../core/first_weekday.dart';
 import '../../core/home_widget_bridge.dart' show WidgetTextSize;
 import '../../core/platform_capabilities.dart';
 import '../../application/today_opt_in_migration.dart' show todayEnabledPrefKey;
@@ -53,6 +54,28 @@ final localeOverrideProvider =
     StateNotifierProvider<LocaleController, Locale?>((ref) {
   return LocaleController(ref.watch(sharedPreferencesProvider));
 });
+
+/// The day date pickers start their weeks on. Device-local, like the language.
+class FirstWeekdayController extends StateNotifier<FirstWeekday> {
+  FirstWeekdayController(this._prefs)
+    : super(
+        FirstWeekday.values.asNameMap()[_prefs.getString(_key)] ??
+            FirstWeekday.system,
+      );
+
+  static const _key = 'first_weekday';
+  final SharedPreferences _prefs;
+
+  Future<void> set(FirstWeekday day) async {
+    state = day;
+    await _prefs.setString(_key, day.name);
+  }
+}
+
+final firstWeekdayProvider =
+    StateNotifierProvider<FirstWeekdayController, FirstWeekday>(
+      (ref) => FirstWeekdayController(ref.watch(sharedPreferencesProvider)),
+    );
 
 class OnboardingController extends StateNotifier<bool> {
   OnboardingController(this._prefs)

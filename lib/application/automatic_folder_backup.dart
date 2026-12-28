@@ -329,6 +329,7 @@ final automaticFolderBackupProvider =
                 db.somedaySections,
                 db.somedayFilings,
                 db.projectSections,
+                db.checklistItems,
               ]),
             )
             .map((_) {}),

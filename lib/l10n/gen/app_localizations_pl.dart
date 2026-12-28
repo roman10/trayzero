@@ -75,6 +75,9 @@ class AppLocalizationsPl extends AppLocalizations {
   String get select => 'Wybierz';
 
   @override
+  String get selectItemsHint => 'Tap the items to change';
+
+  @override
   String get selectAll => 'Zaznacz wszystko';
 
   @override
@@ -1115,6 +1118,17 @@ class AppLocalizationsPl extends AppLocalizations {
   String get languageFollowSystem => 'Domyślny język systemu';
 
   @override
+  String get firstWeekdayLabel => 'First day of the week';
+
+  @override
+  String get firstWeekdaySystem => 'Automatic';
+
+  @override
+  String firstWeekdaySystemDetail(String day) {
+    return '$day, from your device’s region';
+  }
+
+  @override
   String get contextsLabel => 'Konteksty';
 
   @override
@@ -1210,6 +1224,33 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get notificationActionSnooze => 'Odłóż o 1 dzień';
+
+  @override
+  String get notificationActionSnooze10Minutes => 'Snooze 10 minutes';
+
+  @override
+  String get notificationActionSnooze1Hour => 'Snooze 1 hour';
+
+  @override
+  String get notificationActionSnoozeTomorrow => 'Snooze until tomorrow';
+
+  @override
+  String get notificationActionDoneShort => 'Done';
+
+  @override
+  String get notificationActionSnooze10MinutesShort => 'In 10 min';
+
+  @override
+  String get notificationActionSnooze1HourShort => 'In 1 hour';
+
+  @override
+  String get notificationActionSnoozeTomorrowShort => 'Tomorrow';
+
+  @override
+  String get snoozeRemindsAgain => 'Reminds again';
+
+  @override
+  String get snoozeCancel => 'Cancel snooze';
 
   @override
   String get notificationActionDone => 'Oznacz jako ukończone';
@@ -1862,6 +1903,29 @@ class AppLocalizationsPl extends AppLocalizations {
       'Nie udało się zmienić ikony aplikacji. Spróbuj ponownie przy otwartym Trayzero.';
 
   @override
+  String get textSizeLabel => 'Text size';
+
+  @override
+  String textSizeDescription(String bigger, String smaller) {
+    return 'Makes text and icons bigger or smaller on this computer. You can also press $bigger and $smaller.';
+  }
+
+  @override
+  String get textSizeBigger => 'Bigger text';
+
+  @override
+  String get textSizeSmaller => 'Smaller text';
+
+  @override
+  String get textSizeDefault => 'Default text size';
+
+  @override
+  String get textSizeReset => 'Reset';
+
+  @override
+  String get textSizeSearchTerms => 'zoom in, zoom out, enlarge, font size';
+
+  @override
   String get appColor => 'Kolor aplikacji';
 
   @override
@@ -2068,6 +2132,19 @@ class AppLocalizationsPl extends AppLocalizations {
   String get repeatDayOfMonth => 'Dzień miesiąca';
 
   @override
+  String repeatOnDayNumber(int day) {
+    return 'On day $day';
+  }
+
+  @override
+  String get repeatLastDay => 'Last day';
+
+  @override
+  String repeatDatesPreview(String dates) {
+    return 'Dates: $dates';
+  }
+
+  @override
   String get repeatDayOfWeek => 'Dzień tygodnia';
 
   @override
@@ -2229,6 +2306,11 @@ class AppLocalizationsPl extends AppLocalizations {
       'other': 'ostatnie wystąpienie',
     });
     return '$cadence · $weekday ($_temp0)';
+  }
+
+  @override
+  String recurrenceOnLastDay(String cadence) {
+    return '$cadence on the last day';
   }
 
   @override
@@ -3302,6 +3384,25 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get importStepGoogleTasks3 => 'Wybierz poniżej plik Tasks.json.';
+
+  @override
+  String get importOpenTakeout => 'Open Google Takeout';
+
+  @override
+  String importOpenLinkFailed(String host) {
+    return 'Couldn’t open the page. Go to $host in your browser.';
+  }
+
+  @override
+  String get importSubSplendo => 'Through Google Tasks';
+
+  @override
+  String get importStepSplendo1 =>
+      'In SplenDO, turn on syncing with Google Tasks and let it finish.';
+
+  @override
+  String get importNoteSplendo =>
+      'Times and repeats may not come across. Check those tasks after importing. Lists stay in notes; completed tasks go to Done.';
 
   @override
   String get importNoteGoogleTasks =>
@@ -5443,6 +5544,22 @@ class AppLocalizationsPl extends AppLocalizations {
       'Keep your Mac awake and Trayzero open. Use the same Wi-Fi, or stay nearby with Bluetooth enabled.';
 
   @override
+  String get syncLanLinuxRequirements =>
+      'Keep this computer awake and Trayzero open. Use the same Wi-Fi or local network. If a firewall is on, allow TCP port 43871.';
+
+  @override
+  String get syncLanLinuxHostStatus =>
+      'Keep this computer awake and Trayzero open when your devices sync.';
+
+  @override
+  String get syncLanLinuxHostUnavailable =>
+      'Couldn’t start Wi-Fi sync on this computer. Check its network connection, then try again.';
+
+  @override
+  String get syncLanLinuxRemoveHelp =>
+      'This device will lose access to this computer’s Wi-Fi sync. It keeps the lists it already has.';
+
+  @override
   String get syncLanPhoneSetupHint =>
       'On your Mac, open Trayzero → Settings → Data → Sync devices, then choose Pair a mobile device or Add device.';
 
@@ -5465,6 +5582,10 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get syncLanMergeHelp =>
       'Keep the lists on both devices and sync them together. Where both have the same item, the other device\'s copy is kept. Items you created separately stay separate. A backup of this device is saved first.';
+
+  @override
+  String get syncMergeKeepsAwayChanges =>
+      'Changes made here since this device stopped syncing are kept where they\'re newer.';
 
   @override
   String get syncLanPairAndSync => 'Pair and sync';
@@ -6245,12 +6366,23 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String batchRescheduledSnackbar(int count) {
+  String batchRescheduledSnackbar(int count, String date) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Rescheduled $count items.',
-      one: 'Rescheduled $count item.',
+      other: 'Moved $count items to $date.',
+      one: 'Moved $count item to $date.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String batchRescheduledTimesKeptSnackbar(int count, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Moved $count items to $date. Times kept.',
+      one: 'Moved $count item to $date. Time kept.',
     );
     return '$_temp0';
   }
@@ -6930,4 +7062,73 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get projectsSortRecent => 'Recently changed';
+
+  @override
+  String get checklistTitle => 'Checklist';
+
+  @override
+  String checklistProgress(int done, int total) {
+    return '$done of $total';
+  }
+
+  @override
+  String get checklistAdd => 'Add checklist';
+
+  @override
+  String get checklistAddItem => 'Add item';
+
+  @override
+  String get checklistNewItem => 'New item';
+
+  @override
+  String get checklistRemoveItem => 'Remove item';
+
+  @override
+  String get checklistItemRemoved => 'Item removed.';
+
+  @override
+  String get checklistUntickAll => 'Untick all';
+
+  @override
+  String get checklistDelete => 'Delete checklist';
+
+  @override
+  String get checklistDeleted => 'Checklist deleted.';
+
+  @override
+  String get checklistTurnIntoProject => 'Turn into project';
+
+  @override
+  String checklistBecameProject(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Turned into a project with $count actions.',
+      one: 'Turned into a project with $count action.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String checklistFromNotes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Turn $count lines into a checklist',
+      one: 'Turn $count line into a checklist',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get checklistFromNotesDone => 'Moved from notes to the checklist.';
+
+  @override
+  String get checklistAllTicked => 'All ticked.';
+
+  @override
+  String get checklistShow => 'Show checklist';
+
+  @override
+  String get checklistHide => 'Hide checklist';
 }

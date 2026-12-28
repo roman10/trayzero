@@ -41,6 +41,7 @@ import '../contexts/new_context_sheet.dart';
 import '../inbox/inbox_filter_bar.dart';
 import '../inbox/inbox_filter_controller.dart';
 import '../inbox/inbox_selection.dart';
+import '../common/item_selection.dart';
 import '../projects/project_picker.dart';
 import '../review/someday_sections.dart' show somedaySectionCounts;
 import '../settings/backup_prompt_card.dart';
@@ -71,7 +72,7 @@ class ProcessInboxScreen extends ConsumerStatefulWidget {
   /// The Inbox rows picked for a bulk action. The Inbox page passes its own,
   /// so picking survives the page changing layout; otherwise Clarify keeps
   /// one.
-  final InboxSelection? selection;
+  final ItemSelection? selection;
 
   @override
   ConsumerState<ProcessInboxScreen> createState() => _ProcessInboxScreenState();
@@ -82,10 +83,10 @@ class ProcessInboxScreen extends ConsumerStatefulWidget {
 const _reviewPromptMinProcessed = 5;
 
 class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
-  InboxSelection? _ownSelection;
+  ItemSelection? _ownSelection;
 
-  InboxSelection get _selection =>
-      widget.selection ?? (_ownSelection ??= InboxSelection());
+  ItemSelection get _selection =>
+      widget.selection ?? (_ownSelection ??= ItemSelection());
 
   /// Whether this page filed an item, so its Inbox zero can tell how the
   /// session went.
@@ -802,10 +803,15 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
         return StepDefer(
           // Dates recognized at capture (ADR 0007) become one-tap choices.
           capturedStart: captured,
+          capturedStartIsDate: current.deferIsDate,
           capturedDue: capturedDue,
+          capturedDueIsDate: current.dueIsDate,
           onUseCapturedStart: captured == null
               ? null
-              : () => controller.advanceToDetails(deferUntil: captured),
+              : () => controller.advanceToDetails(
+                  deferUntil: captured,
+                  deferDateOnly: current.deferDateOnly,
+                ),
           onCalendar: () => _scheduleOnCalendar(current),
           onSetDefer: () async {
             final when = await _pickDate(notAfter: state.dueAt);
@@ -839,6 +845,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
           timeEstimate: state.timeEstimate,
           capturedTimeEstimate: current.timeEstimateMinutes,
           deferUntil: state.defer,
+          deferDateOnly: state.deferDateOnly,
           appointment: appointment,
           calendarAllDay: state.calendarAllDay,
           deadlineField: calendar == null
@@ -1024,30 +1031,33 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
       _isClarifying(item);
 
   /// Asks for the Calendar day: opens on the date the item arrived with
-  /// (issue #16), and asks for a time unless that date is all day. Keeping
-  /// that date keeps its repeat rule and All day, whatever time a day without
-  /// one is given; another date asks for a repeat. Then the details of the
-  /// Calendar filing follow, as an [appointment] when chosen through that door
-  /// (ADR 0016).
+  /// (issue #16), its due date before its start date, and asks for a time
+  /// unless that date is all day. Keeping that date keeps its repeat rule and
+  /// All day, whatever time a day without one is given; another date asks for
+  /// a repeat. Then the details of the Calendar filing follow, as an
+  /// [appointment] when chosen through that door (ADR 0016).
   Future<void> _scheduleOnCalendar(
     Item current, {
     ProcessStep? step = ProcessStep.defer,
     bool appointment = false,
   }) async {
     final controller = ref.read(processInboxControllerProvider.notifier);
-    final capturedDue = current.dueAt;
+    final due = current.dueAt;
+    final captured = due ?? current.deferUntil;
+    final isDate = due != null ? current.dueIsDate : current.deferIsDate;
+    final allDay = due != null && current.isAllDay;
     final when = await _pickDateTime(
       current,
       step: step,
-      initial: capturedDue,
-      initialIsDate: current.dueIsDate,
-      dateOnly: capturedDue != null && current.isAllDay,
+      initial: captured,
+      initialIsDate: isDate,
+      dateOnly: allDay,
     );
     if (when == null || !_stillChoosingDate(current, step)) return;
-    if ((current.dueIsDate ? startOfDay(when) : when) == capturedDue) {
+    if ((isDate ? startOfDay(when) : when) == captured) {
       controller.advanceToDetails(
         calendarDate: (date: when, fromCapture: true),
-        allDay: current.isAllDay,
+        allDay: allDay,
         appointment: appointment,
       );
       return;
@@ -1056,7 +1066,7 @@ class _ProcessInboxScreenState extends ConsumerState<ProcessInboxScreen> {
     if (!_stillChoosingDate(current, step)) return;
     controller.advanceToDetails(
       calendarDate: (date: when, fromCapture: false),
-      allDay: capturedDue != null && current.isAllDay,
+      allDay: allDay,
       recurrence: repeat,
       appointment: appointment,
     );

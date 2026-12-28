@@ -1,0 +1,19 @@
+/* Desktop and Notification Center widgets (ADR 0036). Follows the system language. */
+
+"Next actions" = "下一步行动";
+"No next actions" = "没有下一步行动";
+"Open Trayzero to fill this list" = "打开 Trayzero 以显示此列表";
+"What you can do now. Click a circle to complete an action." = "现在可以做的事。点击圆圈即可完成。";
+"How much is waiting in your Inbox. Click to capture." = "收件箱中待处理的数量。点击即可收集。";
+"Inbox" = "收件箱";
+"Inbox clear" = "收件箱为空";
+"Capture" = "收集";
+"+%lld more" = "还有 %lld 项";
+"Complete %@" = "完成“%@”";
+"Completion pending for %@" = "%@ 的完成操作待确认";
+"Complete Item" = "完成事项";
+"Item" = "事项";
+"Review notes" = "查看笔记";
+"Send the agenda" = "发送会议议程";
+"Water the plants" = "给植物浇水";
+"Plan tomorrow" = "安排明天";

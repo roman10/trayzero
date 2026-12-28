@@ -12,6 +12,8 @@ import '../common/empty_state.dart';
 import '../common/error_view.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/item_card.dart';
+import '../common/item_selection.dart';
+import '../common/item_selection_bars.dart';
 import '../common/keyboard_shortcut_actions.dart';
 import '../common/project_display_labels.dart';
 import '../common/window_title_bar.dart';
@@ -38,6 +40,26 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   FocusNode? _ownedSearchFocus;
+
+  /// The results picked together on phones and tablets.
+  final _selection = ItemSelection();
+
+  /// Whether rows were picked: the field then returns without the keyboard.
+  bool _hasPicked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selection.addListener(_selectionChanged);
+  }
+
+  void _selectionChanged() => setState(() => _hasPicked = true);
+
+  void _startPicking([String? first]) {
+    _searchFocus.unfocus();
+    _selection.enter(first);
+  }
+
   late final _scroll = WorkspaceScrollController(
     initialScrollOffset: widget.initialScrollOffset,
   );
@@ -127,6 +149,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   void dispose() {
+    _selection
+      ..removeListener(_selectionChanged)
+      ..dispose();
     _ownedSearchFocus?.dispose();
     for (final node in _resultFocus.values) {
       node.dispose();
@@ -186,37 +211,56 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final results = ref.watch(filteredSearchResultsProvider);
     final l = AppLocalizations.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: widget.onOpenItem == null,
-        title: _SearchField(
-          autofocus: widget.onOpenItem == null,
-          focusNode: _searchFocus,
-          onFocusFirstResult: isDesktop ? () => _focusResult(0) : null,
-        ),
-        actions: [
-          if (filter.activeCount > 0)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Badge(
-                label: Text('${filter.activeCount}'),
-                child: IconButton(
-                  tooltip: l.clearFilters,
-                  icon: const Icon(Icons.filter_alt_off),
-                  onPressed: () =>
-                      ref.read(searchFilterProvider.notifier).clear(),
-                ),
+    final canSelect = !isDesktop && widget.onOpenItem == null;
+    final found = canSelect && canShowResults
+        ? results.valueOrNull ?? const <Item>[]
+        : const <Item>[];
+    // While results reload, the picks wait for their rows.
+    if (results.hasValue && !results.isLoading) _selection.retain(found);
+    final selecting = canSelect && _selection.active;
+
+    final scaffold = Scaffold(
+      bottomNavigationBar: selecting
+          ? ItemSelectionActionBar.of(_selection, found)
+          : null,
+      appBar: selecting
+          ? itemSelectionAppBar(context, selection: _selection, items: found)
+          : AppBar(
+              automaticallyImplyLeading: widget.onOpenItem == null,
+              title: _SearchField(
+                autofocus: widget.onOpenItem == null && !_hasPicked,
+                focusNode: _searchFocus,
+                onFocusFirstResult: isDesktop ? () => _focusResult(0) : null,
               ),
-            ),
-          if (query.isNotEmpty)
-            IconButton(
-              tooltip: l.clearSearch,
-              icon: const Icon(Icons.close),
-              onPressed: () =>
-                  ref.read(searchQueryProvider.notifier).state = '',
-            ),
-        ],
-      ).inTitleBar(context),
+              actions: [
+                if (found.isNotEmpty)
+                  IconButton(
+                    tooltip: l.select,
+                    icon: const Icon(Icons.checklist),
+                    onPressed: _startPicking,
+                  ),
+                if (filter.activeCount > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Badge(
+                      label: Text('${filter.activeCount}'),
+                      child: IconButton(
+                        tooltip: l.clearFilters,
+                        icon: const Icon(Icons.filter_alt_off),
+                        onPressed: () =>
+                            ref.read(searchFilterProvider.notifier).clear(),
+                      ),
+                    ),
+                  ),
+                if (query.isNotEmpty)
+                  IconButton(
+                    tooltip: l.clearSearch,
+                    icon: const Icon(Icons.close),
+                    onPressed: () =>
+                        ref.read(searchQueryProvider.notifier).state = '',
+                  ),
+              ],
+            ).inTitleBar(context),
       body: SafeArea(
         top: false,
         child: Column(
@@ -322,13 +366,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                           ? 16
                                           : 8,
                                     ),
-                                    child: _ProjectResult(
-                                      project: project,
-                                      focusNode: desktop
-                                          ? _resultNode(key)
-                                          : null,
-                                      onTap: () => context.push(
-                                        '/project/${project.id}',
+                                    child: SelectionInactive(
+                                      inactive: selecting,
+                                      child: _ProjectResult(
+                                        project: project,
+                                        focusNode: desktop
+                                            ? _resultNode(key)
+                                            : null,
+                                        onTap: () => context.push(
+                                          '/project/${project.id}',
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -341,18 +388,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                   padding: EdgeInsets.only(
                                     top: index == 0 ? 0 : 8,
                                   ),
-                                  child: ItemCard(
-                                    item: item,
-                                    areaQualifier: qualifiers[item.id],
-                                    referenceSection: sectionOf(item),
-                                    highlighted:
-                                        item.id == widget.selectedItemId,
-                                    focusNode: desktop
-                                        ? _resultNode('i:${item.id}')
-                                        : null,
-                                    onTap: item.id == widget.selectedItemId
+                                  child: GestureDetector(
+                                    onLongPress: !canSelect || selecting
                                         ? null
-                                        : () => _openItem(item.id),
+                                        : () => _startPicking(item.id),
+                                    child: ItemCard(
+                                      item: item,
+                                      selectionMode: selecting,
+                                      selected: _selection.contains(item.id),
+                                      onToggleSelected: () =>
+                                          _selection.toggle(item.id),
+                                      areaQualifier: qualifiers[item.id],
+                                      referenceSection: sectionOf(item),
+                                      highlighted:
+                                          item.id == widget.selectedItemId,
+                                      focusNode: desktop
+                                          ? _resultNode('i:${item.id}')
+                                          : null,
+                                      onTap: item.id == widget.selectedItemId
+                                          ? null
+                                          : () => _openItem(item.id),
+                                    ),
                                   ),
                                 ),
                               );
@@ -373,6 +429,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ],
         ),
       ),
+    );
+    return PopScope(
+      // Back leaves selection first, rather than Search.
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _selection.exit();
+      },
+      child: scaffold,
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
+import '../../core/appearance_preferences.dart';
 import '../../core/search_text.dart';
 import '../../domain/entities/entities.dart';
 import '../projects/project_search.dart';
@@ -49,6 +50,12 @@ class PaletteCheckForUpdates extends PaletteChoice {
 /// Shows or hides the key hints under desktop lists and in Clarify.
 class PaletteToggleKeyHints extends PaletteChoice {
   const PaletteToggleKeyHints();
+}
+
+/// Makes text and icons one step bigger or smaller, or the default size.
+class PaletteTextSize extends PaletteChoice {
+  const PaletteTextSize(this.change);
+  final TextSizeChange change;
 }
 
 class PaletteNewProject extends PaletteChoice {
@@ -106,6 +113,7 @@ class PaletteEntry {
     this.trailing,
     this.shortcut,
     this.filterText,
+    this.searchOnly = false,
   });
 
   final PaletteGroup group;
@@ -127,6 +135,9 @@ class PaletteEntry {
 
   /// What a typed query is matched against; [label] when null.
   final String? filterText;
+
+  /// Listed only for a query that matches it.
+  final bool searchOnly;
 }
 
 /// The "Go to" rows: the sidebar's lists (Today only while it is on), the
@@ -174,6 +185,8 @@ List<PaletteEntry> paletteActionEntries(
   required String? captureShortcut,
   bool canCheckForUpdates = false,
   bool keyHintsShown = true,
+  int textSize = defaultTextSizePercent,
+  String Function(TextSizeChange)? textSizeShortcut,
 }) => [
   PaletteEntry(
     group: PaletteGroup.actions,
@@ -229,6 +242,22 @@ List<PaletteEntry> paletteActionEntries(
     icon: Icons.keyboard_outlined,
     choice: const PaletteToggleKeyHints(),
   ),
+  for (final (change, label, icon) in [
+    (TextSizeChange.bigger, l.textSizeBigger, Icons.text_increase),
+    (TextSizeChange.smaller, l.textSizeSmaller, Icons.text_decrease),
+    (TextSizeChange.reset, l.textSizeDefault, Icons.format_size),
+  ])
+    if (textSizeAfter(textSize, change) != null)
+      PaletteEntry(
+        group: PaletteGroup.actions,
+        id: 'act:text-size-${change.name}',
+        label: label,
+        icon: icon,
+        choice: PaletteTextSize(change),
+        shortcut: textSizeShortcut?.call(change),
+        filterText: '$label, ${l.textSizeLabel}, ${l.textSizeSearchTerms}',
+        searchOnly: true,
+      ),
 ];
 
 /// The "Selected item" rows for [itemId], for the actions [actions] holds
@@ -258,13 +287,14 @@ List<PaletteEntry> paletteSelectedItemEntries(
 ];
 
 /// [entries] whose text contains [query], folded like item search (case- and
-/// accent-insensitive). A blank query keeps them all.
+/// accent-insensitive). A blank query keeps all but the
+/// [PaletteEntry.searchOnly] ones.
 List<PaletteEntry> filterPaletteEntries(
   List<PaletteEntry> entries,
   String query,
 ) {
   final needle = normalizeForSearch(query.trim());
-  if (needle.isEmpty) return entries;
+  if (needle.isEmpty) return entries.where((e) => !e.searchOnly).toList();
   return [
     for (final e in entries)
       if (normalizeForSearch(e.filterText ?? e.label).contains(needle)) e,

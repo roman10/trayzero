@@ -1,3 +1,5 @@
+import 'package:paired_store/paired_store.dart' show LanTraffic;
+
 /// What one nearby sync has moved so far, seen from one device: the device
 /// that runs the sync (it reads and writes) or the device that hosts the
 /// files (it serves them). Counts files, not rows: a list update is one
@@ -50,7 +52,7 @@ final class SyncTraffic {
 enum SyncTrafficKind { sent, received, files }
 
 /// Counts one nearby sync's traffic as it happens.
-final class SyncTrafficMeter {
+final class SyncTrafficMeter implements LanTraffic {
   SyncTrafficMeter({DateTime Function()? now}) : _now = now ?? DateTime.now {
     _value = SyncTraffic(startedAt: _now());
   }
@@ -62,6 +64,13 @@ final class SyncTrafficMeter {
 
   /// Starts counting again, for a new pairing.
   void reset() => _value = SyncTraffic(startedAt: _now());
+
+  @override
+  void heard({required bool relayed}) => touch(bluetooth: relayed);
+
+  @override
+  void moved(String path, {required bool incoming, required bool relayed}) =>
+      record(path, incoming: incoming, bluetooth: relayed);
 
   /// The other device was heard from.
   void touch({bool bluetooth = false}) => _update(bluetooth: bluetooth);

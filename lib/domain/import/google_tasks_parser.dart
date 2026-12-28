@@ -6,7 +6,11 @@ import 'import_plan.dart';
 
 /// Google Takeout Tasks.json. Preserve the legacy Google import mapping:
 /// lists stay in notes, open tasks enter Inbox, completed tasks enter Done.
-ImportPlan parseGoogleTasks(String text, {required DateTime now}) {
+ImportPlan parseGoogleTasks(
+  String text, {
+  required DateTime now,
+  ImportSourceApp source = ImportSourceApp.googleTasks,
+}) {
   final Object? raw;
   try {
     raw = jsonDecode(text);
@@ -110,5 +114,5 @@ ImportPlan parseGoogleTasks(String text, {required DateTime now}) {
       );
     }
   }
-  return builder.build(ImportSourceApp.googleTasks);
+  return builder.build(source);
 }

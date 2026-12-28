@@ -1,0 +1,19 @@
+/* Desktop and Notification Center widgets (ADR 0036). Follows the system language. */
+
+"Next actions" = "Nächste Schritte";
+"No next actions" = "Keine nächsten Schritte";
+"Open Trayzero to fill this list" = "Öffne Trayzero, um diese Liste zu füllen";
+"What you can do now. Click a circle to complete an action." = "Was du jetzt tun kannst. Klicke auf einen Kreis, um einen Schritt zu erledigen.";
+"How much is waiting in your Inbox. Click to capture." = "Wie viel in deinem Eingang wartet. Klicke zum Erfassen.";
+"Inbox" = "Eingang";
+"Inbox clear" = "Eingang leer";
+"Capture" = "Erfassen";
+"+%lld more" = "+%lld weitere";
+"Complete %@" = "%@ erledigen";
+"Completion pending for %@" = "Abschluss ausstehend: %@";
+"Complete Item" = "Eintrag erledigen";
+"Item" = "Eintrag";
+"Review notes" = "Notizen durchsehen";
+"Send the agenda" = "Tagesordnung senden";
+"Water the plants" = "Pflanzen gießen";
+"Plan tomorrow" = "Morgen planen";

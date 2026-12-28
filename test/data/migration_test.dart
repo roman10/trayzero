@@ -116,6 +116,12 @@ void main() {
         'table:someday_filings',
         'index:sqlite_autoindex_someday_sections_1',
         'index:sqlite_autoindex_someday_filings_1',
+        // v38: the space a device left (ADR 0020 §9).
+        'table:sync_away',
+        // v39: checklists (ADR 0037).
+        'table:checklist_items',
+        'index:sqlite_autoindex_checklist_items_1',
+        'index:checklist_items_item_id',
       };
       final tables = [
         for (final row in raw.select(
@@ -870,6 +876,158 @@ void main() {
       migrated.syncOutbox,
     )..where((o) => o.rowId.equals('i2'))).getSingle();
     expect(recorded.changedAt, greaterThanOrEqualTo(before));
+  });
+
+  test('v39 → v40 keeps what a merged tag link was sent as; other rows '
+      'withhold nothing', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    final seed = open();
+    await seed.customSelect('SELECT 1').get();
+    await seed.close();
+    const at = '1781000000000-0000-phone';
+    raw
+      ..execute('ALTER TABLE sync_rows DROP COLUMN withheld')
+      ..execute(
+        'INSERT INTO items (id, title, status, created_at, updated_at) '
+        "VALUES ('i1', 'Post office', 'nextAction', 1, 1)",
+      )
+      ..execute(
+        "INSERT INTO tags (id, name, created_at) VALUES ('t-a', 'errands', 1)",
+      )
+      // Sent as a link to t-b, which has merged into t-a.
+      ..execute("INSERT INTO item_tags (item_id, tag_id) VALUES ('i1', 't-a')")
+      ..execute(
+        'INSERT INTO id_aliases (table_name, from_id, to_id) '
+        "VALUES ('tags', 't-b', 't-a')",
+      )
+      ..execute(
+        'INSERT INTO sync_rows (table_name, row_id, hlc, deleted) VALUES '
+        "('items', 'i1', '$at', 0), ('tags', 't-a', '$at', 0), "
+        "('item_tags', 'i1' || char(31) || 't-b', '$at', 0)",
+      )
+      ..execute('PRAGMA user_version = 39');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final states = await migrated.select(migrated.syncRows).get();
+    expect(
+      {for (final s in states) s.rowId: s.withheld},
+      {
+        'i1': null,
+        't-a': null,
+        'i1\u001ft-b': '{"item_id":"i1","tag_id":"t-b"}',
+      },
+    );
+    expect(await migrated.select(migrated.itemTags).get(), hasLength(1));
+  });
+
+  test('v38 → v39 adds checklists and leaves notes as they are', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    final seed = open();
+    await SyncStore(seed).enable(
+      deviceId: 'phone',
+      spaceId: 'space',
+      deviceName: 'Phone',
+      location: const FolderLocation(handle: 'h', label: 'Sync'),
+    );
+    final now = DateTime(2026, 12, 20);
+    final clock = FakeClock(now);
+    await ItemRepository(seed, clock).upsert(
+      Item(
+        id: 'i1',
+        title: 'Pack',
+        notes: '[ ] Socks',
+        status: ItemStatus.nextAction,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    Set<String> schema() => {
+      for (final row in raw.select('SELECT name, sql FROM sqlite_master'))
+        '${row['name']}: ${row['sql']}',
+    };
+    final fresh = schema();
+    await seed.close();
+    for (final row in raw.select(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+      "AND sql LIKE '%checklist_items%'",
+    )) {
+      raw.execute('DROP TRIGGER "${row['name']}"');
+    }
+    raw
+      ..execute('DROP TABLE checklist_items')
+      ..execute('PRAGMA user_version = 38');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    final item = await ItemRepository(migrated, clock).getById('i1');
+    expect(item!.notes, '[ ] Socks');
+    expect(await migrated.select(migrated.checklistItems).get(), isEmpty);
+    expect(schema(), fresh);
+    final outbox = await migrated.select(migrated.syncOutbox).get();
+    expect(outbox.map((o) => o.entity), isNot(contains('checklist_items')));
+  });
+
+  test('v37 → v38 adds the space a device left; sync and waiting changes '
+      'stay as they were', () async {
+    final raw = sqlite3.openInMemory();
+    addTearDown(raw.dispose);
+    AppDatabase open() => AppDatabase.forTesting(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    Map<String, String?> triggers() => {
+      for (final row in raw.select(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' "
+        "AND name LIKE 'sync_capture_%'",
+      ))
+        row['name'] as String: row['sql'] as String?,
+    };
+    final seed = open();
+    await SyncStore(seed).enable(
+      deviceId: 'phone',
+      spaceId: 'space',
+      deviceName: 'Phone',
+      location: const FolderLocation(handle: 'h', label: 'Sync'),
+    );
+    final freshTriggers = triggers();
+    await seed.close();
+    // As v37 left it: triggers that know nothing of leaving, and a change
+    // waiting.
+    for (final name in freshTriggers.keys) {
+      raw.execute('DROP TRIGGER "$name"');
+    }
+    raw
+      ..execute('DROP TABLE sync_away')
+      ..execute('DELETE FROM sync_outbox')
+      ..execute(
+        'INSERT INTO sync_outbox '
+        '(table_name, row_id, kind, changed_columns, changed_at) '
+        "VALUES ('items', 'i1', 'update', 'title', 1781000000000)",
+      )
+      ..execute('PRAGMA user_version = 37');
+
+    final migrated = open();
+    addTearDown(migrated.close);
+    expect(await migrated.select(migrated.syncAway).get(), isEmpty);
+    final waiting = await migrated.select(migrated.syncOutbox).get();
+    expect(
+      waiting.map((o) => (o.rowId, o.kind, o.changedColumns, o.changedAt)),
+      [('i1', 'update', 'title', 1781000000000)],
+    );
+    expect((await SyncStore(migrated).state())?.deviceId, 'phone');
+    expect(
+      raw.select('PRAGMA user_version').first['user_version'],
+      migrated.schemaVersion,
+    );
+    expect(triggers(), freshTriggers);
   });
 
   test('v36 → v37 gives each date-only value its day, read in this zone, '

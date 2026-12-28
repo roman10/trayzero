@@ -100,6 +100,7 @@ final assistantLibraryProvider = Provider<AssistantLibrary>(
     contexts: ref.watch(contextRepositoryProvider),
     areas: ref.watch(areaRepositoryProvider),
     tags: ref.watch(tagRepositoryProvider),
+    checklists: ref.watch(checklistRepositoryProvider),
     sections: ref.watch(projectSectionRepositoryProvider),
     attachments: ref.watch(attachmentRepositoryProvider),
     reviews: ref.watch(reviewRepositoryProvider),

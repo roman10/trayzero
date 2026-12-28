@@ -26,6 +26,18 @@ DateFormat localizedTimeFormat(AppLocalizations l10n, {bool use24h = false}) =>
 DateFormat dayWithTime(DateFormat day, {bool use24h = false}) =>
     use24h ? day.add_Hm() : day.add_jm();
 
+/// A captured date for a Clarify answer: weekday, month and day, with its time
+/// unless it [isDate] alone.
+String localizedCapturedDate(
+  BuildContext context,
+  DateTime d, {
+  required bool isDate,
+}) {
+  final day = DateFormat.MMMEd(AppLocalizations.of(context).dateLocaleName);
+  return (isDate ? day : dayWithTime(day, use24h: use24HourOf(context)))
+      .format(d);
+}
+
 /// Defer/start date for display: weekday + month + day (year only when it
 /// isn't the current one), plus the time only when one was actually chosen.
 /// Midnight normally represents a date-only value. Pass [alwaysShowTime]

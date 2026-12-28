@@ -75,6 +75,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get select => '선택';
 
   @override
+  String get selectItemsHint => '변경할 항목을 탭하세요';
+
+  @override
   String get selectAll => '전체 선택';
 
   @override
@@ -1061,6 +1064,17 @@ class AppLocalizationsKo extends AppLocalizations {
   String get languageFollowSystem => '시스템 기본값';
 
   @override
+  String get firstWeekdayLabel => '한 주의 시작 요일';
+
+  @override
+  String get firstWeekdaySystem => '자동';
+
+  @override
+  String firstWeekdaySystemDetail(String day) {
+    return '$day(기기 지역 기준)';
+  }
+
+  @override
   String get contextsLabel => '컨텍스트';
 
   @override
@@ -1151,6 +1165,33 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get notificationActionSnooze => '1일 후 다시 알림';
+
+  @override
+  String get notificationActionSnooze10Minutes => '10분 후 다시 알림';
+
+  @override
+  String get notificationActionSnooze1Hour => '1시간 후 다시 알림';
+
+  @override
+  String get notificationActionSnoozeTomorrow => '내일 다시 알림';
+
+  @override
+  String get notificationActionDoneShort => '완료';
+
+  @override
+  String get notificationActionSnooze10MinutesShort => '10분 후';
+
+  @override
+  String get notificationActionSnooze1HourShort => '1시간 후';
+
+  @override
+  String get notificationActionSnoozeTomorrowShort => '내일';
+
+  @override
+  String get snoozeRemindsAgain => '다시 알림';
+
+  @override
+  String get snoozeCancel => '다시 알림 취소';
 
   @override
   String get notificationActionDone => '완료로 표시';
@@ -1777,6 +1818,29 @@ class AppLocalizationsKo extends AppLocalizations {
       '앱 아이콘을 변경하지 못했습니다. Trayzero가 열린 상태에서 다시 시도하세요.';
 
   @override
+  String get textSizeLabel => '글자 크기';
+
+  @override
+  String textSizeDescription(String bigger, String smaller) {
+    return '이 컴퓨터에서 글자와 아이콘을 키우거나 줄입니다. $bigger 및 $smaller 키로도 바꿀 수 있습니다.';
+  }
+
+  @override
+  String get textSizeBigger => '글자 크게';
+
+  @override
+  String get textSizeSmaller => '글자 작게';
+
+  @override
+  String get textSizeDefault => '기본 글자 크기';
+
+  @override
+  String get textSizeReset => '재설정';
+
+  @override
+  String get textSizeSearchTerms => '확대, 축소, 줌, zoom, 글꼴, 텍스트';
+
+  @override
   String get appColor => '앱 색상';
 
   @override
@@ -1976,6 +2040,19 @@ class AppLocalizationsKo extends AppLocalizations {
   String get repeatDayOfMonth => '날짜 기준';
 
   @override
+  String repeatOnDayNumber(int day) {
+    return '$day일';
+  }
+
+  @override
+  String get repeatLastDay => '마지막 날';
+
+  @override
+  String repeatDatesPreview(String dates) {
+    return '날짜: $dates';
+  }
+
+  @override
   String get repeatDayOfWeek => '요일 기준';
 
   @override
@@ -2115,6 +2192,11 @@ class AppLocalizationsKo extends AppLocalizations {
       'other': '마지막',
     });
     return '$cadence $_temp0 $weekday';
+  }
+
+  @override
+  String recurrenceOnLastDay(String cadence) {
+    return '$cadence 마지막 날';
   }
 
   @override
@@ -3049,7 +3131,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get importGroupOther => '기타';
 
   @override
-  String get importSubGoogleTasks => 'Takeout · Tasks.json';
+  String get importSubGoogleTasks => 'Takeout · ZIP, JSON';
 
   @override
   String get importSubTodoist => 'CSV 템플릿 또는 백업 ZIP';
@@ -3158,10 +3240,29 @@ class AppLocalizationsKo extends AppLocalizations {
   String get importStepGoogleTasks1 => 'Google Takeout을 열고 Tasks만 선택하세요.';
 
   @override
-  String get importStepGoogleTasks2 => 'JSON으로 내보낸 뒤 다운로드한 파일의 압축을 푸세요.';
+  String get importStepGoogleTasks2 => '내보낸 뒤 Google에서 이메일이 오면 ZIP을 다운로드하세요.';
 
   @override
-  String get importStepGoogleTasks3 => '아래에서 Tasks.json을 선택하세요.';
+  String get importStepGoogleTasks3 => '아래에서 ZIP을 선택하세요. 압축을 풀 필요가 없어요.';
+
+  @override
+  String get importOpenTakeout => 'Google Takeout 열기';
+
+  @override
+  String importOpenLinkFailed(String host) {
+    return '페이지를 열 수 없어요. 브라우저에서 $host(으)로 이동하세요.';
+  }
+
+  @override
+  String get importSubSplendo => 'Google Tasks를 통해';
+
+  @override
+  String get importStepSplendo1 =>
+      'SplenDO에서 Google Tasks 동기화를 켜고 끝날 때까지 기다리세요.';
+
+  @override
+  String get importNoteSplendo =>
+      '시간과 반복은 옮겨지지 않을 수 있어요. 가져온 뒤 확인하세요. 목록은 메모에 남고, 완료된 할 일은 완료로 이동해요.';
 
   @override
   String get importNoteGoogleTasks => '목록은 메모에 남고, 완료된 할 일은 완료로 이동해요.';
@@ -5163,6 +5264,22 @@ class AppLocalizationsKo extends AppLocalizations {
       'Mac이 잠자기 상태가 되지 않게 하고 Trayzero를 열어 두세요. 같은 Wi-Fi를 쓰거나 Bluetooth를 켠 채 가까이 있으세요.';
 
   @override
+  String get syncLanLinuxRequirements =>
+      '이 컴퓨터가 잠자기 상태가 되지 않게 하고 Trayzero를 열어 두세요. 같은 Wi-Fi 또는 로컬 네트워크를 사용하세요. 방화벽이 켜져 있으면 TCP 포트 43871을 허용하세요.';
+
+  @override
+  String get syncLanLinuxHostStatus =>
+      '기기를 동기화하는 동안 이 컴퓨터를 잠자기 상태로 전환하지 말고 Trayzero를 열어 두세요.';
+
+  @override
+  String get syncLanLinuxHostUnavailable =>
+      '이 컴퓨터에서 Wi-Fi 동기화를 시작할 수 없습니다. 네트워크 연결을 확인한 후 다시 시도하세요.';
+
+  @override
+  String get syncLanLinuxRemoveHelp =>
+      '이 기기는 더 이상 이 컴퓨터의 Wi-Fi 동기화에 접근할 수 없습니다. 기존 목록은 유지됩니다.';
+
+  @override
   String get syncLanPhoneSetupHint =>
       'Mac에서 Trayzero → 설정 → 데이터 → 기기 동기화를 열고 \'모바일 기기 페어링\' 또는 \'기기 추가\'를 선택하세요.';
 
@@ -5185,6 +5302,10 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get syncLanMergeHelp =>
       '두 기기의 목록을 모두 유지하고 함께 동기화해요. 같은 항목이 양쪽에 있으면 다른 기기의 내용이 유지돼요. 따로 만든 항목은 따로 남아요. 먼저 이 기기의 백업이 저장돼요.';
+
+  @override
+  String get syncMergeKeepsAwayChanges =>
+      '이 기기의 동기화가 멈춘 뒤 여기서 한 변경은 더 최신이면 유지됩니다.';
 
   @override
   String get syncLanPairAndSync => '페어링하고 동기화';
@@ -5938,11 +6059,21 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String batchRescheduledSnackbar(int count) {
+  String batchRescheduledSnackbar(int count, String date) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count개 항목의 일정을 바꿨어요.',
+      other: '$count개 항목을 $date로 옮겼어요.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String batchRescheduledTimesKeptSnackbar(int count, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count개 항목을 $date로 옮겼어요. 시간은 그대로예요.',
     );
     return '$_temp0';
   }
@@ -6595,4 +6726,71 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get projectsSortRecent => '최근 변경';
+
+  @override
+  String get checklistTitle => '체크리스트';
+
+  @override
+  String checklistProgress(int done, int total) {
+    return '$total개 중 $done개';
+  }
+
+  @override
+  String get checklistAdd => '체크리스트 추가';
+
+  @override
+  String get checklistAddItem => '항목 추가';
+
+  @override
+  String get checklistNewItem => '새 항목';
+
+  @override
+  String get checklistRemoveItem => '항목 제거';
+
+  @override
+  String get checklistItemRemoved => '항목을 제거했습니다.';
+
+  @override
+  String get checklistUntickAll => '모두 선택 해제';
+
+  @override
+  String get checklistDelete => '체크리스트 삭제';
+
+  @override
+  String get checklistDeleted => '체크리스트를 삭제했습니다.';
+
+  @override
+  String get checklistTurnIntoProject => '프로젝트로 전환';
+
+  @override
+  String checklistBecameProject(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '액션 $count개가 있는 프로젝트로 전환했습니다.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String checklistFromNotes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count줄을 체크리스트로 전환',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get checklistFromNotesDone => '메모에서 체크리스트로 옮겼습니다.';
+
+  @override
+  String get checklistAllTicked => '모두 체크했습니다.';
+
+  @override
+  String get checklistShow => '체크리스트 표시';
+
+  @override
+  String get checklistHide => '체크리스트 숨기기';
 }

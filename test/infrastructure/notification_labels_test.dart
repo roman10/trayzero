@@ -93,8 +93,9 @@ void main() {
       );
       final scheduled = argsOf('zonedSchedule').single;
       expect(androidActionTitles(scheduled), [
-        german.actionLabel(NotificationAction.done),
-        german.actionLabel(NotificationAction.snooze),
+        'Erledigt',
+        'In 10 Min.',
+        'In 1 Std.',
       ]);
       expect(
         (scheduled['platformSpecifics'] as Map)['channelName'],
@@ -139,8 +140,9 @@ void main() {
       final scheduled = argsOf('zonedSchedule').single;
       expect(scheduled['title'], 'Fällig: Steuer');
       expect(androidActionTitles(scheduled), [
-        german.actionLabel(NotificationAction.done),
-        german.actionLabel(NotificationAction.snooze),
+        'Erledigt',
+        'In 10 Min.',
+        'In 1 Std.',
       ]);
       expect(
         (scheduled['platformSpecifics'] as Map)['channelName'],
@@ -162,9 +164,80 @@ void main() {
       );
       await posted!.future.timeout(const Duration(seconds: 5));
       expect(androidActionTitles(argsOf('zonedSchedule').single), [
-        'Mark done',
-        'Snooze 1 day',
+        'Done',
+        'In 10 min',
+        'In 1 hour',
       ]);
+    });
+
+    test('a headless Snooze before the updated app first runs keeps the '
+        'buttons it has words for', () async {
+      SharedPreferences.setMockInitialValues({
+        notificationLabelsKey:
+            '{"channel":"Erinnerungen","actions":'
+            '{"done":"Als erledigt markieren","snooze":"1 Tag schlummern"}}',
+      });
+      posted = Completer<void>();
+      notificationTapBackground(
+        NotificationResponse(
+          notificationResponseType:
+              NotificationResponseType.selectedNotificationAction,
+          id: 42,
+          actionId: NotificationAction.snooze.id,
+          payload: payload,
+        ),
+      );
+      await posted!.future.timeout(const Duration(seconds: 5));
+      expect(androidActionTitles(argsOf('zonedSchedule').single), [
+        'Als erledigt markieren',
+        '1 Tag schlummern',
+      ]);
+    });
+
+    test('a whole day offers an hour and tomorrow', () async {
+      final scheduler = LocalNotificationScheduler();
+      await scheduler.schedule(
+        id: 1,
+        at: DateTime.now().add(const Duration(days: 1)),
+        title: 'Due: Tax',
+        body: '',
+        payload: const NotificationPayload(
+          kind: NotificationKind.due,
+          itemId: 'item',
+          title: 'Due: Tax',
+          body: '',
+          wholeDay: true,
+        ).encode(),
+      );
+      expect(androidActionTitles(argsOf('zonedSchedule').single), [
+        'Done',
+        'In 1 hour',
+        'Tomorrow',
+      ]);
+    });
+
+    test('a headless Snooze is late rather than lost without exact alarms',
+        () async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'canScheduleExactNotifications') return false;
+        if (call.method == 'zonedSchedule') posted?.complete();
+        return true;
+      });
+      posted = Completer<void>();
+      notificationTapBackground(
+        NotificationResponse(
+          notificationResponseType:
+              NotificationResponseType.selectedNotificationAction,
+          id: 42,
+          actionId: NotificationAction.snooze10Minutes.id,
+          payload: payload,
+        ),
+      );
+      await posted!.future.timeout(const Duration(seconds: 5));
+      final details =
+          argsOf('zonedSchedule').single['platformSpecifics'] as Map;
+      expect(details['scheduleMode'], 'inexactAllowWhileIdle');
     });
   });
 
@@ -192,15 +265,24 @@ void main() {
       await scheduler.init();
       expect(categoryTitles(argsOf('initialize').single, NotificationKind.due), [
         german.actionLabel(NotificationAction.done),
-        german.actionLabel(NotificationAction.snooze),
+        german.actionLabel(NotificationAction.snooze10Minutes),
+        german.actionLabel(NotificationAction.snooze1Hour),
+        german.actionLabel(NotificationAction.snoozeTomorrow),
       ]);
       await scheduler.setLabels(japanese);
       final reinit = argsOf('initialize').last;
       expect(argsOf('initialize'), hasLength(2));
       expect(categoryTitles(reinit, NotificationKind.weeklyReview), [
         japanese.actionLabel(NotificationAction.startReview),
-        japanese.actionLabel(NotificationAction.snooze),
+        japanese.actionLabel(NotificationAction.snooze1Hour),
+        japanese.actionLabel(NotificationAction.snoozeTomorrow),
       ]);
+      final day = (reinit['notificationCategories'] as List)
+          .cast<Map>()
+          .singleWhere((c) => c['identifier'] == 'cleartray.due.day');
+      expect([
+        for (final a in day['actions'] as List) (a as Map)['identifier'],
+      ], ['done', 'snooze_1h', 'snooze_tomorrow']);
       expect(argsOf('createNotificationChannel'), isEmpty);
     });
   });

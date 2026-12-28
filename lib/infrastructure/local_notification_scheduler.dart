@@ -311,16 +311,47 @@ class LocalNotificationScheduler implements NotificationScheduler {
 
 /// iOS notification id for a kind — the categoryIdentifier that ties a
 /// scheduled notification to the action buttons registered at init.
-String _iosCategoryId(NotificationKind kind) => 'cleartray.${kind.name}';
+///
+/// A category's buttons are fixed, so a Due reminder for a whole day has its
+/// own.
+String _iosCategoryId(NotificationKind kind, {bool wholeDay = false}) =>
+    kind == NotificationKind.due && wholeDay
+    ? 'cleartray.due.day'
+    : 'cleartray.${kind.name}';
+
+/// Android shows at most three action buttons.
+const _androidActionLimit = 3;
+
+/// The buttons for [payload] on Android, in a row side by side.
+///
+/// Until the updated app first runs, a headless Snooze has only the labels
+/// the previous build saved. It then keeps that build's one-day Snooze, in
+/// the user's language, rather than showing English.
+List<NotificationAction> _androidActions(
+  NotificationPayload payload,
+  NotificationLabels labels,
+) {
+  final actions = actionsForKind(
+    payload.kind,
+    wholeDay: payload.wholeDay,
+  ).take(_androidActionLimit).toList();
+  final known = labels.actions.containsKey;
+  return known(NotificationAction.snooze) && !actions.every(known)
+      ? [actions.first, NotificationAction.snooze]
+      : actions;
+}
 
 List<fln.DarwinNotificationCategory> _iosCategories(NotificationLabels labels) {
   final cats = <fln.DarwinNotificationCategory>[];
-  for (final kind in NotificationKind.values) {
-    final actions = actionsForKind(kind);
+  for (final (kind, wholeDay) in [
+    for (final kind in NotificationKind.values) (kind, false),
+    (NotificationKind.due, true),
+  ]) {
+    final actions = actionsForKind(kind, wholeDay: wholeDay);
     if (actions.isEmpty) continue;
     cats.add(
       fln.DarwinNotificationCategory(
-        _iosCategoryId(kind),
+        _iosCategoryId(kind, wholeDay: wholeDay),
         actions: [
           for (final a in actions)
             fln.DarwinNotificationAction.plain(
@@ -413,7 +444,7 @@ fln.NotificationDetails _detailsFor(
   final decoded = NotificationPayload.tryDecode(payload);
   final actions = decoded == null
       ? const <NotificationAction>[]
-      : actionsForKind(decoded.kind);
+      : _androidActions(decoded, labels);
   return fln.NotificationDetails(
     android: fln.AndroidNotificationDetails(
       channelId,
@@ -431,7 +462,7 @@ fln.NotificationDetails _detailsFor(
         for (final a in actions)
           fln.AndroidNotificationAction(
             a.id,
-            labels.actionLabel(a),
+            labels.actionLabel(a, compact: actions.length > 2),
             // Mutation/snooze actions stay headless; only screen actions
             // (Start review / Back up now) open the app. Either way the
             // original notification clears once the button is tapped.
@@ -441,7 +472,9 @@ fln.NotificationDetails _detailsFor(
       ],
     ),
     iOS: fln.DarwinNotificationDetails(
-      categoryIdentifier: decoded == null ? null : _iosCategoryId(decoded.kind),
+      categoryIdentifier: decoded == null
+          ? null
+          : _iosCategoryId(decoded.kind, wholeDay: decoded.wholeDay),
       // Group an item's Soon:/Due:/Ready: under one thread so iOS stacks
       // them as a single tray entry instead of separate banners. iOS can't
       // auto-expire a delivered Soon: when Due: fires (no timeoutAfter
@@ -478,8 +511,8 @@ fln.NotificationDetails _detailsFor(
 /// database. Two paths:
 ///
 /// - Snooze ([RescheduleAt]) is self-contained: the payload carries its
-///   own title/body, so we re-init a bare plugin and re-post the same
-///   notification one day out.
+///   own title/body, so a headless scheduler re-posts the same notification
+///   at the chosen time.
 /// - Mutation actions (Done / Move to Next Actions) can't run safely
 ///   without DI and DB, so we append the raw event to a journal file;
 ///   [DrainPendingNotificationIntents] replays it on the next launch. Done
@@ -576,33 +609,19 @@ Future<void> _completeHeadless(
 
 Future<void> _rescheduleHeadless(int? id, RescheduleAt decision) async {
   if (id == null) return;
+  final payload = decision.payload;
   try {
-    tzdata.initializeTimeZones();
-    final labels = await _savedLabels();
-    final plugin = fln.FlutterLocalNotificationsPlugin();
-    await plugin.initialize(_headlessInit);
-    await plugin.zonedSchedule(
+    // Through the scheduler, so a phone that does not allow exact alarms gets
+    // a late reminder instead of none. No timeoutAfter: a snoozed re-post is
+    // a fresh user-requested ping.
+    await LocalNotificationScheduler._headless().schedule(
       // Same id rule as the foreground handler: standing reminders snooze
       // under a reserved id so the weekly repeat is not replaced.
-      snoozeNotificationId(id, decision.payload.kind),
-      decision.payload.title,
-      decision.payload.body,
-      tz.TZDateTime.from(decision.at, tz.local),
-      // A snoozed re-post is a fresh user-requested ping: no auto-dismiss
-      // (the snooze action itself only exists on Due/Ready/standing kinds,
-      // never on Soon, so there's no early-warning to retire here).
-      _detailsFor(
-        decision.payload.encode(),
-        _reminderChannelId,
-        labels.channelName,
-        null,
-        await _savedAccent(),
-        labels,
-      ),
-      androidScheduleMode: fln.AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          fln.UILocalNotificationDateInterpretation.absoluteTime,
-      payload: decision.payload.encode(),
+      id: snoozeNotificationId(id, payload.kind),
+      at: decision.at,
+      title: payload.title,
+      body: payload.body,
+      payload: payload.encode(),
     );
   } catch (e, st) {
     debugPrint('[notif] background snooze FAILED id=$id: $e\n$st');

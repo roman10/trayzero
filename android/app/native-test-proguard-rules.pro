@@ -48,3 +48,8 @@
 -keep class app.cleartray.InboxListWidgetProvider$* { *; }
 -keep class app.cleartray.AppShortcutsTest { *; }
 -keep class app.cleartray.ExternalCaptureQueueTest { *; }
+
+# The tap queue test calls these directly in the minified APK.
+-keep class app.cleartray.WidgetTapQueue { *; }
+-keep class app.cleartray.WidgetTapQueue$* { *; }
+-keep class app.cleartray.WidgetTapQueueTest { *; }

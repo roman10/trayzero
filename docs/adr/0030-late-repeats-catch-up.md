@@ -93,6 +93,13 @@ clamped" cannot be written:
 
 Ordinary series export as before. Not yet checked in a real calendar app.
 
+**Last day of the month (2026-12-26).** The monthly editor offers "On day N",
+"Last day" and "Day of week". Last day is day 31, which a shorter month
+shortens to its own last day, so it needs no new field. Choosing it moves the
+item's date to its month's end; the first dates of the series are listed below
+the choice, so the move is visible. A series on the 31st already was this one
+and reads "on the last day".
+
 ## Rejected
 
 - Treating today's repeat as done whatever its time: a late tick in the

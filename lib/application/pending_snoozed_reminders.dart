@@ -45,3 +45,17 @@ Set<int> pendingSnoozedReminderIds(
   }
   return ids;
 }
+
+/// [itemId]'s reminders that are snoozed past [now], soonest first.
+List<(int id, NotificationPayload payload)> snoozedRemindersOf(
+  String itemId,
+  List<PendingNotification> pending, {
+  required DateTime now,
+}) {
+  final ids = pendingSnoozedReminderIds(pending, now: now, itemId: itemId);
+  return [
+    for (final request in pending)
+      if (ids.contains(request.id))
+        (request.id, NotificationPayload.tryDecode(request.payload)!),
+  ]..sort((a, b) => a.$2.snoozedUntil!.compareTo(b.$2.snoozedUntil!));
+}

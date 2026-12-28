@@ -10,93 +10,10 @@ import '../common/change_many_with_undo.dart';
 import '../common/complete_with_undo.dart';
 import '../common/delete_with_undo.dart';
 import '../common/gtd_workflow_diagram.dart';
+import '../common/item_selection.dart';
 import '../common/keyboard_shortcut_actions.dart';
 import '../projects/project_picker.dart';
 import '../shell/desktop_toolbar.dart' show ShellAppBar;
-
-/// The Inbox rows picked for a bulk action, and whether picking is on.
-///
-/// The Inbox page owns one, so a selection survives the page changing
-/// between its list and the desktop Clarify workbench as the window
-/// resizes; the workbench at `/process` makes its own.
-class InboxSelection extends ChangeNotifier {
-  bool _active = false;
-  final _ids = <String>{};
-
-  /// Whether the rows show check circles and a click picks a row.
-  bool get active => _active;
-
-  /// The picked rows, in no order.
-  Set<String> get ids => Set.unmodifiable(_ids);
-
-  int get count => _ids.length;
-
-  bool contains(String id) => _ids.contains(id);
-
-  /// Starts picking, with [firstId] picked when given.
-  void enter([String? firstId]) {
-    _active = true;
-    if (firstId != null) _ids.add(firstId);
-    notifyListeners();
-  }
-
-  /// Starts picking with every row of [list] picked.
-  void enterWith(List<Item> list) {
-    _active = true;
-    _ids
-      ..clear()
-      ..addAll(list.map((i) => i.id));
-    notifyListeners();
-  }
-
-  void exit() {
-    if (!_active && _ids.isEmpty) return;
-    _active = false;
-    _ids.clear();
-    notifyListeners();
-  }
-
-  void toggle(String id) {
-    if (!_ids.remove(id)) _ids.add(id);
-    notifyListeners();
-  }
-
-  /// Picks every row of [list], or none when all are picked already.
-  void toggleAll(List<Item> list) {
-    if (allPicked(list)) {
-      _ids.clear();
-    } else {
-      _ids
-        ..clear()
-        ..addAll(list.map((i) => i.id));
-    }
-    notifyListeners();
-  }
-
-  /// Whether every row of [list] is picked.
-  bool allPicked(List<Item> list) => list.every((i) => _ids.contains(i.id));
-
-  /// Drops picks for rows a filter now hides: only [list] shows.
-  void keepOnly(List<Item> list) {
-    final before = _ids.length;
-    retain(list);
-    if (_ids.length != before) notifyListeners();
-  }
-
-  /// Drops picks for rows that left the inbox, so the count and every bulk
-  /// action stay in step with the list. Called while the list builds, so it
-  /// does not notify.
-  void retain(List<Item> list) {
-    final ids = {for (final item in list) item.id};
-    _ids.removeWhere((id) => !ids.contains(id));
-  }
-
-  /// The picked rows of [list], in its order.
-  List<Item> pickedIn(List<Item> list) => [
-    for (final item in list)
-      if (_ids.contains(item.id)) item,
-  ];
-}
 
 // Each bulk action leaves picking first, so a second click can't run the
 // batch twice (a repeat completion spawns no successor, so its Undo would
@@ -106,7 +23,7 @@ class InboxSelection extends ChangeNotifier {
 Future<void> deleteInboxSelection(
   BuildContext context,
   WidgetRef ref,
-  InboxSelection selection,
+  ItemSelection selection,
   List<Item> list,
 ) async {
   final ids = [for (final item in selection.pickedIn(list)) item.id];
@@ -118,7 +35,7 @@ Future<void> deleteInboxSelection(
 Future<void> completeInboxSelection(
   BuildContext context,
   WidgetRef ref,
-  InboxSelection selection,
+  ItemSelection selection,
   List<Item> list,
 ) async {
   final ids = [for (final item in selection.pickedIn(list)) item.id];
@@ -132,7 +49,7 @@ Future<void> completeInboxSelection(
 Future<void> moveInboxSelection(
   BuildContext context,
   WidgetRef ref,
-  InboxSelection selection,
+  ItemSelection selection,
   List<Item> list,
 ) async {
   final picked = selection.pickedIn(list);
@@ -164,7 +81,7 @@ Future<void> moveInboxSelection(
 Future<void> setInboxSelectionContext(
   BuildContext context,
   WidgetRef ref,
-  InboxSelection selection,
+  ItemSelection selection,
   List<Item> list,
 ) async {
   final picked = selection.pickedIn(list);
@@ -187,7 +104,7 @@ Future<void> setInboxSelectionContext(
 Future<void> fileInboxSelection(
   BuildContext context,
   WidgetRef ref,
-  InboxSelection selection,
+  ItemSelection selection,
   List<Item> list,
   ItemStatus status,
   String destination,
@@ -212,7 +129,7 @@ Future<void> fileInboxSelection(
 PreferredSizeWidget inboxAppBar(
   BuildContext context,
   WidgetRef ref, {
-  required InboxSelection selection,
+  required ItemSelection selection,
   required List<Item> items,
   String? title,
   bool implyLeading = true,
@@ -273,7 +190,7 @@ PreferredSizeWidget inboxAppBar(
 List<({IconData icon, String label, VoidCallback onPressed})> _bulkActions(
   BuildContext context,
   WidgetRef ref,
-  InboxSelection selection,
+  ItemSelection selection,
   List<Item> list,
 ) {
   final l10n = AppLocalizations.of(context);
@@ -329,7 +246,7 @@ class InboxSelectionActionBar extends ConsumerWidget {
     super.key,
   });
 
-  final InboxSelection selection;
+  final ItemSelection selection;
   final List<Item> items;
 
   @override
@@ -367,7 +284,7 @@ class InboxBulkActionsPanel extends ConsumerWidget {
     super.key,
   });
 
-  final InboxSelection selection;
+  final ItemSelection selection;
   final List<Item> items;
 
   @override

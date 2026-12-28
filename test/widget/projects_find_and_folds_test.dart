@@ -10,6 +10,7 @@ import 'package:cleartray/features/projects/projects_list_row.dart';
 import 'package:cleartray/features/projects/projects_screen.dart';
 import 'package:cleartray/features/projects/projects_table_state.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -101,8 +102,13 @@ void main() {
 
   final findField = find.byKey(const Key('projects-find'));
 
+  Finder rowOf(String title) => find.ancestor(
+    of: find.text(title),
+    matching: find.byType(ProjectListRow),
+  );
+
   group('phone', () {
-    testWidgets('rows are one line with a quiet count or a need', (
+    testWidgets('rows show a quiet count or a need, and the outcome', (
       tester,
     ) async {
       await seed();
@@ -113,15 +119,10 @@ void main() {
         find.byType(ProjectListRow),
       )) {
         final height = tester.getSize(find.byWidget(row)).height;
-        expect(height, inInclusiveRange(44, 56));
+        expect(height, inInclusiveRange(48, 58));
       }
-      Finder inRow(String title, Finder finder) => find.descendant(
-        of: find.ancestor(
-          of: find.text(title),
-          matching: find.byType(ProjectListRow),
-        ),
-        matching: finder,
-      );
+      Finder inRow(String title, Finder finder) =>
+          find.descendant(of: rowOf(title), matching: finder);
       expect(inRow('Kitchen remodel', find.text('2 next')), findsOneWidget);
       expect(
         inRow('Plan offsite', find.text('No next action')),
@@ -131,10 +132,119 @@ void main() {
         inRow('Renew passport', find.byIcon(Icons.hourglass_bottom_rounded)),
         findsOneWidget,
       );
-      // The outcome is on the project's page, not the row.
-      expect(find.text('Return filed for the kitchen'), findsNothing);
+      expect(
+        inRow('Taxes', find.text('Return filed for the kitchen')),
+        findsOneWidget,
+      );
       // The title stays on one line.
       expect(tester.widget<Text>(find.text('Kitchen remodel')).maxLines, 1);
+    });
+
+    testWidgets('the outcome is one line under the title and count', (
+      tester,
+    ) async {
+      const long =
+          'New kitchen is installed, paid for and signed off by the '
+          'electrician, the plumber and the building inspector';
+      await project('short', 'Short', outcome: 'Done and dusted');
+      await project('long', 'Long', outcome: long);
+      await items.upsert(
+        anItem(
+          id: 'l1',
+          title: 'Call the electrician',
+          status: ItemStatus.nextAction,
+          projectId: 'long',
+        ),
+      );
+      await pumpScreen(tester);
+
+      final outcome = tester.renderObject<RenderParagraph>(find.text(long));
+      expect(outcome.didExceedMaxLines, isTrue);
+      expect(
+        tester.getSize(find.text(long)).height,
+        tester.getSize(find.text('Done and dusted')).height,
+      );
+      // It starts under the title and runs beneath the count as well.
+      expect(
+        tester.getTopLeft(find.text(long)).dx,
+        tester.getTopLeft(find.text('Long')).dx,
+      );
+      expect(
+        tester.getTopLeft(find.text(long)).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('1 next')).dy),
+      );
+      expect(
+        tester.getTopRight(find.text(long)).dx,
+        greaterThan(tester.getTopLeft(find.text('1 next')).dx),
+      );
+      for (final title in ['Short', 'Long']) {
+        expect(
+          tester.getSize(rowOf(title)).height,
+          moreOrLessEquals(56, epsilon: 2),
+        );
+      }
+    });
+
+    testWidgets('a multi-line outcome is collapsed to one line', (
+      tester,
+    ) async {
+      await project(
+        'import',
+        'Imported',
+        outcome: '\n  First line\r\n\r\nSecond\t line \n- third\n',
+      );
+      await pumpScreen(tester);
+      expect(find.text('First line Second line - third'), findsOneWidget);
+    });
+
+    testWidgets('a project without an outcome keeps the least height', (
+      tester,
+    ) async {
+      await project('null', 'None');
+      await project('empty', 'Empty', outcome: '');
+      await project('blank', 'Blank', outcome: ' \n\t ');
+      await pumpScreen(tester);
+      for (final title in ['None', 'Empty', 'Blank']) {
+        expect(tester.getSize(rowOf(title)).height, projectListRowHeight);
+        // The title and "No next action", and nothing else.
+        expect(
+          find.descendant(of: rowOf(title), matching: find.byType(Text)),
+          findsNWidgets(2),
+        );
+      }
+    });
+
+    testWidgets('a history row shows its outcome only as a find result', (
+      tester,
+    ) async {
+      await project(
+        'old',
+        'Old quote',
+        status: ProjectStatus.done,
+        outcome: 'Price agreed',
+      );
+      await pumpScreen(tester);
+      await tester.tap(find.text('COMPLETED'));
+      await tester.pumpAndSettle();
+      expect(find.text('Old quote'), findsOneWidget);
+      expect(find.text('Price agreed'), findsNothing);
+
+      await tester.enterText(findField, 'agreed');
+      await tester.pumpAndSettle();
+      expect(find.text('Old quote'), findsOneWidget);
+      expect(find.text('Price agreed'), findsOneWidget);
+    });
+
+    testWidgets('the outcome of the open project is readable on its '
+        'highlight', (tester) async {
+      await project('open', 'Open', outcome: 'Seen');
+      await project('other', 'Other', outcome: 'Quiet');
+      await pumpScreen(tester, selectedProjectId: 'open');
+      final scheme = Theme.of(tester.element(find.text('Seen'))).colorScheme;
+      Color? color(String text) =>
+          tester.widget<Text>(find.text(text)).style?.color;
+      expect(color('Seen'), scheme.onSecondaryContainer);
+      expect(color('Quiet'), scheme.onSurfaceVariant);
     });
 
     for (final scale in [1.0, 2.0]) {
@@ -177,7 +287,12 @@ void main() {
 
     testWidgets('at accessibility text sizes the count goes under a '
         'two-line title', (tester) async {
-      await project('stalled', 'Organise the spring volunteer weekend');
+      const outcome = 'Every shift is covered and the volunteers are thanked';
+      await project(
+        'stalled',
+        'Organise the spring volunteer weekend',
+        outcome: outcome,
+      );
       await pumpApp(
         tester,
         const ProjectsScreen(),
@@ -194,6 +309,14 @@ void main() {
         greaterThanOrEqualTo(tester.getBottomLeft(title).dy),
       );
       expect(tester.getTopLeft(note).dx, tester.getTopLeft(title).dx);
+      // The outcome comes last, still on one line.
+      final last = find.text(outcome);
+      expect(tester.widget<Text>(last).maxLines, 1);
+      expect(
+        tester.getTopLeft(last).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(note).dy),
+      );
+      expect(tester.getTopLeft(last).dx, tester.getTopLeft(title).dx);
       expect(tester.takeException(), isNull);
     });
 
@@ -287,7 +410,7 @@ void main() {
       expect(find.text('Old kitchen quote'), findsNothing);
     });
 
-    testWidgets('dark theme and German keep rows on one line', (tester) async {
+    testWidgets('dark theme and German fit their rows', (tester) async {
       await seed();
       await pumpApp(
         tester,
@@ -334,6 +457,24 @@ void main() {
       expect(find.text('Completed'), findsOneWidget);
       expect(find.text('Done'), findsNothing);
       expect(find.textContaining('Plan offsite'), findsNothing);
+    }, variant: desktop);
+
+    testWidgets('a window too narrow for the table lists rows with the '
+        'outcome', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(480, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await seed();
+      await pumpScreen(tester);
+      expect(find.byType(ProjectListRow), findsNWidgets(4));
+      final outcome = find.text('Return filed for the kitchen');
+      expect(outcome, findsOneWidget);
+      expect(
+        tester.getTopLeft(outcome).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('Taxes')).dy),
+      );
+      expect(tester.takeException(), isNull);
     }, variant: desktop);
 
     testWidgets('Esc clears the text, then leaves the field', (tester) async {

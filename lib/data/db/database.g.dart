@@ -7290,6 +7290,415 @@ class SomedayFilingsCompanion extends UpdateCompanion<SomedayFilingRow> {
   }
 }
 
+class $ChecklistItemsTable extends ChecklistItems
+    with TableInfo<$ChecklistItemsTable, ChecklistItemRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ChecklistItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemIdMeta = const VerificationMeta('itemId');
+  @override
+  late final GeneratedColumn<String> itemId = GeneratedColumn<String>(
+    'item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES items (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _doneMeta = const VerificationMeta('done');
+  @override
+  late final GeneratedColumn<bool> done = GeneratedColumn<bool>(
+    'done',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("done" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _searchTextMeta = const VerificationMeta(
+    'searchText',
+  );
+  @override
+  late final GeneratedColumn<String> searchText = GeneratedColumn<String>(
+    'search_text',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    itemId,
+    title,
+    done,
+    sortOrder,
+    searchText,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'checklist_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ChecklistItemRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('item_id')) {
+      context.handle(
+        _itemIdMeta,
+        itemId.isAcceptableOrUnknown(data['item_id']!, _itemIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemIdMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('done')) {
+      context.handle(
+        _doneMeta,
+        done.isAcceptableOrUnknown(data['done']!, _doneMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('search_text')) {
+      context.handle(
+        _searchTextMeta,
+        searchText.isAcceptableOrUnknown(data['search_text']!, _searchTextMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ChecklistItemRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ChecklistItemRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      itemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      done: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}done'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      searchText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}search_text'],
+      )!,
+    );
+  }
+
+  @override
+  $ChecklistItemsTable createAlias(String alias) {
+    return $ChecklistItemsTable(attachedDatabase, alias);
+  }
+}
+
+class ChecklistItemRow extends DataClass
+    implements Insertable<ChecklistItemRow> {
+  final String id;
+  final String itemId;
+  final String title;
+  final bool done;
+  final int sortOrder;
+
+  /// [title] normalised for search, as [Items.searchText]. Device-local.
+  final String searchText;
+  const ChecklistItemRow({
+    required this.id,
+    required this.itemId,
+    required this.title,
+    required this.done,
+    required this.sortOrder,
+    required this.searchText,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['item_id'] = Variable<String>(itemId);
+    map['title'] = Variable<String>(title);
+    map['done'] = Variable<bool>(done);
+    map['sort_order'] = Variable<int>(sortOrder);
+    map['search_text'] = Variable<String>(searchText);
+    return map;
+  }
+
+  ChecklistItemsCompanion toCompanion(bool nullToAbsent) {
+    return ChecklistItemsCompanion(
+      id: Value(id),
+      itemId: Value(itemId),
+      title: Value(title),
+      done: Value(done),
+      sortOrder: Value(sortOrder),
+      searchText: Value(searchText),
+    );
+  }
+
+  factory ChecklistItemRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ChecklistItemRow(
+      id: serializer.fromJson<String>(json['id']),
+      itemId: serializer.fromJson<String>(json['itemId']),
+      title: serializer.fromJson<String>(json['title']),
+      done: serializer.fromJson<bool>(json['done']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      searchText: serializer.fromJson<String>(json['searchText']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'itemId': serializer.toJson<String>(itemId),
+      'title': serializer.toJson<String>(title),
+      'done': serializer.toJson<bool>(done),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'searchText': serializer.toJson<String>(searchText),
+    };
+  }
+
+  ChecklistItemRow copyWith({
+    String? id,
+    String? itemId,
+    String? title,
+    bool? done,
+    int? sortOrder,
+    String? searchText,
+  }) => ChecklistItemRow(
+    id: id ?? this.id,
+    itemId: itemId ?? this.itemId,
+    title: title ?? this.title,
+    done: done ?? this.done,
+    sortOrder: sortOrder ?? this.sortOrder,
+    searchText: searchText ?? this.searchText,
+  );
+  ChecklistItemRow copyWithCompanion(ChecklistItemsCompanion data) {
+    return ChecklistItemRow(
+      id: data.id.present ? data.id.value : this.id,
+      itemId: data.itemId.present ? data.itemId.value : this.itemId,
+      title: data.title.present ? data.title.value : this.title,
+      done: data.done.present ? data.done.value : this.done,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      searchText: data.searchText.present
+          ? data.searchText.value
+          : this.searchText,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChecklistItemRow(')
+          ..write('id: $id, ')
+          ..write('itemId: $itemId, ')
+          ..write('title: $title, ')
+          ..write('done: $done, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('searchText: $searchText')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, itemId, title, done, sortOrder, searchText);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ChecklistItemRow &&
+          other.id == this.id &&
+          other.itemId == this.itemId &&
+          other.title == this.title &&
+          other.done == this.done &&
+          other.sortOrder == this.sortOrder &&
+          other.searchText == this.searchText);
+}
+
+class ChecklistItemsCompanion extends UpdateCompanion<ChecklistItemRow> {
+  final Value<String> id;
+  final Value<String> itemId;
+  final Value<String> title;
+  final Value<bool> done;
+  final Value<int> sortOrder;
+  final Value<String> searchText;
+  final Value<int> rowid;
+  const ChecklistItemsCompanion({
+    this.id = const Value.absent(),
+    this.itemId = const Value.absent(),
+    this.title = const Value.absent(),
+    this.done = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.searchText = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ChecklistItemsCompanion.insert({
+    required String id,
+    required String itemId,
+    required String title,
+    this.done = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.searchText = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       itemId = Value(itemId),
+       title = Value(title);
+  static Insertable<ChecklistItemRow> custom({
+    Expression<String>? id,
+    Expression<String>? itemId,
+    Expression<String>? title,
+    Expression<bool>? done,
+    Expression<int>? sortOrder,
+    Expression<String>? searchText,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (itemId != null) 'item_id': itemId,
+      if (title != null) 'title': title,
+      if (done != null) 'done': done,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (searchText != null) 'search_text': searchText,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ChecklistItemsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? itemId,
+    Value<String>? title,
+    Value<bool>? done,
+    Value<int>? sortOrder,
+    Value<String>? searchText,
+    Value<int>? rowid,
+  }) {
+    return ChecklistItemsCompanion(
+      id: id ?? this.id,
+      itemId: itemId ?? this.itemId,
+      title: title ?? this.title,
+      done: done ?? this.done,
+      sortOrder: sortOrder ?? this.sortOrder,
+      searchText: searchText ?? this.searchText,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (itemId.present) {
+      map['item_id'] = Variable<String>(itemId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (done.present) {
+      map['done'] = Variable<bool>(done.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (searchText.present) {
+      map['search_text'] = Variable<String>(searchText.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChecklistItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('itemId: $itemId, ')
+          ..write('title: $title, ')
+          ..write('done: $done, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('searchText: $searchText, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SyncStateTable extends SyncState
     with TableInfo<$SyncStateTable, SyncStateRow> {
   @override
@@ -8335,6 +8744,17 @@ class $SyncRowsTable extends SyncRows
     requiredDuringInsert: false,
     defaultValue: const Constant('{}'),
   );
+  static const VerificationMeta _withheldMeta = const VerificationMeta(
+    'withheld',
+  );
+  @override
+  late final GeneratedColumn<String> withheld = GeneratedColumn<String>(
+    'withheld',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     entity,
@@ -8342,6 +8762,7 @@ class $SyncRowsTable extends SyncRows
     hlc,
     deleted,
     fieldClocks,
+    withheld,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8396,6 +8817,12 @@ class $SyncRowsTable extends SyncRows
         ),
       );
     }
+    if (data.containsKey('withheld')) {
+      context.handle(
+        _withheldMeta,
+        withheld.isAcceptableOrUnknown(data['withheld']!, _withheldMeta),
+      );
+    }
     return context;
   }
 
@@ -8425,6 +8852,10 @@ class $SyncRowsTable extends SyncRows
         DriftSqlType.string,
         data['${effectivePrefix}field_clocks'],
       )!,
+      withheld: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}withheld'],
+      ),
     );
   }
 
@@ -8445,12 +8876,19 @@ class SyncRowRow extends DataClass implements Insertable<SyncRowRow> {
 
   /// JSON object of column name to stamp, for fields changed since [hlc].
   final String fieldClocks;
+
+  /// JSON object of column name to merged value, for what the row's own
+  /// table does not show as merged (ADR 0020 §3, `RowState.withheld`): a
+  /// reference to a row that is gone, a whole row whose parent is gone, an
+  /// edit made after the row's delete. Null when nothing is withheld.
+  final String? withheld;
   const SyncRowRow({
     required this.entity,
     required this.rowId,
     required this.hlc,
     required this.deleted,
     required this.fieldClocks,
+    this.withheld,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8460,6 +8898,9 @@ class SyncRowRow extends DataClass implements Insertable<SyncRowRow> {
     map['hlc'] = Variable<String>(hlc);
     map['deleted'] = Variable<bool>(deleted);
     map['field_clocks'] = Variable<String>(fieldClocks);
+    if (!nullToAbsent || withheld != null) {
+      map['withheld'] = Variable<String>(withheld);
+    }
     return map;
   }
 
@@ -8470,6 +8911,9 @@ class SyncRowRow extends DataClass implements Insertable<SyncRowRow> {
       hlc: Value(hlc),
       deleted: Value(deleted),
       fieldClocks: Value(fieldClocks),
+      withheld: withheld == null && nullToAbsent
+          ? const Value.absent()
+          : Value(withheld),
     );
   }
 
@@ -8484,6 +8928,7 @@ class SyncRowRow extends DataClass implements Insertable<SyncRowRow> {
       hlc: serializer.fromJson<String>(json['hlc']),
       deleted: serializer.fromJson<bool>(json['deleted']),
       fieldClocks: serializer.fromJson<String>(json['fieldClocks']),
+      withheld: serializer.fromJson<String?>(json['withheld']),
     );
   }
   @override
@@ -8495,6 +8940,7 @@ class SyncRowRow extends DataClass implements Insertable<SyncRowRow> {
       'hlc': serializer.toJson<String>(hlc),
       'deleted': serializer.toJson<bool>(deleted),
       'fieldClocks': serializer.toJson<String>(fieldClocks),
+      'withheld': serializer.toJson<String?>(withheld),
     };
   }
 
@@ -8504,12 +8950,14 @@ class SyncRowRow extends DataClass implements Insertable<SyncRowRow> {
     String? hlc,
     bool? deleted,
     String? fieldClocks,
+    Value<String?> withheld = const Value.absent(),
   }) => SyncRowRow(
     entity: entity ?? this.entity,
     rowId: rowId ?? this.rowId,
     hlc: hlc ?? this.hlc,
     deleted: deleted ?? this.deleted,
     fieldClocks: fieldClocks ?? this.fieldClocks,
+    withheld: withheld.present ? withheld.value : this.withheld,
   );
   SyncRowRow copyWithCompanion(SyncRowsCompanion data) {
     return SyncRowRow(
@@ -8520,6 +8968,7 @@ class SyncRowRow extends DataClass implements Insertable<SyncRowRow> {
       fieldClocks: data.fieldClocks.present
           ? data.fieldClocks.value
           : this.fieldClocks,
+      withheld: data.withheld.present ? data.withheld.value : this.withheld,
     );
   }
 
@@ -8530,13 +8979,15 @@ class SyncRowRow extends DataClass implements Insertable<SyncRowRow> {
           ..write('rowId: $rowId, ')
           ..write('hlc: $hlc, ')
           ..write('deleted: $deleted, ')
-          ..write('fieldClocks: $fieldClocks')
+          ..write('fieldClocks: $fieldClocks, ')
+          ..write('withheld: $withheld')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(entity, rowId, hlc, deleted, fieldClocks);
+  int get hashCode =>
+      Object.hash(entity, rowId, hlc, deleted, fieldClocks, withheld);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -8545,7 +8996,8 @@ class SyncRowRow extends DataClass implements Insertable<SyncRowRow> {
           other.rowId == this.rowId &&
           other.hlc == this.hlc &&
           other.deleted == this.deleted &&
-          other.fieldClocks == this.fieldClocks);
+          other.fieldClocks == this.fieldClocks &&
+          other.withheld == this.withheld);
 }
 
 class SyncRowsCompanion extends UpdateCompanion<SyncRowRow> {
@@ -8554,6 +9006,7 @@ class SyncRowsCompanion extends UpdateCompanion<SyncRowRow> {
   final Value<String> hlc;
   final Value<bool> deleted;
   final Value<String> fieldClocks;
+  final Value<String?> withheld;
   final Value<int> rowid;
   const SyncRowsCompanion({
     this.entity = const Value.absent(),
@@ -8561,6 +9014,7 @@ class SyncRowsCompanion extends UpdateCompanion<SyncRowRow> {
     this.hlc = const Value.absent(),
     this.deleted = const Value.absent(),
     this.fieldClocks = const Value.absent(),
+    this.withheld = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SyncRowsCompanion.insert({
@@ -8569,6 +9023,7 @@ class SyncRowsCompanion extends UpdateCompanion<SyncRowRow> {
     required String hlc,
     required bool deleted,
     this.fieldClocks = const Value.absent(),
+    this.withheld = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : entity = Value(entity),
        rowId = Value(rowId),
@@ -8580,6 +9035,7 @@ class SyncRowsCompanion extends UpdateCompanion<SyncRowRow> {
     Expression<String>? hlc,
     Expression<bool>? deleted,
     Expression<String>? fieldClocks,
+    Expression<String>? withheld,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -8588,6 +9044,7 @@ class SyncRowsCompanion extends UpdateCompanion<SyncRowRow> {
       if (hlc != null) 'hlc': hlc,
       if (deleted != null) 'deleted': deleted,
       if (fieldClocks != null) 'field_clocks': fieldClocks,
+      if (withheld != null) 'withheld': withheld,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -8598,6 +9055,7 @@ class SyncRowsCompanion extends UpdateCompanion<SyncRowRow> {
     Value<String>? hlc,
     Value<bool>? deleted,
     Value<String>? fieldClocks,
+    Value<String?>? withheld,
     Value<int>? rowid,
   }) {
     return SyncRowsCompanion(
@@ -8606,6 +9064,7 @@ class SyncRowsCompanion extends UpdateCompanion<SyncRowRow> {
       hlc: hlc ?? this.hlc,
       deleted: deleted ?? this.deleted,
       fieldClocks: fieldClocks ?? this.fieldClocks,
+      withheld: withheld ?? this.withheld,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -8628,6 +9087,9 @@ class SyncRowsCompanion extends UpdateCompanion<SyncRowRow> {
     if (fieldClocks.present) {
       map['field_clocks'] = Variable<String>(fieldClocks.value);
     }
+    if (withheld.present) {
+      map['withheld'] = Variable<String>(withheld.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -8642,6 +9104,7 @@ class SyncRowsCompanion extends UpdateCompanion<SyncRowRow> {
           ..write('hlc: $hlc, ')
           ..write('deleted: $deleted, ')
           ..write('fieldClocks: $fieldClocks, ')
+          ..write('withheld: $withheld, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10019,6 +10482,252 @@ class SyncBlobCandidatesCompanion
           ..write('blobName: $blobName, ')
           ..write('since: $since, ')
           ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SyncAwayTable extends SyncAway
+    with TableInfo<$SyncAwayTable, SyncAwayRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncAwayTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _spaceIdMeta = const VerificationMeta(
+    'spaceId',
+  );
+  @override
+  late final GeneratedColumn<String> spaceId = GeneratedColumn<String>(
+    'space_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _leftAtMeta = const VerificationMeta('leftAt');
+  @override
+  late final GeneratedColumn<int> leftAt = GeneratedColumn<int>(
+    'left_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, spaceId, leftAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_away';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncAwayRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('space_id')) {
+      context.handle(
+        _spaceIdMeta,
+        spaceId.isAcceptableOrUnknown(data['space_id']!, _spaceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_spaceIdMeta);
+    }
+    if (data.containsKey('left_at')) {
+      context.handle(
+        _leftAtMeta,
+        leftAt.isAcceptableOrUnknown(data['left_at']!, _leftAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_leftAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SyncAwayRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncAwayRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      spaceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}space_id'],
+      )!,
+      leftAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}left_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncAwayTable createAlias(String alias) {
+    return $SyncAwayTable(attachedDatabase, alias);
+  }
+}
+
+class SyncAwayRow extends DataClass implements Insertable<SyncAwayRow> {
+  final int id;
+  final String spaceId;
+
+  /// When this device left, in Unix milliseconds by the capture clock.
+  final int leftAt;
+  const SyncAwayRow({
+    required this.id,
+    required this.spaceId,
+    required this.leftAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['space_id'] = Variable<String>(spaceId);
+    map['left_at'] = Variable<int>(leftAt);
+    return map;
+  }
+
+  SyncAwayCompanion toCompanion(bool nullToAbsent) {
+    return SyncAwayCompanion(
+      id: Value(id),
+      spaceId: Value(spaceId),
+      leftAt: Value(leftAt),
+    );
+  }
+
+  factory SyncAwayRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncAwayRow(
+      id: serializer.fromJson<int>(json['id']),
+      spaceId: serializer.fromJson<String>(json['spaceId']),
+      leftAt: serializer.fromJson<int>(json['leftAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'spaceId': serializer.toJson<String>(spaceId),
+      'leftAt': serializer.toJson<int>(leftAt),
+    };
+  }
+
+  SyncAwayRow copyWith({int? id, String? spaceId, int? leftAt}) => SyncAwayRow(
+    id: id ?? this.id,
+    spaceId: spaceId ?? this.spaceId,
+    leftAt: leftAt ?? this.leftAt,
+  );
+  SyncAwayRow copyWithCompanion(SyncAwayCompanion data) {
+    return SyncAwayRow(
+      id: data.id.present ? data.id.value : this.id,
+      spaceId: data.spaceId.present ? data.spaceId.value : this.spaceId,
+      leftAt: data.leftAt.present ? data.leftAt.value : this.leftAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncAwayRow(')
+          ..write('id: $id, ')
+          ..write('spaceId: $spaceId, ')
+          ..write('leftAt: $leftAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, spaceId, leftAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncAwayRow &&
+          other.id == this.id &&
+          other.spaceId == this.spaceId &&
+          other.leftAt == this.leftAt);
+}
+
+class SyncAwayCompanion extends UpdateCompanion<SyncAwayRow> {
+  final Value<int> id;
+  final Value<String> spaceId;
+  final Value<int> leftAt;
+  const SyncAwayCompanion({
+    this.id = const Value.absent(),
+    this.spaceId = const Value.absent(),
+    this.leftAt = const Value.absent(),
+  });
+  SyncAwayCompanion.insert({
+    this.id = const Value.absent(),
+    required String spaceId,
+    required int leftAt,
+  }) : spaceId = Value(spaceId),
+       leftAt = Value(leftAt);
+  static Insertable<SyncAwayRow> custom({
+    Expression<int>? id,
+    Expression<String>? spaceId,
+    Expression<int>? leftAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (spaceId != null) 'space_id': spaceId,
+      if (leftAt != null) 'left_at': leftAt,
+    });
+  }
+
+  SyncAwayCompanion copyWith({
+    Value<int>? id,
+    Value<String>? spaceId,
+    Value<int>? leftAt,
+  }) {
+    return SyncAwayCompanion(
+      id: id ?? this.id,
+      spaceId: spaceId ?? this.spaceId,
+      leftAt: leftAt ?? this.leftAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (spaceId.present) {
+      map['space_id'] = Variable<String>(spaceId.value);
+    }
+    if (leftAt.present) {
+      map['left_at'] = Variable<int>(leftAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncAwayCompanion(')
+          ..write('id: $id, ')
+          ..write('spaceId: $spaceId, ')
+          ..write('leftAt: $leftAt')
           ..write(')'))
         .toString();
   }
@@ -11671,6 +12380,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $SomedayFilingsTable somedayFilings = $SomedayFilingsTable(this);
+  late final $ChecklistItemsTable checklistItems = $ChecklistItemsTable(this);
   late final $SyncStateTable syncState = $SyncStateTable(this);
   late final $SyncOutboxTable syncOutbox = $SyncOutboxTable(this);
   late final $SyncRowsTable syncRows = $SyncRowsTable(this);
@@ -11682,6 +12392,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $AttachmentFileRemovalsTable(this);
   late final $SyncBlobCandidatesTable syncBlobCandidates =
       $SyncBlobCandidatesTable(this);
+  late final $SyncAwayTable syncAway = $SyncAwayTable(this);
   late final $AssistantClientsTable assistantClients = $AssistantClientsTable(
     this,
   );
@@ -11717,6 +12428,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'project_sections_project_id',
     'CREATE INDEX project_sections_project_id ON project_sections (project_id)',
   );
+  late final Index checklistItemsItemId = Index(
+    'checklist_items_item_id',
+    'CREATE INDEX checklist_items_item_id ON checklist_items (item_id)',
+  );
   late final Index assistantUndoStepsActivity = Index(
     'assistant_undo_steps_activity',
     'CREATE INDEX assistant_undo_steps_activity ON assistant_undo_steps (activity_id)',
@@ -11742,6 +12457,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     referenceFilings,
     somedaySections,
     somedayFilings,
+    checklistItems,
     syncState,
     syncOutbox,
     syncRows,
@@ -11751,6 +12467,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idAliases,
     attachmentFileRemovals,
     syncBlobCandidates,
+    syncAway,
     assistantClients,
     assistantHiddenAreas,
     assistantSettings,
@@ -11762,6 +12479,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     importBatchesFingerprint,
     inboxWidgetSuccessor,
     projectSectionsProjectId,
+    checklistItemsItemId,
     assistantUndoStepsActivity,
   ];
   @override
@@ -11835,6 +12553,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('someday_filings', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'items',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('checklist_items', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
@@ -13190,6 +13915,24 @@ final class $$ItemsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$ChecklistItemsTable, List<ChecklistItemRow>>
+  _checklistItemsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.checklistItems,
+    aliasName: $_aliasNameGenerator(db.items.id, db.checklistItems.itemId),
+  );
+
+  $$ChecklistItemsTableProcessedTableManager get checklistItemsRefs {
+    final manager = $$ChecklistItemsTableTableManager(
+      $_db,
+      $_db.checklistItems,
+    ).filter((f) => f.itemId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_checklistItemsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$ItemsTableFilterComposer extends Composer<_$AppDatabase, $ItemsTable> {
@@ -13527,6 +14270,31 @@ class $$ItemsTableFilterComposer extends Composer<_$AppDatabase, $ItemsTable> {
           }) => $$SomedayFilingsTableFilterComposer(
             $db: $db,
             $table: $db.somedayFilings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> checklistItemsRefs(
+    Expression<bool> Function($$ChecklistItemsTableFilterComposer f) f,
+  ) {
+    final $$ChecklistItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.checklistItems,
+      getReferencedColumn: (t) => t.itemId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChecklistItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.checklistItems,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -14080,6 +14848,31 @@ class $$ItemsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> checklistItemsRefs<T extends Object>(
+    Expression<T> Function($$ChecklistItemsTableAnnotationComposer a) f,
+  ) {
+    final $$ChecklistItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.checklistItems,
+      getReferencedColumn: (t) => t.itemId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChecklistItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.checklistItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ItemsTableTableManager
@@ -14102,6 +14895,7 @@ class $$ItemsTableTableManager
             bool inboxWidgetReceiptsRefs,
             bool referenceFilingsRefs,
             bool somedayFilingsRefs,
+            bool checklistItemsRefs,
           })
         > {
   $$ItemsTableTableManager(_$AppDatabase db, $ItemsTable table)
@@ -14297,6 +15091,7 @@ class $$ItemsTableTableManager
                 inboxWidgetReceiptsRefs = false,
                 referenceFilingsRefs = false,
                 somedayFilingsRefs = false,
+                checklistItemsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -14305,6 +15100,7 @@ class $$ItemsTableTableManager
                     if (inboxWidgetReceiptsRefs) db.inboxWidgetReceipts,
                     if (referenceFilingsRefs) db.referenceFilings,
                     if (somedayFilingsRefs) db.somedayFilings,
+                    if (checklistItemsRefs) db.checklistItems,
                   ],
                   addJoins:
                       <
@@ -14437,6 +15233,27 @@ class $$ItemsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (checklistItemsRefs)
+                        await $_getPrefetchedData<
+                          ItemRow,
+                          $ItemsTable,
+                          ChecklistItemRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ItemsTableReferences
+                              ._checklistItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ItemsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).checklistItemsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.itemId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -14464,6 +15281,7 @@ typedef $$ItemsTableProcessedTableManager =
         bool inboxWidgetReceiptsRefs,
         bool referenceFilingsRefs,
         bool somedayFilingsRefs,
+        bool checklistItemsRefs,
       })
     >;
 typedef $$ContextsTableCreateCompanionBuilder =
@@ -17715,6 +18533,353 @@ typedef $$SomedayFilingsTableProcessedTableManager =
       SomedayFilingRow,
       PrefetchHooks Function({bool itemId, bool sectionId})
     >;
+typedef $$ChecklistItemsTableCreateCompanionBuilder =
+    ChecklistItemsCompanion Function({
+      required String id,
+      required String itemId,
+      required String title,
+      Value<bool> done,
+      Value<int> sortOrder,
+      Value<String> searchText,
+      Value<int> rowid,
+    });
+typedef $$ChecklistItemsTableUpdateCompanionBuilder =
+    ChecklistItemsCompanion Function({
+      Value<String> id,
+      Value<String> itemId,
+      Value<String> title,
+      Value<bool> done,
+      Value<int> sortOrder,
+      Value<String> searchText,
+      Value<int> rowid,
+    });
+
+final class $$ChecklistItemsTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $ChecklistItemsTable, ChecklistItemRow> {
+  $$ChecklistItemsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ItemsTable _itemIdTable(_$AppDatabase db) => db.items.createAlias(
+    $_aliasNameGenerator(db.checklistItems.itemId, db.items.id),
+  );
+
+  $$ItemsTableProcessedTableManager get itemId {
+    final $_column = $_itemColumn<String>('item_id')!;
+
+    final manager = $$ItemsTableTableManager(
+      $_db,
+      $_db.items,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_itemIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ChecklistItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $ChecklistItemsTable> {
+  $$ChecklistItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get done => $composableBuilder(
+    column: $table.done,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get searchText => $composableBuilder(
+    column: $table.searchText,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ItemsTableFilterComposer get itemId {
+    final $$ItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.itemId,
+      referencedTable: $db.items,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.items,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ChecklistItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ChecklistItemsTable> {
+  $$ChecklistItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get done => $composableBuilder(
+    column: $table.done,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get searchText => $composableBuilder(
+    column: $table.searchText,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ItemsTableOrderingComposer get itemId {
+    final $$ItemsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.itemId,
+      referencedTable: $db.items,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ItemsTableOrderingComposer(
+            $db: $db,
+            $table: $db.items,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ChecklistItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ChecklistItemsTable> {
+  $$ChecklistItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<bool> get done =>
+      $composableBuilder(column: $table.done, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get searchText => $composableBuilder(
+    column: $table.searchText,
+    builder: (column) => column,
+  );
+
+  $$ItemsTableAnnotationComposer get itemId {
+    final $$ItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.itemId,
+      referencedTable: $db.items,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.items,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ChecklistItemsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ChecklistItemsTable,
+          ChecklistItemRow,
+          $$ChecklistItemsTableFilterComposer,
+          $$ChecklistItemsTableOrderingComposer,
+          $$ChecklistItemsTableAnnotationComposer,
+          $$ChecklistItemsTableCreateCompanionBuilder,
+          $$ChecklistItemsTableUpdateCompanionBuilder,
+          (ChecklistItemRow, $$ChecklistItemsTableReferences),
+          ChecklistItemRow,
+          PrefetchHooks Function({bool itemId})
+        > {
+  $$ChecklistItemsTableTableManager(
+    _$AppDatabase db,
+    $ChecklistItemsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ChecklistItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ChecklistItemsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ChecklistItemsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> itemId = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<bool> done = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String> searchText = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ChecklistItemsCompanion(
+                id: id,
+                itemId: itemId,
+                title: title,
+                done: done,
+                sortOrder: sortOrder,
+                searchText: searchText,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String itemId,
+                required String title,
+                Value<bool> done = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String> searchText = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ChecklistItemsCompanion.insert(
+                id: id,
+                itemId: itemId,
+                title: title,
+                done: done,
+                sortOrder: sortOrder,
+                searchText: searchText,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$ChecklistItemsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({itemId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (itemId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.itemId,
+                                referencedTable: $$ChecklistItemsTableReferences
+                                    ._itemIdTable(db),
+                                referencedColumn:
+                                    $$ChecklistItemsTableReferences
+                                        ._itemIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ChecklistItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ChecklistItemsTable,
+      ChecklistItemRow,
+      $$ChecklistItemsTableFilterComposer,
+      $$ChecklistItemsTableOrderingComposer,
+      $$ChecklistItemsTableAnnotationComposer,
+      $$ChecklistItemsTableCreateCompanionBuilder,
+      $$ChecklistItemsTableUpdateCompanionBuilder,
+      (ChecklistItemRow, $$ChecklistItemsTableReferences),
+      ChecklistItemRow,
+      PrefetchHooks Function({bool itemId})
+    >;
 typedef $$SyncStateTableCreateCompanionBuilder =
     SyncStateCompanion Function({
       Value<int> id,
@@ -18209,6 +19374,7 @@ typedef $$SyncRowsTableCreateCompanionBuilder =
       required String hlc,
       required bool deleted,
       Value<String> fieldClocks,
+      Value<String?> withheld,
       Value<int> rowid,
     });
 typedef $$SyncRowsTableUpdateCompanionBuilder =
@@ -18218,6 +19384,7 @@ typedef $$SyncRowsTableUpdateCompanionBuilder =
       Value<String> hlc,
       Value<bool> deleted,
       Value<String> fieldClocks,
+      Value<String?> withheld,
       Value<int> rowid,
     });
 
@@ -18252,6 +19419,11 @@ class $$SyncRowsTableFilterComposer
 
   ColumnFilters<String> get fieldClocks => $composableBuilder(
     column: $table.fieldClocks,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get withheld => $composableBuilder(
+    column: $table.withheld,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -18289,6 +19461,11 @@ class $$SyncRowsTableOrderingComposer
     column: $table.fieldClocks,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get withheld => $composableBuilder(
+    column: $table.withheld,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SyncRowsTableAnnotationComposer
@@ -18316,6 +19493,9 @@ class $$SyncRowsTableAnnotationComposer
     column: $table.fieldClocks,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get withheld =>
+      $composableBuilder(column: $table.withheld, builder: (column) => column);
 }
 
 class $$SyncRowsTableTableManager
@@ -18354,6 +19534,7 @@ class $$SyncRowsTableTableManager
                 Value<String> hlc = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
                 Value<String> fieldClocks = const Value.absent(),
+                Value<String?> withheld = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncRowsCompanion(
                 entity: entity,
@@ -18361,6 +19542,7 @@ class $$SyncRowsTableTableManager
                 hlc: hlc,
                 deleted: deleted,
                 fieldClocks: fieldClocks,
+                withheld: withheld,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -18370,6 +19552,7 @@ class $$SyncRowsTableTableManager
                 required String hlc,
                 required bool deleted,
                 Value<String> fieldClocks = const Value.absent(),
+                Value<String?> withheld = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncRowsCompanion.insert(
                 entity: entity,
@@ -18377,6 +19560,7 @@ class $$SyncRowsTableTableManager
                 hlc: hlc,
                 deleted: deleted,
                 fieldClocks: fieldClocks,
+                withheld: withheld,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -19298,6 +20482,155 @@ typedef $$SyncBlobCandidatesTableProcessedTableManager =
         >,
       ),
       SyncBlobCandidateRow,
+      PrefetchHooks Function()
+    >;
+typedef $$SyncAwayTableCreateCompanionBuilder =
+    SyncAwayCompanion Function({
+      Value<int> id,
+      required String spaceId,
+      required int leftAt,
+    });
+typedef $$SyncAwayTableUpdateCompanionBuilder =
+    SyncAwayCompanion Function({
+      Value<int> id,
+      Value<String> spaceId,
+      Value<int> leftAt,
+    });
+
+class $$SyncAwayTableFilterComposer
+    extends Composer<_$AppDatabase, $SyncAwayTable> {
+  $$SyncAwayTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get spaceId => $composableBuilder(
+    column: $table.spaceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get leftAt => $composableBuilder(
+    column: $table.leftAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncAwayTableOrderingComposer
+    extends Composer<_$AppDatabase, $SyncAwayTable> {
+  $$SyncAwayTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get spaceId => $composableBuilder(
+    column: $table.spaceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get leftAt => $composableBuilder(
+    column: $table.leftAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncAwayTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SyncAwayTable> {
+  $$SyncAwayTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get spaceId =>
+      $composableBuilder(column: $table.spaceId, builder: (column) => column);
+
+  GeneratedColumn<int> get leftAt =>
+      $composableBuilder(column: $table.leftAt, builder: (column) => column);
+}
+
+class $$SyncAwayTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SyncAwayTable,
+          SyncAwayRow,
+          $$SyncAwayTableFilterComposer,
+          $$SyncAwayTableOrderingComposer,
+          $$SyncAwayTableAnnotationComposer,
+          $$SyncAwayTableCreateCompanionBuilder,
+          $$SyncAwayTableUpdateCompanionBuilder,
+          (
+            SyncAwayRow,
+            BaseReferences<_$AppDatabase, $SyncAwayTable, SyncAwayRow>,
+          ),
+          SyncAwayRow,
+          PrefetchHooks Function()
+        > {
+  $$SyncAwayTableTableManager(_$AppDatabase db, $SyncAwayTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncAwayTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncAwayTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncAwayTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> spaceId = const Value.absent(),
+                Value<int> leftAt = const Value.absent(),
+              }) => SyncAwayCompanion(id: id, spaceId: spaceId, leftAt: leftAt),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String spaceId,
+                required int leftAt,
+              }) => SyncAwayCompanion.insert(
+                id: id,
+                spaceId: spaceId,
+                leftAt: leftAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncAwayTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SyncAwayTable,
+      SyncAwayRow,
+      $$SyncAwayTableFilterComposer,
+      $$SyncAwayTableOrderingComposer,
+      $$SyncAwayTableAnnotationComposer,
+      $$SyncAwayTableCreateCompanionBuilder,
+      $$SyncAwayTableUpdateCompanionBuilder,
+      (SyncAwayRow, BaseReferences<_$AppDatabase, $SyncAwayTable, SyncAwayRow>),
+      SyncAwayRow,
       PrefetchHooks Function()
     >;
 typedef $$AssistantClientsTableCreateCompanionBuilder =
@@ -20562,6 +21895,8 @@ class $AppDatabaseManager {
       $$SomedaySectionsTableTableManager(_db, _db.somedaySections);
   $$SomedayFilingsTableTableManager get somedayFilings =>
       $$SomedayFilingsTableTableManager(_db, _db.somedayFilings);
+  $$ChecklistItemsTableTableManager get checklistItems =>
+      $$ChecklistItemsTableTableManager(_db, _db.checklistItems);
   $$SyncStateTableTableManager get syncState =>
       $$SyncStateTableTableManager(_db, _db.syncState);
   $$SyncOutboxTableTableManager get syncOutbox =>
@@ -20583,6 +21918,8 @@ class $AppDatabaseManager {
       );
   $$SyncBlobCandidatesTableTableManager get syncBlobCandidates =>
       $$SyncBlobCandidatesTableTableManager(_db, _db.syncBlobCandidates);
+  $$SyncAwayTableTableManager get syncAway =>
+      $$SyncAwayTableTableManager(_db, _db.syncAway);
   $$AssistantClientsTableTableManager get assistantClients =>
       $$AssistantClientsTableTableManager(_db, _db.assistantClients);
   $$AssistantHiddenAreasTableTableManager get assistantHiddenAreas =>

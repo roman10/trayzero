@@ -1,129 +1,205 @@
+import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 
 import '../../core/search_text.dart';
 import '../../domain/context_names.dart';
-import '../../domain/item_invariants.dart';
+import '../../domain/entities/entities.dart';
 import '../../domain/tags.dart';
+import '../../domain/today_focus.dart';
 import '../db/database.dart';
 import '../mappers.dart';
+import 'alias_moves.dart';
+import 'row_state.dart';
 import 'sync_changes.dart';
 import 'synced_schema.dart';
+import 'table_rows.dart';
 
-/// Keeps the database whole after remote changes are applied (ADR 0020).
+/// Shows the merged state in the tables, whole (ADR 0020 §3).
 ///
 /// Field-by-field merging can produce combinations no single device wrote:
 /// an Item in a Project another device deleted, two `@home` contexts, an
-/// Item whose section belongs to another Project. Everything here is
-/// decided from the merged rows alone, so every device that holds the same rows reaches
-/// the same result. Repairs run with capture paused; only [mergeDuplicates]
-/// writes changes that sync.
+/// Item whose section belongs to another Project. What the tables show is
+/// derived from the merged rows alone, and what they do not show as merged
+/// is kept in [RowState.withheld], so every device that holds the same
+/// merged rows shows the same, whatever order the changes came in: a tag
+/// link whose Item was deleted here returns when the Item does. Runs with
+/// capture paused; only merging duplicates ([planDuplicateMerges]) writes
+/// changes that sync.
 final class Reconciler {
-  Reconciler(this._db) : _schema = syncSchemaOf(_db);
+  Reconciler(this._db)
+    : _schema = syncSchemaOf(_db),
+      _rows = TableRows(_db),
+      _states = RowStates(_db);
 
   final AppDatabase _db;
   final SyncSchema _schema;
+  final TableRows _rows;
+  final RowStates _states;
 
-  static const _maxPasses = 16;
-
-  /// Points references to merged-away rows at the row they merged into.
-  /// A reference that would duplicate an existing link is left for
-  /// [repairReferences] to remove.
-  Future<void> resolveAliases(SyncChanges changes, {String? parent}) async {
-    for (var pass = 0; pass < _maxPasses; pass++) {
-      var moved = 0;
-      for (final (table, ref) in _references(parent: parent)) {
-        final from =
-            'SELECT from_id FROM id_aliases '
-            "WHERE table_name = '${ref.parent}'";
-        final where = '"${ref.column}" IN ($from)';
-        final ids = await _rowIds(table, where);
-        if (ids.isEmpty) continue;
-        moved += await _db.customUpdate(
-          'UPDATE OR IGNORE "${table.name}" SET "${ref.column}" = '
-          '(SELECT to_id FROM id_aliases WHERE table_name = '
-          "'${ref.parent}' AND from_id = \"${table.name}\".\"${ref.column}\") "
-          'WHERE $where',
-        );
-        for (final id in ids) {
-          changes.wrote(table.name, id);
-        }
+  /// Makes every table show what the merge holds:
+  ///
+  /// - a reference to a merged-away row shows the row it merged into, and a
+  ///   link to one is shown under that key;
+  /// - a reference to a row that is gone is empty, or its row is not shown,
+  ///   as the [SyncReference] says;
+  /// - an Item shows a section only of its Project, and Today focus only in
+  ///   a status that can hold it (the parts of `enforceItemInvariants` a
+  ///   merge can break; dates are left alone, ADR 0032).
+  ///
+  /// Parents first, so each table is settled by the ones before it. Looks
+  /// only at rows with something withheld and rows that break a rule, and
+  /// writes only what differs.
+  Future<void> derive(SyncChanges changes) async {
+    final view = _View(_db);
+    for (final table in _schema.parentsFirst) {
+      if (table.references.isEmpty) continue;
+      final withheld = await _states.withheldOf(table.name);
+      final ids = {
+        ...withheld.keys,
+        ...await _rowIds(table, _breaksARule(table)),
+      };
+      // Links to show under a key other than the one they were sent under.
+      final moved = <String, Map<String, Object?>>{};
+      for (final id in ids.toList()..sort()) {
+        final state = withheld[id] ?? await _states.get(table.name, id);
+        // Shown for another row, which decides about it below.
+        if (state == null || state.deleted) continue;
+        await _deriveRow(table, id, state, view, moved, changes);
       }
-      if (moved == 0) return;
+      if (table.hasCompositeKey) await _showMoved(table, moved, changes);
     }
   }
 
-  /// Before a remote delete removes a merged-away row, moves its references
-  /// to the row it merged into, so a cascade does not drop them.
-  Future<void> beforeDelete(
-    String table,
-    String rowId,
+  Future<void> _deriveRow(
+    SyncedTable table,
+    String id,
+    RowState state,
+    _View view,
+    Map<String, Map<String, Object?>> moved,
     SyncChanges changes,
   ) async {
-    final alias = await _db
-        .customSelect(
-          'SELECT 1 FROM id_aliases WHERE table_name = ? AND from_id = ?',
-          variables: [Variable<String>(table), Variable<String>(rowId)],
-        )
-        .getSingleOrNull();
-    if (alias != null) await resolveAliases(changes, parent: table);
+    final hidden = state.isHidden(table);
+    final row = hidden
+        ? null
+        : await _rows.read(table, id, table.syncedColumns);
+    if (row == null && !hidden) return;
+    final merged = {...?row, ...state.withheld};
+    final shown = await view.of(table, merged);
+    final shownId = shown == null ? null : table.rowIdOf(shown);
+
+    if (shownId != id) {
+      if (shown != null) moved[shownId!] = shown;
+      if (row == null) return;
+      await _states.put(table.name, id, state.withholding(merged));
+      await remove(table, id);
+      changes.removedRow(table.name, id);
+      return;
+    }
+    if (row == null) {
+      await _rows.insert(table, {...table.localInsertValues, ...shown!});
+      changes.wrote(table.name, id);
+    } else {
+      final differing = {
+        for (final MapEntry(:key, :value) in shown!.entries)
+          if (row[key] != value) key: value,
+      };
+      if (differing.isNotEmpty) {
+        await _rows.update(table, id, differing);
+        changes.wrote(table.name, id);
+      }
+    }
+    final withheld = {
+      for (final MapEntry(:key, :value) in merged.entries)
+        if (shown[key] != value) key: value,
+    };
+    if (!const MapEquality<String, Object?>().equals(
+      withheld,
+      state.withheld,
+    )) {
+      await _states.put(table.name, id, state.withholding(withheld));
+    }
   }
 
-  /// Clears or removes references to rows that no longer exist, as the
-  /// declared [SyncReference]s say.
-  Future<void> repairReferences(SyncChanges changes) async {
-    for (var pass = 0; pass < _maxPasses; pass++) {
-      var repaired = 0;
-      for (final (table, ref) in _references()) {
-        final parentKey = _schema[ref.parent]!.keyColumns.single;
-        final where =
-            '"${ref.column}" IS NOT NULL AND "${ref.column}" NOT IN '
-            '(SELECT "$parentKey" FROM "${ref.parent}")';
-        final ids = await _rowIds(table, where);
-        if (ids.isEmpty) continue;
-        repaired += ids.length;
-        switch (ref.onMissing) {
-          case OnMissingParent.setNull:
-            final cleared = [ref.column, ...ref.alsoClear];
-            await _db.customUpdate(
-              'UPDATE "${table.name}" SET '
-              '${cleared.map((c) => '"$c" = NULL').join(', ')} WHERE $where',
-            );
-            for (final id in ids) {
-              changes.wrote(table.name, id);
-            }
-          case OnMissingParent.delete:
-            await _db.customUpdate('DELETE FROM "${table.name}" WHERE $where');
-            for (final id in ids) {
-              changes.removedRow(table.name, id);
-            }
+  /// Shows exactly the [moved] links among those with no live state of
+  /// their own.
+  Future<void> _showMoved(
+    SyncedTable table,
+    Map<String, Map<String, Object?>> moved,
+    SyncChanges changes,
+  ) async {
+    for (final MapEntry(key: id, value: row) in moved.entries) {
+      if (await _rows.exists(table, id)) continue;
+      await _rows.insert(table, {...table.localInsertValues, ...row});
+      changes.wrote(table.name, id);
+    }
+    for (final id in await _rowIds(table, withoutLiveState(table))) {
+      if (moved.containsKey(id)) continue;
+      await remove(table, id);
+      changes.removedRow(table.name, id);
+    }
+  }
+
+  /// Removes a row from its table. First withholds what the rows referring
+  /// to it hold merged, which SQLite's foreign-key actions would drop.
+  Future<void> remove(SyncedTable table, String rowId) async {
+    for (final child in _schema.tables.values) {
+      for (final ref in child.references) {
+        if (ref.parent != table.name) continue;
+        final ids = await _rowIds(child, '"${ref.column}" = ?', [rowId]);
+        for (final id in ids) {
+          final state = await _states.get(child.name, id);
+          final live = state != null && !state.deleted;
+          switch (ref.onMissing) {
+            case OnMissingParent.setNull:
+              if (live && !state.withheld.containsKey(ref.column)) {
+                await _states.put(
+                  child.name,
+                  id,
+                  state.withholding({...state.withheld, ref.column: rowId}),
+                );
+              }
+              await _rows.update(child, id, {ref.column: null});
+            case OnMissingParent.delete:
+              if (live) {
+                final row = await _rows.read(child, id, child.syncedColumns);
+                await _states.put(
+                  child.name,
+                  id,
+                  state.withholding({...?row, ...state.withheld}),
+                );
+              }
+              await remove(child, id);
+          }
         }
       }
-      if (repaired == 0) return;
     }
+    await _rows.delete(table, rowId);
   }
 
-  /// Clears an Item's section when the section belongs to another Project:
-  /// one device moved the Item to another Project while another filed it in
-  /// a section of the old one. Saving an edit does the same (ADR 0015).
-  Future<void> repairItemSections(SyncChanges changes) async {
-    const where =
-        'section_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM project_sections s '
-        'WHERE s.id = items.section_id AND s.project_id IS items.project_id)';
-    final ids = await _db
-        .customSelect('SELECT id FROM items WHERE $where')
-        .get();
-    if (ids.isEmpty) return;
-    await _db.customUpdate('UPDATE items SET section_id = NULL WHERE $where');
-    for (final row in ids) {
-      changes.wrote('items', row.read<String>('id'));
-    }
-  }
+  /// SQL for the rows of [table] that show what [derive] does not allow.
+  static String _breaksARule(SyncedTable table) => [
+    for (final ref in table.references) ...[
+      '"${ref.column}" IN (SELECT from_id FROM id_aliases '
+          "WHERE table_name = '${ref.parent}')",
+      '("${ref.column}" IS NOT NULL AND "${ref.column}" NOT IN '
+          '(SELECT id FROM "${ref.parent}"))',
+    ],
+    if (table.name == 'items') ...[
+      '(section_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM '
+          'project_sections s WHERE s.id = items.section_id '
+          'AND s.project_id IS items.project_id))',
+      '(focused_at IS NOT NULL AND status IN '
+          "(${_unfocusable.map((s) => "'$s'").join(', ')}))",
+    ],
+  ].join(' OR ');
 
-  /// Applies the Item invariants to merged Items and refreshes their search
-  /// text, writing only what differs. Dates are left alone: an all-day
-  /// Item's day is read as its local midnight wherever it is (ADR 0032), so
-  /// no zone's midnight is written here.
-  Future<void> normalizeItems(Iterable<String> ids) async {
+  static final _unfocusable = {
+    for (final s in ItemStatus.values)
+      if (!canHoldFocus(s)) s.name,
+  };
+
+  /// Recomputes the search text of merged Items, writing only what differs.
+  Future<void> refreshSearchText(Iterable<String> ids) async {
     final all = ids.toList();
     for (var i = 0; i < all.length; i += 500) {
       final chunk = all.sublist(i, i + 500 > all.length ? all.length : i + 500);
@@ -131,24 +207,29 @@ final class Reconciler {
         _db.items,
       )..where((t) => t.id.isIn(chunk))).get();
       for (final row in rows) {
-        final item = row.toEntity();
-        final fixed = enforceItemInvariants(item);
-        final search = searchTextFor(item.title, item.notes);
-        final update = ItemsCompanion(
-          focusedAt: fixed.focusedAt == item.focusedAt
-              ? const Value.absent()
-              : Value(fixed.focusedAt),
-          sectionId: fixed.sectionId == item.sectionId
-              ? const Value.absent()
-              : Value(fixed.sectionId),
-          searchText: search == row.searchText
-              ? const Value.absent()
-              : Value(search),
+        final search = searchTextFor(row.title, row.notes);
+        if (search == row.searchText) continue;
+        await (_db.update(_db.items)..where((t) => t.id.equals(row.id))).write(
+          ItemsCompanion(searchText: Value(search)),
         );
-        if (update.toColumns(false).isEmpty) continue;
-        await (_db.update(
-          _db.items,
-        )..where((t) => t.id.equals(row.id))).write(update);
+      }
+    }
+  }
+
+  /// Refreshes the search text of merged checklist lines, which does not
+  /// sync.
+  Future<void> normalizeChecklists(Iterable<String> ids) async {
+    final all = ids.toList();
+    for (var i = 0; i < all.length; i += 500) {
+      final rows = await (_db.select(
+        _db.checklistItems,
+      )..where((t) => t.id.isIn(all.skip(i).take(500)))).get();
+      for (final row in rows) {
+        final search = normalizeForSearch(row.title);
+        if (search == row.searchText) continue;
+        await (_db.update(_db.checklistItems)
+              ..where((t) => t.id.equals(row.id)))
+            .write(ChecklistItemsCompanion(searchText: Value(search)));
       }
     }
   }
@@ -174,21 +255,85 @@ final class Reconciler {
     ];
   }
 
-  Iterable<(SyncedTable, SyncReference)> _references({String? parent}) sync* {
-    for (final table in _schema.tables.values) {
-      for (final ref in table.references) {
-        if (parent == null || ref.parent == parent) yield (table, ref);
-      }
-    }
-  }
-
-  Future<List<String>> _rowIds(SyncedTable table, String where) async {
+  Future<List<String>> _rowIds(
+    SyncedTable table,
+    String where, [
+    List<String> arguments = const [],
+  ]) async {
     final rows = await _db
         .customSelect(
           'SELECT ${table.rowIdSql('"${table.name}"')} AS row_id '
           'FROM "${table.name}" WHERE $where',
+          variables: [for (final a in arguments) Variable<String>(a)],
         )
         .get();
     return [for (final r in rows) r.read<String>('row_id')];
+  }
+}
+
+/// What a merged row shows, given the rows its table refers to. Remembers
+/// what it looked up, so it is good for one [Reconciler.derive] only, which
+/// settles a table before the ones that refer to it.
+final class _View {
+  _View(this._db) : _aliases = AliasMoves(_db);
+
+  final AppDatabase _db;
+  final AliasMoves _aliases;
+  final _found = <(String, String), String?>{};
+  final _sectionProjects = <String, String?>{};
+
+  /// The row [merged] of [table] as shown, or null when it is not.
+  Future<Map<String, Object?>?> of(
+    SyncedTable table,
+    Map<String, Object?> merged,
+  ) async {
+    final shown = {...merged};
+    for (final ref in table.references) {
+      final id = merged[ref.column];
+      if (id is! String) continue;
+      final parent = await _parent(ref.parent, id);
+      if (parent == null && ref.onMissing == OnMissingParent.delete) {
+        return null;
+      }
+      shown[ref.column] = parent;
+    }
+    if (table.name == 'items') {
+      final section = shown['section_id'];
+      if (section is String &&
+          await _projectOf(section) != shown['project_id']) {
+        shown['section_id'] = null;
+      }
+      if (Reconciler._unfocusable.contains(shown['status'])) {
+        shown['focused_at'] = null;
+      }
+    }
+    return shown;
+  }
+
+  /// The row that [id] of [table] is now, or null when it is gone.
+  Future<String?> _parent(String table, String id) async {
+    final key = (table, id);
+    if (_found.containsKey(key)) return _found[key];
+    final survivor = await _aliases.survivor(table, id);
+    final row = await _db
+        .customSelect(
+          'SELECT 1 FROM "$table" WHERE id = ?',
+          variables: [Variable<String>(survivor)],
+        )
+        .getSingleOrNull();
+    return _found[key] = row == null ? null : survivor;
+  }
+
+  Future<String?> _projectOf(String section) async {
+    if (_sectionProjects.containsKey(section)) {
+      return _sectionProjects[section];
+    }
+    final row = await _db
+        .customSelect(
+          'SELECT project_id FROM project_sections WHERE id = ?',
+          variables: [Variable<String>(section)],
+        )
+        .getSingleOrNull();
+    return _sectionProjects[section] = row?.read<String>('project_id');
   }
 }

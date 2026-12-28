@@ -83,6 +83,7 @@ class ToNextActionDecision extends ProcessingDecision {
   const ToNextActionDecision({
     this.details = const InboxActionDetails(),
     this.deferUntil,
+    this.deferDateOnly,
     this.dueAt,
     this.dueDateOnly,
     this.clearDueAt = false,
@@ -91,6 +92,9 @@ class ToNextActionDecision extends ProcessingDecision {
   });
   final InboxActionDetails details;
   final DateTime? deferUntil;
+
+  /// Whether [deferUntil] is a day without a time (see [Item.deferDateOnly]).
+  final bool? deferDateOnly;
 
   final DateTime? dueAt;
 
@@ -254,6 +258,7 @@ final class ProcessInboxDecisionUseCase {
       case ToNextActionDecision(
         :final details,
         :final deferUntil,
+        :final deferDateOnly,
         :final dueAt,
         :final dueDateOnly,
         :final clearDueAt,
@@ -273,6 +278,7 @@ final class ProcessInboxDecisionUseCase {
           updated.copyWith(
             status: ItemStatus.nextAction,
             deferUntil: deferUntil,
+            deferDateOnly: deferDateOnly,
             clearDeferUntil: deferUntil == null,
             dueAt: deadline,
             dueDateOnly: dueAt == null ? current.dueDateOnly : dueDateOnly,

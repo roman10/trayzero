@@ -47,6 +47,18 @@ subprojects {
     }
 }
 
+// file_picker leaves out the Kotlin plugin on AGP 9 and later, expecting AGP's
+// built-in Kotlin. That is off here (android.builtInKotlin=false), because most
+// plugins still apply their own, so its Kotlin sources would not be compiled.
+// Remove this together with that flag.
+subprojects {
+    if (name == "file_picker") {
+        pluginManager.withPlugin("com.android.library") {
+            pluginManager.apply("org.jetbrains.kotlin.android")
+        }
+    }
+}
+
 val newBuildDir: Directory =
     rootProject.layout.buildDirectory
         .dir("../../build")

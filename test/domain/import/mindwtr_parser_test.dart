@@ -61,7 +61,11 @@ void main() {
       result.newTags.map((t) => t.name),
       unorderedEquals(['home', 'urgent', 'review']),
     );
-    expect(waiting.notes, contains('[x] Draft copy\n[ ] Get approval'));
+    expect(waiting.notes, isNot(contains('Draft copy')));
+    expect(result.checklists[waiting.id]!.map((i) => (i.title, i.done)), [
+      ('Draft copy', true),
+      ('Get approval', false),
+    ]);
     // The Section column becomes a real section of the project (ADR 0015).
     expect(waiting.notes, isNot(contains('Section:')));
     expect(result.newSections.single.title, 'Launch');

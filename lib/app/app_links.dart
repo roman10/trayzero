@@ -8,6 +8,8 @@ import '../domain/share/share_link.dart';
 import '../domain/sync/lan_pairing_code.dart';
 import '../features/engage/today_controller.dart';
 import '../features/settings/settings_controller.dart';
+import '../features/shell/shell_destinations.dart'
+    show doViewNextActions, doViewQuery;
 import 'open_shared_list.dart';
 import 'router.dart';
 
@@ -44,6 +46,9 @@ class AppLinkTarget {
       'AppLinkTarget($location, anchor: $anchor, showToday: $showToday)';
 }
 
+/// Do on its Next actions view, with no context chosen.
+const _nextActions = '/do?$doViewQuery=$doViewNextActions';
+
 /// Pure: maps a link from a widget, tile, shortcut, or App Intent to a
 /// router target. The link name is the host (`cleartray://today`); a bare
 /// path (`cleartray:today`) is accepted too. Unknown links open the Inbox.
@@ -58,6 +63,8 @@ AppLinkTarget resolveAppLink(Uri uri, {bool todayEnabled = true}) {
       return const AppLinkTarget('/capture');
     case 'today':
       return AppLinkTarget('/do', showToday: todayEnabled);
+    case 'next':
+      return const AppLinkTarget(_nextActions);
     case 'plan':
       return todayEnabled
           ? const AppLinkTarget('/today/plan', anchor: '/do', showToday: true)
@@ -69,11 +76,15 @@ AppLinkTarget resolveAppLink(Uri uri, {bool todayEnabled = true}) {
     case 'item':
       final id = uri.queryParameters['id'];
       if (id != null && id.isNotEmpty) {
-        final fromInbox = uri.queryParameters['source'] == 'inbox';
+        final source = uri.queryParameters['source'];
         return AppLinkTarget(
           '/item/${Uri.encodeComponent(id)}',
-          anchor: fromInbox ? '/inbox' : '/do',
-          showToday: !fromInbox && todayEnabled,
+          anchor: switch (source) {
+            'inbox' => '/inbox',
+            'next' => _nextActions,
+            _ => '/do',
+          },
+          showToday: source != 'inbox' && source != 'next' && todayEnabled,
         );
       }
   }
