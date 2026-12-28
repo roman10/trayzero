@@ -13,6 +13,7 @@ import '../../domain/today_focus.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../settings/settings_controller.dart';
+import '../checklist/checklist_inline.dart';
 import 'added_by_label.dart';
 import 'complete_circle.dart';
 import 'desktop_item_actions.dart';
@@ -196,6 +197,13 @@ class ItemCard extends ConsumerWidget {
     );
 
     final canComplete = !selectionMode && onComplete != null;
+    final checklist = ref.watch(checklistOfProvider(item.id));
+    final canOpenChecklist = checklist.isNotEmpty && !selectionMode;
+    final checklistOpen =
+        canOpenChecklist &&
+        ref.watch(
+          openChecklistsProvider.select((open) => open.contains(item.id)),
+        );
     // The Today star is part of the opt-in Today layer (ADR 0007).
     final canStar =
         !selectionMode &&
@@ -222,6 +230,11 @@ class ItemCard extends ConsumerWidget {
             l10n.markComplete,
             shortcut: completeItemShortcut(platform),
           ),
+        ),
+      if (canOpenChecklist)
+        AppMenuItem(
+          value: () => toggleChecklist(ref, item.id),
+          child: Text(checklistOpen ? l10n.checklistHide : l10n.checklistShow),
         ),
       if (onMoveToProject != null)
         AppMenuItem(
@@ -319,13 +332,36 @@ class ItemCard extends ConsumerWidget {
               summary,
               tags,
             );
+            if (checklist.isNotEmpty) {
+              meta.insert(
+                0,
+                ChecklistPill(
+                  checklist: checklist,
+                  open: checklistOpen,
+                  onPressed: canOpenChecklist
+                      ? () => toggleChecklist(ref, item.id)
+                      : null,
+                ),
+              );
+            }
             if (meta.isEmpty) return const SizedBox.shrink();
             return Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Wrap(spacing: 6, runSpacing: 6, children: meta),
+              // The pill's touch target brings its own space above.
+              padding: EdgeInsets.only(top: canOpenChecklist ? 2 : 10),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: canOpenChecklist ? 0 : 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: meta,
+              ),
             );
           },
         ),
+        if (checklistOpen)
+          ChecklistInline(
+            itemId: item.id,
+            onComplete: canComplete ? onComplete : null,
+          ),
       ],
     );
     final decoration = ItemCardAppearance.decoration(
@@ -655,6 +691,7 @@ class ItemCard extends ConsumerWidget {
               defer,
               l10n,
               now: now,
+              alwaysShowTime: !item.deferIsDate,
               use24h: use24HourOf(context),
             ),
           ),

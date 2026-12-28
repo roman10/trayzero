@@ -28,6 +28,8 @@ class FailingAppearanceStore implements AppearancePreferencesStore {
   @override
   Future<void> savePalette(AppPalette palette) async =>
       throw StateError('disk');
+  @override
+  Future<void> saveTextSize(int percent) async => throw StateError('disk');
 }
 
 void main() {
@@ -76,6 +78,40 @@ void main() {
   final darkThemeOption = find.descendant(
     of: find.byType(SegmentedButton<AppearanceMode>),
     matching: find.text('Dark'),
+  );
+
+  testWidgets(
+    'Android onboarding draws behind the status bar in both themes',
+    (tester) async {
+      tester.view.padding = const FakeViewPadding(top: 96, bottom: 144);
+      addTearDown(tester.view.resetPadding);
+      final container = await boot(tester);
+      container.read(routerProvider).go('/onboarding');
+      final appearance = container.read(appearanceProvider.notifier);
+      for (final mode in [AppearanceMode.light, AppearanceMode.dark]) {
+        await appearance.setMode(mode);
+        await tester.pumpAndSettle();
+        final style = SystemChrome.latestStyle!;
+        expect(style.statusBarColor, Colors.transparent);
+        expect(
+          style.statusBarIconBrightness,
+          mode == AppearanceMode.light ? Brightness.dark : Brightness.light,
+        );
+        final view = tester.view;
+        expect(
+          tester.getTopLeft(find.text('Skip')).dy,
+          greaterThanOrEqualTo(view.padding.top / view.devicePixelRatio),
+        );
+        expect(
+          tester.getBottomLeft(find.text('Next')).dy,
+          lessThanOrEqualTo(
+            (view.physicalSize.height - view.padding.bottom) /
+                view.devicePixelRatio,
+          ),
+        );
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
   testWidgets(

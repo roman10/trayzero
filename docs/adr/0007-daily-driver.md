@@ -166,17 +166,19 @@ minutes, or is a Project. The parsed fields are saved on the Inbox Item and
 pre-fill Clarify:
 
 - Process Inbox preselects the parsed Context and Project.
-- The Defer step offers "Use start date <date>" as a one-tap choice. A
+- The Defer step offers "Start on <date>" as a one-tap choice. A
   captured due date is the deadline: *Available now* shows "Due by <date>" and
   keeps it, and *On a specific day or time* (formerly *Schedule on the
   calendar*) opens its picker on that date
-  (keeping the date keeps its repeat rule and All day). The former one-tap
+  (keeping the date keeps its repeat rule and All day). Without a due date the
+  Calendar and appointment pickers open on the captured start date instead,
+  which the filing then replaces. The former one-tap
   "On calendar <date>" was removed (issue #16): it steered tasks with a
   deadline onto the Calendar, which GTD keeps for day- or time-specific work.
 - *Do it ASAP* clears a captured start date.
 
 Captured dates arm reminders through the normal reconciliation, just as the
-launch re-arm already would. A captured due date has no time, so it
+launch re-arm already would. A captured due date without a time
 is saved as a day and reminds at the "Items without a time remind me at" hour
 (ADR 0032); before 1.0.13 it was given that hour as its time. Item cards show a
 "Starts <date>" chip for any future start date, so a dated Inbox Item is never
@@ -188,10 +190,43 @@ types. A chip row below the field states each interpretation, such as
 chip has a delete action, "Keep as text", that puts the words back into the
 saved title and keeps them unrecognized while the user continues typing.
 
-**Locales.** Date keywords are English-only and active only when the app
-language is English. `@` and `#` work in every language because they use
-language-neutral sigils and match only existing names. A non-English title is
-never changed unless it contains such a sigil.
+**Locales.** Dates are read in the app language, where it has date phrases:
+English and, since 2026-12-26, Spanish (`CaptureDateLanguage`). `@` and `#`
+work in every language because they use language-neutral sigils and match only
+existing names. In the other languages a title is never changed unless it
+contains such a sigil.
+
+**Spanish dates (2026-12-26).** `quick_capture_spanish.dart` covers what the
+English patterns do: `hoy`, `esta noche`, `mañana`, `pasado mañana`, weekdays
+(`el viernes`, `el lunes que viene`), `la próxima semana`, `el mes que viene`,
+`este fin de semana`, `en 3 días`, `15 de enero`. Accents are optional. The
+meaning is the same: a date is a start date, and `para`, `vence`, `antes de`,
+`a más tardar` (before or after the date) or a trailing `!` makes it a due
+date. Phrases that only look like dates stay text: "por la mañana", "los lunes,
+miércoles y viernes", "lunes y jueves", "de lunes a viernes", "hasta el
+viernes", "Viernes Santo", and `domingo` on its own, also a name.
+
+**Times (2026-12-26).** A clear time right beside a recognized date, after or
+before it, is part of the date: "Monday at 9am", "at 3pm Friday", "el lunes a
+las 9", "a las 10 mañana". It keeps the date's meaning (start or due), is saved
+as a moment (ADR 0032) and shows on the chip and in Clarify. The Item still
+lands in the Inbox. `quick_capture_times.dart` lists the forms. A time without
+a date stays text, and so does anything unclear:
+
+- English "Monday at 9" and "at 3:30" could be morning or evening. "Tonight at
+  9" is 21:00.
+- Spanish "a las 9" is 9:00 and "a las 18" is 18:00, as on the 24-hour clock
+  that Spanish writes with. `de la tarde`, `de la noche` or `pm` make it later,
+  and "esta noche a las 9" is 21:00. "A la 1" to "a las 6" stay text without
+  one of those: they are mostly said of the afternoon, and a reminder at 5:00
+  would surprise. "05:00" is read.
+- "Midnight" may be either end of the day, except with tonight. "12am" is the
+  start of the day named, "12pm" and "a las 12" its noon.
+- Counts, ranges, choices and time zones: "a las 9 personas", "9am-5pm", "at
+  9am or 10am", "9am EST".
+
+Dictation listens in the app language: the device's own locale when it speaks
+that language, else the first recognizer that does.
 
 ### 3. Per-project review in the Weekly Review
 

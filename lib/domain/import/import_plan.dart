@@ -1,3 +1,4 @@
+import '../checklist_text.dart';
 import '../entities/entities.dart';
 
 /// Source-neutral result of parsing another app's export (ADR 0008). Each
@@ -18,6 +19,10 @@ enum ImportSourceApp {
   things,
   googleTasks,
   microsoftToDo,
+
+  /// SplenDO has no export another app can read; its tasks come through the
+  /// Google Tasks it syncs with, so its file is a Google Tasks one.
+  splendo,
 }
 
 /// Things the preview reports as counts so the user knows what was not
@@ -159,6 +164,7 @@ final class ImportedItem {
     this.createdAt,
     this.updatedAt,
     this.completedAt,
+    this.checklist = const [],
     this.warnings = const {},
   });
 
@@ -187,6 +193,9 @@ final class ImportedItem {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final DateTime? completedAt;
+
+  /// The task's checklist, in order (ADR 0037).
+  final List<ChecklistLine> checklist;
 
   /// What the preview reports about this task alone (a date kept as text, a
   /// repeat kept in notes, …), so leaving the task out of the import also

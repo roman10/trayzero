@@ -4,17 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
-import '../../domain/calendar_slot.dart';
 import '../../domain/entities/entities.dart';
-import '../../domain/item_invariants.dart';
 import '../../l10n/gen/app_localizations.dart';
-import '../item_edit/sections.dart';
-import '../projects/project_picker.dart';
 import 'adaptive_workspace.dart';
-import 'batch_context_picker.dart';
-import 'change_many_with_undo.dart';
-import 'complete_with_undo.dart';
-import 'delete_with_undo.dart';
+import 'item_batch_actions.dart';
 import 'item_list_selection.dart';
 
 /// The batch panel's width at 1x text: the desktop inspector's least width.
@@ -101,62 +94,6 @@ class ItemListBatchPane extends StatelessWidget {
   );
 }
 
-/// What a batch can do, from the statuses of every item in it: an action
-/// shows only when it is valid for all of them.
-@immutable
-class BatchActionSet {
-  const BatchActionSet._({
-    required this.complete,
-    required this.moveToProject,
-    required this.setContext,
-    required this.defer,
-    required this.reschedule,
-    required this.someday,
-    required this.nextActions,
-  });
-
-  factory BatchActionSet.of(List<Item> items) {
-    bool all(Set<ItemStatus> statuses) =>
-        items.isNotEmpty && items.every((i) => statuses.contains(i.status));
-    return BatchActionSet._(
-      complete: all(const {
-        ItemStatus.nextAction,
-        ItemStatus.waiting,
-        ItemStatus.calendar,
-        ItemStatus.someday,
-      }),
-      moveToProject: all(const {
-        ItemStatus.nextAction,
-        ItemStatus.waiting,
-        ItemStatus.calendar,
-        ItemStatus.someday,
-      }),
-      setContext: all(const {
-        ItemStatus.nextAction,
-        ItemStatus.waiting,
-        ItemStatus.calendar,
-        ItemStatus.someday,
-      }),
-      defer: all(const {ItemStatus.nextAction}),
-      reschedule: all(const {ItemStatus.calendar}),
-      someday: all(const {ItemStatus.nextAction, ItemStatus.waiting}),
-      nextActions: all(const {ItemStatus.waiting, ItemStatus.someday}),
-    );
-  }
-
-  final bool complete;
-  final bool moveToProject;
-  final bool setContext;
-
-  /// Defer until a date: Next actions only.
-  final bool defer;
-
-  /// A new date and time: Calendar items only.
-  final bool reschedule;
-  final bool someday;
-  final bool nextActions;
-}
-
 /// The inspector's content while two or more rows are selected together:
 /// how many, and what to do to all of them at once. Each action is offered
 /// only when every selected item's status allows it; Delete asks first.
@@ -184,10 +121,18 @@ class ItemListBatchPanel extends ConsumerWidget {
         item.id: item,
     };
     final items = [for (final id in ids) ?byId[id]];
-    final can = BatchActionSet.of(items);
     final count = ids.length;
-    // The list's sections, where it has them (Someday / Maybe, ADR 0025).
-    final moveToSection = selection.moveToSection;
+    final actions = ItemBatchActions(
+      context: context,
+      ref: ref,
+      items: items,
+      count: count,
+      run: selection.runBatch,
+      // The list's sections, where it has them (Someday / Maybe, ADR 0025).
+      moveToSection: selection.moveToSection == null
+          ? null
+          : () => selection.moveToSection!(selection.batch.value.toList()),
+    ).all();
 
     Widget action(
       IconData icon,
@@ -227,62 +172,13 @@ class ItemListBatchPanel extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 20),
-            if (can.complete)
+            for (final a in actions)
               action(
-                Icons.check_circle_outline,
-                l.complete,
-                () => _complete(context, ref),
+                a.icon,
+                a.label,
+                a.onPressed,
+                color: a.destructive ? scheme.error : null,
               ),
-            if (can.moveToProject)
-              action(
-                Icons.folder_outlined,
-                l.projectPickerTitle,
-                () => _moveToProject(context, ref, items),
-              ),
-            if (moveToSection != null &&
-                items.isNotEmpty &&
-                items.every((i) => i.status == ItemStatus.someday))
-              action(
-                Icons.drive_file_move_outlined,
-                l.somedayMoveToSectionAction,
-                () async => moveToSection(selection.batch.value.toList()),
-              ),
-            if (can.setContext)
-              action(
-                Icons.alternate_email,
-                l.batchSetContext,
-                () => _setContext(context, ref, items),
-              ),
-            if (can.defer)
-              action(
-                Icons.event_available_outlined,
-                l.deferUntilLabel,
-                () => _defer(context, ref, items),
-              ),
-            if (can.reschedule)
-              action(
-                Icons.event_repeat,
-                l.reschedule,
-                () => _reschedule(context, ref, items),
-              ),
-            if (can.someday)
-              action(
-                Icons.cloud_outlined,
-                l.batchMoveToSomeday,
-                () => _file(context, ref, items, ItemStatus.someday),
-              ),
-            if (can.nextActions)
-              action(
-                Icons.checklist,
-                l.batchMoveToNextActions,
-                () => _file(context, ref, items, ItemStatus.nextAction),
-              ),
-            action(
-              Icons.delete_outline,
-              l.delete,
-              () => _delete(context, ref),
-              color: scheme.error,
-            ),
             const SizedBox(height: 8),
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -294,168 +190,6 @@ class ItemListBatchPanel extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
-
-  /// Saves [change] of every item in [items] as one step with one Undo,
-  /// while the batch keeps the panel.
-  Future<void> _changeAll(
-    BuildContext context,
-    WidgetRef ref,
-    List<Item> items,
-    Item Function(Item item) change,
-    String Function(int count) message,
-  ) => selection.runBatch((ids) {
-    final picked = [
-      for (final item in items)
-        if (ids.contains(item.id)) item,
-    ];
-    return changeManyWithUndo(
-      context,
-      ref,
-      picked,
-      change: change,
-      message: message,
-    );
-  });
-
-  Future<void> _complete(BuildContext context, WidgetRef ref) =>
-      selection.runBatch((ids) => completeManyWithUndo(context, ref, ids));
-
-  Future<void> _delete(BuildContext context, WidgetRef ref) async {
-    final count = selection.batch.value.length;
-    final l = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l.deleteItemsConfirmTitle(count)),
-        content: Text(l.batchDeleteConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l.cancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(dialogContext).colorScheme.error,
-              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    await selection.runBatch((ids) => deleteManyWithUndo(context, ref, ids));
-  }
-
-  Future<void> _moveToProject(
-    BuildContext context,
-    WidgetRef ref,
-    List<Item> items,
-  ) async {
-    final pick = await showProjectPicker(
-      context,
-      newProjectAreaId: sharedAreaId(items),
-    );
-    if (pick == null || !context.mounted) return;
-    final projectId = switch (pick) {
-      ProjectPickNone() => null,
-      ProjectPickId(:final id) => id,
-    };
-    final l = AppLocalizations.of(context);
-    final project = projectId == null
-        ? null
-        : ref
-              .read(projectsProvider)
-              .valueOrNull
-              ?.where((p) => p.id == projectId)
-              .firstOrNull;
-    await _changeAll(
-      context,
-      ref,
-      items,
-      (item) =>
-          item.copyWith(projectId: projectId, clearProject: projectId == null),
-      (count) => project == null
-          ? l.batchDetachedSnackbar(count)
-          : l.movedItemsSnackbar(count, project.title),
-    );
-  }
-
-  Future<void> _setContext(
-    BuildContext context,
-    WidgetRef ref,
-    List<Item> items,
-  ) async {
-    final l = AppLocalizations.of(context);
-    final picked = await pickBatchContext(context);
-    if (picked == null || !context.mounted) return;
-    final id = picked.id;
-    await _changeAll(
-      context,
-      ref,
-      items,
-      (item) => item.copyWith(contextId: id, clearContext: id == null),
-      l.batchContextSetSnackbar,
-    );
-  }
-
-  Future<void> _defer(
-    BuildContext context,
-    WidgetRef ref,
-    List<Item> items,
-  ) async {
-    final l = AppLocalizations.of(context);
-    final picked = await pickDateOnly(context, ref);
-    if (picked == null || !context.mounted) return;
-    await _changeAll(
-      context,
-      ref,
-      items,
-      (item) => item.copyWith(deferUntil: picked),
-      l.batchDeferredSnackbar,
-    );
-  }
-
-  Future<void> _reschedule(
-    BuildContext context,
-    WidgetRef ref,
-    List<Item> items,
-  ) async {
-    final l = AppLocalizations.of(context);
-    // All-day items keep their days; any timed item asks for a time too.
-    final allDay = items.every(isAllDayCalendarItem);
-    final picked = allDay
-        ? await pickDateOnly(context, ref)
-        : await pickDateTime(context, ref);
-    if (picked == null || !context.mounted) return;
-    await _changeAll(
-      context,
-      ref,
-      items,
-      (item) => item.copyWith(dueAt: picked, isAllDay: allDay),
-      l.batchRescheduledSnackbar,
-    );
-  }
-
-  Future<void> _file(
-    BuildContext context,
-    WidgetRef ref,
-    List<Item> items,
-    ItemStatus status,
-  ) {
-    final l = AppLocalizations.of(context);
-    final destination = status == ItemStatus.someday
-        ? l.somedayMaybe
-        : l.doViewNextActions;
-    return _changeAll(
-      context,
-      ref,
-      items,
-      (item) => changeItemStatus(item, status),
-      (count) => l.movedItemsSnackbar(count, destination),
     );
   }
 }

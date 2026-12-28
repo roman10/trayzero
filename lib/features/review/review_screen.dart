@@ -12,6 +12,8 @@ import '../common/delete_with_undo.dart';
 import '../common/focus_star.dart';
 import '../common/gtd_workflow_diagram.dart';
 import '../common/item_card.dart';
+import '../common/item_selection.dart';
+import '../common/item_selection_bars.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/redecide_actions.dart';
 import '../settings/settings_controller.dart';
@@ -22,11 +24,39 @@ import 'someday_sections.dart';
 
 const _referencePreviewLimit = 3;
 
-class ReviewScreen extends ConsumerWidget {
+class ReviewScreen extends ConsumerStatefulWidget {
   const ReviewScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ReviewScreen> createState() => _ReviewScreenState();
+}
+
+class _ReviewScreenState extends ConsumerState<ReviewScreen> {
+  /// The rows of one bucket, [_selectingIn], picked together on phones and
+  /// tablets. Desktop selects on each list's own page.
+  final _selection = ItemSelection();
+  ReviewList? _selectingIn;
+
+  @override
+  void initState() {
+    super.initState();
+    _selection.addListener(_selectionChanged);
+  }
+
+  @override
+  void dispose() {
+    _selection
+      ..removeListener(_selectionChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _selectionChanged() => setState(() {
+    if (!_selection.active) _selectingIn = null;
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final pastDue = ref.watch(pastDueItemsProvider);
     final calendar = ref.watch(calendarItemsProvider);
     final waiting = ref.watch(waitingForProvider).valueOrNull ?? const [];
@@ -39,110 +69,177 @@ class ReviewScreen extends ConsumerWidget {
     final agendas = ref.watch(agendasProvider);
     final gtd = context.gtd;
     final l = AppLocalizations.of(context);
+    final selectable = switch (_selectingIn) {
+      ReviewList.calendar => calendar,
+      ReviewList.waiting => waiting,
+      ReviewList.someday => someday,
+      null => const <Item>[],
+    };
+    final selecting = _selectingIn != null;
+    if (selecting) _selection.retain(selectable);
+    _BucketSelection? selectionFor(ReviewList list) => isDesktop
+        ? null
+        : (
+            selection: _selection,
+            active: _selectingIn == list,
+            start: ([String? first]) {
+              _selectingIn = list;
+              _selection.enter(first);
+            },
+          );
+    // Only the bucket being picked from responds until picking ends.
+    Widget beside(ReviewList? list, Widget child) => SelectionInactive(
+      inactive: selecting && _selectingIn != list,
+      child: child,
+    );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l.reviewTitle),
-        actions: [
-          IconButton(
-            tooltip: l.howGtdWorks,
-            icon: const Icon(Icons.help_outline),
-            onPressed: () =>
-                showGtdWorkflowSheet(context, highlight: GtdStage.reflect),
-          ),
-        ],
-      ).inShell(context),
+    final scaffold = Scaffold(
+      bottomNavigationBar: selecting
+          ? ItemSelectionActionBar.of(_selection, selectable)
+          : null,
+      appBar: selecting
+          ? itemSelectionAppBar(
+              context,
+              selection: _selection,
+              items: selectable,
+            )
+          : AppBar(
+              title: Text(l.reviewTitle),
+              actions: [
+                IconButton(
+                  tooltip: l.howGtdWorks,
+                  icon: const Icon(Icons.help_outline),
+                  onPressed: () => showGtdWorkflowSheet(
+                    context,
+                    highlight: GtdStage.reflect,
+                  ),
+                ),
+              ],
+            ).inShell(context),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          _WeeklyReviewCard(),
+          beside(null, _WeeklyReviewCard()),
           const SizedBox(height: 20),
-          if (pastDue.isNotEmpty) _NeedsReDecisionBucket(items: pastDue),
-          _Bucket(
-            title: l.calendar,
-            icon: Icons.event_outlined,
-            color: gtd.calendar,
-            count: calendar.length,
-            items: calendar,
-            emptyMsg: l.calendarEmpty,
+          if (pastDue.isNotEmpty)
+            beside(null, _NeedsReDecisionBucket(items: pastDue)),
+          beside(
+            ReviewList.calendar,
+            _Bucket(
+              title: l.calendar,
+              icon: Icons.event_outlined,
+              color: gtd.calendar,
+              count: calendar.length,
+              items: calendar,
+              emptyMsg: l.calendarEmpty,
+              selection: selectionFor(ReviewList.calendar),
+            ),
           ),
-          _Bucket(
-            title: l.waitingFor,
-            icon: Icons.hourglass_top_outlined,
-            color: gtd.waiting,
-            count: waiting.length,
-            items: waiting,
-            emptyMsg: l.waitingForEmpty,
+          beside(
+            ReviewList.waiting,
+            _Bucket(
+              title: l.waitingFor,
+              icon: Icons.hourglass_top_outlined,
+              color: gtd.waiting,
+              count: waiting.length,
+              items: waiting,
+              emptyMsg: l.waitingForEmpty,
+              selection: selectionFor(ReviewList.waiting),
+            ),
           ),
           // GTD reviews Agendas beside Waiting For (ADR 0010); the bucket
           // exists only while some tag is a person.
           if (agendas.isNotEmpty)
-            _Bucket(
-              title: l.agendasTitle,
-              icon: Icons.people_outline,
-              color: gtd.waiting,
-              count: agendas.length,
-              subtitle: l.agendasPeopleCount(agendas.length),
-              items: const [],
-              emptyMsg: '',
-              children: [
-                for (final a in agendas)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.person_outline),
-                    title: Text(a.person.name),
-                    trailing: Text(
-                      '${a.count}',
-                      semanticsLabel: l.tagOpenItems(a.count),
-                      style: Theme.of(context).textTheme.titleSmall,
+            beside(
+              null,
+              _Bucket(
+                title: l.agendasTitle,
+                icon: Icons.people_outline,
+                color: gtd.waiting,
+                count: agendas.length,
+                subtitle: l.agendasPeopleCount(agendas.length),
+                items: const [],
+                emptyMsg: '',
+                children: [
+                  for (final a in agendas)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.person_outline),
+                      title: Text(a.person.name),
+                      trailing: Text(
+                        '${a.count}',
+                        semanticsLabel: l.tagOpenItems(a.count),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      onTap: () => context.push('/agenda/${a.person.id}'),
                     ),
-                    onTap: () => context.push('/agenda/${a.person.id}'),
-                  ),
-              ],
-            ),
-          if (somedaySections.isEmpty)
-            _Bucket(
-              title: l.somedayMaybe,
-              icon: Icons.cloud_outlined,
-              color: gtd.someday,
-              count: someday.length,
-              items: someday,
-              emptyMsg: l.somedayEmpty,
-            )
-          else
-            _SomedaySectionsBucket(items: someday, sections: somedaySections),
-          _Bucket(
-            title: l.reference,
-            icon: Icons.bookmark_outline,
-            color: gtd.reference,
-            count: reference.length,
-            items: reference.take(_referencePreviewLimit).toList(),
-            allowCompletion: false,
-            footerAction: TextButton(
-              onPressed: () => ref.read(referenceTabEnabledProvider)
-                  // The library already lives in its tab; a second copy
-                  // would be a dead-end full-screen page.
-                  ? context.go('/reference')
-                  : context.push('/review/reference'),
-              child: Text(
-                reference.length > _referencePreviewLimit
-                    ? l.referenceBrowseCount(reference.length)
-                    : l.referenceBrowse,
+                ],
               ),
             ),
-            emptyMsg: l.referenceEmpty,
+          if (somedaySections.isEmpty)
+            beside(
+              ReviewList.someday,
+              _Bucket(
+                title: l.somedayMaybe,
+                icon: Icons.cloud_outlined,
+                color: gtd.someday,
+                count: someday.length,
+                items: someday,
+                emptyMsg: l.somedayEmpty,
+                selection: selectionFor(ReviewList.someday),
+              ),
+            )
+          else
+            beside(
+              null,
+              _SomedaySectionsBucket(items: someday, sections: somedaySections),
+            ),
+          beside(
+            null,
+            _Bucket(
+              title: l.reference,
+              icon: Icons.bookmark_outline,
+              color: gtd.reference,
+              count: reference.length,
+              items: reference.take(_referencePreviewLimit).toList(),
+              allowCompletion: false,
+              footerAction: TextButton(
+                onPressed: () => ref.read(referenceTabEnabledProvider)
+                    // The library already lives in its tab; a second copy
+                    // would be a dead-end full-screen page.
+                    ? context.go('/reference')
+                    : context.push('/review/reference'),
+                child: Text(
+                  reference.length > _referencePreviewLimit
+                      ? l.referenceBrowseCount(reference.length)
+                      : l.referenceBrowse,
+                ),
+              ),
+              emptyMsg: l.referenceEmpty,
+            ),
           ),
-          _Bucket(
-            title: l.completedThisWeek,
-            icon: Icons.task_alt,
-            color: gtd.nextAction,
-            count: completed.length,
-            items: completed,
-            emptyMsg: l.completedThisWeekEmpty,
-            readOnly: true,
+          beside(
+            null,
+            _Bucket(
+              title: l.completedThisWeek,
+              icon: Icons.task_alt,
+              color: gtd.nextAction,
+              count: completed.length,
+              items: completed,
+              emptyMsg: l.completedThisWeekEmpty,
+              readOnly: true,
+            ),
           ),
         ],
       ),
+    );
+    return PopScope(
+      // Back leaves selection first, rather than Review.
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _selection.exit();
+      },
+      child: scaffold,
     );
   }
 }
@@ -201,16 +298,19 @@ class _WeeklyReviewCard extends ConsumerWidget {
                         Text(
                           l.weeklyReviewCardSubtitle,
                           style: TextStyle(
-                            color: scheme.onPrimaryContainer
-                                .withValues(alpha: 0.85),
+                            color: scheme.onPrimaryContainer.withValues(
+                              alpha: 0.85,
+                            ),
                             fontSize: 12.5,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  Icon(Icons.arrow_forward_rounded,
-                      color: scheme.onPrimaryContainer),
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    color: scheme.onPrimaryContainer,
+                  ),
                 ],
               ),
             ),
@@ -249,15 +349,23 @@ class _WeeklyReviewCard extends ConsumerWidget {
       await ref.read(startWeeklyReviewProvider).call(startOver: true);
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l.weeklyReviewActionError)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l.weeklyReviewActionError)));
       }
       return;
     }
     if (context.mounted) await open();
   }
 }
+
+/// Picking rows in one bucket: the screen's selection, whether this bucket is
+/// the one picked from, and how to start picking here.
+typedef _BucketSelection = ({
+  ItemSelection selection,
+  bool active,
+  void Function([String? first]) start,
+});
 
 class _Bucket extends ConsumerWidget {
   const _Bucket({
@@ -272,6 +380,7 @@ class _Bucket extends ConsumerWidget {
     this.footerAction,
     this.subtitle,
     this.children,
+    this.selection,
   });
   final String title;
   final IconData icon;
@@ -293,6 +402,9 @@ class _Bucket extends ConsumerWidget {
   /// Rows shown instead of [items], for buckets that list something else.
   final List<Widget>? children;
 
+  /// Null where rows are not picked together.
+  final _BucketSelection? selection;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
@@ -313,13 +425,13 @@ class _Bucket extends ConsumerWidget {
         child: Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
-            tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            childrenPadding:
-                const EdgeInsets.fromLTRB(14, 0, 14, 12),
-            shape: const RoundedRectangleBorder(
-                side: BorderSide.none),
-            collapsedShape: const RoundedRectangleBorder(
-                side: BorderSide.none),
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 6,
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+            shape: const RoundedRectangleBorder(side: BorderSide.none),
+            collapsedShape: const RoundedRectangleBorder(side: BorderSide.none),
             leading: Container(
               width: 36,
               height: 36,
@@ -333,9 +445,7 @@ class _Bucket extends ConsumerWidget {
               title,
               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
             ),
-            subtitle: Text(
-              subtitle ?? l.bucketCount(count),
-            ),
+            subtitle: Text(subtitle ?? l.bucketCount(count)),
             children: [
               ...?children,
               if (children == null && items.isEmpty)
@@ -346,20 +456,38 @@ class _Bucket extends ConsumerWidget {
                     style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
                 ),
+              if (selection case final picking? when items.length > 1)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.checklist, size: 20),
+                    label: Text(l.select),
+                    onPressed: picking.active ? null : picking.start,
+                  ),
+                ),
               for (final item in items) ...[
-                ItemCard(
-                  item: item,
-                  areaQualifier: qualifiers[item.id],
-                  onTap: () => context.push('/item/${item.id}'),
-                  onComplete: readOnly || !allowCompletion
+                GestureDetector(
+                  onLongPress: selection == null || selection!.active
                       ? null
-                      : () => completeWithUndo(context, ref, item.id),
-                  onDelete: readOnly
-                      ? null
-                      : () => deleteWithUndo(context, ref, item.id),
-                  onToggleFocus: readOnly
-                      ? null
-                      : () => toggleTodayFocus(context, ref, item),
+                      : () => selection!.start(item.id),
+                  child: ItemCard(
+                    item: item,
+                    selectionMode: selection?.active ?? false,
+                    selected: selection?.selection.contains(item.id) ?? false,
+                    onToggleSelected: () =>
+                        selection?.selection.toggle(item.id),
+                    areaQualifier: qualifiers[item.id],
+                    onTap: () => context.push('/item/${item.id}'),
+                    onComplete: readOnly || !allowCompletion
+                        ? null
+                        : () => completeWithUndo(context, ref, item.id),
+                    onDelete: readOnly
+                        ? null
+                        : () => deleteWithUndo(context, ref, item.id),
+                    onToggleFocus: readOnly
+                        ? null
+                        : () => toggleTodayFocus(context, ref, item),
+                  ),
                 ),
                 const SizedBox(height: 6),
               ],
@@ -489,12 +617,13 @@ class _NeedsReDecisionBucket extends ConsumerWidget {
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             initiallyExpanded: true,
-            tilePadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 6,
+            ),
             childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
             shape: const RoundedRectangleBorder(side: BorderSide.none),
-            collapsedShape:
-                const RoundedRectangleBorder(side: BorderSide.none),
+            collapsedShape: const RoundedRectangleBorder(side: BorderSide.none),
             leading: Container(
               width: 36,
               height: 36,

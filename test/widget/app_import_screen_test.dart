@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:async';
 
+import 'package:cleartray/features/settings/feedback_links.dart';
 import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/domain/import/import_plan.dart';
 import 'package:cleartray/core/microsoft_todo_gateway.dart';
@@ -243,6 +244,32 @@ void main() {
     expect(await itemCount(), 2);
   });
 
+  testWidgets('SplenDO explains its route and opens Google Takeout', (
+    tester,
+  ) async {
+    current = tester;
+    final opened = <Uri>[];
+    await pumpImportFlow(
+      tester,
+      env: env,
+      extraOverrides: [
+        externalLinkLauncherProvider.overrideWithValue((uri) async {
+          opened.add(uri);
+          return opened.length == 1;
+        }),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await inCard(tester, 'SplenDO', 'Choose file');
+    expect(find.textContaining('turn on syncing with Google Tasks'), findsOne);
+    expect(find.textContaining('Times and repeats may not'), findsOne);
+    await tap(tester, find.text('Open Google Takeout'));
+    expect(opened.single.toString(), 'https://takeout.google.com');
+    expect(find.textContaining('Couldn’t open the page'), findsNothing);
+    await tap(tester, find.text('Open Google Takeout'));
+    expect(find.textContaining('Couldn’t open the page'), findsOne);
+  });
+
   testWidgets('every source row shows a chevron, with or without a chip', (
     tester,
   ) async {
@@ -357,13 +384,13 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, await inCard(tester, 'Microsoft To Do', 'Connect'));
     expect(gateway.reads, 1);
-    expect(find.text('5 tasks'), findsOneWidget);
+    expect(find.text('4 tasks'), findsOneWidget);
     expect(await itemCount(), 0);
     expect(await scrollTo(tester, 'Garage'), findsOneWidget);
     expect(await scrollTo(tester, 'Good to know'), findsOneWidget);
     await tap(tester, find.textContaining('Import '));
-    expect(find.text('5 tasks added'), findsOneWidget);
-    expect(await itemCount(), 5);
+    expect(find.text('4 tasks added'), findsOneWidget);
+    expect(await itemCount(), 4);
     await tap(tester, await scrollTo(tester, 'Undo import'));
     expect(find.text('Import undone'), findsOneWidget);
     expect(await itemCount(), 0);
@@ -439,7 +466,7 @@ void main() {
       expect(await itemCount(), 0);
       failRead = false;
       await tap(tester, await inCard(tester, 'Microsoft To Do', 'Connect'));
-      expect(find.text('5 tasks'), findsOneWidget);
+      expect(find.text('4 tasks'), findsOneWidget);
       expect(gateway.reads, 2);
     },
   );
@@ -1100,7 +1127,7 @@ void main() {
       await pumpImportFlow(tester, env: env);
       expect(find.text('From an export file'), findsOneWidget);
       expect(find.text('Anything else'), findsOneWidget);
-      expect(find.text('Takeout · Tasks.json'), findsOneWidget);
+      expect(find.text('Takeout · ZIP, JSON'), findsOneWidget);
       expect(find.text('CSV template or backup ZIP'), findsOneWidget);
       expect(find.text('Microsoft To Do'), findsOneWidget);
       expect(find.text('Sign in'), findsOneWidget);

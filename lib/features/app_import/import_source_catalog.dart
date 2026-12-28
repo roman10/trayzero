@@ -25,6 +25,7 @@ class ImportSourceSpec {
     this.note,
     this.fallbackHint,
     this.acceptsPaste = false,
+    this.exportLink,
   });
 
   final ImportText name;
@@ -43,6 +44,9 @@ class ImportSourceSpec {
   /// Sources whose export is text the user can copy, so pasting is offered.
   final bool acceptsPaste;
 
+  /// The web page the export is made on, and the step (from 0) that opens it.
+  final ({Uri url, int step, ImportText label})? exportLink;
+
   List<ImportText> stepsFor(ThingsDevice device) =>
       device == ThingsDevice.mac && macSteps != null ? macSteps! : steps;
 
@@ -54,6 +58,13 @@ class ImportSourceSpec {
     return hint == null ? const [] : [hint(l10n)];
   }
 }
+
+/// Where Google exports Tasks. The page asks which products to include.
+({Uri url, int step, ImportText label}) _takeout({required int step}) => (
+  url: Uri.https('takeout.google.com'),
+  step: step,
+  label: (l) => l.importOpenTakeout,
+);
 
 /// The code Things asks for on iPhone/iPad to send its database.
 const thingsDiagnosticsCode = '491348';
@@ -96,6 +107,20 @@ final Map<ImportSourceApp, ImportSourceSpec> importSourceCatalog = {
     ],
     note: (l) => l.importNoteGoogleTasks,
     fallbackHint: (l) => l.importHintGoogleTasks,
+    exportLink: _takeout(step: 0),
+  ),
+  ImportSourceApp.splendo: ImportSourceSpec(
+    name: (_) => 'SplenDO',
+    subtitle: (l) => l.importSubSplendo,
+    group: ImportSourceGroup.file,
+    steps: [
+      (l) => l.importStepSplendo1,
+      (l) => l.importStepGoogleTasks1,
+      (l) => l.importStepGoogleTasks2,
+      (l) => l.importStepGoogleTasks3,
+    ],
+    note: (l) => l.importNoteSplendo,
+    exportLink: _takeout(step: 1),
   ),
   ImportSourceApp.todoist: ImportSourceSpec(
     name: (_) => 'Todoist',

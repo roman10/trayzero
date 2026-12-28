@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../core/home_widget_bridge.dart';
+import '../core/platform_capabilities.dart';
 
 /// Widget storage, launch links, and the external work queue (ADR 0009),
 /// backed by the `home_widget` plugin plus the `app.cleartray/launch_link`
@@ -15,6 +16,9 @@ import '../core/home_widget_bridge.dart';
 /// Android launches arrive through home_widget's launch intent. iOS links
 /// (widget URLs, App Intents) arrive through the launch-link channel,
 /// because home_widget only claims URLs carrying a `homeWidget` query.
+///
+/// home_widget has no Mac implementation: there the channel does it all
+/// (`macos/Runner/WidgetHost.swift`, ADR 0036).
 class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   HomeWidgetBridgeImpl({
     MethodChannel launchChannel = const MethodChannel(
@@ -50,8 +54,10 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   String? _lastTodayJson;
   bool? _lastTodayOff;
   String? _lastInboxJson;
+  String? _lastNextActionsJson;
   Future<void> _inboxWrite = Future.value();
   Future<void> _todayWrite = Future.value();
+  Future<void> _nextActionsWrite = Future.value();
   final _pendingLinks = <Uri>[];
   late final StreamController<Uri> _widgetTapController =
       StreamController<Uri>.broadcast(
@@ -139,6 +145,12 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
 
   Future<void> _writeInbox(InboxWidgetSnapshot snapshot) async {
     await init();
+    if (hasMacWidgets) {
+      final json = jsonEncode(snapshot.toJson());
+      if (json == _lastInboxJson) return;
+      if (await _publishMacWidget('inbox', json)) _lastInboxJson = json;
+      return;
+    }
     if (!Platform.isAndroid && !Platform.isIOS) return;
     final json = jsonEncode({
       ...snapshot.toJson(),
@@ -170,6 +182,34 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
       HomeWidget.updateWidget(iOSName: _iOSInboxListWidget),
     ]);
     _lastInboxJson = json;
+  }
+
+  @override
+  Future<void> publishNextActions(NextActionsWidgetSnapshot snapshot) {
+    final write = _nextActionsWrite.then((_) async {
+      await init();
+      if (!hasMacWidgets) return;
+      final json = jsonEncode(snapshot.toJson());
+      if (json == _lastNextActionsJson) return;
+      if (await _publishMacWidget('next_actions', json)) {
+        _lastNextActionsJson = json;
+      }
+    });
+    _nextActionsWrite = write.catchError((Object _) {});
+    return write;
+  }
+
+  /// False when this copy of the app has no widgets to publish to.
+  Future<bool> _publishMacWidget(String widget, String json) async {
+    try {
+      return await _launchChannel.invokeMethod<bool>('publishWidget', {
+            'widget': widget,
+            'json': json,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
   }
 
   @override
@@ -325,7 +365,8 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
       todayActionReceipts,
       rejectedTokens: rejectedTokens,
     );
-    if (completionReceipts.isNotEmpty) {
+    // The Mac redraws its widgets as it acknowledges.
+    if (completionReceipts.isNotEmpty && !hasMacWidgets) {
       // Skipped entries can leave the snapshot unchanged, so they also need
       // a refresh to clear the widget's pending overlay.
       try {

@@ -60,7 +60,7 @@ Google Tasks Takeout is also available on the dedicated import screen (see the 2
 | Duration / estimate | Time estimate (minutes) |
 | Nirvana energy 1–3 | Energy low / medium / high |
 | Completed, dropped, trashed, cancelled | Skipped |
-| Mindwtr task (JSON or CSV) | Status, priority (urgent → High, note kept), energy, `@` contexts, `#` tags, start/due, repeat rule (COUNT/fluid stay in notes), `assignedTo` → Waiting For; checklist, review date, location, section title and link attachments become notes. File attachments are counted, not imported. IDs use one stable scheme (`https://trayzero.app/import/mindwtr/<id>`) so a CSV and a JSON of the same data never duplicate tasks. |
+| Mindwtr task (JSON or CSV) | Status, priority (urgent → High, note kept), energy, `@` contexts, `#` tags, start/due, repeat rule (COUNT/fluid stay in notes), `assignedTo` → Waiting For; checklist → the Item's checklist (ADR 0037); review date, location, section title and link attachments become notes. File attachments are counted, not imported. IDs use one stable scheme (`https://trayzero.app/import/mindwtr/<id>`) so a CSV and a JSON of the same data never duplicate tasks. |
 | Mindwtr task (JSON only) | `timeEstimate` (`5min`…`4hr`, `4hr+` = 4 h, `custom:N`) → time estimate in minutes; `order` → step order inside the project |
 | Mindwtr project (JSON only) | Status active → Active, someday → Someday, waiting → On hold; `isSequential` → Sequential project; due date and support notes (outcome) carried over. Projects with no tasks and Areas with no projects are created. Per-section flow becomes one sequential order, with a warning. Archived or cancelled projects are skipped, because Mindwtr does not say whether they were finished or abandoned and their tasks are archived too. Deleted tasks, projects, sections and areas are never read. |
 | Priority, flag, assignee, reminders, attachments | Not imported (counted in the preview) |
@@ -200,6 +200,18 @@ release checks are maintained in [the importer testing record](../importer-testi
 - Use-case tests against an in-memory database: one transaction, merge with
   existing names, reminders reconciled, Undo removing only what was created.
 - Widget test for the source list → preview → import → undo flow.
+
+## Amendment — 2026-12-26: Takeout ZIP and SplenDO
+
+- Google Tasks accepts the Takeout ZIP as downloaded, since unzipping on a
+  phone is the step people get stuck on. The Tasks file inside is found by its
+  content: folder and file names follow the account's language. An extracted
+  `Tasks.json` still works, and the page has a button that opens Takeout.
+- SplenDO has its own row. It syncs with Google Tasks, so its steps are Google
+  Tasks' with that sync first, and its file is parsed as one. History keeps
+  the source the user chose; the fingerprint names Google Tasks for both, so
+  the same file from either page warns. The note says that times and repeats
+  may not come across.
 
 ## Amendment — 2026-11-03: Google Tasks and duplicate warnings
 

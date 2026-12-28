@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/appearance_preferences.dart';
 import '../../core/platform_capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'adaptive_fab.dart';
@@ -90,6 +91,43 @@ List<SingleActivator> trashItemShortcuts(TargetPlatform platform) {
 /// Desktop: undo the most recent app action offered by an Undo snackbar.
 SingleActivator undoShortcut(TargetPlatform platform) =>
     _command(LogicalKeyboardKey.keyZ, isDesktop && _usesControl(platform));
+
+/// Desktop: what [event] does to the text size, if anything: ⌘+, ⌘− and ⌘0,
+/// Ctrl elsewhere.
+///
+/// Not [SingleActivator]s, as where + is depends on the keyboard: Shift with
+/// =, a key of its own, or the number pad. = alone counts too, as in
+/// browsers. Holding a key repeats it.
+TextSizeChange? textSizeChangeFor(KeyEvent event, TargetPlatform platform) {
+  if (!isDesktop || event is KeyUpEvent) return null;
+  final keyboard = HardwareKeyboard.instance;
+  final control = _usesControl(platform);
+  if (keyboard.isAltPressed ||
+      keyboard.isControlPressed != control ||
+      keyboard.isMetaPressed == control) {
+    return null;
+  }
+  return switch (event.logicalKey) {
+    LogicalKeyboardKey.equal ||
+    LogicalKeyboardKey.add ||
+    LogicalKeyboardKey.numpadAdd => TextSizeChange.bigger,
+    LogicalKeyboardKey.minus ||
+    LogicalKeyboardKey.numpadSubtract => TextSizeChange.smaller,
+    LogicalKeyboardKey.digit0 ||
+    LogicalKeyboardKey.numpad0 => TextSizeChange.reset,
+    _ => event.character == '+' ? TextSizeChange.bigger : null,
+  };
+}
+
+/// "⌘+" on macOS, "Ctrl++" elsewhere.
+String textSizeShortcutLabel(TextSizeChange change, TargetPlatform platform) {
+  final key = switch (change) {
+    TextSizeChange.bigger => '+',
+    TextSizeChange.smaller => '−',
+    TextSizeChange.reset => '0',
+  };
+  return '${_usesControl(platform) ? 'Ctrl+' : '⌘'}$key';
+}
 
 /// Whether the platform's command modifier (⌘ or Ctrl) is held, for
 /// modifier-clicks on desktop.

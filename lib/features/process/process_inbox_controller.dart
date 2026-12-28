@@ -76,6 +76,7 @@ class ProcessInboxState {
     this.skipDelegation = false,
     this.waitingOn,
     this.defer,
+    this.deferDateOnly,
     this.dueAt,
     this.dueDateOnly = false,
     this.calendarDate,
@@ -104,6 +105,9 @@ class ProcessInboxState {
   final bool skipDelegation;
   final String? waitingOn;
   final DateTime? defer;
+
+  /// Whether [defer] is a day without a time (see [Item.deferDateOnly]).
+  final bool? deferDateOnly;
   final DateTime? dueAt;
 
   /// Whether [dueAt] is a day without a time.
@@ -175,6 +179,7 @@ class ProcessInboxState {
         ? ToNextActionDecision(
             details: details,
             deferUntil: defer,
+            deferDateOnly: deferDateOnly,
             dueAt: dueAt,
             dueDateOnly: dueDateOnly,
             clearDueAt: dueAt == null,
@@ -199,6 +204,7 @@ class ProcessInboxState {
     String? waitingOn,
     bool clearWaitingOn = false,
     DateTime? defer,
+    bool? deferDateOnly,
     bool clearDefer = false,
     DateTime? dueAt,
     bool? dueDateOnly,
@@ -236,6 +242,10 @@ class ProcessInboxState {
         waitingOn:
             clearWaitingOn ? null : (waitingOn ?? this.waitingOn),
         defer: clearDefer ? null : (defer ?? this.defer),
+        // Says how the date given with it is meant, so it never outlives it.
+        deferDateOnly: clearDefer || defer != null
+            ? deferDateOnly
+            : this.deferDateOnly,
         dueAt: clearDueAt ? null : (dueAt ?? this.dueAt),
         dueDateOnly: dueDateOnly ?? this.dueDateOnly,
         calendarDate:
@@ -451,6 +461,7 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
       state = state.copyWith(waitingOn: v, clearWaitingOn: v == null);
   void advanceToDetails({
     DateTime? deferUntil,
+    bool? deferDateOnly,
     ProcessCalendarDate? calendarDate,
     bool allDay = false,
     Recurrence? recurrence,
@@ -462,6 +473,7 @@ class ProcessInboxController extends Notifier<ProcessInboxState> {
       appointment: calendarDate != null && appointment,
       calendarAllDay: calendarDate != null && allDay,
       defer: deferUntil,
+      deferDateOnly: deferDateOnly,
       clearDefer: deferUntil == null,
       calendarDate: calendarDate,
       clearCalendarDate: calendarDate == null,

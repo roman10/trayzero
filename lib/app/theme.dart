@@ -356,6 +356,13 @@ class AppTheme {
         brightness == Brightness.dark ? GtdColors.dark : GtdColors.light,
         ?desktop?.window,
       ],
+      // Icons grow with the text beside them (ADR 0035).
+      iconTheme: isDesktop
+          ? base.iconTheme.copyWith(applyTextScaling: true)
+          : null,
+      primaryIconTheme: isDesktop
+          ? base.primaryIconTheme.copyWith(applyTextScaling: true)
+          : null,
       scaffoldBackgroundColor: scheme.surface,
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,

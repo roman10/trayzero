@@ -3,7 +3,6 @@ import 'dart:convert';
 import '../../domain/sync/sync_op.dart';
 import '../date_columns.dart' show fromOlderVersion;
 import '../db/database.dart';
-import 'alias_moves.dart';
 import 'column_values.dart';
 import 'row_state.dart';
 import 'sync_changes.dart';
@@ -15,27 +14,27 @@ import 'table_rows.dart';
 /// - a field takes the remote value when its stamp is not older than the
 ///   field's last change (last writer wins, per field);
 /// - a delete wins over edits; only a later insert brings the row back;
+/// - a row or value the tables do not show ([RowState.withheld]) merges like
+///   any other, and `Reconciler.derive` then decides what they show;
 /// - a change this app version cannot store is parked (see [SyncParked]).
 ///
 /// Runs inside the caller's transaction, with capture paused.
 final class OpApplier {
-  OpApplier(this._db, {required this.beforeDelete})
+  OpApplier(this._db, {required this.remove})
     : _schema = syncSchemaOf(_db),
       _rows = TableRows(_db),
-      _aliases = AliasMoves(_db),
       _states = RowStates(_db),
       _dateTimesAsText = _db.typeMapping.storeDateTimesAsText;
 
   final AppDatabase _db;
   final SyncSchema _schema;
   final TableRows _rows;
-  final AliasMoves _aliases;
   final RowStates _states;
   final bool _dateTimesAsText;
 
-  /// Runs before a remote delete removes a row, so references to it can be
-  /// moved first (a merged-away tag's links).
-  final Future<void> Function(String table, String rowId) beforeDelete;
+  /// Removes a row a remote delete names, keeping what the merge holds of
+  /// the rows that refer to it (`Reconciler.remove`).
+  final Future<void> Function(SyncedTable table, String rowId) remove;
 
   Future<void> call(SyncOp op, SyncChanges changes) async {
     final table = _schema[op.table];
@@ -65,6 +64,8 @@ final class OpApplier {
 
     final state = await _states.get(op.table, op.rowId);
     final exists = await _rows.exists(table, op.rowId);
+    // Held though its table does not show it (see [RowState.withheld]).
+    final held = exists || (state?.isHidden(table) ?? false);
     switch (op.kind) {
       case SyncOpKind.delete:
         // A newer insert (the row brought back) or delete already won.
@@ -72,23 +73,25 @@ final class OpApplier {
         await _states.put(
           op.table,
           op.rowId,
-          RowState(hlc: op.hlc, deleted: true),
+          state == null
+              ? RowState(hlc: op.hlc, deleted: true)
+              : state.deletedAt(op.hlc, {
+                  if (exists)
+                    ...?await _rows.read(table, op.rowId, table.syncedColumns),
+                  ...state.withheld,
+                }),
         );
-        if (exists) {
-          await beforeDelete(op.table, op.rowId);
-          await _rows.delete(table, op.rowId);
+        // A link with no live state of its own is there for one sent under
+        // another key, which this does not delete (`Reconciler.derive`).
+        final forAnother =
+            table.hasCompositeKey && (state == null || state.deleted);
+        if (exists && !forAnother) {
+          await remove(table, op.rowId);
           changes.removedRow(op.table, op.rowId);
-        }
-        // Merging duplicates may have moved the row to another key (a link
-        // to a merged-away tag): it is the same row.
-        final moved = await _aliases.movedRowId(table, op.rowId);
-        if (moved != op.rowId && await _rows.exists(table, moved)) {
-          await _rows.delete(table, moved);
-          changes.removedRow(op.table, moved);
         }
       case SyncOpKind.insert:
         if (state != null && state.deleted && !(op.hlc > state.hlc)) return;
-        if (!exists) {
+        if (!held) {
           final missingRequired = table.columns.values.any(
             (c) =>
                 c.requiredDuringInsert &&
@@ -96,22 +99,27 @@ final class OpApplier {
                 !storable.containsKey(c.name),
           );
           if (missingRequired) return _park(op);
-          await _rows.insert(table, {...table.localInsertValues, ...storable});
-          await _states.put(
-            op.table,
-            op.rowId,
-            RowState(hlc: op.hlc, deleted: false),
-          );
+          // Edits made after this insert may have come before it, while the
+          // row was deleted here.
+          final inserted = state != null && state.deleted
+              ? state.broughtBack(op.hlc)
+              : RowState(hlc: op.hlc, deleted: false);
+          await _rows.insert(table, {
+            ...table.localInsertValues,
+            ...storable,
+            ...inserted.withheld,
+          });
+          await _states.put(op.table, op.rowId, inserted.withholding(const {}));
           changes.wrote(op.table, op.rowId);
         } else {
-          // A row held without a state (moved by a merge, or restored)
-          // takes the insert's stamp, even if no field of it wins. So does
-          // one held with an older stamp: it was made again elsewhere
-          // (Undo, links saved again), and a delete older than that must
-          // not remove it here while devices that saw the delete first
-          // bring it back. Only an insert that carries every column, as
-          // this version and every later one send it, so no field's clock
-          // moves past a value it did not bring.
+          // A row held without a live state (a link shown for one sent
+          // under another key) takes the insert's stamp, even if no field
+          // of it wins. So does one held with an older stamp: it was made
+          // again elsewhere (Undo, links saved again), and a delete older
+          // than that must not remove it here while devices that saw the
+          // delete first bring it back. Only an insert that carries every
+          // column, as this version and every later one send it, so no
+          // field's clock moves past a value it did not bring.
           final current = state == null || state.deleted
               ? RowState(hlc: op.hlc, deleted: false)
               : op.hlc > state.hlc &&
@@ -125,10 +133,25 @@ final class OpApplier {
         }
         if (unreadable.isNotEmpty) await _parkFields(op, unreadable);
       case SyncOpKind.update:
-        if (state != null && state.deleted) return;
-        if (!exists) {
-          // Never received: wait for its insert. Removed here by a cascade
-          // or repair: nothing to update.
+        if (state != null && state.deleted) {
+          // Lost to the delete, unless an insert stamped between the two is
+          // still to come.
+          if (!(op.hlc > state.hlc)) return;
+          final later = _winning(table, op, storable, state);
+          if (later.isEmpty) return;
+          await _states.put(
+            op.table,
+            op.rowId,
+            state.withFields(later.keys, op.hlc).withholding({
+              ...state.withheld,
+              ...later,
+            }),
+          );
+          return;
+        }
+        if (!held) {
+          // Never received: wait for its insert. Held no more since before
+          // merged values were kept (schema v40): nothing to update.
           if (state == null) await _park(op);
           return;
         }
@@ -143,6 +166,17 @@ final class OpApplier {
     }
   }
 
+  static Map<String, Object?> _winning(
+    SyncedTable table,
+    SyncOp op,
+    Map<String, Object?> storable,
+    RowState state,
+  ) => {
+    for (final MapEntry(:key, :value) in storable.entries)
+      if (!table.keyColumns.contains(key) && state.accepts(key, op.hlc))
+        key: value,
+  };
+
   Future<void> _merge(
     SyncedTable table,
     SyncOp op,
@@ -150,18 +184,19 @@ final class OpApplier {
     RowState state,
     SyncChanges changes,
   ) async {
-    final winning = {
-      for (final MapEntry(:key, :value) in storable.entries)
-        if (!table.keyColumns.contains(key) && state.accepts(key, op.hlc))
-          key: value,
-    };
+    final winning = _winning(table, op, storable, state);
     if (winning.isEmpty) return;
+    final merged = state.withFields(winning.keys, op.hlc);
+    if (state.isHidden(table)) {
+      await _states.put(
+        op.table,
+        op.rowId,
+        merged.withholding({...state.withheld, ...winning}),
+      );
+      return;
+    }
     await _rows.update(table, op.rowId, winning);
-    await _states.put(
-      op.table,
-      op.rowId,
-      state.withFields(winning.keys, op.hlc),
-    );
+    await _states.put(op.table, op.rowId, merged.showing(winning.keys));
     changes.wrote(op.table, op.rowId);
   }
 

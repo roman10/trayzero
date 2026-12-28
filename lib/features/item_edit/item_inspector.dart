@@ -31,6 +31,7 @@ import '../shell/desktop_toolbar.dart' show ShellAppBar;
 import 'attachments_section.dart';
 import 'item_field_edits.dart';
 import 'sections.dart';
+import 'snoozed_reminder_row.dart';
 
 /// Where the editor's autosave stands, as the desktop inspector's foot
 /// shows it.
@@ -89,6 +90,7 @@ class ItemInspectorView extends ConsumerStatefulWidget {
     required this.onRemoveFromProject,
     required this.onComplete,
     required this.onReopen,
+    required this.checklist,
     this.footer,
     super.key,
   });
@@ -114,6 +116,9 @@ class ItemInspectorView extends ConsumerStatefulWidget {
   final VoidCallback? onRemoveFromProject;
   final VoidCallback onComplete;
   final VoidCallback onReopen;
+
+  /// The checklist, under the notes.
+  final Widget checklist;
   final Widget? footer;
 
   @override
@@ -211,6 +216,7 @@ class _ItemInspectorViewState extends ConsumerState<ItemInspectorView> {
         _sectionRow(l10n, projectId),
       if (showContext) _contextRow(l10n),
       _dueRow(l10n, scheme),
+      SnoozedReminderRow(item: _item, inspector: true),
       if (isCalendar) ...[
         _switchRow(
           id: 'all-day',
@@ -295,6 +301,8 @@ class _ItemInspectorViewState extends ConsumerState<ItemInspectorView> {
           _titleField(l10n, scheme),
           const SizedBox(height: 2),
           _notesField(l10n, scheme),
+          const SizedBox(height: 4),
+          widget.checklist,
           const SizedBox(height: 12),
           const Divider(height: 1),
           const SizedBox(height: 8),
@@ -738,6 +746,7 @@ class _ItemInspectorViewState extends ConsumerState<ItemInspectorView> {
                 defer,
                 l10n,
                 now: now,
+                alwaysShowTime: !_item.deferIsDate,
                 use24h: use24HourOf(context),
               )
             : _item.status == ItemStatus.nextAction

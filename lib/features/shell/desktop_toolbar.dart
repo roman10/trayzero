@@ -11,6 +11,7 @@ import '../../application/current_time.dart';
 import '../../application/providers.dart';
 import '../../domain/capture_lines.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/quick_capture_parser.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../capture/capture_sheet.dart';
 import '../common/adaptive_workspace.dart';
@@ -887,7 +888,9 @@ class _CaptureFieldState extends ConsumerState<_CaptureField> {
     contexts: ref.read(contextsProvider).valueOrNull ?? const [],
     projects: ref.read(activeProjectsProvider).valueOrNull ?? const [],
     tags: ref.read(tagsProvider).valueOrNull ?? const [],
-    parseDates: AppLocalizations.of(context).localeName.startsWith('en'),
+    dateLanguage: CaptureDateLanguage.ofLocale(
+      AppLocalizations.of(context).localeName,
+    ),
   );
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
@@ -938,6 +941,7 @@ class _CaptureFieldState extends ConsumerState<_CaptureField> {
             projectId: line.projectId,
             deferUntil: line.deferUntil,
             dueAt: line.dueAt,
+            hasTime: line.hasTime,
             tagNames: line.tagNames,
           ),
         );

@@ -15,12 +15,14 @@ import '../../application/sync/sync_providers.dart';
 import '../../core/appearance_preferences.dart';
 import '../../core/assistant_platform.dart' show kAssistantsOnPhones;
 import '../../core/clock.dart';
+import '../../core/first_weekday.dart';
 import '../../core/folder_backup.dart';
 import '../../core/notification_scheduler.dart';
 import '../../core/platform_capabilities.dart';
 import '../../core/sync_location.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/adaptive_sheet.dart';
+import '../common/calendar_aware_date_picker.dart' show firstWeekdayOf;
 import '../common/desktop_readable_width.dart';
 import '../common/attention_banner.dart';
 import '../common/gtd_workflow_diagram.dart';
@@ -230,6 +232,7 @@ class SettingsScreen extends ConsumerWidget {
                     }
                   },
                 ),
+                const _FirstWeekdayRow(),
                 // Chooses the phone's third bottom tab; the sidebar has both.
                 if (!DesktopShellScope.isActive(context))
                   SettingsRow(
@@ -471,6 +474,79 @@ String _localeEndonym(Locale l) => switch (localeToTag(l)) {
   'zh-Hant' => '繁體中文',
   _ => l.languageCode,
 };
+
+/// "First day of the week": what date pickers start their weeks on.
+class _FirstWeekdayRow extends ConsumerWidget {
+  const _FirstWeekdayRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final current = ref.watch(firstWeekdayProvider);
+    String dayName(int weekday) {
+      final format = DateFormat.EEEE(l10n.dateLocaleName);
+      // 1 January 2024 was a Monday.
+      return toBeginningOfSentenceCase(
+        format.format(DateTime(2024, 1, weekday)),
+        l10n.dateLocaleName,
+      );
+    }
+
+    String label(FirstWeekday day) => switch (day.weekday) {
+      null => l10n.firstWeekdaySystem,
+      final weekday => dayName(weekday),
+    };
+    final automatic = l10n.firstWeekdaySystemDetail(
+      dayName(firstWeekdayOf(context, ref, automatic: true)),
+    );
+    return SettingsRow(
+      icon: Icons.calendar_view_week_outlined,
+      title: l10n.firstWeekdayLabel,
+      subtitle: current == FirstWeekday.system ? automatic : label(current),
+      onTap: () async {
+        final choice = await showAdaptiveSheet<FirstWeekday>(
+          context: context,
+          showDragHandle: true,
+          isScrollControlled: true,
+          builder: (sheet) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                ListTile(
+                  dense: isDesktop,
+                  title: Text(
+                    l10n.firstWeekdayLabel,
+                    style: Theme.of(sheet).textTheme.titleLarge,
+                  ),
+                ),
+                RadioGroup<FirstWeekday>(
+                  groupValue: current,
+                  onChanged: (value) => Navigator.pop(sheet, value),
+                  child: Column(
+                    children: [
+                      for (final day in FirstWeekday.values)
+                        RadioListTile(
+                          dense: isDesktop,
+                          value: day,
+                          title: Text(label(day)),
+                          subtitle: day == FirstWeekday.system
+                              ? Text(automatic)
+                              : null,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (choice != null) {
+          await ref.read(firstWeekdayProvider.notifier).set(choice);
+        }
+      },
+    );
+  }
+}
 
 /// Result of the language sheet. Wraps a nullable [Locale] so "System default"
 /// (locale == null) is distinguishable from a dismissed sheet (result == null).

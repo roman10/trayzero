@@ -149,6 +149,11 @@ final class AssistantTools {
         if (item == null) throw AssistantToolException('No item with id $id.');
         return {
           ..._Names(sight).item(item, _clock.now()),
+          if (sight.includeNotes)
+            'checklist': [
+              for (final line in await sight.checklist(item))
+                {'title': line.title, 'done': line.done},
+            ],
           // Names only, never contents (§4).
           if (sight.includeNotes)
             'attachments': [

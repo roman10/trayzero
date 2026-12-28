@@ -130,6 +130,27 @@ Item? nextRecurrenceOf(
   );
 }
 
+/// The dates [item]'s series falls on, from its own date, at most [max]:
+/// fewer when the series ends before. Empty when it has no date.
+List<DateTime> firstRepeats(Item item, {int max = 3}) {
+  final rule = item.recurrenceRule;
+  final anchor = item.dueAt ?? item.deferUntil;
+  if (rule == null || anchor == null || rule.interval < 1) return const [];
+  final cap = item.recurrenceCount;
+  final left = cap == null ? max : cap - item.recurrenceDoneCount;
+  final until = item.recurrenceUntil;
+  final dates = [anchor];
+  for (var steps = 1; steps < max && steps < left; steps++) {
+    final next = rule.nextAfter(anchor, steps: steps);
+    if (until != null &&
+        !next.isBefore(DateTime(until.year, until.month, until.day + 1))) {
+      break;
+    }
+    dates.add(next);
+  }
+  return dates;
+}
+
 /// How many repeats after [anchor] the first one that is not late at [now]
 /// lies. Always 1 for an on-time or early completion: the next repeat is on a
 /// later day. Doubles, then bisects, so a very old date costs no more than a

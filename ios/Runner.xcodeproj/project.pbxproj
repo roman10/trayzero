@@ -3,20 +3,14 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 60;
+	objectVersion = 54;
 	objects = {
 
 /* Begin PBXBuildFile section */
-		B10000000000000000000005 /* TrayzeroStoreKitPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* TrayzeroStoreKitPlugin.swift */; };
-		B10000000000000000000003 /* StoreKitBillingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* StoreKitBillingTests.swift */; };
-		B10000000000000000000002 /* Trayzero.storekit in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* Trayzero.storekit */; };
-		BD12BA951917ED66D468EC54 /* TrayzeroShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB167667DBB01DDFB1007691 /* TrayzeroShared.swift */; };
-		AC0000000000000000000001 /* AppleRemindersPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000002 /* AppleRemindersPlugin.swift */; };
 		0091EDEDEE6D831D11902732 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66684590B238C7518D9E1E9 /* ShareViewController.swift */; };
 		069F8A1A51E0F897BB0C5847 /* CleartrayInboxWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 246FC9AF2ACE730360F94E8E /* CleartrayInboxWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		09B7DFF4CBD2057310F2C635 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FEC7E9FF63D0EA6FED420B4F /* UniformTypeIdentifiers.framework */; };
 		09EE23E417FAEBF228B39800 /* TrayzeroTodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAB7CD4C2C8D3CAC19E04B73 /* TrayzeroTodayWidget.swift */; };
-		D9EC250B56A7438490000001 /* TrayzeroInboxListWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9EC250B56A7438490000002 /* TrayzeroInboxListWidget.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		1A68E194750B2F7EBAF700DC /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C3041EFBF13FF49B7D6EFC13 /* Localizable.strings */; };
 		1EC03CCB4A896DF40425E387 /* TrayzeroShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB167667DBB01DDFB1007691 /* TrayzeroShared.swift */; };
@@ -29,9 +23,10 @@
 		4D491BFC4C9A0084F43155BE /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 26DEE8A77D985D61389970AA /* Pods_RunnerTests.framework */; };
 		4E8EAF2492AC5B8E85267922 /* CleartrayInboxWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75DE31894084666C65DB19BB /* CleartrayInboxWidget.swift */; };
 		552E49809DF486FEB4D6AE97 /* MainInterface.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 2C6BA581B1B6043370890869 /* MainInterface.storyboard */; };
-		5E98A617DA02000000000001 /* LanDiscoveryChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E98A617DA01000000000001 /* LanDiscoveryChannel.swift */; };
 		5E98A617DA02000000000002 /* BluetoothSyncChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E98A617DA01000000000002 /* BluetoothSyncChannel.swift */; };
 		5E98A617DA02000000000003 /* BluetoothSyncBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E98A617DA01000000000003 /* BluetoothSyncBridge.swift */; };
+		5F0000000000000000000001 /* SyncFolderPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0000000000000000000002 /* SyncFolderPlugin.swift */; };
+		5F0000000000000000000011 /* BackgroundTimePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0000000000000000000012 /* BackgroundTimePlugin.swift */; };
 		6D03DFC5DCFAFD3C3E56D28D /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9C66E3701E4C4ECEC9268D5A /* UIKit.framework */; };
 		741D3624428E18176EB23A05 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 17BB2834621BA8715FB865D3 /* Foundation.framework */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
@@ -46,15 +41,20 @@
 		9D9970820277A83565EAF416 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18F48C9A6FFF087390AB6AA /* Pods_Runner.framework */; };
 		A6BE53B3EC68625EE90B10DD /* TrayzeroOpenIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95A9983A12339E881AF8ACFF /* TrayzeroOpenIntents.swift */; };
 		AA1F8C2B7E9D4F0511A2B3C5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA1F8C2B7E9D4F0511A2B3C4 /* PrivacyInfo.xcprivacy */; };
+		AC0000000000000000000001 /* AppleRemindersPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000002 /* AppleRemindersPlugin.swift */; };
+		B10000000000000000000002 /* Trayzero.storekit in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* Trayzero.storekit */; };
+		B10000000000000000000003 /* StoreKitBillingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* StoreKitBillingTests.swift */; };
+		B10000000000000000000005 /* TrayzeroStoreKitPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* TrayzeroStoreKitPlugin.swift */; };
+		BD12BA951917ED66D468EC54 /* TrayzeroShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB167667DBB01DDFB1007691 /* TrayzeroShared.swift */; };
 		C6B5662D94389668F5CA38FE /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 23EAF352ACEB596448D6F5BE /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D2CF4294D7C0CFF2D87E0697 /* TrayzeroWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C74045E6B33D1AEE64BC0A3 /* TrayzeroWidgets.swift */; };
 		D7412674D5AFDF45DCB75B15 /* TrayzeroCaptureControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA2C7A52373954B804D4651 /* TrayzeroCaptureControl.swift */; };
 		D75FC2506FE72C184BAAE35D /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B215855942C3FA6F5DD7F9DC /* SwiftUI.framework */; };
+		D9EC250B56A7438490000001 /* TrayzeroInboxListWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9EC250B56A7438490000002 /* TrayzeroInboxListWidget.swift */; };
 		EDF35CB3EF4D6528921702E6 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 233D4CEEA4BCFC76B221B1A6 /* AppShortcuts.strings */; };
 		F1FD1584D0112E47F5203FF4 /* TrayzeroAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03FD27BE6C175142B5A28A57 /* TrayzeroAppIntents.swift */; };
 		F243825E0AE0A0B54F94AE22 /* Social.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 369AE87B500F6D0EC7546183 /* Social.framework */; };
 		FB0000000000000000000001 /* FolderBackupPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000002 /* FolderBackupPlugin.swift */; };
-		5F0000000000000000000001 /* SyncFolderPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0000000000000000000002 /* SyncFolderPlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -107,10 +107,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		B10000000000000000000006 /* TrayzeroStoreKitPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrayzeroStoreKitPlugin.swift; sourceTree = "<group>"; };
-		B10000000000000000000004 /* StoreKitBillingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreKitBillingTests.swift; sourceTree = "<group>"; };
-		B10000000000000000000001 /* Trayzero.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Trayzero.storekit; sourceTree = "<group>"; };
-		AC0000000000000000000002 /* AppleRemindersPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleRemindersPlugin.swift; sourceTree = "<group>"; };
 		00997D726829C46292D6DBC0 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		0383D1EC53146E16A3CE2CD9 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
 		03FD27BE6C175142B5A28A57 /* TrayzeroAppIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrayzeroAppIntents.swift; sourceTree = "<group>"; };
@@ -145,10 +141,11 @@
 		53026351F91C4AF611B0231B /* Runner.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		5510B61E02A145403C113F34 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5C192FCC3868FCEFEAFB25B2 /* es */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
-		5E98A617DA01000000000001 /* LanDiscoveryChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanDiscoveryChannel.swift; sourceTree = "<group>"; };
 		5E98A617DA01000000000002 /* BluetoothSyncChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothSyncChannel.swift; sourceTree = "<group>"; };
 		5E98A617DA01000000000003 /* BluetoothSyncBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../apple/BluetoothSyncBridge.swift; sourceTree = "<group>"; };
 		5EA2C7A52373954B804D4651 /* TrayzeroCaptureControl.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrayzeroCaptureControl.swift; sourceTree = "<group>"; };
+		5F0000000000000000000002 /* SyncFolderPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncFolderPlugin.swift; sourceTree = "<group>"; };
+		5F0000000000000000000012 /* BackgroundTimePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundTimePlugin.swift; sourceTree = "<group>"; };
 		6222615D015AA0ED1F65FCDC /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		6E67F4129EA3A2DBF66B2536 /* ja */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -174,9 +171,13 @@
 		AA1F8C2B7E9D4F0511A2B3C4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AB167667DBB01DDFB1007691 /* TrayzeroShared.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrayzeroShared.swift; sourceTree = "<group>"; };
 		ABBD852EA352C32DBAE08F29 /* es */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
+		AC0000000000000000000002 /* AppleRemindersPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleRemindersPlugin.swift; sourceTree = "<group>"; };
 		ADB0AC9D0AC293017C55C45C /* zh-Hans */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/AppShortcuts.strings"; sourceTree = "<group>"; };
 		AE056D505E56620A5044308C /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		B0F7E392B5BCF0C5320F3145 /* ko */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/Localizable.strings; sourceTree = "<group>"; };
+		B10000000000000000000001 /* Trayzero.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Trayzero.storekit; sourceTree = "<group>"; };
+		B10000000000000000000004 /* StoreKitBillingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreKitBillingTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000006 /* TrayzeroStoreKitPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrayzeroStoreKitPlugin.swift; sourceTree = "<group>"; };
 		B215855942C3FA6F5DD7F9DC /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/SwiftUI.framework; sourceTree = DEVELOPER_DIR; };
 		B960D8B7BD1B89EAB5677709 /* zh-Hans */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		BA88C81CB0009B184F8A38C3 /* zh-Hans */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
@@ -184,17 +185,16 @@
 		CC25CF00B4CCFD9AD09B7301 /* CleartrayInboxWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = CleartrayInboxWidget.entitlements; sourceTree = "<group>"; };
 		D66684590B238C7518D9E1E9 /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		D78EE73FDEF2DBAF1F2F64B4 /* ja */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		D9EC250B56A7438490000002 /* TrayzeroInboxListWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrayzeroInboxListWidget.swift; sourceTree = "<group>"; };
 		E88DD434004B5B35EA822AB4 /* ShareExtension.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
 		E9EBF889C327F4A6221151D4 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		EAB7CD4C2C8D3CAC19E04B73 /* TrayzeroTodayWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrayzeroTodayWidget.swift; sourceTree = "<group>"; };
-		D9EC250B56A7438490000002 /* TrayzeroInboxListWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrayzeroInboxListWidget.swift; sourceTree = "<group>"; };
 		EF176BFF882FA740F94B1F7A /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F18F48C9A6FFF087390AB6AA /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F4FDF8CA27B8DDFCB227330C /* pt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = pt; path = pt.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		F6B780E6CE3C5A2E3C823017 /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
 		F8A362CE4BEC06F6B7FF84A7 /* de */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
 		FB0000000000000000000002 /* FolderBackupPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderBackupPlugin.swift; sourceTree = "<group>"; };
-		5F0000000000000000000002 /* SyncFolderPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncFolderPlugin.swift; sourceTree = "<group>"; };
 		FD31B6D6C9DB8D0FB3483EF1 /* es */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		FE0000000000000000000001 /* AppExtensionVersion.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = AppExtensionVersion.xcconfig; path = Flutter/AppExtensionVersion.xcconfig; sourceTree = "<group>"; };
 		FEC7E9FF63D0EA6FED420B4F /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = DEVELOPER_DIR; };
@@ -340,9 +340,9 @@
 				B10000000000000000000006 /* TrayzeroStoreKitPlugin.swift */,
 				FB0000000000000000000002 /* FolderBackupPlugin.swift */,
 				5F0000000000000000000002 /* SyncFolderPlugin.swift */,
+				5F0000000000000000000012 /* BackgroundTimePlugin.swift */,
 				5E98A617DA01000000000003 /* BluetoothSyncBridge.swift */,
 				5E98A617DA01000000000002 /* BluetoothSyncChannel.swift */,
-				5E98A617DA01000000000001 /* LanDiscoveryChannel.swift */,
 				AC0000000000000000000002 /* AppleRemindersPlugin.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
@@ -486,7 +486,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 2640;
+				LastUpgradeCheck = 1510;
 				ORGANIZATIONNAME = "";
 				TargetAttributes = {
 					331C8080294A63A400263BE5 = {
@@ -518,7 +518,7 @@
 			);
 			mainGroup = 97C146E51CF9000F007C117D;
 			packageReferences = (
-				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */,
+				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "FlutterGeneratedPluginSwiftPackage" */,
 			);
 			productRefGroup = 97C146EF1CF9000F007C117D /* Products */;
 			projectDirPath = "";
@@ -582,13 +582,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-frameworks-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -603,13 +599,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-resources-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-resources-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -734,9 +726,9 @@
 				B10000000000000000000005 /* TrayzeroStoreKitPlugin.swift in Sources */,
 				FB0000000000000000000001 /* FolderBackupPlugin.swift in Sources */,
 				5F0000000000000000000001 /* SyncFolderPlugin.swift in Sources */,
+				5F0000000000000000000011 /* BackgroundTimePlugin.swift in Sources */,
 				5E98A617DA02000000000003 /* BluetoothSyncBridge.swift in Sources */,
 				5E98A617DA02000000000002 /* BluetoothSyncChannel.swift in Sources */,
-				5E98A617DA02000000000001 /* LanDiscoveryChannel.swift in Sources */,
 				AC0000000000000000000001 /* AppleRemindersPlugin.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
@@ -1324,7 +1316,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */ = {
+		781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "FlutterGeneratedPluginSwiftPackage" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage;
 		};

@@ -62,6 +62,23 @@ class SyncOutbox extends Table {
   IntColumn get changedAt => integer().nullable()();
 }
 
+/// The space this device left and when (schema v38, ADR 0020 §9): one row,
+/// id 1, while it is out of that space. While it is here, and sync is off,
+/// the capture triggers keep recording into [SyncOutbox], so joining the
+/// same space again with Merge sends the changes made since leaving, at the
+/// time they were made. Device-local.
+@DataClassName('SyncAwayRow')
+class SyncAway extends Table {
+  IntColumn get id => integer()();
+  TextColumn get spaceId => text()();
+
+  /// When this device left, in Unix milliseconds by the capture clock.
+  IntColumn get leftAt => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 /// Merge state of every synced row this device has seen: when it was
 /// created (or deleted) and when each field last changed.
 @DataClassName('SyncRowRow')
@@ -76,6 +93,12 @@ class SyncRows extends Table {
 
   /// JSON object of column name to stamp, for fields changed since [hlc].
   TextColumn get fieldClocks => text().withDefault(const Constant('{}'))();
+
+  /// JSON object of column name to merged value, for what the row's own
+  /// table does not show as merged (ADR 0020 §3, `RowState.withheld`): a
+  /// reference to a row that is gone, a whole row whose parent is gone, an
+  /// edit made after the row's delete. Null when nothing is withheld.
+  TextColumn get withheld => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {entity, rowId};

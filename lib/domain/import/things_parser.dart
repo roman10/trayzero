@@ -1,3 +1,4 @@
+import '../checklist_text.dart';
 import '../entities/entities.dart';
 import 'import_plan.dart';
 
@@ -44,25 +45,19 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
     return parent?['type'] == 1 ? parent : null;
   }
 
-  bool hasChecklistDetails(Map<String, Object?> r) =>
-      (checklist[text(r, 'uuid')] ?? const <Map<String, Object?>>[]).any(
-        (entry) => text(entry, 'title').isNotEmpty,
-      );
+  // Only a task has a checklist here (ADR 0037); Things gives Projects none.
+  List<ChecklistLine> checklistOf(Map<String, Object?> r) => [
+    for (final c in checklist[text(r, 'uuid')] ?? <Map<String, Object?>>[])
+      if (cleanChecklistTitle(text(c, 'title')) case final title
+          when title.isNotEmpty)
+        (title: title, done: c['status'] != 0),
+  ];
 
   List<String> metadata(
     Map<String, Object?> r,
     Map<ImportWarning, int> warnings,
   ) {
     final notes = <String>[if (text(r, 'notes').isNotEmpty) text(r, 'notes')];
-    for (final c in checklist[text(r, 'uuid')] ?? <Map<String, Object?>>[]) {
-      final title = text(c, 'title');
-      if (title.isNotEmpty) {
-        notes.add('${c['status'] == 0 ? '[ ]' : '[x]'} $title');
-      }
-    }
-    if (hasChecklistDetails(r)) {
-      warnings.tally(ImportWarning.detailsInNotes);
-    }
     final rule =
         r['repeater'] ?? r['rt1_recurrenceRule'] ?? r['recurrenceRule'];
     if (rule != null ||
@@ -201,10 +196,7 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
     final area = areas[text(r, 'area')];
     if (area != null && area.isNotEmpty) {
       notes.add('Area: $area');
-      // This warning counts source tasks, not the number of note blocks.
-      if (!hasChecklistDetails(r)) {
-        warnings.tally(ImportWarning.detailsInNotes);
-      }
+      warnings.tally(ImportWarning.detailsInNotes);
     }
     final ownStart = date(r, 'startDate', notes, warnings);
     final parentStart = p == null ? null : projectStarts[text(p, 'uuid')];
@@ -238,6 +230,7 @@ ImportPlan parseThings(Map<String, List<Map<String, Object?>>> snapshot) {
         }.toList(),
         dueAt: due,
         deferUntil: start,
+        checklist: checklistOf(r),
         warnings: warnings,
       ),
     );

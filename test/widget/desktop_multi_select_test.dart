@@ -455,6 +455,53 @@ void main() {
     }, variant: _mac);
   });
 
+  testWidgets('Reschedule asks for a day and keeps each Calendar item\'s own '
+      'time', (tester) async {
+    final c = await _boot(tester);
+    await c.read(itemRepositoryProvider).upsertAll([
+      anItem(
+        id: 'standup',
+        title: 'Standup',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 18, 9),
+      ),
+      anItem(
+        id: 'bank',
+        title: 'Bank holiday',
+        status: ItemStatus.calendar,
+        dueAt: DateTime(2026, 5, 19),
+      ).copyWith(isAllDay: true),
+    ]);
+    c.read(routerProvider).go('/calendar');
+    await tester.pumpAndSettle();
+    for (final title in ['Standup', 'Bank holiday', 'Dentist']) {
+      await _cmdClick(tester, title);
+    }
+    expect(_batch(), {'standup', 'bank', 'dentist'});
+    await _tap(tester, _inPanel('Reschedule'));
+    await _tap(tester, find.text('25'));
+    await _tap(tester, find.text('OK'));
+    expect(find.byType(TimePickerDialog), findsNothing);
+    expect(
+      find.text('Moved 3 items to Mon, May 25. Times kept.'),
+      findsOneWidget,
+    );
+    expect((await _stored(c, 'standup'))!.dueAt, DateTime(2026, 5, 25, 9));
+    expect((await _stored(c, 'dentist'))!.dueAt, DateTime(2026, 5, 25, 15));
+    final bank = (await _stored(c, 'bank'))!;
+    expect(bank.dueAt, DateTime(2026, 5, 25));
+    expect(bank.isAllDay, isTrue);
+    // Still on Calendar: they stay selected.
+    expect(_batch(), {'standup', 'bank', 'dentist'});
+
+    await _tap(tester, find.text('Undo'));
+    expect((await _stored(c, 'standup'))!.dueAt, DateTime(2026, 5, 18, 9));
+    expect((await _stored(c, 'dentist'))!.dueAt, DateTime(2026, 5, 20, 15));
+    expect((await _stored(c, 'bank'))!.dueAt, DateTime(2026, 5, 19));
+    expect((await _stored(c, 'bank'))!.isAllDay, isTrue);
+    await _finish(tester);
+  }, variant: _mac);
+
   testWidgets(
     'phones keep one item at a time',
     (tester) async {

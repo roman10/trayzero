@@ -12,6 +12,7 @@ import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/db/merge_duplicate_contexts.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
+import 'package:cleartray/data/repositories/checklist_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/tag_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
@@ -43,6 +44,7 @@ void main() {
       projects: ProjectRepository(db),
       contexts: ContextRepository(db),
       tags: TagRepository(db),
+      checklists: ChecklistRepository(db, FixedIdGenerator()),
       areas: AreaRepository(db),
       clock: clock,
     );
@@ -89,6 +91,48 @@ void main() {
     expect(isAreaHidden(health, kept.hiddenAreas), isTrue);
     expect(kept.includeNotes, isFalse);
     expect(await activity.watch(since: DateTime(2000)).first, hasLength(1));
+  });
+
+  test('a checklist round-trips in order; an older backup keeps the '
+      "device's", () async {
+    final now = DateTime(2026, 5, 14);
+    await ItemRepository(db, clock).upsert(
+      Item(
+        id: 'i1',
+        title: 'Pack',
+        status: ItemStatus.nextAction,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    final lists = ChecklistRepository(db, FixedIdGenerator());
+    await lists.add('i1', const [
+      (title: 'Passport', done: true),
+      (title: 'Socks', done: false),
+    ]);
+    Future<List<(String, bool)>> shown() async => [
+      for (final i in await lists.getForItem('i1')) (i.title, i.done),
+    ];
+    final snapshot = await backup.export();
+    final lines = await lists.getForItem('i1');
+    await lists.reorder('i1', [lines[1].id, lines[0].id]);
+    await lists.rename(lines[0].id, 'Changed');
+    await lists.add('i1', const [(title: 'Added since', done: false)]);
+
+    final older = jsonDecode(jsonEncode(snapshot)) as Map<String, Object?>;
+    older['version'] = 16;
+    ((older['items']! as List).single as Map).remove('checklist');
+    await backup.import(older);
+    expect(await shown(), hasLength(3));
+
+    await backup.import(snapshot);
+    expect(await shown(), [('Passport', true), ('Socks', false)]);
+
+    ((snapshot['items']! as List).single as Map)['checklist'] = [
+      {'id': 'x', 'title': 7},
+    ];
+    await expectLater(backup.import(snapshot), throwsFormatException);
+    expect(await shown(), hasLength(2));
   });
 
   test('round-trips items, projects, and contexts', () async {

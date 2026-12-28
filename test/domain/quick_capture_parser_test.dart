@@ -50,7 +50,7 @@ void main() {
 
   QuickCaptureParse parse(
     String input, {
-    bool parseDates = true,
+    CaptureDateLanguage? dates = CaptureDateLanguage.english,
     Set<String> ignored = const {},
   }) => parseQuickCapture(
     input,
@@ -58,9 +58,316 @@ void main() {
     contexts: contexts,
     projects: projects,
     tags: tags,
-    parseDates: parseDates,
+    dateLanguage: dates,
     ignored: ignored,
   );
+
+  group('Spanish dates', () {
+    QuickCaptureParse es(String input) =>
+        parse(input, dates: CaptureDateLanguage.spanish);
+
+    // now is Wednesday 28 October 2026.
+    final starts = <String, DateTime>{
+      'Llamar a Ana hoy': DateTime(2026, 10, 28),
+      'Llamar a Ana esta noche': DateTime(2026, 10, 28),
+      'Llamar a Ana mañana': DateTime(2026, 10, 29),
+      'Llamar a Ana manana': DateTime(2026, 10, 29),
+      'Llamar a Ana man\u0303ana': DateTime(2026, 10, 29),
+      'Mañana llamar a Ana': DateTime(2026, 10, 29),
+      'Llamar a Ana pasado mañana': DateTime(2026, 10, 30),
+      'Llamar a Ana el viernes': DateTime(2026, 10, 30),
+      'Llamar a Ana viernes': DateTime(2026, 10, 30),
+      'Llamar a Ana el sábado': DateTime(2026, 10, 31),
+      'Llamar a Ana el sabado': DateTime(2026, 10, 31),
+      'Llamar a Ana el miércoles': DateTime(2026, 11, 4),
+      'Llamar a Ana este miércoles': DateTime(2026, 10, 28),
+      'Llamar a Ana el próximo lunes': DateTime(2026, 11, 2),
+      'Llamar a Ana el lunes que viene': DateTime(2026, 11, 2),
+      'Llamar a Ana el domingo': DateTime(2026, 11, 1),
+      'Llamar a Ana la semana que viene': DateTime(2026, 11, 2),
+      'Llamar a Ana la próxima semana': DateTime(2026, 11, 2),
+      'Llamar a Ana el mes que viene': DateTime(2026, 11),
+      'Llamar a Ana el próximo mes': DateTime(2026, 11),
+      'Llamar a Ana este fin de semana': DateTime(2026, 10, 31),
+      'Llamar a Ana el finde': DateTime(2026, 10, 31),
+      'Llamar a Ana en 3 días': DateTime(2026, 10, 31),
+      'Llamar a Ana en tres dias': DateTime(2026, 10, 31),
+      'Llamar a Ana dentro de una semana': DateTime(2026, 11, 4),
+      'Llamar a Ana en 2 meses': DateTime(2026, 12, 28),
+      'Llamar a Ana el 15 de enero': DateTime(2027, 1, 15),
+      'Llamar a Ana el 15 de enero de 2028': DateTime(2028, 1, 15),
+      'Llamar a Ana 3 de septiembre': DateTime(2027, 9, 3),
+      'Llamar a Ana 2026-12-01': DateTime(2026, 12, 1),
+      'Llamar a Ana a partir del viernes': DateTime(2026, 10, 30),
+    };
+    starts.forEach((input, date) {
+      test('"$input" starts then', () {
+        final r = es(input);
+        expect(r.deferUntil, date);
+        expect(r.dueAt, isNull);
+        expect(r.title.toLowerCase(), 'llamar a ana');
+      });
+    });
+
+    final dues = <String, DateTime>{
+      'Pagar el gas para el viernes': DateTime(2026, 10, 30),
+      'Pagar el gas para mañana': DateTime(2026, 10, 29),
+      'Pagar el gas vence el 15 de enero': DateTime(2027, 1, 15),
+      'Pagar el gas antes del viernes': DateTime(2026, 10, 30),
+      'Pagar el gas a más tardar el viernes': DateTime(2026, 10, 30),
+      'Pagar el gas mañana!': DateTime(2026, 10, 29),
+      'Pagar el gas mañana a más tardar': DateTime(2026, 10, 29),
+      'Pagar el gas el lunes a mas tardar': DateTime(2026, 11, 2),
+      'Pagar el gas el lunes a ma\u0301s tardar': DateTime(2026, 11, 2),
+      'Pagar el gas el 15 de enero a más tardar': DateTime(2027, 1, 15),
+      'Pagar el gas en 3 días a más tardar': DateTime(2026, 10, 31),
+      'El lunes a más tardar Pagar el gas': DateTime(2026, 11, 2),
+    };
+    dues.forEach((input, date) {
+      test('"$input" is due then', () {
+        final r = es(input);
+        expect(r.dueAt, date);
+        expect(r.deferUntil, isNull);
+        expect(r.title, 'Pagar el gas');
+      });
+    });
+
+    test('words that only look like dates stay text', () {
+      for (final input in [
+        'Correr por la mañana',
+        'Regar las plantas los lunes',
+        'Regar cada lunes',
+        'Notas del lunes',
+        'Abierto de lunes a viernes',
+        'Revisar lo del lunes pasado',
+        'Quedarse hasta el viernes',
+        'Llamar a Domingo',
+        'Preparar el Viernes Santo',
+        'Reunión en Avenida 9 de Julio',
+        'Poner la lista hoy en día',
+        'Comprar pan para la semana',
+        'Llamar tomorrow',
+        'El 31 de febrero',
+      ]) {
+        final r = es(input);
+        expect(r.tokens, isEmpty, reason: input);
+        expect(r.title, input, reason: input);
+      }
+    });
+
+    // A weekday followed by "a" is a date unless it starts a range. A time
+    // there belongs to the date (quick_capture_times_test.dart).
+    final followed = <String, (DateTime, String)>{
+      'Llamar al médico el lunes a las 9': (
+        DateTime(2026, 11, 2, 9),
+        'Llamar al médico',
+      ),
+      'Comprar alimento el viernes a las 11': (
+        DateTime(2026, 10, 30, 11),
+        'Comprar alimento',
+      ),
+      'Llamar a Ana el sábado a la 1': (
+        DateTime(2026, 10, 31),
+        'Llamar a Ana a la 1',
+      ),
+      'Llamar a Ana el lunes que viene a las 9:30': (
+        DateTime(2026, 11, 2, 9, 30),
+        'Llamar a Ana',
+      ),
+      'Cenar con Ana el viernes a la noche': (
+        DateTime(2026, 10, 30),
+        'Cenar con Ana a la noche',
+      ),
+      'Llamar a Ana viernes a mediodía': (
+        DateTime(2026, 10, 30, 12),
+        'Llamar a Ana',
+      ),
+      'Llevar el lunes a Ana al médico': (
+        DateTime(2026, 11, 2),
+        'Llevar a Ana al médico',
+      ),
+    };
+    followed.forEach((input, expected) {
+      test('"$input" reads the weekday', () {
+        final r = es(input);
+        expect(r.deferUntil, expected.$1);
+        expect(r.dueAt, isNull);
+        expect(r.title, expected.$2);
+      });
+    });
+
+    test('a due weekday takes its time', () {
+      final r = es('Pagar internet para el martes a las 18');
+      expect(r.dueAt, DateTime(2026, 11, 3, 18));
+      expect(r.deferUntil, isNull);
+      expect(r.title, 'Pagar internet');
+    });
+
+    test('weekday ranges stay text', () {
+      for (final input in [
+        'Abierto lunes a viernes',
+        'Abierto lunes a viernes a las 9',
+        'Abierto de lunes a viernes a las 9',
+        'Abierto lunes a sábados',
+        'Abierto miércoles a sa\u0301bado',
+        'Abierto lunes al viernes',
+        'Abierto de lunes a jueves y sábado a las 9',
+      ]) {
+        final r = es(input);
+        expect(r.tokens, isEmpty, reason: input);
+        expect(r.title, input, reason: input);
+      }
+    });
+
+    test('every weekday of a habit stays text', () {
+      for (final input in [
+        'Gimnasia cada lunes, miércoles y viernes',
+        'Gimnasia los lunes, miércoles y viernes',
+        'Gimnasia todos los lunes, miercoles, y viernes',
+        'Gimnasia los lunes, mie\u0301rcoles y viernes',
+        'Gimnasia los lunes y miércoles',
+        'Gimnasia cada lunes o jueves',
+        'Gimnasia cada lunes e viernes',
+        'Gimnasia cada lunes/miércoles/viernes',
+        'Gimnasia los sábados, domingos y lunes',
+        'Gimnasia los lunes, miércoles y viernes a las 9',
+        'Gimnasia los lunes a las 9 y viernes a las 10',
+        'Gimnasia los lunes a las 9 de la mañana y viernes a las 10',
+        'Gimnasia los lunes por la tarde y viernes a la noche',
+        'Gimnasia los lunes a las 9 y media y viernes a las 10',
+        'Gimnasia los lunes de 9 a 10 y viernes al mediodía',
+        'Los lunes, miércoles y viernes regar',
+        // The same without "cada" or "los".
+        'Gimnasia lunes, miércoles y viernes',
+        'Gimnasia lunes y jueves',
+        'Gimnasia lunes/jueves',
+        'Gimnasia lunes, mie\u0301rcoles, o sa\u0301bados',
+        'Gimnasia lunes ni jueves',
+        'Gimnasia lunes a las 9 y viernes a las 10',
+        'Gimnasia lunes a las 9 y media, jueves a las 10',
+        'Gimnasia lunes por la tarde y viernes al mediodía',
+        'Gimnasia lunes de 9 a 10 y viernes a la 1',
+        'Gimnasia los días lunes y jueves',
+        'Pasar las notas del lunes y martes',
+        'Llamar el lunes, viernes y sábado',
+        'Lunes y jueves regar',
+      ]) {
+        final r = es(input);
+        expect(r.tokens, isEmpty, reason: input);
+        expect(r.title, input, reason: input);
+      }
+    });
+
+    test('a long list of weekdays with times is read quickly', () {
+      final watch = Stopwatch()..start();
+      es('${'lunes a las 9 y martes, ' * 100}viernes');
+      es('los ${'lunes a las 9 y martes, ' * 100}viernes');
+      es('${'lunes a las 9 de la noche por la tarde ' * 500}y viernes');
+      es('${'el lunes a las 9 a más ' * 500}tardar');
+      es('${'todos el ' * 1000}lunes');
+      es('Llamar a todos${' ' * 20000}el lunes');
+      es('Pagar mañana${' ' * 20000}a más');
+      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+
+    test('a date beside a habit still counts', () {
+      final cases = <String, (DateTime, String)>{
+        'Gimnasia los lunes y viernes a partir de mañana': (
+          DateTime(2026, 10, 29),
+          'Gimnasia los lunes y viernes',
+        ),
+        'Regar los lunes, llamar a Ana el viernes': (
+          DateTime(2026, 10, 30),
+          'Regar los lunes, llamar a Ana',
+        ),
+        'Regar los lunes, el viernes llamar a Ana': (
+          DateTime(2026, 10, 30),
+          'Regar los lunes, llamar a Ana',
+        ),
+        'Llamar el lunes, pagar mañana': (
+          DateTime(2026, 11, 2),
+          'Llamar, pagar mañana',
+        ),
+        // Another task, or a day with its own article, makes no list.
+        'Llamar el lunes y pagar el martes': (
+          DateTime(2026, 11, 2),
+          'Llamar y pagar el martes',
+        ),
+        'Llamar el lunes y el martes': (
+          DateTime(2026, 11, 2),
+          'Llamar y el martes',
+        ),
+        'Llamar el lunes, el martes y miércoles descansar': (
+          DateTime(2026, 11, 2),
+          'Llamar, el martes y miércoles descansar',
+        ),
+        'Pagar el lunes que viene, viernes descansar': (
+          DateTime(2026, 11, 2),
+          'Pagar, viernes descansar',
+        ),
+        'Llevar el lunes a Ana al médico, viernes descansar': (
+          DateTime(2026, 11, 2),
+          'Llevar a Ana al médico, viernes descansar',
+        ),
+      };
+      cases.forEach((input, expected) {
+        final r = es(input);
+        expect(r.deferUntil, expected.$1, reason: input);
+        expect(r.title, expected.$2, reason: input);
+      });
+    });
+
+    test('everyone on a day is a date, not a habit', () {
+      final cases = <String, (DateTime, String)>{
+        'Llamar a todos el lunes': (DateTime(2026, 11, 2), 'Llamar a todos'),
+        'Escribir a todas mañana': (DateTime(2026, 10, 29), 'Escribir a todas'),
+        'Escribir a todas el sa\u0301bado': (
+          DateTime(2026, 10, 31),
+          'Escribir a todas',
+        ),
+      };
+      cases.forEach((input, expected) {
+        final r = es(input);
+        expect(r.deferUntil, expected.$1, reason: input);
+        expect(r.title, expected.$2, reason: input);
+      });
+      for (final input in [
+        'Correr todos los lunes',
+        'Correr todas las mañanas',
+        'Descansar todo el lunes',
+        'Descansar toda la semana',
+        'Descansar toda mañana',
+        'Correr todos lunes',
+      ]) {
+        final r = es(input);
+        expect(r.tokens, isEmpty, reason: input);
+        expect(r.title, input, reason: input);
+      }
+    });
+
+    test('an exclamation is not a due date', () {
+      final r = es('¡Llamar hoy!');
+      expect(r.deferUntil, DateTime(2026, 10, 28));
+      expect(r.dueAt, isNull);
+    });
+
+    test('works beside sigils', () {
+      final r = es('Pagar el gas para el viernes @phone');
+      expect(r.contextId, 'c-phone');
+      expect(r.dueAt, DateTime(2026, 10, 30));
+      expect(r.title, 'Pagar el gas');
+    });
+
+    test('follows the app language', () {
+      expect(CaptureDateLanguage.ofLocale('es'), CaptureDateLanguage.spanish);
+      expect(
+        CaptureDateLanguage.ofLocale('es_AR'),
+        CaptureDateLanguage.spanish,
+      );
+      expect(CaptureDateLanguage.ofLocale('en'), CaptureDateLanguage.english);
+      expect(CaptureDateLanguage.ofLocale('de'), isNull);
+    });
+  });
 
   group('dates', () {
     final cases = <String, DateTime>{
@@ -229,7 +536,7 @@ void main() {
     });
 
     test('dates are not parsed when disabled (non-English UI)', () {
-      final r = parse('Anruf tomorrow @phone', parseDates: false);
+      final r = parse('Anruf tomorrow @phone', dates: null);
       expect(r.deferUntil, isNull);
       expect(r.contextId, 'c-phone');
       expect(r.title, 'Anruf tomorrow');
@@ -242,7 +549,7 @@ void main() {
         'Позвонить маме завтра',
         'Llamar a mamá mañana',
       ]) {
-        final r = parse(input, parseDates: false);
+        final r = parse(input, dates: null);
         expect(r.tokens, isEmpty);
         expect(r.title, input);
       }

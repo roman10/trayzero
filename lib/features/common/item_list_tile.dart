@@ -39,6 +39,7 @@ class ItemListTile extends StatelessWidget {
     this.dueColumn = true,
     this.dueLabel,
     this.ringColor,
+    this.fixedHeight = false,
     this.focusNode,
     super.key,
   });
@@ -75,6 +76,9 @@ class ItemListTile extends StatelessWidget {
 
   /// See [ItemRow.ringColor]; rows only.
   final Color? ringColor;
+
+  /// See [ItemRow.fixedHeight]; rows only.
+  final bool fixedHeight;
   final FocusNode? focusNode;
 
   /// Whether lists show dense rows (desktop) rather than cards.
@@ -110,6 +114,7 @@ class ItemListTile extends StatelessWidget {
           dueColumn: dueColumn,
           dueLabel: dueLabel,
           ringColor: ringColor,
+          fixedHeight: fixedHeight,
           focusNode: focusNode,
         )
       : ItemCard(

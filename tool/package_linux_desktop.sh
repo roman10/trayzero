@@ -46,7 +46,7 @@ Priority: optional
 Architecture: $arch
 Maintainer: Trayzero <support@trayzero.app>
 Depends: libgtk-3-0t64, libstdc++6, libsqlite3-0, libcurl4t64, libsecret-1-0, libgl1, libegl1, libgles2, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav, xdg-desktop-portal, xdg-desktop-portal-gtk
-Recommends: libayatana-appindicator3-1, gnome-keyring
+Recommends: libayatana-appindicator3-1, gnome-keyring, avahi-daemon
 Homepage: https://trayzero.app
 Description: Local-first GTD task manager
  Capture, organize, and review tasks and Projects offline.

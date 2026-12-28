@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:uuid/uuid.dart';
 
+import '../checklist_text.dart';
 import '../entities/entities.dart';
 import 'csv.dart';
 import 'import_plan.dart';
@@ -150,13 +151,15 @@ final class _Importer {
     final section = cell('Section');
     final sectionInNotes =
         section.isNotEmpty && (project.isEmpty || row.sectionInNotes);
+    final checklist = splitChecklistNotes(row.checklist);
     final details = <String>[
       if (sectionInNotes) 'Section: $section',
       for (final name in ['Review Date', 'Location'])
         if (cell(name).isNotEmpty) '$name: ${cell(name)}',
       if (urgent || (priority == null && rawPriority.isNotEmpty))
         'Priority: $rawPriority',
-      if (row.checklist.isNotEmpty) row.checklist,
+      // Anything that is not a checklist line stays readable.
+      if (checklist.rest?.trim() case final rest? when rest.isNotEmpty) rest,
       if (row.links.isNotEmpty) 'Links:\n${row.links.join('\n')}',
       if (status != ItemStatus.waiting && cell('Assigned To').isNotEmpty)
         'Assigned To: ${cell('Assigned To')}',
@@ -218,6 +221,7 @@ final class _Importer {
         stableId: stableId,
         title: title,
         notes: joinNotes(notes),
+        checklist: checklist.lines,
         status: status,
         project: project.isEmpty
             ? null

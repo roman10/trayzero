@@ -31,6 +31,7 @@ final class ScheduleWeeklyReviewReminder {
           kind: NotificationKind.weeklyReview,
           title: _strings.weeklyReviewTitle,
           body: _strings.weeklyReviewBody,
+          minutesOfDay: 16 * 60,
         ).encode(),
       );
 }

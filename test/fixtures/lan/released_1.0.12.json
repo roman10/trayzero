@@ -1,0 +1,24 @@
+{
+  "about": "Written by Trayzero 1.0.12 (tag mac-v1.0.12-78), host and client code as released. Every value is a throwaway made for tests. Do not regenerate it with newer code: it stands for devices in use.",
+  "hostId": "released-mac",
+  "fingerprint": "ec7196666bdd3cd7fe3c128ff5234ce987a7ba3a4654eef07af5654847e906fb",
+  "syncKey": "TZ1-000G4-0R40M-30E20-9185G-R38E1-W8124-GK2GA-HC5RR-34D1P-70X3R-FP638",
+  "code": "trayzero-lan://pair/v1?endpoint=https%3A%2F%2F127.0.0.1%3A62129&pin=ec7196666bdd3cd7fe3c128ff5234ce987a7ba3a4654eef07af5654847e906fb&host=released-mac&token=36sORb3AldhPRk_t0XK1cX4PkYQiSNknV3orGjdhEAU",
+  "synced": {
+    "peerId": "FesD6FsRFMEcUgqgfg10gA",
+    "credential": "FesD6FsRFMEcUgqgfg10gA.NfuA5UzqKcTvXb7VV4cuiPa2gDySxp3i3AbZfhUVedM"
+  },
+  "neverSynced": {
+    "peerId": "jGr5zhrlrU4MccT1nB8RhA",
+    "credential": "jGr5zhrlrU4MccT1nB8RhA.TSd8uQ_n-Pz8kBS17NaCyiHBS8rxMCSmmUeCuKYMpLA"
+  },
+  "secrets": {
+    "sync.lan.identity.released-mac": "[\"-----BEGIN CERTIFICATE-----\\nMIIBLDCB0aADAgECAgEBMAwGCCqGSM49BAMCBQAwHjEcMBoGA1UEAxMTVHJheXpl\\r\\ncm8gTG9jYWwgU3luYzAeFw0yNjEyMjMwOTQ4MzRaFw0zNjEyMjAwOTQ4MzRaMB4x\\r\\nHDAaBgNVBAMTE1RyYXl6ZXJvIExvY2FsIFN5bmMwWTATBgcqhkjOPQIBBggqhkjO\\r\\nPQMBBwNCAATou+aT6HYK9TpG1vDYI3qTShQav5JHIr+l6h1VgCSj5icjJpCkG6Pv\\r\\nFsBiOo3KZ5I1++4wbSqsLh4ZjOZQtf+KMAwGCCqGSM49BAMCBQADSAAwRQIhAOAv\\r\\nSnckg0F2EiWpg5jytKlynp/6Hrmu2GK+npBLlF6iAiAz7tPMva5z5yyGSqkahFMG\\r\\nPCg2GPLD7LfSx+6DeOvsPg==\\n-----END CERTIFICATE-----\",\"-----BEGIN EC PRIVATE KEY-----\\nMHcCAQEEIGjwEkQgP6iruuxAtIM8oBpLRTYQT04BIB2yf8IMHTfmoAoGCCqGSM49\\nAwEHoUQDQgAE6Lvmk+h2CvU6Rtbw2CN6k0oUGr+SRyK/peodVYAko+YnIyaQpBuj\\n7xbAYjqNymeSNfvuMG0qrC4eGYzmULX/ig==\\n-----END EC PRIVATE KEY-----\"]",
+    "sync.lan.peers.released-mac": "{\"FesD6FsRFMEcUgqgfg10gA\":[\"Synced phone\",\"67a5aa1087f1ff53a53d5d5dafba6a5958cbfe342295b756417781e18fbcfe65\",\"2026-12-15T08:30:00.000Z\"],\"jGr5zhrlrU4MccT1nB8RhA\":[\"New tablet\",\"7dcc8233aead8d4567c8e7fe1e04ef30129c9509f12364e46241a5d80b8b1fc7\"]}"
+  },
+  "appLink": "https://trayzero.app/pair#trayzero-lan://pair/v1?endpoint=https%3A%2F%2F127.0.0.1%3A62129&pin=ec7196666bdd3cd7fe3c128ff5234ce987a7ba3a4654eef07af5654847e906fb&host=released-mac&token=36sORb3AldhPRk_t0XK1cX4PkYQiSNknV3orGjdhEAU",
+  "bluetoothOnlyCode": "trayzero-lan://pair/v2?pin=ec7196666bdd3cd7fe3c128ff5234ce987a7ba3a4654eef07af5654847e906fb&host=released-mac&token=36sORb3AldhPRk_t0XK1cX4PkYQiSNknV3orGjdhEAU",
+  "bluetoothService": "9eb6fa99-6ef7-5723-a1b7-0c9890c8e0f7",
+  "hostLocation": "{\"kind\":\"lanHost\",\"hostId\":\"released-mac\"}",
+  "clientLocation": "{\"kind\":\"lanClient\",\"hostId\":\"released-mac\",\"peerId\":\"FesD6FsRFMEcUgqgfg10gA\",\"fingerprint\":\"ec7196666bdd3cd7fe3c128ff5234ce987a7ba3a4654eef07af5654847e906fb\",\"endpoint\":\"https://127.0.0.1:62129\",\"hostName\":\"Released Mac\"}"
+}

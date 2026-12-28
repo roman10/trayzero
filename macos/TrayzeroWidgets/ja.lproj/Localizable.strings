@@ -1,0 +1,19 @@
+/* Desktop and Notification Center widgets (ADR 0036). Follows the system language. */
+
+"Next actions" = "次のアクション";
+"No next actions" = "次のアクションはありません";
+"Open Trayzero to fill this list" = "Trayzeroを開くとリストが表示されます";
+"What you can do now. Click a circle to complete an action." = "今できること。丸をクリックすると完了します。";
+"How much is waiting in your Inbox. Click to capture." = "受信箱に残っている件数。クリックして取り込めます。";
+"Inbox" = "受信箱";
+"Inbox clear" = "受信箱は空です";
+"Capture" = "取り込む";
+"+%lld more" = "ほか %lld 件";
+"Complete %@" = "%@ を完了";
+"Completion pending for %@" = "%@の完了処理待ち";
+"Complete Item" = "項目を完了";
+"Item" = "項目";
+"Review notes" = "メモを見直す";
+"Send the agenda" = "議題を送る";
+"Water the plants" = "植物に水をやる";
+"Plan tomorrow" = "明日の予定を立てる";

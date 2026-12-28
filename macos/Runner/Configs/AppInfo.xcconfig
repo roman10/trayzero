@@ -11,7 +11,8 @@ PRODUCT_NAME = Trayzero
 // script selects the shipping identity and its existing MCP app group.
 TRAYZERO_BUNDLE_ID = app.cleartray.mac.dev
 PRODUCT_BUNDLE_IDENTIFIER = $(TRAYZERO_BUNDLE_ID)
-TRAYZERO_MCP_GROUP = 368WCFCZ65.$(PRODUCT_BUNDLE_IDENTIFIER)
+// From the app's own ID, as the widget extension shares the group.
+TRAYZERO_MCP_GROUP = 368WCFCZ65.$(TRAYZERO_BUNDLE_ID)
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 Liu Feipeng. All rights reserved.

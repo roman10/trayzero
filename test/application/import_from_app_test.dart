@@ -910,16 +910,19 @@ void main() {
     final kept = receipt.contextIds.first;
     final keptDefault = receipt.contextIds.last;
     expect(keptDefault, isNot(kept));
-    await env.container().read(projectRepositoryProvider).upsert(
-      Project(
-        id: 'own',
-        title: 'My project',
-        status: ProjectStatus.active,
-        defaultContextId: keptDefault,
-        createdAt: env.clock.now(),
-        updatedAt: env.clock.now(),
-      ),
-    );
+    await env
+        .container()
+        .read(projectRepositoryProvider)
+        .upsert(
+          Project(
+            id: 'own',
+            title: 'My project',
+            status: ProjectStatus.active,
+            defaultContextId: keptDefault,
+            createdAt: env.clock.now(),
+            updatedAt: env.clock.now(),
+          ),
+        );
     await items.upsert(
       Item(
         id: 'later',
@@ -1073,6 +1076,62 @@ void main() {
       expect((await tags.all()).map((t) => t.name), ['Garage', 'kitchen']);
     },
   );
+
+  test('a Google Takeout ZIP imports without unzipping', () {
+    final tasks = utf8.decode(_fixture('google_tasks.json'));
+    for (final name in ['Takeout/Tasks/Tasks.json', 'Takeout/Tareas/T.json']) {
+      final plan = import.parseFile(
+        ImportSourceApp.googleTasks,
+        fileName: 'takeout-001.zip',
+        bytes: _zip({
+          'Takeout/archive_browser.html': '<html></html>',
+          'Takeout/other.json': '{"kind":"something else"}',
+          name: tasks,
+        }),
+      );
+      expect(plan.items, hasLength(2), reason: name);
+    }
+  });
+
+  test('a Takeout ZIP without Tasks is unrecognized', () {
+    expect(
+      () => import.parseFile(
+        ImportSourceApp.googleTasks,
+        fileName: 'takeout.zip',
+        bytes: _zip({'Takeout/other.json': '{"kind":"something else"}'}),
+      ),
+      throwsA(
+        isA<ImportFormatException>().having(
+          (e) => e.failure,
+          'failure',
+          ImportFailure.unrecognized,
+        ),
+      ),
+    );
+  });
+
+  test('SplenDO reads a Google Tasks file as its own source', () async {
+    final bytes = _fixture('google_tasks.json');
+    final splendo = import.parseFile(
+      ImportSourceApp.splendo,
+      fileName: 'Tasks.json',
+      bytes: bytes,
+    );
+    await import(splendo);
+    expect(await import.latestImport(ImportSourceApp.splendo), isNotNull);
+    expect(await import.latestImport(ImportSourceApp.googleTasks), isNull);
+    // The same file from the Google Tasks page still warns.
+    expect(
+      await import.wasImported(
+        import.parseFile(
+          ImportSourceApp.googleTasks,
+          fileName: 'Tasks.json',
+          bytes: bytes,
+        ),
+      ),
+      isTrue,
+    );
+  });
 
   test('a Todoist backup ZIP imports every project CSV', () async {
     final bytes = _zip({

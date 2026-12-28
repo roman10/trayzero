@@ -4,6 +4,7 @@ import 'package:html/dom.dart' as html;
 import 'package:html/parser.dart' as html_parser;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../checklist_text.dart';
 import '../entities/entities.dart';
 import 'import_plan.dart';
 import 'import_values.dart';
@@ -90,6 +91,23 @@ ImportPlan parseMicrosoftTodo(List<Map<String, Object?>> lists) {
         if (raw['categories'] is List)
           for (final value in raw['categories'] as List) ?_string(value),
       ];
+      final steps = raw['checklistItems'];
+      if (steps is! List) {
+        // The gateway must supply a complete array, including when empty.
+        throw const ImportFormatException(ImportFailure.unrecognized);
+      }
+      final checklist = <ChecklistLine>[];
+      for (final step in steps) {
+        final name = step is Map ? _string(step['displayName']) : null;
+        if (name == null) {
+          builder.warn(ImportWarning.unreadableRows);
+          continue;
+        }
+        checklist.add((
+          title: cleanChecklistTitle(name),
+          done: step['isChecked'] == true,
+        ));
+      }
       builder.add(
         ImportedItem(
           title: title,
@@ -99,35 +117,10 @@ ImportPlan parseMicrosoftTodo(List<Map<String, Object?>> lists) {
           tags: tags,
           dueAt: due,
           deferUntil: start,
+          checklist: checklist,
           warnings: warnings,
         ),
       );
-      final steps = raw['checklistItems'];
-      if (steps is! List) {
-        // The gateway must supply a complete array, including when empty.
-        throw const ImportFormatException(ImportFailure.unrecognized);
-      }
-      for (final step in steps) {
-        if (step is! Map || _string(step['displayName']) == null) {
-          builder.warn(ImportWarning.unreadableRows);
-          continue;
-        }
-        if (step['isChecked'] == true) {
-          builder.warn(ImportWarning.completedSkipped);
-          continue;
-        }
-        builder.add(
-          ImportedItem(
-            title: _string(step['displayName'])!,
-            // Dates belong to the parent, not to each checklist step.
-            status: status,
-            project: project,
-            tags: tags,
-            notes: 'Subtask of: $title',
-            warnings: const {ImportWarning.subtasksFlattened: 1},
-          ),
-        );
-      }
     }
   }
   final plan = builder.build(ImportSourceApp.microsoftToDo);

@@ -10,14 +10,18 @@ import 'synced_schema.dart';
 /// The triggers are generated from [SyncSchema], which follows the Drift
 /// schema, and reinstalled whenever the generated SQL changes, so a column
 /// added in a later schema version is captured without a hand-written
-/// trigger. They record nothing until sync is turned on, and nothing while
-/// remote changes are being applied. Each change is recorded with the time
-/// it was made ([AppDatabase.captureClockSql]), which stamps it when it is
-/// sent.
+/// trigger. They record nothing until sync is turned on (or after leaving a
+/// space, see `away_journal.dart`), and nothing while remote changes are
+/// being applied. Each change is recorded with the time it was made
+/// ([AppDatabase.captureClockSql]), which stamps it when it is sent.
 const _prefix = 'sync_capture_';
 
+/// While sync is on and not applying remote changes; and, with sync off,
+/// while this device keeps the changes made since it left a space
+/// (`sync_away`, ADR 0020 §9).
 const _capturing =
-    '(SELECT enabled = 1 AND applying = 0 FROM sync_state WHERE id = 1)';
+    '(COALESCE((SELECT enabled = 1 AND applying = 0 FROM sync_state '
+    'WHERE id = 1), EXISTS (SELECT 1 FROM sync_away)))';
 
 /// SQL for SQLite's wall clock in Unix milliseconds. Plain SQLite, so it
 /// works in every connection that writes the database, whatever opened it.

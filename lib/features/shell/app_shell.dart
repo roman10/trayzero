@@ -72,8 +72,8 @@ const _desktopPageWidth = 560.0;
 /// only on the window, the same on every page:
 ///
 /// * the sidebar when the window has room for it beside a 560px page
-///   (232 + 560 at 1x text, and at least 480 tall), where the page's one
-///   bar (see `shellAppBar`) holds an always-visible capture field. The
+///   (232 + 560 at 1x text, and at least 480 tall at any text size), where
+///   the page's one bar (see `shellAppBar`) holds an always-visible capture field. The
 ///   user can make it wider or narrower (see [ShellPanes]), which never
 ///   changes when the window shows it;
 /// * else the labelled rail beside a 560px page (184 + 560);
@@ -276,6 +276,8 @@ class _AppShellState extends ConsumerState<AppShell> {
               constraints,
               railWidth: desktopSidebarWidth,
               detailWidth: detailWidth,
+              // Large text scrolls in it rather than hiding it.
+              scaleHeight: false,
             );
         _sidebarShown = sidebar;
         final extended =
@@ -538,8 +540,8 @@ class _IconWithBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final iconWidget = Icon(icon);
     if (badge == null || badge == 0) return iconWidget;
-    // The glyph never scales with text, so the count must not either: an
-    // unclamped label grows past the icon at accessibility sizes. Past this
+    // On phones the glyph does not scale with text, so the count must not
+    // either: an unclamped label grows past the icon. Past this
     // cap the label stays legible and anchored to the icon's corner.
     return Badge(
       label: Text(

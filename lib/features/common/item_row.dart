@@ -14,6 +14,7 @@ import '../../domain/project_sequence.dart';
 import '../../domain/today_focus.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../settings/settings_controller.dart';
+import '../checklist/checklist_inline.dart';
 import 'added_by_label.dart';
 import 'complete_circle.dart';
 import 'desktop_capture_scope.dart';
@@ -134,6 +135,7 @@ class ItemRow extends ConsumerStatefulWidget {
     this.dueColumn = true,
     this.dueLabel,
     this.ringColor,
+    this.fixedHeight = false,
     this.focusNode,
     super.key,
   });
@@ -184,6 +186,10 @@ class ItemRow extends ConsumerStatefulWidget {
 
   /// The completion ring's colour; the theme's outline when null.
   final Color? ringColor;
+
+  /// Whether the list gives every row the same height, so that a checklist
+  /// cannot open under this one: its pill then only shows the count.
+  final bool fixedHeight;
   final FocusNode? focusNode;
 
   @override
@@ -304,6 +310,14 @@ class _ItemRowState extends ConsumerState<ItemRow> {
         widget.referenceSection == null;
 
     final canComplete = !widget.selectionMode && widget.onComplete != null;
+    final checklist = ref.watch(checklistOfProvider(item.id));
+    final canOpenChecklist =
+        checklist.isNotEmpty && !widget.selectionMode && !widget.fixedHeight;
+    final checklistOpen =
+        canOpenChecklist &&
+        ref.watch(
+          openChecklistsProvider.select((open) => open.contains(item.id)),
+        );
     final canStar =
         !widget.selectionMode &&
         widget.onToggleFocus != null &&
@@ -358,6 +372,7 @@ class _ItemRowState extends ConsumerState<ItemRow> {
       platform,
       canStar: canStar,
       focusedToday: focusedToday,
+      checklistOpen: canOpenChecklist ? checklistOpen : null,
     );
     final hasMenu = isDesktop && !widget.selectionMode && menuItems.isNotEmpty;
 
@@ -470,6 +485,18 @@ class _ItemRowState extends ConsumerState<ItemRow> {
                     : null,
                 reference: item.status == ItemStatus.reference,
                 enableLinks: !widget.selectionMode,
+                // The menu opens it from the keyboard; the row stays one Tab
+                // stop.
+                pill: checklist.isEmpty
+                    ? null
+                    : ChecklistPill(
+                        checklist: checklist,
+                        open: checklistOpen,
+                        dense: true,
+                        onPressed: canOpenChecklist
+                            ? () => toggleChecklist(ref, item.id)
+                            : null,
+                      ),
                 markers: [
                   // Where the label has no room.
                   if (showsAddedBy(item) && addedBy == null)
@@ -637,27 +664,44 @@ class _ItemRowState extends ConsumerState<ItemRow> {
         ? scheme.secondaryContainer
         : Colors.transparent;
     const radius = BorderRadius.all(Radius.circular(7));
+    final line = InkWell(
+      focusNode: widget.focusNode,
+      borderRadius: radius,
+      onTap: widget.selectionMode ? widget.onToggleSelected : open,
+      onHover: (hovered) => setState(() => _hovered = hovered),
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: itemRowHeight * scale),
+        child: Padding(
+          // With a second line the row is taller than its minimum: 35px.
+          padding: EdgeInsets.symmetric(
+            horizontal: 4,
+            vertical: detailsBelow && secondaryText.isNotEmpty ? 2 : 1,
+          ),
+          child: row,
+        ),
+      ),
+    );
     Widget body = Material(
       color: background,
       borderRadius: radius,
-      child: InkWell(
-        focusNode: widget.focusNode,
-        borderRadius: radius,
-        onTap: widget.selectionMode ? widget.onToggleSelected : open,
-        onHover: (hovered) => setState(() => _hovered = hovered),
-        onFocusChange: (focused) => setState(() => _focused = focused),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: itemRowHeight * scale),
-          child: Padding(
-            // With a second line the row is taller than its minimum: 35px.
-            padding: EdgeInsets.symmetric(
-              horizontal: 4,
-              vertical: detailsBelow && secondaryText.isNotEmpty ? 2 : 1,
+      child: !checklistOpen
+          ? line
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                line,
+                Padding(
+                  // Under the title.
+                  padding: const EdgeInsetsDirectional.fromSTEB(34, 0, 34, 6),
+                  child: ChecklistInline(
+                    itemId: item.id,
+                    onComplete: canComplete ? widget.onComplete : null,
+                  ),
+                ),
+              ],
             ),
-            child: row,
-          ),
-        ),
-      ),
     );
     if (widget.projectStep == ProjectStepState.queued) {
       body = Opacity(opacity: 0.65, child: body);
@@ -678,6 +722,7 @@ class _ItemRowState extends ConsumerState<ItemRow> {
           platform,
           canStar: canStar,
           focusedToday: focusedToday,
+          checklistOpen: canOpenChecklist ? checklistOpen : null,
         ),
         onComplete: widget.onComplete,
         onDelete: widget.onDelete,
@@ -693,6 +738,9 @@ class _ItemRowState extends ConsumerState<ItemRow> {
     TargetPlatform platform, {
     required bool canStar,
     required bool focusedToday,
+
+    /// Null without a checklist to open.
+    required bool? checklistOpen,
   }) {
     final projectId = widget.showProject ? item.projectId : null;
     final onTap = widget.onTap;
@@ -723,6 +771,13 @@ class _ItemRowState extends ConsumerState<ItemRow> {
             value: onToggleFocus,
             child: Text(
               focusedToday ? l10n.focusRemoveTooltip : l10n.focusAddTooltip,
+            ),
+          ),
+        if (checklistOpen != null)
+          AppMenuItem(
+            value: () => toggleChecklist(ref, item.id),
+            child: Text(
+              checklistOpen ? l10n.checklistHide : l10n.checklistShow,
             ),
           ),
       ],
@@ -837,6 +892,7 @@ class _ItemRowState extends ConsumerState<ItemRow> {
               defer,
               l10n,
               now: now,
+              alwaysShowTime: !item.deferIsDate,
               use24h: use24HourOf(context),
             ),
           ),
@@ -921,6 +977,7 @@ class _TitleWithMarkers extends StatelessWidget {
     required this.markers,
     required this.style,
     this.details,
+    this.pill,
     this.reference = false,
     this.enableLinks = true,
   });
@@ -929,6 +986,9 @@ class _TitleWithMarkers extends StatelessWidget {
 
   /// A muted second line under the title: the project and @context.
   final String? details;
+
+  /// The checklist's count, right after the title; it is never cut off.
+  final Widget? pill;
   final List<Widget> markers;
   final TextStyle style;
 
@@ -979,14 +1039,22 @@ class _TitleWithMarkers extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: style,
           );
-    if (markers.isEmpty) return text;
+    final pill = this.pill;
+    if (markers.isEmpty && pill == null) return text;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final natural = markers.length * _RowMarker.extent + 4;
+        final natural = markers.isEmpty
+            ? 0.0
+            : markers.length * _RowMarker.extent + 4;
         final width = math.min(natural, constraints.maxWidth * .45);
         return Row(
           children: [
             Flexible(child: text),
+            if (pill != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 6),
+                child: pill,
+              ),
             SizedBox(
               width: width,
               height: _RowMarker.extent,

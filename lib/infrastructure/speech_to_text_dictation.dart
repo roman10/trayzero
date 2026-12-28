@@ -18,6 +18,7 @@ class SpeechToTextDictation implements Dictation {
 
   @override
   Future<bool> start({
+    required String languageCode,
     required void Function(String text) onText,
     required void Function() onStopped,
     required void Function() onError,
@@ -48,7 +49,10 @@ class SpeechToTextDictation implements Dictation {
     // every start so subsequent capture sheets receive status/error updates.
     _speech.errorListener = errorListener;
     _speech.statusListener = statusListener;
+    final localeId = await _localeFor(languageCode);
+    if (!_active) return false;
     await _speech.listen(
+      localeId: localeId,
       onResult: (result) {
         if (_active) _onText?.call(result.recognizedWords);
       },
@@ -58,6 +62,22 @@ class SpeechToTextDictation implements Dictation {
       ),
     );
     return _active;
+  }
+
+  /// The recognizer to use for [languageCode], or null for the device's own
+  /// locale. Some recognizers cannot list their locales; dictation then works
+  /// as it does in every other app.
+  Future<String?> _localeFor(String languageCode) async {
+    bool speaks(LocaleName locale) =>
+        locale.localeId.split(RegExp('[-_]')).first.toLowerCase() ==
+        languageCode;
+    try {
+      final device = await _speech.systemLocale();
+      if (device == null || speaks(device)) return null;
+      return (await _speech.locales()).where(speaks).firstOrNull?.localeId;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

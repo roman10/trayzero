@@ -7,11 +7,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../application/appearance_controller.dart';
 import '../../application/providers.dart';
+import '../../core/appearance_preferences.dart';
 import '../../core/clock.dart';
 import '../../core/platform_capabilities.dart';
 import '../../domain/capture_lines.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/quick_capture_parser.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../settings/settings_controller.dart';
 
@@ -194,7 +197,7 @@ class MenuBarCaptureBridge extends ConsumerStatefulWidget {
 class _MenuBarCaptureBridgeState extends ConsumerState<MenuBarCaptureBridge> {
   late final bool _active = _isMac;
   String? _sent;
-  bool _parseDates = true;
+  CaptureDateLanguage? _dateLanguage = CaptureDateLanguage.english;
 
   @override
   void initState() {
@@ -232,7 +235,7 @@ class _MenuBarCaptureBridgeState extends ConsumerState<MenuBarCaptureBridge> {
       contexts: await ref.read(contextsProvider.future),
       projects: await ref.read(activeProjectsProvider.future),
       tags: await ref.read(tagsProvider.future),
-      parseDates: _parseDates,
+      dateLanguage: _dateLanguage,
     ).lines;
     if (parsed.isEmpty) return false;
     final capture = ref.read(captureItemProvider);
@@ -248,6 +251,7 @@ class _MenuBarCaptureBridgeState extends ConsumerState<MenuBarCaptureBridge> {
             projectId: line.projectId,
             deferUntil: line.deferUntil,
             dueAt: line.dueAt,
+            hasTime: line.hasTime,
             tagNames: line.tagNames,
           ),
         );
@@ -282,8 +286,11 @@ class _MenuBarCaptureBridgeState extends ConsumerState<MenuBarCaptureBridge> {
     if (!_active) return widget.child;
     final l10n = AppLocalizations.of(context);
     final settings = ref.watch(menuBarCaptureProvider);
-    _parseDates = l10n.localeName.startsWith('en');
-    final json = jsonEncode(menuBarCaptureConfiguration(settings, l10n));
+    _dateLanguage = CaptureDateLanguage.ofLocale(l10n.localeName);
+    final textSize = ref.watch(appearanceProvider.select((a) => a.textSize));
+    final json = jsonEncode(
+      menuBarCaptureConfiguration(settings, l10n, textSize: textSize),
+    );
     if (json != _sent) {
       _sent = json;
       unawaited(_configure(json, settings));
@@ -293,12 +300,14 @@ class _MenuBarCaptureBridgeState extends ConsumerState<MenuBarCaptureBridge> {
 }
 
 /// What `configure` sends: the window-close policy and icon, the shortcut
-/// (null when off) and the capture box's strings.
+/// (null when off), and the capture box's text size in percent (ADR 0035) and
+/// strings.
 @visibleForTesting
 Map<String, Object?> menuBarCaptureConfiguration(
   MenuBarCaptureSettings settings,
-  AppLocalizations l10n,
-) => {
+  AppLocalizations l10n, {
+  int textSize = defaultTextSizePercent,
+}) => {
   'showInMenuBar': settings.showInMenuBar,
   'hotkey': settings.hotkeyEnabled
       ? {
@@ -306,6 +315,7 @@ Map<String, Object?> menuBarCaptureConfiguration(
           'modifiers': settings.hotkey.modifiers,
         }
       : null,
+  'textSize': textSize,
   'strings': {
     'iconLabel': l10n.captureToInbox,
     'placeholder': l10n.captureToInbox,

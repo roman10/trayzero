@@ -13,6 +13,8 @@ import FlutterMacOS
 final class QuickCaptureController: NSObject {
   private let channel: FlutterMethodChannel
   private var strings: [String: String] = [:]
+  /// The app's text size (ADR 0035); 1 is the design's own.
+  private var textScale: CGFloat = 1
   private var statusItem: NSStatusItem?
   private var panel: QuickCapturePanel?
 
@@ -48,9 +50,10 @@ final class QuickCaptureController: NSObject {
         return
       }
       strings = args["strings"] as? [String: String] ?? strings
+      textScale = CGFloat(args["textSize"] as? Int ?? 100) / 100
       showsInMenuBar = args["showInMenuBar"] as? Bool ?? false
       updateStatusItem()
-      panel?.apply(strings)
+      panel?.apply(strings, textScale: textScale)
       if let hotKey = args["hotkey"] as? [String: Int],
         let keyCode = hotKey["keyCode"], let modifiers = hotKey["modifiers"]
       {
@@ -102,7 +105,7 @@ final class QuickCaptureController: NSObject {
 
   private func showPanel(below button: NSStatusBarButton?) {
     let panel = self.panel ?? makePanel()
-    panel.apply(strings)
+    panel.apply(strings, textScale: textScale)
     let size = panel.frame.size
     if let button, let buttonWindow = button.window {
       let anchor = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
@@ -304,11 +307,22 @@ final class QuickCapturePanel: NSPanel, NSTextFieldDelegate, NSWindowDelegate {
   private let statusLabel = NSTextField(labelWithString: "")
   private let openButton = NSButton(title: "", target: nil, action: nil)
   private let quitButton = NSButton(title: "", target: nil, action: nil)
+  private lazy var footer = NSStackView(
+    views: [statusLabel, NSView(), openButton, quitButton])
+  private lazy var stack = NSStackView(views: [titleField, notesField, separator, footer])
+  private let separator = NSBox()
+  /// The buttons' own font, which larger and smaller text starts from.
+  private var buttonFont: NSFont?
+  private var titleWidth: NSLayoutConstraint?
   private var closeGeneration = 0
+
+  /// At a text scale of 1. At 2 the width still fits the smallest Mac screen.
+  private static let baseSize = NSSize(width: 440, height: 124)
+  private var textScale: CGFloat = 1
 
   init() {
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 440, height: 124),
+      contentRect: NSRect(origin: .zero, size: Self.baseSize),
       styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
       backing: .buffered, defer: true)
     titleVisibility = .hidden
@@ -343,13 +357,9 @@ final class QuickCapturePanel: NSPanel, NSTextFieldDelegate, NSWindowDelegate {
       field.cell?.isScrollable = true
       field.delegate = self
     }
-    titleField.font = .systemFont(ofSize: 17)
-    notesField.font = .systemFont(ofSize: 13)
 
-    let separator = NSBox()
     separator.boxType = .separator
 
-    statusLabel.font = .systemFont(ofSize: 12)
     statusLabel.textColor = .secondaryLabelColor
     statusLabel.lineBreakMode = .byTruncatingTail
     statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -359,39 +369,80 @@ final class QuickCapturePanel: NSPanel, NSTextFieldDelegate, NSWindowDelegate {
       button.controlSize = .small
       button.target = self
     }
+    buttonFont = openButton.font
     openButton.action = #selector(openApp)
     quitButton.action = #selector(quitApp)
 
-    let footer = NSStackView(views: [statusLabel, NSView(), openButton, quitButton])
     footer.orientation = .horizontal
-    footer.spacing = 8
 
-    let stack = NSStackView(views: [titleField, notesField, separator, footer])
     stack.orientation = .vertical
     stack.alignment = .leading
-    stack.spacing = 8
-    stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 12, right: 16)
     stack.translatesAutoresizingMaskIntoConstraints = false
     background.addSubview(stack)
+    let titleWidth = titleField.widthAnchor.constraint(equalTo: stack.widthAnchor)
+    self.titleWidth = titleWidth
     NSLayoutConstraint.activate([
       stack.leadingAnchor.constraint(equalTo: background.leadingAnchor),
       stack.trailingAnchor.constraint(equalTo: background.trailingAnchor),
       stack.topAnchor.constraint(equalTo: background.topAnchor),
       stack.bottomAnchor.constraint(equalTo: background.bottomAnchor),
-      titleField.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32),
+      titleWidth,
       notesField.widthAnchor.constraint(equalTo: titleField.widthAnchor),
       separator.widthAnchor.constraint(equalTo: titleField.widthAnchor),
       footer.widthAnchor.constraint(equalTo: titleField.widthAnchor),
     ])
+    applyTextScale()
   }
 
-  func apply(_ strings: [String: String]) {
+  /// Fonts and the space around them; the box itself follows in `fit`.
+  private func applyTextScale() {
+    let scale = textScale
+    titleField.font = .systemFont(ofSize: 17 * scale)
+    notesField.font = .systemFont(ofSize: 13 * scale)
+    statusLabel.font = .systemFont(ofSize: 12 * scale)
+    for button in [openButton, quitButton] {
+      // Made for any height, unlike the inline style.
+      button.bezelStyle = scale > 1 ? .regularSquare : .inline
+      if let font = buttonFont {
+        button.font =
+          scale == 1 ? font : NSFont(descriptor: font.fontDescriptor, size: font.pointSize * scale)
+      }
+    }
+    footer.spacing = 8 * scale
+    stack.spacing = 8 * scale
+    stack.edgeInsets = NSEdgeInsets(
+      top: 16 * scale, left: 16 * scale, bottom: 12 * scale, right: 16 * scale)
+    titleWidth?.constant = -32 * scale
+  }
+
+  /// Sizes the box for its text, keeping its top edge and centre in place.
+  private func fit() {
+    guard let contentView else { return }
+    let size = NSSize(
+      width: Self.baseSize.width * textScale,
+      height: max(Self.baseSize.height * textScale, contentView.fittingSize.height))
+    let old = frame
+    let new = frameRect(forContentRect: NSRect(origin: .zero, size: size)).size
+    guard new != old.size else { return }
+    setFrame(
+      NSRect(
+        x: old.midX - new.width / 2, y: old.maxY - new.height,
+        width: new.width, height: new.height),
+      display: true)
+  }
+
+  func apply(_ strings: [String: String], textScale: CGFloat) {
     titleField.placeholderString = strings["placeholder"]
     notesField.placeholderString = strings["notes"]
     openButton.title = strings["open"] ?? ""
     quitButton.title = strings["quit"] ?? ""
     titleField.setAccessibilityLabel(strings["placeholder"])
     notesField.setAccessibilityLabel(strings["notes"])
+    if textScale != self.textScale {
+      self.textScale = textScale
+      applyTextScale()
+      fit()
+    }
   }
 
   func focusTitle() {

@@ -9,7 +9,6 @@ class MainFlutterWindow: NSWindow {
   private var iconChannel: FlutterMethodChannel?
   private var imageChannel: FlutterMethodChannel?
   private var syncFolderGrants: SyncFolderGrants?
-  private var lanDiscovery: LanDiscoveryChannel?
   private var bluetoothSync: BluetoothSyncChannel?
   private var assistantSetup: AssistantSetupChannel?
   /// The menu-bar icon and global capture shortcut (ADR 0024).
@@ -111,11 +110,11 @@ class MainFlutterWindow: NSWindow {
     syncFolderGrants = SyncFolderGrants(
       messenger: flutterViewController.engine.binaryMessenger)
 
-    lanDiscovery = LanDiscoveryChannel(messenger: flutterViewController.engine.binaryMessenger)
     bluetoothSync = BluetoothSyncChannel(messenger: flutterViewController.engine.binaryMessenger)
     assistantSetup = AssistantSetupChannel(messenger: flutterViewController.engine.binaryMessenger)
     quickCapture = QuickCaptureController(messenger: flutterViewController.engine.binaryMessenger)
     assistant.attach(messenger: flutterViewController.engine.binaryMessenger, window: self)
+    WidgetHost.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
     AppUpdater.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()

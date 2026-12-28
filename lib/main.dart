@@ -11,6 +11,7 @@ import 'application/sync/lan_sync_host.dart';
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,6 +45,7 @@ import 'features/settings/settings_controller.dart';
 import 'application/assistant/assistant_controller.dart';
 import 'features/common/write_beside_editor.dart';
 import 'infrastructure/assistant_platforms.dart';
+import 'infrastructure/background_time.dart';
 import 'infrastructure/billing_providers.dart';
 import 'infrastructure/device_haptics.dart';
 import 'infrastructure/pending_notification_intents.dart';
@@ -67,8 +69,9 @@ const _sentryDsn = String.fromEnvironment('SENTRY_DSN');
 // ignore: unused_element
 AppLifecycleListener? _lifecycleListener;
 
-/// Device sync (ADR 0020) on every platform, while the app is in front.
-/// Does nothing until this device is in a sync space.
+/// Device sync (ADR 0020) on every platform, while the app is in front and
+/// for the last edits as it leaves. Does nothing until this device is in a sync
+/// space.
 void _startDeviceSync(ProviderContainer container) {
   final sync = container.read(syncControllerProvider.notifier);
   unawaited(sync.resume());
@@ -76,7 +79,8 @@ void _startDeviceSync(ProviderContainer container) {
   final hosting = isPhonePlatform ? container.read(lanSyncHostProvider) : null;
   AppLifecycleListener(
     onPause: () {
-      sync.pause();
+      final sending = sync.pause();
+      if (sending != null) unawaited(finishInBackground(sending));
       if (hosting != null) {
         unawaited(
           hosting.setForeground(false).catchError((Object error) {
@@ -94,6 +98,10 @@ void _startDeviceSync(ProviderContainer container) {
 
 Future<void> main() async {
   final binding = TrayzeroBinding.ensureInitialized();
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    // Android 15+ enforces this. Flutter also supports it on Android 10–14.
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
   // Use the platform's supported orientations. A portrait-only runtime lock
   // overrides the iOS manifest and prevents landscape on the outer display.
 
@@ -210,6 +218,7 @@ Future<void> main() async {
   if (isDesktop) {
     standingRemindersReady.complete();
     _purgeTrashInBackground(container);
+    if (hasMacWidgets) await _startMacWidgets(container);
   } else {
     await _startMobileIntegrations(container, standingRemindersReady);
   }
@@ -267,6 +276,49 @@ class _DesktopLoading extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Desktop and Notification Center widgets (ADR 0036): publishes what they
+/// show, applies their ticks and opens their links.
+Future<void> _startMacWidgets(ProviderContainer container) async {
+  final bridge = container.read(homeWidgetBridgeProvider);
+  await bridge.init();
+
+  final nextActions = container.read(nextActionsWidgetProvider)..start();
+  container.listen(todayEnabledProvider, (_, _) => nextActions.refresh());
+  container.listen(actionPriorityModeProvider, (_, _) => nextActions.refresh());
+  container.listen<AsyncValue<InboxWidgetSnapshot>>(
+    inboxWidgetSnapshotProvider,
+    (_, next) {
+      final snapshot = next.valueOrNull;
+      if (snapshot == null) return;
+      unawaited(
+        bridge.publishInbox(snapshot).catchError((Object error) {
+          debugPrint('[widget] Inbox snapshot publish FAILED: $error');
+        }),
+      );
+    },
+    fireImmediately: true,
+  );
+
+  Future<void> drain() async {
+    try {
+      await container.read(drainExternalQueueProvider).call();
+    } catch (e, st) {
+      debugPrint('[widget] external queue drain FAILED: $e\n$st');
+    }
+  }
+
+  bridge.widgetTaps.listen((uri) => openAppLink(container, uri));
+  bridge.queueChanged.listen((_) => unawaited(drain()));
+  unawaited(drain());
+  // The binding keeps the listener for the life of the app.
+  AppLifecycleListener(
+    onResume: () {
+      unawaited(drain());
+      nextActions.refresh();
+    },
+  );
 }
 
 Future<void> _startMobileIntegrations(

@@ -25,6 +25,9 @@ class AndroidSystemBars extends StatelessWidget {
         : Brightness.light;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
+        // Before Android 15 FlutterActivity starts with a tinted status bar.
+        // Pages without an AppBar (including onboarding) inherit it otherwise.
+        statusBarColor: Colors.transparent,
         statusBarIconBrightness: iconBrightness,
         systemNavigationBarColor: backgroundColor,
         systemNavigationBarIconBrightness: iconBrightness,

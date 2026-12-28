@@ -25,11 +25,7 @@ import 'package:cleartray/features/sync/sync_setup.dart';
 import 'package:cleartray/infrastructure/sync/lan_bluetooth.dart';
 import 'package:cleartray/infrastructure/sync/lan_discovery.dart';
 import 'package:cleartray/infrastructure/sync/lan_sync_locations.dart';
-import 'package:cleartray/infrastructure/sync/lan_sync_protocol.dart'
-    show lanConnectTimeout;
-import 'package:cleartray/infrastructure/sync/lan_sync_transport.dart'
-    show LanWrongCode;
-import 'package:cleartray/infrastructure/sync/lan_tls_identity.dart';
+import 'package:paired_store/transport.dart' hide LanDiscovery;
 import 'package:flutter/material.dart' show FilledButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,7 +38,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  const channel = MethodChannel('app.cleartray/lan_discovery');
+  const channel = MethodChannel('paired_store');
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
   testWidgets(
@@ -819,6 +815,7 @@ void main() {
         final identity = await LanTlsIdentity.loadOrCreate(
           MemorySecretStore(),
           'other-device',
+          name: 'Trayzero Local Sync',
         );
         final other = await HttpServer.bindSecure(
           InternetAddress.loopbackIPv4,
@@ -867,7 +864,7 @@ void main() {
             case 'localAddress':
               return '127.0.0.1';
             case 'advertise':
-              expect(call.arguments['hostId'], startsWith(phoneLanHostPrefix));
+              expect(call.arguments['name'], startsWith('Trayzero-phone-'));
               advertisedPort = call.arguments['port'] as int;
             case 'stop':
               advertisedPort = null;
@@ -927,6 +924,7 @@ void main() {
         final otherIdentity = await LanTlsIdentity.loadOrCreate(
           MemorySecretStore(),
           'other-device',
+          name: 'Trayzero Local Sync',
         );
         final otherDevice = await HttpServer.bindSecure(
           InternetAddress.loopbackIPv4,
@@ -1063,6 +1061,70 @@ void main() {
     }, _RealHttpOverrides());
   });
 
+  for (final hostName in ['ios', 'android']) {
+    test('two phone peers converge after offline edits ($hostName host)', () {
+      return HttpOverrides.runWithHttpOverrides(() async {
+        final clientName = hostName == 'ios' ? 'android' : 'ios';
+        messenger.setMockMethodCallHandler(
+          channel,
+          (call) async => call.method == 'localAddress' ? '127.0.0.1' : null,
+        );
+        final host = await _device(hostName);
+        addTearDown(host.close);
+        final client = await _device(
+          clientName,
+          bluetooth: _UnexpectedBluetooth(),
+        );
+        addTearDown(client.close);
+        await host.addItem('original', 'Before pairing');
+        await client.lan.backUpAndJoin(
+          backUp: noBackup,
+          await host.lan.startHost(hostName, phone: true),
+          deviceName: clientName,
+        );
+        expect(
+          (await client.items.getById('original'))?.title,
+          'Before pairing',
+        );
+        final location =
+            SyncLocation.decode((await host.device.store.state())!.location)
+                as LanHostLocation;
+        await host.hosting.setForeground(false);
+        await host.addItem('host-item', 'Host offline');
+        await client.addItem('client-item', 'Client offline');
+        await expectLater(
+          client.device.sync(),
+          throwsA(isA<LanHostUnavailable>()),
+        );
+        await host.hosting.setForeground(true);
+        await host.hosting.prepare(location);
+        await client.lan.reconnect(await host.lan.pairingCode());
+        for (var pass = 0; pass < 3; pass++) {
+          await host.device.sync();
+          await client.device.sync();
+        }
+        expect(
+          (await host.items.getById('client-item'))?.title,
+          'Client offline',
+        );
+        expect(
+          (await client.items.getById('host-item'))?.title,
+          'Host offline',
+        );
+        expect(
+          await host.device.syncedContent(),
+          await client.device.syncedContent(),
+        );
+        for (final peer in [host, client]) {
+          expect(
+            await peer.device.db.select(peer.device.db.items).get(),
+            hasLength(3),
+          );
+        }
+      }, _RealHttpOverrides());
+    });
+  }
+
   group('remembered addresses', () {
     const key = 'sync.lan.address.mac-host.peer';
     final fingerprint = 'a' * 64;
@@ -1160,6 +1222,40 @@ void main() {
         expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
       }, _RealHttpOverrides());
     });
+  });
+
+  test('a Linux host pairs like a Mac, and is never tried over Bluetooth', () {
+    return HttpOverrides.runWithHttpOverrides(() async {
+      final bluetooth = _LoopbackBluetooth();
+      final linux = await _device('linux');
+      final phone = await _device('android', bluetooth: bluetooth);
+      addTearDown(linux.close);
+      addTearDown(phone.close);
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'localAddress' ? '127.0.0.1' : null,
+      );
+      final code = await linux.lan.startHost('Ubuntu laptop', linux: true);
+      final hostId = LanPairingCode.parse(code).hostId;
+      expect(hostId, 'linux-linux-host');
+      await phone.lan.backUpAndJoin(
+        backUp: noBackup,
+        code,
+        deviceName: 'My Android',
+      );
+      expect((await linux.lan.peers()).single.name, 'My Android');
+
+      await linux.locations.close();
+      final location =
+          SyncLocation.decode((await phone.device.store.state())!.location)
+              as LanClientLocation;
+      expect(location.hostName, 'Ubuntu laptop');
+      await expectLater(
+        phone.locations.open(location).read('space.json'),
+        throwsA(isA<LanHostUnavailable>()),
+      );
+      expect(bluetooth.connections, 0);
+    }, _RealHttpOverrides());
   });
 
   group('a phone whose Android keeps it off the local network', () {

@@ -46,12 +46,12 @@ void main() {
       final plan = await read(isCancelled: () => false);
       final importer = container.read(importFromAppProvider);
       final preview = await importer.preview(plan);
-      expect(preview.total, 5);
+      expect(preview.total, 4);
       expect(preview.byStatus[ItemStatus.calendar], 1);
       expect(preview.projects.single.isNew, isFalse);
       expect(await env.db.select(env.db.items).get(), hasLength(1));
       final receipt = await importer(plan);
-      expect(receipt.itemIds, hasLength(5));
+      expect(receipt.itemIds, hasLength(4));
       expect(receipt.projectIds, isEmpty);
       final paint = await (env.db.select(
         env.db.items,
@@ -62,7 +62,13 @@ void main() {
       expect(paint.dueAt, DateTime(2026, 11, 6));
       expect(paint.deferUntil, DateTime(2026, 11, 4));
       expect(env.scheduler.scheduled, isNotEmpty);
+      final checklists = container.read(checklistRepositoryProvider);
+      expect(
+        (await checklists.getForItem(paint.id)).map((i) => (i.title, i.done)),
+        [('Buy brushes', false), ('Clear space', true)],
+      );
       await importer.undo(receipt);
+      expect(await checklists.allByItem(), isEmpty);
       final remaining = await env.db.select(env.db.items).get();
       expect(remaining.single.id, original.id);
       expect((await projects.watchAll().first).single.id, 'existing-project');
@@ -80,7 +86,7 @@ void main() {
         ),
       ]);
       await env.db.customStatement(
-        "CREATE TRIGGER reject_import BEFORE INSERT ON items WHEN NEW.title = 'Buy brushes' BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+        "CREATE TRIGGER reject_import BEFORE INSERT ON checklist_items WHEN NEW.title = 'Buy brushes' BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
       );
       final plan = await container.read(readMicrosoftTodoImportProvider)(
         isCancelled: () => false,
@@ -90,6 +96,7 @@ void main() {
         throwsA(anything),
       );
       expect(await env.db.select(env.db.items).get(), isEmpty);
+      expect(await env.db.select(env.db.checklistItems).get(), isEmpty);
       expect(await env.db.select(env.db.projects).get(), isEmpty);
       expect(await env.db.select(env.db.contexts).get(), isEmpty);
       expect(await env.db.select(env.db.tags).get(), isEmpty);

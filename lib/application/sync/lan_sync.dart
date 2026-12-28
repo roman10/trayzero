@@ -84,6 +84,7 @@ final class LanSync {
     String deviceName, {
     bool bluetooth = false,
     bool phone = false,
+    bool linux = false,
   }) => _change(() async {
     await _requireOff();
     final name = _name(deviceName);
@@ -92,9 +93,12 @@ final class LanSync {
     if (address == null && !bluetooth) {
       throw phone ? const LanNoWifi() : const LanHostUnavailable();
     }
-    final location = LanHostLocation(
-      hostId: phone ? '$phoneLanHostPrefix${_ids.newId()}' : _ids.newId(),
-    );
+    final prefix = phone
+        ? phoneLanHostPrefix
+        : linux
+        ? linuxLanHostPrefix
+        : '';
+    final location = LanHostLocation(hostId: '$prefix${_ids.newId()}');
     try {
       // Check that the server can listen before making it the active setup.
       await _hosting.serve(location);

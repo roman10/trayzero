@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../core/clock.dart';
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/calendar_aware_date_picker.dart';
 import '../common/localized_recurrence.dart';
 import '../common/localized_dates.dart';
 
@@ -222,6 +223,9 @@ class RecurrencePatternEditor extends StatelessWidget {
     required this.onWeekdaysChanged,
     required this.onDayOfMonth,
     required this.onNthWeekday,
+    this.anchor,
+    this.monthDay,
+    this.onLastDay,
     super.key,
   });
 
@@ -229,8 +233,16 @@ class RecurrencePatternEditor extends StatelessWidget {
   final List<int> byWeekdays;
   final int? monthlyWeek;
   final int? monthlyWeekday;
+
+  /// The date the series counts from and its [RecurrenceRule.monthDay]:
+  /// which day of the month the chips name.
+  final DateTime? anchor;
+  final int? monthDay;
   final ValueChanged<List<int>> onWeekdaysChanged;
   final VoidCallback onDayOfMonth;
+
+  /// Repeats on every month's last day, or null where that is not offered.
+  final VoidCallback? onLastDay;
   final void Function(int week, int weekday) onNthWeekday;
 
   @override
@@ -275,6 +287,19 @@ class RecurrencePatternEditor extends StatelessWidget {
         );
       case Recurrence.monthly:
         final isNth = monthlyWeek != null && monthlyWeekday != null;
+        final rule = RecurrenceRule(
+          frequency: recurrence,
+          monthlyWeek: monthlyWeek,
+          monthlyWeekday: monthlyWeekday,
+          monthDay: monthDay,
+        );
+        final anchor = this.anchor;
+        final isLast = anchor != null && rule.isOnLastDay(anchor);
+        final day = anchor == null
+            ? null
+            : isNth || isLast
+            ? anchor.day
+            : rule.intendedDay(anchor);
         return labelled(
           l10n.repeatMonthlyOn,
           Column(
@@ -283,11 +308,27 @@ class RecurrencePatternEditor extends StatelessWidget {
               Wrap(
                 spacing: 8,
                 children: [
-                  ChoiceChip(
-                    label: Text(l10n.repeatDayOfMonth),
-                    selected: !isNth,
-                    onSelected: (_) => onDayOfMonth(),
-                  ),
+                  // On the 31st this is the last day, which has its own chip.
+                  if (day != 31 || onLastDay == null)
+                    ChoiceChip(
+                      label: Text(
+                        day == null
+                            ? l10n.repeatDayOfMonth
+                            : l10n.repeatOnDayNumber(day),
+                      ),
+                      selected: !isNth && !isLast,
+                      onSelected: (selected) {
+                        if (selected) onDayOfMonth();
+                      },
+                    ),
+                  if (anchor != null && onLastDay != null)
+                    ChoiceChip(
+                      label: Text(l10n.repeatLastDay),
+                      selected: isLast,
+                      onSelected: (selected) {
+                        if (selected) onLastDay!();
+                      },
+                    ),
                   ChoiceChip(
                     label: Text(l10n.repeatDayOfWeek),
                     selected: isNth,
@@ -360,9 +401,12 @@ class RecurrenceEndPicker extends ConsumerWidget {
     required this.onNever,
     required this.onUntil,
     required this.onCount,
+    this.excludeId,
     super.key,
   });
 
+  /// The repeating item, left out of what the date picker marks as busy.
+  final String? excludeId;
   final DateTime? until;
   final int? count;
   final VoidCallback onNever;
@@ -375,13 +419,14 @@ class RecurrenceEndPicker extends ConsumerWidget {
     final now = ref.read(clockProvider).now();
     final lastDate = now.add(const Duration(days: 365 * 10));
     final seed = until ?? now.add(const Duration(days: 30));
-    final picked = await showDatePicker(
+    final picked = await showCalendarAwareDatePicker(
       context: context,
       firstDate: now,
       lastDate: lastDate,
       initialDate: seed.isBefore(now)
           ? now
           : (seed.isAfter(lastDate) ? lastDate : seed),
+      excludeId: excludeId,
     );
     if (picked != null) onUntil(picked);
   }

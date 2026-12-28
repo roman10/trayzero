@@ -1,8 +1,7 @@
 import 'dart:async';
 
 import 'package:cleartray/infrastructure/sync/lan_bluetooth.dart';
-import 'package:cleartray/infrastructure/sync/lan_routes.dart';
-import 'package:cleartray/infrastructure/sync/lan_sync_transport.dart';
+import 'package:paired_store/transport.dart' hide LanDiscovery;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -19,7 +18,7 @@ void main() {
     routes = LanRoutes(
       wifi: () async => [wifi],
       rediscover: () async => discovered,
-      bluetooth: () async {
+      relay: () async {
         searches++;
         return bluetooth;
       },
@@ -55,7 +54,7 @@ void main() {
     final sameAddress = LanRoutes(
       wifi: () async => [wifi],
       rediscover: () async => wifi,
-      bluetooth: () async => throw StateError('Wi-Fi should recover'),
+      relay: () async => throw StateError('Wi-Fi should recover'),
       fingerprint: 'pin',
     );
     addTearDown(sameAddress.close);
@@ -92,7 +91,7 @@ void main() {
       final sameAddress = LanRoutes(
         wifi: () async => [wifi],
         rediscover: () async => wifi,
-        bluetooth: () async => throw StateError('No Bluetooth after mismatch'),
+        relay: () async => throw StateError('No Bluetooth after mismatch'),
         fingerprint: 'pin',
       );
       addTearDown(sameAddress.close);
@@ -143,8 +142,8 @@ void main() {
       final recovering = LanRoutes(
         wifi: () async => [wifi],
         rediscover: () async => null,
-        bluetooth: () async => bluetooth,
-        wifiOverBluetooth: (relay, _) async {
+        relay: () async => bluetooth,
+        wifiOverRelay: (relay, _) async {
           expect(relay, bluetooth);
           return discovered;
         },
@@ -174,14 +173,14 @@ void main() {
       Future<Uri> Function()? connect,
       LanWifiProblem? before = noAccess,
       LanWifiProblem? after,
-      Future<Uri?> Function(Uri, LanHttpSession)? wifiOverBluetooth,
+      Future<Uri?> Function(Uri, LanHttpSession)? wifiOverRelay,
     }) {
       final routes = LanRoutes(
         wifi: () async => [wifi],
         rediscover: () async => discovered,
-        bluetooth: connect,
+        relay: connect,
         fingerprint: 'pin',
-        wifiOverBluetooth: wifiOverBluetooth,
+        wifiOverRelay: wifiOverRelay,
         wifiProblem: ({required dialed}) async => dialed ? after : before,
       );
       addTearDown(routes.close);
@@ -203,7 +202,7 @@ void main() {
     test('still syncs over Bluetooth, and only there', () async {
       final routes = blocked(
         connect: () async => bluetooth,
-        wifiOverBluetooth: (_, _) async => fail('Wi-Fi cannot be used'),
+        wifiOverRelay: (_, _) async => fail('Wi-Fi cannot be used'),
       );
       expect(await send(routes, reachable: true), bluetooth);
       expect(requests, [bluetooth]);
@@ -261,7 +260,7 @@ void main() {
 
     LanRoutes race({
       Future<Uri> Function()? connect,
-      Future<Uri?> Function(Uri, LanHttpSession)? wifiOverBluetooth,
+      Future<Uri?> Function(Uri, LanHttpSession)? wifiOverRelay,
     }) {
       final routes = LanRoutes(
         wifi: () async => [home, office, home],
@@ -283,8 +282,8 @@ void main() {
             ended = true;
           }
         },
-        bluetooth: connect,
-        wifiOverBluetooth: wifiOverBluetooth,
+        relay: connect,
+        wifiOverRelay: wifiOverRelay,
         fingerprint: 'pin',
       );
       addTearDown(routes.close);
@@ -401,7 +400,7 @@ void main() {
       final result = send(
         race(
           connect: () async => bluetooth,
-          wifiOverBluetooth: (_, _) async => discovered,
+          wifiOverRelay: (_, _) async => discovered,
         ),
       );
       await tester.pump(const Duration(milliseconds: 10));

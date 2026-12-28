@@ -39,9 +39,21 @@ void main() {
   });
 
   group('actionsForKind', () {
-    test('Due leads with Done then Snooze', () {
-      expect(actionsForKind(NotificationKind.due),
-          [NotificationAction.done, NotificationAction.snooze]);
+    test('Due leads with Done, then Snoozes from short to long', () {
+      expect(actionsForKind(NotificationKind.due), [
+        NotificationAction.done,
+        NotificationAction.snooze10Minutes,
+        NotificationAction.snooze1Hour,
+        NotificationAction.snoozeTomorrow,
+      ]);
+    });
+
+    test('Due for a whole day skips the minutes', () {
+      expect(actionsForKind(NotificationKind.due, wholeDay: true), [
+        NotificationAction.done,
+        NotificationAction.snooze1Hour,
+        NotificationAction.snoozeTomorrow,
+      ]);
     });
 
     // Soon deliberately ships Done only — snooze on an early warning
@@ -57,16 +69,18 @@ void main() {
     test('Ready leads with triage; standing nudges with their CTA', () {
       expect(actionsForKind(NotificationKind.ready),
           [NotificationAction.moveToNextActions, NotificationAction.snooze]);
-      expect(actionsForKind(NotificationKind.weeklyReview),
-          [NotificationAction.startReview, NotificationAction.snooze]);
+      expect(actionsForKind(NotificationKind.weeklyReview), [
+        NotificationAction.startReview,
+        NotificationAction.snooze1Hour,
+        NotificationAction.snoozeTomorrow,
+      ]);
       expect(actionsForKind(NotificationKind.backup),
           [NotificationAction.backupNow, NotificationAction.snooze]);
     });
 
-    test('every kind except Soon keeps Snooze as its last action', () {
+    test('no kind has more buttons than iOS shows', () {
       for (final kind in NotificationKind.values) {
-        if (kind == NotificationKind.soon) continue;
-        expect(actionsForKind(kind).last, NotificationAction.snooze);
+        expect(actionsForKind(kind).length, lessThanOrEqualTo(4));
       }
     });
 
@@ -77,8 +91,15 @@ void main() {
       // journaled when the app is dead and replayed on next launch
       // (see PendingNotificationIntents). None should bring the app
       // forward — that would interrupt the user for no payoff.
-      expect(NotificationAction.snooze.foreground, isFalse,
-          reason: 'snooze reschedules headlessly');
+      for (final snooze in [
+        NotificationAction.snooze,
+        NotificationAction.snooze10Minutes,
+        NotificationAction.snooze1Hour,
+        NotificationAction.snoozeTomorrow,
+      ]) {
+        expect(snooze.foreground, isFalse,
+            reason: '$snooze reschedules headlessly');
+      }
       expect(NotificationAction.done.foreground, isFalse,
           reason: 'Done has no follow-up screen');
       expect(NotificationAction.moveToNextActions.foreground, isFalse,
@@ -93,9 +114,37 @@ void main() {
   });
 
   group('snoozeTarget', () {
-    test('is exactly one day later, same wall-clock time', () {
-      final now = DateTime(2026, 5, 19, 14, 30);
-      expect(snoozeTarget(now), DateTime(2026, 5, 20, 14, 30));
+    final now = DateTime(2026, 12, 31, 14, 30);
+    NotificationPayload due({int? minutesOfDay}) => NotificationPayload(
+          kind: NotificationKind.due,
+          title: 't',
+          body: '',
+          minutesOfDay: minutesOfDay,
+        );
+
+    test('minutes, an hour and a day count from the tap', () {
+      expect(snoozeTarget(NotificationAction.snooze10Minutes, due(), now),
+          DateTime(2026, 12, 31, 14, 40));
+      expect(snoozeTarget(NotificationAction.snooze1Hour, due(), now),
+          DateTime(2026, 12, 31, 15, 30));
+      expect(snoozeTarget(NotificationAction.snooze, due(), now),
+          DateTime(2027, 1, 1, 14, 30));
+    });
+
+    test("tomorrow is at the reminder's own time, however late the tap", () {
+      expect(
+        snoozeTarget(NotificationAction.snoozeTomorrow,
+            due(minutesOfDay: 9 * 60 + 15), now),
+        DateTime(2027, 1, 1, 9, 15),
+      );
+      // A request without the time keeps the time of the tap.
+      expect(snoozeTarget(NotificationAction.snoozeTomorrow, due(), now),
+          DateTime(2027, 1, 1, 14, 30));
+    });
+
+    test('other actions have none', () {
+      expect(snoozeTarget(NotificationAction.done, due(), now), isNull);
+      expect(snoozeTarget(null, due(), now), isNull);
     });
   });
 
@@ -157,6 +206,42 @@ void main() {
       );
       expect(d, isA<OpenScreen>());
       expect((d as OpenScreen).location, '/item/i1');
+    });
+
+    test('a Snooze keeps what the next Snooze and the buttons need', () {
+      final d = decideNotificationResponse(
+        payload: const NotificationPayload(
+          kind: NotificationKind.due,
+          itemId: 'i1',
+          title: 'Due: Pay rent',
+          body: '',
+          minutesOfDay: 540,
+          wholeDay: true,
+        ),
+        actionId: NotificationAction.snooze1Hour.id,
+        now: now,
+      ) as RescheduleAt;
+      expect(d.at, DateTime(2026, 5, 19, 10));
+      final back = NotificationPayload.tryDecode(d.payload.encode())!;
+      expect(back.snoozedUntil, d.at.toUtc());
+      expect(back.minutesOfDay, 540);
+      expect(back.wholeDay, isTrue);
+      expect(back.firingAt(now).wholeDay, isTrue);
+      expect(back.firingAt(now).minutesOfDay, 540);
+    });
+
+    test('the one-day Snooze of an older build still works on every kind '
+        'that had it', () {
+      for (final kind in NotificationKind.values) {
+        final d = decideNotificationResponse(
+          payload: NotificationPayload(kind: kind, title: 't', body: ''),
+          actionId: 'snooze',
+          now: now,
+        );
+        expect(d, kind == NotificationKind.soon
+            ? isA<OpenScreen>()
+            : isA<RescheduleAt>());
+      }
     });
 
     test('Snooze action reschedules one day out, same content', () {

@@ -26,7 +26,11 @@ void main() {
       expect(action.project, 'Kitchen');
       expect(action.section, 'Preparation');
       expect(action.tags, ['@home', 'weekend']);
-      expect(action.notes, 'Bring tape\n\n[x] Find tape\n\n[ ] Take a photo');
+      expect(action.notes, 'Bring tape');
+      expect(action.checklist, [
+        (title: 'Find tape', done: true),
+        (title: 'Take a photo', done: false),
+      ]);
       expect(plan.warnings[ImportWarning.sectionsInNotes], isNull);
       expect(action.deferUntil, DateTime(2026, 11, 4));
       expect(action.dueAt, DateTime(2026, 11, 10));
@@ -42,19 +46,19 @@ void main() {
     },
   );
 
-  test('checklist and Area details count each source task once', () {
+  test('an Area kept in notes does not disturb the checklist', () {
     final plan = parse(
       modify: (db) {
         db.execute("UPDATE TMTask SET area='area' WHERE uuid='action'");
       },
     );
     final action = plan.items.singleWhere((i) => i.title == 'Measure walls');
-    expect(action.notes, contains('[ ] Take a photo'));
+    expect(action.checklist, hasLength(2));
     expect(action.notes, contains('Area: Family'));
     expect(plan.warnings[ImportWarning.detailsInNotes], 1);
   });
 
-  test('blank checklist entries do not claim to preserve details', () {
+  test('blank checklist entries are left out', () {
     final plan = parse(
       modify: (db) {
         db.execute("UPDATE TMChecklistItem SET title='   '");
@@ -62,6 +66,7 @@ void main() {
     );
     final action = plan.items.singleWhere((i) => i.title == 'Measure walls');
     expect(action.notes, 'Bring tape');
+    expect(action.checklist, isEmpty);
     expect(plan.warnings[ImportWarning.detailsInNotes], isNull);
   });
 

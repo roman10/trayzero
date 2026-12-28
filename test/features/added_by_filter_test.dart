@@ -4,7 +4,7 @@ import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/added_by_filter.dart';
 import 'package:cleartray/features/engage/engage_controller.dart';
 import 'package:cleartray/features/inbox/inbox_filter_controller.dart';
-import 'package:cleartray/features/inbox/inbox_selection.dart';
+import 'package:cleartray/features/common/item_selection.dart';
 import 'package:cleartray/features/process/process_inbox_controller.dart';
 import 'package:cleartray/features/projects/projects_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -265,10 +265,10 @@ void main() {
     });
   });
 
-  test('InboxSelection keeps to the rows shown', () {
+  test('ItemSelection keeps to the rows shown', () {
     final all = [_item('a'), _item('b', by: 'Codex'), _item('c')];
     final shown = visibleInboxItems(all, AddedByFilter.me);
-    final selection = InboxSelection()..enterWith(all);
+    final selection = ItemSelection()..enterWith(all);
     addTearDown(selection.dispose);
     expect(_ids(selection.pickedIn(shown)), ['a', 'c']);
     selection.keepOnly(shown);

@@ -38,6 +38,17 @@ void main() {
     );
   });
 
+  test('the Mac widget opens Next actions, not Today', () {
+    expect(
+      resolve('cleartray://next'),
+      const AppLinkTarget('/do?view=next'),
+    );
+    expect(
+      resolve('cleartray://item?id=abc-1&source=next'),
+      const AppLinkTarget('/item/abc-1', anchor: '/do?view=next'),
+    );
+  });
+
   test('a bare path form is accepted', () {
     expect(resolve('cleartray:capture'), const AppLinkTarget('/capture'));
   });

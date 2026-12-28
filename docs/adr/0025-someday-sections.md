@@ -23,7 +23,8 @@ collapses its section; the collapsed sections are remembered on the device
 (`someday_collapsed_sections`), every section starts expanded, and a
 collapsed section's rows leave keyboard navigation. Rows have no move icon of
 their own: on a phone a long press or Select picks items and "Move to
-section" moves them, with Undo; on desktop the row menu, the batch panel and
+section" in the bar below moves them, with Undo, beside the actions every
+phone list offers on picked items; on desktop the row menu, the batch panel and
 the `S` key do. Removing a section asks first and leaves its items in Someday
 in no section. With no sections the list, its rows and its keys are exactly
 as before; only a "New section" button is added.

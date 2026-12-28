@@ -12,6 +12,7 @@ import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/assistant_client_repository.dart';
 import 'package:cleartray/data/repositories/assistant_limits_repository.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
+import 'package:cleartray/data/repositories/checklist_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -176,6 +177,12 @@ final class World {
     ),
   ]);
 
+  Future<void> checklist(String itemId, List<String> titles) =>
+      ChecklistRepository(
+        db,
+        FixedIdGenerator(),
+      ).add(itemId, [for (final title in titles) (title: title, done: false)]);
+
   Future<void> file(String itemId) => attachments.upsertAll([
     Attachment(
       id: '$marker-file',
@@ -294,6 +301,7 @@ Future<void> seed(World w, {required bool secret}) async {
         );
       }
     }
+    await w.checklist('zqx-first', ['Zqx paint line']);
     await w.item('zqx-tagged', areaId: 'zqx-area', contextId: 'zqx-context-2');
     // What deleting a Project leaves of the capture it was made from.
     await w.item('zqx-orphan', status: ItemStatus.project);
@@ -755,6 +763,7 @@ void main() {
       await w.item('step', projectId: 'p', notes: text('same'));
       if (notes) {
         await w.file('i-inbox');
+        await w.checklist('step', ['$marker same', 'wall']);
       }
       await w.limits.setIncludeNotes(false);
     }
@@ -818,7 +827,8 @@ void main() {
       Future<String> step() => full.call('get_item', {'id': 'step'});
       expect(await step(), isNot(contains(marker)));
       await full.limits.setIncludeNotes(true);
-      expect(await step(), contains(marker));
+      expect(await step(), contains('$marker same'));
+      expect(await step(), contains('checklist'));
       // A value that cannot be read means off.
       await full.db.customStatement(
         "UPDATE assistant_settings SET value = 'maybe'",

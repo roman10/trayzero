@@ -74,7 +74,6 @@ class MainActivity : FlutterActivity() {
     private var playBilling: PlayBillingChannel? = null
     private var folderBackup: FolderBackupChannel? = null
     private var syncFolder: SyncFolderChannel? = null
-    private var lanDiscovery: LanDiscoveryChannel? = null
     private var bluetoothSync: BluetoothSyncChannel? = null
     private var calendarEvents: CalendarEventsChannel? = null
     private var hapticsChannel: MethodChannel? = null
@@ -84,7 +83,6 @@ class MainActivity : FlutterActivity() {
         playBilling = PlayBillingChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         folderBackup = FolderBackupChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         syncFolder = SyncFolderChannel(this, flutterEngine.dartExecutor.binaryMessenger)
-        lanDiscovery = LanDiscoveryChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         bluetoothSync = BluetoothSyncChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         calendarEvents = CalendarEventsChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         hapticsChannel = MethodChannel(
@@ -186,14 +184,8 @@ class MainActivity : FlutterActivity() {
                 }
             }
     }
-    override fun onPause() {
-        super.onPause()
-        lanDiscovery?.onPause()
-    }
-
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         if (bluetoothSync?.onRequestPermissionsResult(requestCode) == true) return
-        if (lanDiscovery?.onRequestPermissionsResult(requestCode, grantResults) == true) return
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
@@ -209,8 +201,6 @@ class MainActivity : FlutterActivity() {
         folderBackup = null
         syncFolder?.dispose()
         syncFolder = null
-        lanDiscovery?.dispose()
-        lanDiscovery = null
         bluetoothSync?.dispose()
         bluetoothSync = null
         calendarEvents?.dispose()

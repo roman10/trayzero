@@ -17,6 +17,7 @@ import '../common/complete_with_undo.dart';
 import '../common/delete_with_undo.dart';
 import '../common/item_list_status_bar.dart' show HideKeyHintsButton;
 import '../common/item_list_tile.dart';
+import '../checklist/checklist_inline.dart';
 import '../common/item_row.dart' show itemRowHeight;
 import '../common/keyboard_shortcut_actions.dart'
     show returnKeyGlyph, shortcutLabel, undoShortcut;
@@ -24,6 +25,7 @@ import '../common/localized_dates.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/notes_text.dart';
 import '../inbox/inbox_selection.dart';
+import '../common/item_selection.dart';
 import '../projects/project_detail_screen.dart' show projectDueDatePickerRange;
 import '../settings/backup_prompt_card.dart';
 import '../settings/settings_controller.dart' show showKeyHintsProvider;
@@ -122,7 +124,7 @@ class ClarifyOneScreen extends ConsumerStatefulWidget {
   final PreferredSizeWidget appBar;
 
   /// The rows picked for a bulk action.
-  final InboxSelection selection;
+  final ItemSelection selection;
 
   /// Opens an inbox item in the item editor, from its row's menu.
   final ValueChanged<String>? onOpenItem;
@@ -689,6 +691,7 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                       onComplete: () => completeWithUndo(context, ref, item.id),
                       onDelete: () => deleteWithUndo(context, ref, item.id),
                       dueColumn: dueColumn,
+                      fixedHeight: true,
                       actions: [
                         if (open != null)
                           (
@@ -872,6 +875,7 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                     ),
                   ),
                 ),
+              ChecklistInline(itemId: item.id),
               const SizedBox(height: 20),
               group(l10n.clarifyNotActionable),
               // Whole buttons move to the next row; a label never wraps
@@ -1205,11 +1209,17 @@ class _ClarifyOneScreenState extends ConsumerState<ClarifyOneScreen> {
                 icon: const Icon(Icons.schedule_send_outlined),
                 label: Text(
                   l10n.deferUseStartDate(
-                    DateFormat.MMMEd(l10n.dateLocaleName).format(captured),
+                    localizedCapturedDate(
+                      context,
+                      captured,
+                      isDate: widget.current.deferIsDate,
+                    ),
                   ),
                 ),
-                onPressed: () =>
-                    _controller.advanceToDetails(deferUntil: captured),
+                onPressed: () => _controller.advanceToDetails(
+                  deferUntil: captured,
+                  deferDateOnly: widget.current.deferDateOnly,
+                ),
               ),
             ),
           ),

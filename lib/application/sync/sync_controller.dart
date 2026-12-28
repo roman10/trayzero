@@ -147,8 +147,9 @@ final class SyncStatus {
 
 /// Runs device sync while the app is in front (ADR 0020 §8): at launch and
 /// resume, a few seconds after local edits (at most a minute while editing
-/// goes on), every few minutes for other devices' changes, sooner while a
-/// nearby host can't be found, when the network changes, and on request.
+/// goes on) or as the app leaves the front, every few minutes for other
+/// devices' changes, sooner while a nearby host can't be found, when the
+/// network changes, and on request.
 /// One sync at a time; a request while one runs is served by one more right
 /// after it. Leaving goes through here too, so it never overlaps a sync.
 class SyncController extends StateNotifier<SyncStatus> {
@@ -290,10 +291,22 @@ class SyncController extends StateNotifier<SyncStatus> {
     return _sync();
   }
 
-  /// The app went to the back: no more timers until [resume].
-  void pause() {
+  /// The app went to the back: no more timers until [resume]. Edits that were
+  /// still settling go out now, as the app may not run again for hours.
+  /// Resolves once no sync runs; null when there is nothing to wait for.
+  Future<void>? pause() {
+    final unsettled = _cancelSettle != null;
     _active = false;
     _cancelTimers();
+    // A phone host stops listening now: its edits wait for its next resume
+    // whether or not they are written out.
+    final hosting = state.membership?.location is LanHostLocation;
+    return unsettled && !hosting ? _sendUnsettled() : _current;
+  }
+
+  Future<void> _sendUnsettled() async {
+    await _syncIfLocalChanges();
+    await _current;
   }
 
   /// Syncs now because the person asked; resolves once a sync that started
@@ -425,8 +438,9 @@ class SyncController extends StateNotifier<SyncStatus> {
       if (!mounted) return;
       final issue = issueOf(error);
       // Without Bluetooth, not finding the host is no news, and would hide
-      // what Bluetooth needs.
-      final known = quick && issue == SyncIssue.lanUnavailable;
+      // what Bluetooth needs. Nor is any failure on the way to the back,
+      // where the system may cut a sync short: the next resume tries again.
+      final known = quick && (issue == SyncIssue.lanUnavailable || !_active);
       state = state.copyWith(running: false, issue: known ? null : () => issue);
       try {
         if (state.membership?.location is LanClientLocation) {
@@ -486,9 +500,10 @@ class SyncController extends StateNotifier<SyncStatus> {
 
   // A sync's own writes notify too; only this device's edits need a run.
   Future<void> _syncIfLocalChanges() async {
-    if (!mounted || !_active) return;
+    if (!mounted) return;
     final pending = await _store.hasLocalChanges();
-    if (pending && mounted && _active) await _sync();
+    // Bluetooth takes too long for an app on its way to the back.
+    if (pending && mounted) await _sync(quick: !_active);
   }
 
   void _schedulePoll() {

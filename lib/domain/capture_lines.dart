@@ -110,7 +110,7 @@ CaptureDraftParse parseCaptureDraft(
   List<GtdContext> contexts = const [],
   List<Project> projects = const [],
   List<Tag> tags = const [],
-  bool parseDates = true,
+  CaptureDateLanguage? dateLanguage = CaptureDateLanguage.english,
   Set<String> ignored = const {},
   Map<String, String> selectedProjects = const {},
 }) {
@@ -132,14 +132,14 @@ CaptureDraftParse parseCaptureDraft(
       contexts: contexts,
       projects: projects,
       tags: tags,
-      parseDates: parseDates,
+      dateLanguage: dateLanguage,
       ignored: ignored,
       selectedProject: selected == null
           ? null
           : (source: selected.key, id: selected.value),
     );
     lines.add(parse);
-    tokens.addAll(parse.tokens.map((t) => _shift(t, line.start)));
+    tokens.addAll(parse.tokens.map((t) => t.shifted(line.start)));
     prompt ??= parse.projectPrompt;
   }
   return CaptureDraftParse(
@@ -148,18 +148,3 @@ CaptureDraftParse parseCaptureDraft(
     projectPrompt: prompt,
   );
 }
-
-CaptureToken _shift(CaptureToken t, int offset) => offset == 0
-    ? t
-    : CaptureToken(
-        kind: t.kind,
-        start: t.start + offset,
-        end: t.end + offset,
-        source: t.source,
-        date: t.date,
-        isDue: t.isDue,
-        contextId: t.contextId,
-        projectId: t.projectId,
-        tagId: t.tagId,
-        tagName: t.tagName,
-      );

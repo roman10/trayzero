@@ -20,9 +20,10 @@
 
 - The default Tasks list is Inbox even when its name is localized. Other lists
   become Projects, except recognized Inbox/Waiting/Someday names (ADR 0008).
-- Completed tasks and checked steps are skipped and counted. Waiting tasks
+- Completed tasks are skipped and counted. Waiting tasks
   become Waiting For; deferred tasks become Someday. Checklist steps become
-  separate Items in the same Project, with their parent's title in notes.
+  the Item's checklist, checked ones ticked (ADR 0037; until then each open
+  step became an Item of its own).
 - Titles, text/HTML body, category tags, due and start dates are retained.
   Microsoft To Do midnight due/start values are calendar dates, retained at
   local midnight before the existing resolver applies the reminder hour.

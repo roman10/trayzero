@@ -534,8 +534,8 @@ final _specs = <_ToolSpec>[
       name: 'get_item',
       title: 'Get item',
       description:
-          'One item by id, with its notes and attachment names if the person '
-          'shares notes.',
+          'One item by id, with its notes, checklist and attachment names if '
+          'the person shares notes.',
       annotations: _read,
       inputSchema: ObjectSchema(
         properties: {'id': StringSchema()},

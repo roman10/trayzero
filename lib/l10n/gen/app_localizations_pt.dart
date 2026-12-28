@@ -75,6 +75,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get select => 'Selecionar';
 
   @override
+  String get selectItemsHint => 'Toque nos itens que quer alterar';
+
+  @override
   String get selectAll => 'Tudo';
 
   @override
@@ -1096,6 +1099,17 @@ class AppLocalizationsPt extends AppLocalizations {
   String get languageFollowSystem => 'Padrão do sistema';
 
   @override
+  String get firstWeekdayLabel => 'Primeiro dia da semana';
+
+  @override
+  String get firstWeekdaySystem => 'Automático';
+
+  @override
+  String firstWeekdaySystemDetail(String day) {
+    return '$day, conforme a região do dispositivo';
+  }
+
+  @override
   String get contextsLabel => 'Contextos';
 
   @override
@@ -1191,6 +1205,33 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get notificationActionSnooze => 'Adiar 1 dia';
+
+  @override
+  String get notificationActionSnooze10Minutes => 'Adiar 10 minutos';
+
+  @override
+  String get notificationActionSnooze1Hour => 'Adiar 1 hora';
+
+  @override
+  String get notificationActionSnoozeTomorrow => 'Adiar até amanhã';
+
+  @override
+  String get notificationActionDoneShort => 'Concluída';
+
+  @override
+  String get notificationActionSnooze10MinutesShort => 'Em 10 min';
+
+  @override
+  String get notificationActionSnooze1HourShort => 'Em 1 hora';
+
+  @override
+  String get notificationActionSnoozeTomorrowShort => 'Amanhã';
+
+  @override
+  String get snoozeRemindsAgain => 'Novo lembrete';
+
+  @override
+  String get snoozeCancel => 'Cancelar adiamento';
 
   @override
   String get notificationActionDone => 'Marcar como concluída';
@@ -1841,6 +1882,29 @@ class AppLocalizationsPt extends AppLocalizations {
       'Não foi possível alterar o ícone. Tente novamente com o Trayzero aberto.';
 
   @override
+  String get textSizeLabel => 'Tamanho do texto';
+
+  @override
+  String textSizeDescription(String bigger, String smaller) {
+    return 'Aumenta ou diminui o texto e os ícones neste computador. Você também pode pressionar $bigger e $smaller.';
+  }
+
+  @override
+  String get textSizeBigger => 'Texto maior';
+
+  @override
+  String get textSizeSmaller => 'Texto menor';
+
+  @override
+  String get textSizeDefault => 'Tamanho de texto padrão';
+
+  @override
+  String get textSizeReset => 'Redefinir';
+
+  @override
+  String get textSizeSearchTerms => 'zoom, ampliar, aumentar, diminuir, fonte';
+
+  @override
   String get appColor => 'Cor do app';
 
   @override
@@ -2047,6 +2111,19 @@ class AppLocalizationsPt extends AppLocalizations {
   String get repeatDayOfMonth => 'Dia do mês';
 
   @override
+  String repeatOnDayNumber(int day) {
+    return 'No dia $day';
+  }
+
+  @override
+  String get repeatLastDay => 'Último dia';
+
+  @override
+  String repeatDatesPreview(String dates) {
+    return 'Datas: $dates';
+  }
+
+  @override
   String get repeatDayOfWeek => 'Dia da semana';
 
   @override
@@ -2198,6 +2275,11 @@ class AppLocalizationsPt extends AppLocalizations {
       'other': 'última',
     });
     return '$cadence · $_temp0 ocorrência de $weekday';
+  }
+
+  @override
+  String recurrenceOnLastDay(String cadence) {
+    return '$cadence · último dia';
   }
 
   @override
@@ -3209,7 +3291,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get importGroupOther => 'Qualquer outra coisa';
 
   @override
-  String get importSubGoogleTasks => 'Takeout · Tasks.json';
+  String get importSubGoogleTasks => 'Takeout · ZIP, JSON';
 
   @override
   String get importSubTodoist => 'Modelo CSV ou ZIP de backup';
@@ -3327,10 +3409,30 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get importStepGoogleTasks2 =>
-      'Exporte como JSON e descompacte o download.';
+      'Exporte e baixe o ZIP quando o Google enviar o e-mail.';
 
   @override
-  String get importStepGoogleTasks3 => 'Escolha Tasks.json abaixo.';
+  String get importStepGoogleTasks3 =>
+      'Escolha o ZIP abaixo. Não é preciso descompactar.';
+
+  @override
+  String get importOpenTakeout => 'Abrir o Google Takeout';
+
+  @override
+  String importOpenLinkFailed(String host) {
+    return 'Não foi possível abrir a página. Acesse $host no navegador.';
+  }
+
+  @override
+  String get importSubSplendo => 'Pelo Google Tasks';
+
+  @override
+  String get importStepSplendo1 =>
+      'No SplenDO, ative a sincronização com o Google Tasks e aguarde a conclusão.';
+
+  @override
+  String get importNoteSplendo =>
+      'Horários e repetições podem não ser transferidos. Confira essas tarefas após importar. As listas ficam nas notas; tarefas concluídas vão para Concluído.';
 
   @override
   String get importNoteGoogleTasks =>
@@ -5477,6 +5579,22 @@ class AppLocalizationsPt extends AppLocalizations {
       'Mantenha seu Mac ativo e o Trayzero aberto. Use o mesmo Wi-Fi ou fique por perto com o Bluetooth ativado.';
 
   @override
+  String get syncLanLinuxRequirements =>
+      'Mantenha este computador ativo e o Trayzero aberto. Use o mesmo Wi-Fi ou rede local. Se houver um firewall ativo, permita a porta TCP 43871.';
+
+  @override
+  String get syncLanLinuxHostStatus =>
+      'Mantenha este computador ativo e o Trayzero aberto durante a sincronização.';
+
+  @override
+  String get syncLanLinuxHostUnavailable =>
+      'Não foi possível iniciar a sincronização por Wi-Fi neste computador. Verifique a conexão de rede e tente novamente.';
+
+  @override
+  String get syncLanLinuxRemoveHelp =>
+      'Este dispositivo perderá acesso à sincronização por Wi-Fi deste computador. As listas existentes serão mantidas.';
+
+  @override
   String get syncLanPhoneSetupHint =>
       'No seu Mac, abra Trayzero → Ajustes → Dados → Sincronizar aparelhos e escolha Emparelhar um dispositivo móvel ou Adicionar dispositivo.';
 
@@ -5499,6 +5617,10 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get syncLanMergeHelp =>
       'Mantenha as listas dos dois aparelhos e sincronize-as juntas. Se os dois tiverem o mesmo item, a versão do outro aparelho é mantida. Itens criados separadamente continuam separados. Um backup deste aparelho é salvo antes.';
+
+  @override
+  String get syncMergeKeepsAwayChanges =>
+      'As alterações feitas aqui desde que este dispositivo parou de sincronizar são mantidas quando forem mais recentes.';
 
   @override
   String get syncLanPairAndSync => 'Emparelhar e sincronizar';
@@ -6284,12 +6406,23 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String batchRescheduledSnackbar(int count) {
+  String batchRescheduledSnackbar(int count, String date) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count itens reagendados.',
-      one: '$count item reagendado.',
+      other: '$count itens reagendados ($date).',
+      one: '$count item reagendado ($date).',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String batchRescheduledTimesKeptSnackbar(int count, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count itens reagendados ($date). Horários mantidos.',
+      one: '$count item reagendado ($date). Horário mantido.',
     );
     return '$_temp0';
   }
@@ -6972,4 +7105,73 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get projectsSortRecent => 'Alterados recentemente';
+
+  @override
+  String get checklistTitle => 'Checklist';
+
+  @override
+  String checklistProgress(int done, int total) {
+    return '$done de $total';
+  }
+
+  @override
+  String get checklistAdd => 'Adicionar checklist';
+
+  @override
+  String get checklistAddItem => 'Adicionar item';
+
+  @override
+  String get checklistNewItem => 'Novo item';
+
+  @override
+  String get checklistRemoveItem => 'Remover item';
+
+  @override
+  String get checklistItemRemoved => 'Item removido.';
+
+  @override
+  String get checklistUntickAll => 'Desmarcar tudo';
+
+  @override
+  String get checklistDelete => 'Excluir checklist';
+
+  @override
+  String get checklistDeleted => 'Checklist excluída.';
+
+  @override
+  String get checklistTurnIntoProject => 'Transformar em projeto';
+
+  @override
+  String checklistBecameProject(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Transformado em um projeto com $count ações.',
+      one: 'Transformado em um projeto com $count ação.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String checklistFromNotes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Transformar $count linhas em checklist',
+      one: 'Transformar $count linha em checklist',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get checklistFromNotesDone => 'Movido das notas para a checklist.';
+
+  @override
+  String get checklistAllTicked => 'Tudo marcado.';
+
+  @override
+  String get checklistShow => 'Mostrar checklist';
+
+  @override
+  String get checklistHide => 'Ocultar checklist';
 }

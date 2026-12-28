@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,7 +11,8 @@ import '../common/localized_entity_labels.dart';
 import '../common/project_display_labels.dart';
 import 'project_table_controller.dart';
 
-/// Least height of a phone project row: one line, and a full tap target.
+/// Least height of a phone project row: a full tap target. A row with an
+/// outcome line is a little taller.
 const projectListRowHeight = 48.0;
 
 /// From this text scale up (iOS accessibility sizes, Android's largest),
@@ -21,25 +20,23 @@ const projectListRowHeight = 48.0;
 /// beside a one-line one.
 const projectListStackedTextScale = 1.6;
 
-/// Side of the project mark that leads a row.
-const _markSize = 10.0;
-
 /// Open next actions in a project's items. Waiting, someday, reference and
 /// calendar items are not actions the user can do now, so they are excluded
 /// from the count shown on the project row.
 int projectNextActionCount(Map<ItemStatus, int> counts) =>
     counts[ItemStatus.nextAction] ?? 0;
 
-/// One project in the phone Projects list: a small mark in the project
-/// colour, the title on one line, and a quiet count of next actions. A
+/// One project in the phone Projects list: the title on one line with a quiet
+/// count of next actions, and the outcome as one muted line under both. A
 /// project with nothing moving it ([ProjectNextState.stalled], as the
-/// desktop table and sidebar decide it) has an outlined red mark and says
-/// "No next action" instead; a project waiting on someone shows an
-/// hourglass. The outcome is on the project's own page.
+/// desktop table and sidebar decide it) says "No next action" in red instead
+/// of the count; a project waiting on someone shows an hourglass. A project
+/// without an outcome has no second line.
 ///
 /// With [showStatus], a project that is not active names its status (on
 /// hold, someday, done or dropped) in place of the count, for find results
-/// listed outside their sections.
+/// listed outside their sections. It then shows its outcome too, since find
+/// matches it; in its own history section it does not.
 class ProjectListRow extends ConsumerWidget {
   const ProjectListRow({
     required this.project,
@@ -137,22 +134,6 @@ class ProjectListRow extends ConsumerWidget {
       );
     }
 
-    // A project with no next action is drawn as an outline: a place still
-    // to be filled.
-    final mark = Container(
-      width: _markSize,
-      height: _markSize,
-      decoration: BoxDecoration(
-        color: stalled
-            ? null
-            : active
-            ? (gtd?.project ?? scheme.primary).withValues(alpha: 0.85)
-            : scheme.outlineVariant,
-        border: stalled ? Border.all(color: scheme.error, width: 1.5) : null,
-        borderRadius: BorderRadius.circular(3),
-      ),
-    );
-
     final size = isDesktop ? 13.0 : 15.0;
     final titleStyle = textTheme.bodyLarge?.copyWith(
       fontSize: size,
@@ -170,14 +151,25 @@ class ProjectListRow extends ConsumerWidget {
       overflow: TextOverflow.ellipsis,
       style: titleStyle,
     );
+    final outcome = active || showStatus ? _oneLine(project.outcome) : '';
+    final outcomeText = outcome.isEmpty
+        ? null
+        : Text(
+            outcome,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.bodySmall?.copyWith(
+              fontSize: isDesktop ? 12 : 13,
+              color: selected
+                  ? scheme.onSecondaryContainer
+                  : scheme.onSurfaceVariant,
+            ),
+          );
     // At accessibility text sizes one line cannot hold a title beside its
-    // count: the title gets two lines of its own, the count goes under it.
+    // count: the title gets two lines of its own, the count goes under it,
+    // and the outcome comes last.
     final scaler = MediaQuery.textScalerOf(context);
     final stacked = scaler.scale(size) / size >= projectListStackedTextScale;
-    final markTop = math.max(
-      0.0,
-      (scaler.scale(size) * (titleStyle?.height ?? 1.4) - _markSize) / 2,
-    );
 
     return Semantics(
       selected: selected,
@@ -197,39 +189,26 @@ class ProjectListRow extends ConsumerWidget {
                 horizontal: 12,
                 vertical: isDesktop ? 5 : 8,
               ),
-              child: stacked
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Level with the title's first line.
-                        Padding(
-                          padding: EdgeInsets.only(top: markTop),
-                          child: ExcludeSemantics(child: mark),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              titleText(maxLines: 2),
-                              if (trailing != null) ...[
-                                const SizedBox(height: 2),
-                                DefaultTextStyle.merge(
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  child: trailing,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
-                    )
-                  : LayoutBuilder(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (stacked) ...[
+                    titleText(maxLines: 2),
+                    if (trailing != null) ...[
+                      const SizedBox(height: 2),
+                      DefaultTextStyle.merge(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        child: trailing,
+                      ),
+                    ],
+                    if (outcomeText != null) const SizedBox(height: 2),
+                  ] else
+                    LayoutBuilder(
                       builder: (context, constraints) => Row(
                         children: [
-                          ExcludeSemantics(child: mark),
-                          const SizedBox(width: 12),
                           Expanded(child: titleText(maxLines: 1)),
                           if (trailing != null) ...[
                             const SizedBox(width: 12),
@@ -250,6 +229,9 @@ class ProjectListRow extends ConsumerWidget {
                         ],
                       ),
                     ),
+                  ?outcomeText,
+                ],
+              ),
             ),
           ),
         ),
@@ -257,6 +239,11 @@ class ProjectListRow extends ConsumerWidget {
     );
   }
 }
+
+/// [text] on one line: trimmed, with line breaks and runs of spaces as single
+/// spaces. Importers put a source project's multi-line notes in the outcome.
+String _oneLine(String? text) =>
+    (text ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
 
 /// A history section (On hold, Someday, Completed, Dropped) folded to one
 /// row: its name, how many projects it holds, and a chevron. Tapping it

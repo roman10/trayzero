@@ -233,21 +233,7 @@ final class AssistantHost: NSObject {
   }
 
   /// The team identifier in this process's code signature; nil when ad-hoc.
-  static func signingTeam() -> String? {
-    var code: SecCode?
-    guard SecCodeCopySelf([], &code) == errSecSuccess, let code = code else { return nil }
-    var staticCode: SecStaticCode?
-    guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess,
-      let staticCode = staticCode
-    else { return nil }
-    var info: CFDictionary?
-    guard
-      SecCodeCopySigningInformation(
-        staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-      let dict = info as? [String: Any]
-    else { return nil }
-    return dict[kSecCodeInfoTeamIdentifier as String] as? String
-  }
+  static func signingTeam() -> String? { DesktopIdentity.signingTeam() }
 
   private var helperURL: URL? {
     let production = Bundle.main.bundleIdentifier == DesktopIdentity.production

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:cleartray/infrastructure/sync/lan_pairing_connect.dart';
+import 'package:paired_store/transport.dart' hide LanDiscovery;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

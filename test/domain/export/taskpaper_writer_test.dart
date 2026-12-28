@@ -403,6 +403,33 @@ void main() {
     });
   });
 
+  test('a checklist goes along with the notes and comes back as one', () {
+    final share = ProjectShare.of(
+      project: _project(),
+      sections: const [],
+      items: [_item('Pack', id: 'pack', notes: 'Boxes are in the attic')],
+      checklists: {
+        'pack': Checklist(const [
+          ChecklistItem(id: '1', itemId: 'pack', title: 'Tape', done: true),
+          ChecklistItem(id: '2', itemId: 'pack', title: 'Labels:'),
+          ChecklistItem(id: '3', itemId: 'pack', title: r'- [ ] odd @due(x)\'),
+        ]),
+      },
+    );
+    final item = _roundTrip(share).items.single;
+    expect(item.title, 'Pack');
+    expect(item.notes, 'Boxes are in the attic');
+    expect(item.checklist, [
+      (title: 'Tape', done: true),
+      (title: 'Labels:', done: false),
+      (title: r'- [ ] odd @due(x)\', done: false),
+    ]);
+    expect(
+      writeTaskPaperProject(share, includeNotes: false),
+      isNot(contains('Tape')),
+    );
+  });
+
   group('awkward text survives', () {
     test('titles with colons, leading marks, @words and backslashes', () {
       const titles = [

@@ -180,7 +180,7 @@ void main() {
   });
 
   group('LanDiscovery.localAddress', () {
-    const channel = MethodChannel('app.cleartray/lan_discovery');
+    const channel = MethodChannel('paired_store');
     TestWidgetsFlutterBinding.ensureInitialized();
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

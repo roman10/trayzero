@@ -1,3 +1,4 @@
+import '../checklist_text.dart';
 import '../entities/entities.dart';
 import '../import/taskpaper_syntax.dart';
 import '../project_sequence.dart';
@@ -19,6 +20,7 @@ final class ProjectShare {
     required this.completed,
     required this.contextNames,
     required this.tagsByItem,
+    required this.checklists,
   });
 
   /// Selects and orders what to share from one Project's Items ([items] and
@@ -32,6 +34,7 @@ final class ProjectShare {
     List<Item> completed = const [],
     Map<String, String> contextNames = const {},
     Map<String, List<Tag>> tagsByItem = const {},
+    Map<String, Checklist> checklists = const {},
   }) {
     final open = [
       for (final item in items)
@@ -52,6 +55,7 @@ final class ProjectShare {
       completed: done,
       contextNames: contextNames,
       tagsByItem: tagsByItem,
+      checklists: checklists,
     );
   }
 
@@ -67,6 +71,9 @@ final class ProjectShare {
   final List<Item> completed;
   final Map<String, String> contextNames;
   final Map<String, List<Tag>> tagsByItem;
+
+  /// Item id → its checklist (ADR 0037), shared along with the notes.
+  final Map<String, Checklist> checklists;
 
   int get openActionCount => open.length;
   int get sectionCount => sections.length;
@@ -163,7 +170,15 @@ void _task(
     if (item.completedAt != null) '@done(${_day(item.completedAt!)})',
   ];
   out.writeln('${'\t' * depth}- ${[body, ...params].join(' ')}');
-  if (includeNotes) _notes(out, item.notes, depth: depth + 1);
+  if (!includeNotes) return;
+  _notes(out, item.notes, depth: depth + 1);
+  for (final line in share.checklists[item.id] ?? Checklist.empty) {
+    _notes(
+      out,
+      sharedChecklistLine((title: line.title, done: line.done)),
+      depth: depth + 1,
+    );
+  }
 }
 
 /// Note lines, one per non-blank line, escaped where they would read as a

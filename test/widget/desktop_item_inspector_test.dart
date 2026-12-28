@@ -139,7 +139,8 @@ void main() {
       final key = element.widget.key;
       if (key is ValueKey<String> &&
           (key.value.startsWith('inspector-') ||
-              key.value == 'app-bar-complete')) {
+              key.value == 'app-bar-complete' ||
+              key.value == 'add-checklist')) {
         found = key.value;
         return false;
       }
@@ -635,13 +636,14 @@ void main() {
       expect(focused(), 'inspector-title');
 
       final order = <String?>[];
-      for (var i = 0; i < 15; i++) {
+      for (var i = 0; i < 16; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
         order.add(focused());
       }
       expect(order, [
         'inspector-notes',
+        'add-checklist',
         'inspector-row-status',
         'inspector-row-project',
         'inspector-row-context',

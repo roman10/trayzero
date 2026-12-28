@@ -14,6 +14,7 @@ import '../../domain/import/import_plan.dart';
 import '../../domain/import/import_resolution.dart';
 import '../../domain/import/shared_project_text.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../settings/feedback_links.dart' show externalLinkLauncherProvider;
 import '../common/adaptive_sheet.dart';
 import '../common/localized_entity_labels.dart';
 import '../common/readable_page_body.dart';
@@ -331,6 +332,25 @@ class _SourceStepsState extends ConsumerState<_SourceSteps> {
         .pasteText(widget.source, text);
   }
 
+  Future<void> _openExport(Uri url) async {
+    var opened = false;
+    try {
+      opened = await ref.read(externalLinkLauncherProvider)(url);
+    } on PlatformException {
+      // Reported below, with the address to open by hand.
+    }
+    if (opened || !mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).importOpenLinkFailed(url.host),
+          ),
+        ),
+      );
+  }
+
   Future<void> _copyCode() async {
     await Clipboard.setData(const ClipboardData(text: thingsDiagnosticsCode));
     if (!mounted) return;
@@ -430,6 +450,15 @@ class _SourceStepsState extends ConsumerState<_SourceSteps> {
                             ),
                             tooltip: l10n.importCopyCode,
                             onPressed: _copyCode,
+                          ),
+                        )
+                      : spec.exportLink != null && spec.exportLink!.step == i
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: ActionChip(
+                            avatar: const Icon(Icons.open_in_new, size: 18),
+                            label: Text(spec.exportLink!.label(l10n)),
+                            onPressed: () => _openExport(spec.exportLink!.url),
                           ),
                         )
                       : null,

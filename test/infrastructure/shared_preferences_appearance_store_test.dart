@@ -61,6 +61,16 @@ void main() {
     },
   );
 
+  test('text size persists, and unknown sizes fall back to 100%', () async {
+    final store = await load({});
+    expect(store.load().textSize, 100);
+    await store.saveTextSize(150);
+    expect(store.load().textSize, 150);
+    for (final bad in <Object>[0, 133, 9000, '150', true]) {
+      expect((await load({'text_size_percent': bad})).load().textSize, 100);
+    }
+  });
+
   test('a rejected storage write is surfaced to the controller', () async {
     final prefs = MockPreferences();
     when(

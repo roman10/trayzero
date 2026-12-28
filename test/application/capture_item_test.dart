@@ -64,6 +64,45 @@ void main() {
     expect((saved.dueAt, saved.dueIsDate), (DateTime(2026, 5, 15), true));
   });
 
+  test('a date with a time is that moment, midnight included', () async {
+    final timed = CaptureItem(
+      items: items,
+      clock: FakeClock(DateTime(2026, 5, 14, 9)),
+      ids: FixedIdGenerator(['due', 'start', 'midnight', 'day']),
+    );
+    await timed(
+      title: 'Pay rent',
+      dueAt: DateTime(2026, 5, 15, 18),
+      hasTime: true,
+    );
+    await timed(
+      title: 'Call Bob',
+      deferUntil: DateTime(2026, 5, 18, 9),
+      hasTime: true,
+    );
+    await timed(
+      title: 'Watch the launch',
+      deferUntil: DateTime(2026, 5, 19),
+      hasTime: true,
+    );
+    await timed(title: 'Water plants', deferUntil: DateTime(2026, 5, 19));
+
+    final due = (await items.getById('due'))!;
+    expect((due.dueAt, due.dueIsDate), (DateTime(2026, 5, 15, 18), false));
+    expect(due.status, ItemStatus.inbox);
+    final start = (await items.getById('start'))!;
+    expect(
+      (start.deferUntil, start.deferIsDate, start.dueAt),
+      (DateTime(2026, 5, 18, 9), false, null),
+    );
+    final midnight = (await items.getById('midnight'))!;
+    expect(
+      (midnight.deferUntil, midnight.deferIsDate),
+      (DateTime(2026, 5, 19), false),
+    );
+    expect((await items.getById('day'))!.deferIsDate, isTrue);
+  });
+
   test('a failed reminder reconcile still returns the saved Item', () async {
     final dated = CaptureItem(
       items: items,

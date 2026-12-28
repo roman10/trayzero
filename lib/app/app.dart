@@ -5,6 +5,7 @@ import '../application/appearance_controller.dart';
 import '../features/assistant/assistant_approval.dart';
 import '../features/capture/menu_bar_capture.dart';
 import '../features/capture/share_intent_listener.dart';
+import '../features/common/desktop_text_size.dart';
 import '../features/common/notification_permission_refresher.dart';
 import '../features/common/time_sensitive_items_refresher.dart';
 import '../features/common/review_prompt_host.dart';
@@ -65,7 +66,7 @@ class TrayzeroApp extends ConsumerWidget {
         );
         return AndroidSystemBars(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          child: TitleBarScope(child: app),
+          child: DesktopTextSize(child: TitleBarScope(child: app)),
         );
       },
     );

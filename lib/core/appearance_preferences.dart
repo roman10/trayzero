@@ -34,20 +34,48 @@ enum AppPalette {
       values.firstWhere((palette) => palette.id == id, orElse: () => amber);
 }
 
+/// The desktop text sizes, in percent of the design's own (ADR 0035).
+const textSizePercents = [80, 90, 100, 110, 125, 150, 175, 200];
+const defaultTextSizePercent = 100;
+
+enum TextSizeChange { bigger, smaller, reset }
+
+/// The size [change] leads to from [current], or null when it is already
+/// there or at the last step.
+int? textSizeAfter(int current, TextSizeChange change) {
+  final step = textSizePercents.indexOf(current);
+  return switch (change) {
+    TextSizeChange.bigger =>
+      step + 1 < textSizePercents.length ? textSizePercents[step + 1] : null,
+    TextSizeChange.smaller => step > 0 ? textSizePercents[step - 1] : null,
+    TextSizeChange.reset =>
+      current == defaultTextSizePercent ? null : defaultTextSizePercent,
+  };
+}
+
 class AppearancePreferences {
   const AppearancePreferences({
     this.mode = AppearanceMode.system,
     this.palette = AppPalette.amber,
+    this.textSize = defaultTextSizePercent,
   });
 
   final AppearanceMode mode;
   final AppPalette palette;
 
-  AppearancePreferences copyWith({AppearanceMode? mode, AppPalette? palette}) =>
-      AppearancePreferences(
-        mode: mode ?? this.mode,
-        palette: palette ?? this.palette,
-      );
+  /// One of [textSizePercents]. Desktop only: phones and tablets follow the
+  /// system's text size.
+  final int textSize;
+
+  AppearancePreferences copyWith({
+    AppearanceMode? mode,
+    AppPalette? palette,
+    int? textSize,
+  }) => AppearancePreferences(
+    mode: mode ?? this.mode,
+    palette: palette ?? this.palette,
+    textSize: textSize ?? this.textSize,
+  );
 }
 
 /// Preferences are preloaded at bootstrap, so the first frame uses the saved
@@ -56,6 +84,7 @@ abstract class AppearancePreferencesStore {
   AppearancePreferences load();
   Future<void> saveMode(AppearanceMode mode);
   Future<void> savePalette(AppPalette palette);
+  Future<void> saveTextSize(int percent);
 }
 
 final appearancePreferencesStoreProvider = Provider<AppearancePreferencesStore>(

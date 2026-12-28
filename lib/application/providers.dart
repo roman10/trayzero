@@ -10,6 +10,7 @@ import '../core/clock.dart';
 import '../core/things_snapshot_reader.dart';
 import '../core/due_status.dart';
 import '../core/home_widget_bridge.dart';
+import '../core/platform_capabilities.dart' show hasMacWidgets;
 import '../core/id_generator.dart';
 import '../core/notification_scheduler.dart';
 import '../core/notification_strings.dart';
@@ -37,6 +38,7 @@ import 'capture_item.dart';
 import 'capture_shared_text.dart';
 import 'check_exact_alarm_permission.dart';
 import 'check_notification_permission.dart';
+import 'checklist_from_notes.dart';
 import 'complete_item.dart';
 import 'complete_past_appointments.dart';
 import 'convert_to_project.dart';
@@ -49,6 +51,7 @@ import 'find_next_project_step.dart';
 import 'finish_daily_review.dart';
 import 'import_backup.dart';
 import 'import_from_app.dart';
+import 'item_snooze.dart';
 import 'purge_trash.dart';
 import 'restore_trashed_item.dart';
 import 'trash_item.dart';
@@ -56,6 +59,7 @@ import 'undo_process_decision.dart';
 import 'mark_project_reviewed.dart';
 import 'manage_tags.dart';
 import 'maybe_request_app_review.dart';
+import 'next_actions_widget.dart';
 import 'move_item_to_next_actions.dart';
 import 'move_item_to_project.dart';
 import 'open_notification_settings.dart';
@@ -235,6 +239,13 @@ final saveItemProvider = Provider<SaveItem>(
   ),
 );
 
+final itemSnoozeProvider = Provider<ItemSnooze>(
+  (ref) => ItemSnooze(
+    scheduler: ref.watch(notificationSchedulerProvider),
+    clock: ref.watch(clockProvider),
+  ),
+);
+
 final completeItemProvider = Provider<CompleteItem>(
   (ref) => CompleteItem(
     items: ref.watch(itemRepositoryProvider),
@@ -254,6 +265,22 @@ final completePastAppointmentsProvider = Provider<CompletePastAppointments>(
 
 /// Applies Today widget completions and Siri captures queued outside the
 /// app (ADR 0009). One instance, so overlapping drains coalesce.
+/// Publishes the Mac's Next actions widget (ADR 0036).
+final nextActionsWidgetProvider = Provider<NextActionsWidget>((ref) {
+  final widget = NextActionsWidget(
+    bridge: ref.watch(homeWidgetBridgeProvider),
+    items: ref.watch(itemRepositoryProvider),
+    projects: ref.watch(projectRepositoryProvider),
+    sections: ref.watch(projectSectionRepositoryProvider),
+    clock: ref.watch(clockProvider),
+    todayEnabled: () => ref.read(todayEnabledProvider),
+    priorityFirst: () =>
+        ref.read(actionPriorityModeProvider) == ActionPriorityMode.highestFirst,
+  );
+  ref.onDispose(widget.dispose);
+  return widget;
+});
+
 final drainExternalQueueProvider = Provider<DrainExternalQueue>((ref) {
   final bridge = ref.watch(homeWidgetBridgeProvider);
   final items = ref.watch(itemRepositoryProvider);
@@ -264,6 +291,10 @@ final drainExternalQueueProvider = Provider<DrainExternalQueue>((ref) {
     completeItem: ref.watch(completeItemProvider),
     captureItem: ref.watch(captureItemProvider),
     publishTodayAfterCompletion: () async {
+      if (hasMacWidgets) {
+        await ref.read(nextActionsWidgetProvider).publish();
+        return;
+      }
       // The database can commit a widget action while the app is backgrounded
       // and the reactive publisher is waiting for a foreground frame.
       final now = clock.now().toLocal();
@@ -366,6 +397,15 @@ final skipInboxItemProvider = Provider<SkipInboxItem>(
   (ref) => SkipInboxItem(
     items: ref.watch(itemRepositoryProvider),
     clock: ref.watch(clockProvider),
+  ),
+);
+
+final checklistFromNotesProvider = Provider<ChecklistFromNotes>(
+  (ref) => ChecklistFromNotes(
+    database: ref.watch(databaseProvider),
+    items: ref.watch(itemRepositoryProvider),
+    checklists: ref.watch(checklistRepositoryProvider),
+    saveItem: ref.watch(saveItemProvider),
   ),
 );
 
@@ -676,6 +716,19 @@ final attachmentSummariesProvider =
     StreamProvider<Map<String, AttachmentSummary>>(
       (ref) => ref.watch(attachmentRepositoryProvider).watchSummaries(),
     );
+
+/// App-wide map of Item id → checklist (ADR 0037), watched by cards and the
+/// editor. One stream instead of one per card.
+final checklistsProvider = StreamProvider<Map<String, Checklist>>(
+  (ref) => ref.watch(checklistRepositoryProvider).watchByItem(),
+);
+
+/// One Item's checklist, empty when it has none.
+final checklistOfProvider = Provider.autoDispose.family<Checklist, String>(
+  (ref, itemId) => ref.watch(
+    checklistsProvider.select((m) => m.valueOrNull?[itemId] ?? Checklist.empty),
+  ),
+);
 
 final inboxItemsProvider = StreamProvider<List<Item>>(
   (ref) => ref.watch(itemRepositoryProvider).watchInbox(),

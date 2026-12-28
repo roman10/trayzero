@@ -78,7 +78,13 @@ extension LocalizedRecurrenceRule on RecurrenceRule {
 
 extension LocalizedItemRecurrence on Item {
   String localizedRecurrenceSummary(AppLocalizations l10n) {
-    final pattern = recurrenceRule!.localizedDescription(l10n);
+    final rule = recurrenceRule!;
+    final anchor = dueAt ?? deferUntil;
+    final pattern = anchor != null && rule.isOnLastDay(anchor)
+        ? l10n.recurrenceOnLastDay(
+            rule.frequency.localizedInterval(l10n, rule.interval),
+          )
+        : rule.localizedDescription(l10n);
     if (recurrenceCount != null) {
       return l10n.recurrenceCountSummary(pattern, recurrenceCount!);
     }

@@ -1,6 +1,24 @@
 import 'entities/entities.dart';
 import 'tags.dart';
 
+part 'quick_capture_spanish.dart';
+part 'quick_capture_times.dart';
+
+/// The languages whose date phrases quick capture recognizes.
+enum CaptureDateLanguage {
+  english,
+  spanish;
+
+  /// The language whose date phrases an app in [localeName] recognizes, or
+  /// null where dates stay text.
+  static CaptureDateLanguage? ofLocale(String localeName) =>
+      switch (localeName.split(RegExp('[-_]')).first) {
+        'en' => english,
+        'es' => spanish,
+        _ => null,
+      };
+}
+
 /// Natural-language quick capture (ADR 0007). Pure Dart, no I/O.
 ///
 /// Recognizes, at most one of each kind except tags (the first wins):
@@ -16,7 +34,8 @@ import 'tags.dart';
 ///   unknown word creates a tag. The word must start with a letter and the
 ///   `+` must not follow a word character or sigil, so `C++` and `+1` stay
 ///   text;
-/// - an English date phrase (only when `parseDates` is true): `today`,
+/// - a date phrase in the [CaptureDateLanguage] asked for. Spanish phrases
+///   are listed in `quick_capture_spanish.dart`; English ones are `today`,
 ///   `tonight`, `tomorrow`/`tmrw`/`tmr`, weekday names and their common
 ///   abbreviations (optionally `this` / `next`), `next week`, `next month`,
 ///   `(this) weekend`, `in N days|weeks|months`, `Oct 28` / `28 October`
@@ -24,10 +43,12 @@ import 'tags.dart';
 ///   consumed. Abbreviations that are also ordinary words or names (`mon`,
 ///   `wed`, `thu`, `sat`, `sun`) count only after `due`, `by`, `this`, or
 ///   `next`, so "sat down", "sun hat", "put on sun cream", or "call Thu" stay
-///   text.
+///   text. A clear time right beside the date is part of it ("Monday at 9am",
+///   "a las 10 mañana"); see `quick_capture_times.dart`.
 ///
 /// A date is a **start (defer) date** by default — GTD's "not before". A
-/// leading `due` / `by` or a trailing `!` makes it a **due date**.
+/// leading `due` / `by` (`para` / `vence` / `antes de` in Spanish) or a
+/// trailing `!` makes it a **due date**.
 ///
 /// Recognized spans are removed from [QuickCaptureParse.title]. Tokens whose
 /// [CaptureToken.key] is in `ignored` stay as text. If removal would leave
@@ -41,6 +62,8 @@ class CaptureToken {
     required this.end,
     required this.source,
     this.date,
+    this.hasTime = false,
+    this.dayKey,
     this.isDue = false,
     this.contextId,
     this.projectId,
@@ -55,8 +78,13 @@ class CaptureToken {
   final int end;
   final String source;
 
-  /// Local start of day; set for [CaptureTokenKind.date].
+  /// Set for [CaptureTokenKind.date]: a day, as its local start, or a moment
+  /// when it [hasTime] (ADR 0032). A typed 12am is a moment.
   final DateTime? date;
+  final bool hasTime;
+
+  /// The [key] the date has without its time, when it [hasTime].
+  final String? dayKey;
   final bool isDue;
   final String? contextId;
   final String? projectId;
@@ -69,6 +97,35 @@ class CaptureToken {
   /// Stable identity for "keep as text": the same words stay unrecognized
   /// while the user keeps typing around them.
   String get key => '${kind.name}:${source.toLowerCase()}';
+
+  /// Whether the user kept these words as text. That also holds for a date
+  /// kept so before its time was typed, in full or in part ("el lunes a las
+  /// 9", then ":30").
+  bool _isIgnored(Set<String> ignored) =>
+      ignored.contains(key) ||
+      (hasTime &&
+          (ignored.contains(dayKey) ||
+              ignored.any(
+                (k) => key.startsWith(k) && !_wordChar.hasMatch(key[k.length]),
+              )));
+
+  /// This token in a text where its own starts at [offset].
+  CaptureToken shifted(int offset) => offset == 0
+      ? this
+      : CaptureToken(
+          kind: kind,
+          start: start + offset,
+          end: end + offset,
+          source: source,
+          date: date,
+          hasTime: hasTime,
+          dayKey: dayKey,
+          isDue: isDue,
+          contextId: contextId,
+          projectId: projectId,
+          tagId: tagId,
+          tagName: tagName,
+        );
 }
 
 class QuickCaptureParse {
@@ -98,6 +155,9 @@ class QuickCaptureParse {
   DateTime? get deferUntil =>
       dateToken?.isDue == false ? dateToken!.date : null;
   DateTime? get dueAt => dateToken?.isDue == true ? dateToken!.date : null;
+
+  /// Whether [deferUntil] or [dueAt] is a moment rather than a day.
+  bool get hasTime => dateToken?.hasTime ?? false;
   String? get contextId => _of(CaptureTokenKind.context)?.contextId;
   String? get projectId => _of(CaptureTokenKind.project)?.projectId;
 
@@ -114,7 +174,7 @@ QuickCaptureParse parseQuickCapture(
   List<GtdContext> contexts = const [],
   List<Project> projects = const [],
   List<Tag> tags = const [],
-  bool parseDates = true,
+  CaptureDateLanguage? dateLanguage = CaptureDateLanguage.english,
   Set<String> ignored = const {},
   ({String source, String id})? selectedProject,
 }) {
@@ -126,7 +186,7 @@ QuickCaptureParse parseQuickCapture(
     for (final c in candidates) {
       if (overlaps(c.start, c.end)) continue;
       blocked.add((c.start, c.end));
-      if (ignored.contains(c.key)) continue;
+      if (c._isIgnored(ignored)) continue;
       accepted.add(c);
       return;
     }
@@ -169,7 +229,13 @@ QuickCaptureParse parseQuickCapture(
     if (ignored.contains(t.key) || !seenTags.add(tagKey(t.tagName!))) continue;
     accepted.add(t);
   }
-  if (parseDates) pick(_dateTokens(input, now));
+  if (dateLanguage != null) {
+    final (dates, times) = switch (dateLanguage) {
+      CaptureDateLanguage.english => (_compiled, _englishTimes),
+      CaptureDateLanguage.spanish => (_spanishCompiled, _spanishTimes),
+    };
+    pick(_withTimes(input, _dateTokens(input, now, dates), times));
+  }
 
   if (accepted.isEmpty) {
     final title = input.trim();
@@ -204,6 +270,7 @@ QuickCaptureParse parseQuickCapture(
 // ---- Sigils -----------------------------------------------------------------
 
 const _wordChars = r'\p{L}\p{N}_';
+final _wordChar = RegExp('[$_wordChars]', unicode: true);
 
 Iterable<CaptureToken> _contextTokens(
   String input,
@@ -497,10 +564,14 @@ final List<(RegExp, _Resolver)> _compiled = [
     ),
 ];
 
-Iterable<CaptureToken> _dateTokens(String input, DateTime now) {
+List<CaptureToken> _dateTokens(
+  String input,
+  DateTime now,
+  List<(RegExp, _Resolver)> patterns,
+) {
   final today = DateTime(now.year, now.month, now.day);
   final found = <CaptureToken>[];
-  for (final (re, resolve) in _compiled) {
+  for (final (re, resolve) in patterns) {
     for (final m in re.allMatches(input)) {
       final date = resolve(m, today);
       if (date == null) continue;

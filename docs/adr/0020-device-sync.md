@@ -41,7 +41,7 @@ depends on the transport.
 
 Synced tables: `items`, `projects`, `project_sections`, `contexts`, `areas`,
 `attachments` (row and file), `reviews`, `tags`, `item_tags`,
-`reference_sections`, `reference_filings`.
+`reference_sections`, `reference_filings`, `checklist_items` (ADR 0037).
 
 Device-local, never synced:
 
@@ -65,10 +65,12 @@ Schema v26 adds sync tables and leaves the domain tables unchanged
   so the mappers' whole-row upserts record only real changes; a changed
   primary key is recorded as a delete of the old row and an insert of the
   new one. `changed_at` is when the change was made (schema v36, below).
-- `sync_rows(table_name, row_id, hlc, deleted, field_clocks)` — merge state
+- `sync_rows(table_name, row_id, hlc, deleted, field_clocks, withheld)` — merge state
   of every synced row: the hybrid logical clock (HLC) stamp of its last
   insert or delete, and a JSON map of the stamps of fields changed since. One
-  row per entity, not one per field.
+  row per entity, not one per field. `withheld` (schema v40) holds merged
+  values the domain tables do not show (§3, *Merged state and what the tables
+  show*).
 - `sync_log(seq, payload, published)` — this device's own segments.
 - `sync_peers(device_id, applied_seq)` — how far each other device's log has
   been applied.
@@ -79,6 +81,11 @@ Schema v26 adds sync tables and leaves the domain tables unchanged
   `applying` is off, so applying remote changes does not echo them back.
 - `id_aliases(table_name, from_id, to_id)` — forwarding addresses left by
   merging duplicates (§3). It syncs like user data.
+- `sync_away(id, space_id, left_at)` — one row while this device is out of
+  a space it left (schema v38, §9). While it exists and `sync_state` does
+  not, the triggers keep recording into `sync_outbox`, so the changes made
+  since leaving can go out when the device joins that space again.
+  Device-local, not in backups.
 
 `SyncSchema` (`synced_schema.dart`) declares which tables sync, their
 device-local columns and every reference between synced rows. It reads
@@ -91,8 +98,8 @@ Triggers, not repository code, are the capture point, so every write path
 (editor, Clarify, importers, restore, migrations, widgets, notification
 actions) is covered without changes. Their SQL is generated from
 `SyncSchema` and reinstalled on open whenever it differs. Nothing is
-captured until sync is turned on; turning it on records every existing row
-once.
+captured until sync is turned on (or after leaving a space, while
+`sync_away` exists, §9); turning it on records every existing row once.
 
 Draining the outbox stamps each changed row with an HLC (wall-clock
 milliseconds, a counter and the device id; monotonic on this device), reads
@@ -144,12 +151,12 @@ The ops and segments are as before: only the stamps' times differ, so
   different fields of one Item (title on one, context on the other) both keep
   their edit.
 - **Deletes win over edits.** A delete removes the row, and field edits
-  to that id are ignored afterwards. Only an insert, which carries the whole
+  to that id are not shown afterwards. Only an insert, which carries the whole
   row, with a later stamp than the delete brings the id back (Undo of a
   completion deletes the successor; completing again recreates the same
   deterministic id, below). User-facing deletes are already soft (Trash), so
   a permanent delete is otherwise final. Foreign-key cascades of a remote
-  delete run the same way on every device and are not sent.
+  delete are not sent: every device derives them.
 - **An insert of a row a device still holds** (added 2026-12-20). The row's
   stamp is the one of its *last* insert, also where the row never went:
   saving an Item's tags deletes and inserts its links, which reaches others
@@ -177,24 +184,69 @@ The ops and segments are as before: only the stamps' times differ, so
   segments are applied in stamp order in one transaction with
   `PRAGMA defer_foreign_keys = ON`. The merge itself does not depend on
   order: field stamps decide.
+- **Merged state and what the tables show** (added 2026-12-27, schema v40).
+  The merge decides on the *merged state*: for each row the last insert or
+  delete, for each field the last value, by stamp alone. Some merged states
+  cannot be shown (the next bullets say which). What the tables show is then
+  **derived** from the whole merged state, and what is not shown as merged is
+  kept in `sync_rows.withheld`, never dropped. Two devices that read the same
+  changes hold the same merged state in whatever order they came, so they
+  show the same.
+  - *Before*, a repair or a foreign-key cascade wrote over the merged value
+    and left its stamp, so the result depended on what a device had seen on
+    the way. A tags an Item while C deletes it, and B, unaware, makes the
+    same Item again (a repeating Item's successor): the Item survives, but C,
+    which saw it deleted first, had lost the link for good. The same for a
+    Today focus cleared under a status that later gave way, a section, a
+    Project brought back by a restore, and a tag link whose merged-away
+    original was deleted.
+  - *Deriving* (`Reconciler.derive`) goes through the tables parents first and
+    looks only at rows with something withheld and rows that break a rule. It
+    runs, with capture paused, after every sync that applied or logged
+    anything: also after local changes only, because an Item made again here
+    shows what others added to it meanwhile. Removing a row
+    (`Reconciler.remove`) first withholds what the rows referring to it hold.
+  - *Withheld* is, for a live row, the columns shown with another value, or
+    the whole row when it is not shown. For a deleted row it is the edits
+    stamped after the delete: they stay lost unless an insert stamped between
+    the two arrives, which other devices may have read before the edit.
+  - *A person's change settles what they saw.* Where someone changes an Item's
+    status while its focus is withheld, or its Project while its section is,
+    the change carries the empty focus or section too
+    (`SyncedTable.governs`), so a value nobody saw does not appear later.
+    Other edits leave what is withheld alone, so a change of the title does
+    not undo a move made elsewhere.
+  - *Kept for good.* A row whose parent was deleted stays withheld, also when
+    the parent's delete is forgotten (§11), and goes into snapshots: devices
+    forget at different times, so dropping it there would let them differ if
+    the parent came back. Only rows added elsewhere before that device read
+    the delete are left like this; the deleting device sends deletes for the
+    ones it knew. An attachment withheld this way gives up its local file, and
+    its blob after §13's 14 days.
+  - *Other versions.* Segments and snapshots carry merged values in the ops
+    they always had, so earlier versions read them, but a space with a device
+    before v40 can still part as before. The upgrade does not mend rows that
+    parted earlier: they agree again when the field is next edited, the row is
+    made again, or the device starts from a snapshot that has it.
 - **References.** Merging can still leave a row pointing at a row another
-  device deleted (an Item added to a Project deleted elsewhere). After apply,
-  every declared reference to a missing row is cleared or its row removed,
-  as the reference declares, mirroring what the local delete does (a
-  Project's Items keep no Project and no section). These repairs follow from
-  the merged rows alone, so they run with capture paused on every device.
+  device deleted (an Item added to a Project deleted elsewhere). A reference
+  to a missing row is shown empty, or its row is not shown, as the reference
+  declares, mirroring what the local delete does (a Project's Items keep no
+  Project and no section). An Item shows a section only of the Project it
+  shows.
 - **Name identity.** Two devices can each create `@home` offline. After apply,
   contexts with the same name (ADR 0013) and tags with the same name ignoring
   case (ADR 0010) merge. Under sync the survivor is the **lowest id**, not the
   context with most Items: every device must pick the same survivor even
   before it has seen every change. Restore and upgrades keep the most-used
   rule. A merge records a forwarding address in `id_aliases` and deletes the
-  merged-away row; both sync. References to it are moved by every device from
-  the address, with capture paused, so an edit made elsewhere before the
-  merge (an Item put in the merged-away context) still lands on the survivor,
-  and a concurrent edit of the same field is not overwritten by the move.
-  A remote delete of a merged-away row moves its references first, so a
-  cascade does not drop a tag's links.
+  merged-away row; both sync. Every device shows references to it as
+  references to the survivor, from the address, and withholds the original:
+  an edit made elsewhere before the merge (an Item put in the merged-away
+  context) still lands on the survivor, and a concurrent edit of the same
+  field is not overwritten by the move. A link is shown under the survivor's
+  key while any link sent under it or under a merged-away key is live;
+  removing it by hand deletes all of those.
 - **Repeating actions.** Completing a repeating Item creates its next
   occurrence with a **deterministic id** (UUIDv5 of the completed Item's id;
   an Item has at most one successor) instead of a random one. If two devices complete the
@@ -202,9 +254,9 @@ The ops and segments are as before: only the stamps' times differ, so
   duplicates.
 - **Invariants.** A merged row can combine fields no single device wrote
   together (a Today focus from one device, a move to Someday from another).
-  After apply, `enforceItemInvariants` runs on the Items that changed and
-  their search text is recomputed; only differing columns are written, with
-  capture paused.
+  The focus is withheld while the merged status cannot hold one, and shown
+  again if a later merge brings one that can. Search text is recomputed for
+  the Items written.
 - **Manual order.** `sortOrder`, `projectSortOrder` and section order stay
   integers merged per field, with ties broken by id. Two devices reordering
   the same list offline get a stable but possibly mixed order. Fractional
@@ -431,8 +483,8 @@ files in the space.
   `SyncLocationUnavailable`: the person chooses the folder again. Folder
   backup may share the same grant, so leaving sync releases it only when
   backup does not use it.
-- **Local Wi-Fi.** Trayzero on macOS, iOS, or Android hosts a dedicated space
-  in its app data. Android and iOS can join on the same local network. The host
+- **Local Wi-Fi.** Trayzero on macOS, Linux, iOS, or Android hosts a dedicated
+  space in its app data. Android and iOS can join on the same local network. The host
   advertises a stable ID through Bonjour or Android Network Service Discovery,
   and clients resolve that ID again when no address they know answers quickly
   (about 300 ms). A paired client tries all its addresses at once with a bare
@@ -445,6 +497,14 @@ files in the space.
   QR supplies direct private IPv4 addresses when discovery is blocked.
   On phones, **Show a QR code** starts hosting and **Scan a QR code** joins an
   existing host.
+
+  A Linux computer only hosts, on every interface as a Mac does, and is
+  announced through Avahi. Without Avahi, pairing still works from the QR, but
+  a phone can't find the computer after its address changes. A firewall has to
+  let TCP port 43871 through. Its host ID starts with `linux-`, so clients
+  don't try Bluetooth, which only Macs offer. Versions up to 1.0.14 don't know
+  the prefix: they pair and sync, but call the computer a Mac in places and may
+  offer Bluetooth when it can't be reached.
 
   Pairing uses a versioned QR carrying the host ID, local endpoint, server
   certificate fingerprint and a short-lived invitation
@@ -622,7 +682,13 @@ devices' changes, on pull to refresh, and from **Sync now**, only while the
 app is in front (`SyncController`, started from `main` on every platform).
 One sync runs at a time; a request during one gets one more right after it.
 A change notice that only a sync's own writes caused starts nothing: the
-debounce checks for changes not yet in the space (`hasLocalChanges`). No
+debounce checks for changes not yet in the space (`hasLocalChanges`).
+
+Leaving the app does not wait for the debounce: edits still settling go out at
+once, over Wi-Fi or to the folder but not over Bluetooth, and iOS is asked for
+time to finish (`finishInBackground`). This is best effort. A sync that fails
+or is cut short then is not reported, and the next resume sends the edits. A
+phone host skips it, because it stops listening when it leaves the front. No
 background service; a best-effort background refresh can be added later per
 platform.
 
@@ -728,11 +794,48 @@ of its later stamps.
   nothing to compare with: a joining device that holds the row brings it
   back. Deletes are forgotten soon after every live device has read them, so
   for most deletes older than a day or so this still happens; keeping
-  deletes longer is a separate decision. A device that left the space and
-  joins again with Merge also loses, for rows the space holds, edits it made
-  that never reached the space (leaving syncs once first, and that sync can
-  fail); the Merge text says the other devices' copy is kept, and the
-  backup below still holds them.
+  deletes longer is a separate decision.
+
+**Leaving and joining again (schema v38, 2026-12-21).** A phone whose sync
+stopped reaching the Mac went on offline for twelve days, completing
+repeating Items, then paired again with Merge. Leaving forgot its outbox and
+unpublished segments, and joining again stamped every row as held before
+sync, so for each row the space held the Mac's twelve-day-old copy won:
+completed occurrences came back open on both devices, next to the ones
+completing had made. Now leaving keeps those changes, an *away journal*:
+
+- `SyncStore.leave` keeps `sync_outbox` and turns the ops of logged but
+  unpublished segments back into outbox rows before it (an update lists its
+  columns; each keeps its op's clock time as `changed_at`); published
+  segments are already in the space. Rows held from before sync
+  (`changed_at` before 2026-01-01) are not changes and go. It writes
+  `sync_away(space_id, left_at)`.
+- While `sync_away` exists and sync is off, the capture triggers keep
+  recording, so edits made after leaving are kept too.
+- Joining the **same space** with Merge turns sync on as a new device id, as
+  before, records every held row as held before sync, then puts the journal
+  after those rows in the outbox. A row's held insert folds with its later
+  journal changes as an insert plus updates (§2): the journal's edits go
+  out at their real times and win where they are newer than the space's
+  copy, and lose where it is newer; rows the journal does not touch take
+  the space's copy as before. (Journal first, held inserts after, would
+  fold an edit into the held insert's early stamp.) A row deleted away was
+  never sent under the new id, so the drain would not send its delete; it
+  is marked as sent (`sync_rows`, zero stamp) and the delete goes out at
+  its time. `sync_away` goes as sync turns on.
+- The journal is given up (`discardAwayJournal`: `sync_away` and the outbox)
+  when joining with **Replace**, joining or creating **another space**,
+  **restoring a backup** (restored values are old and would go out as new),
+  and **180 days** after leaving (checked when the database opens). The
+  device's data then merges only as held before sync.
+- The Merge fingerprint and `holdsData` read only synced tables, so the
+  journal changes neither. While a journal exists, the Merge help adds
+  "Changes made here since this device stopped syncing are kept where
+  they're newer."
+- *Limits.* A clock that was wrong while away stamps the journal wrongly,
+  as for any offline edit. A device that rejoins under another space id
+  (the space was recreated) loses the journal; its data still merges as
+  held.
 
 **Merge: a backup first (2026-12-20).** The space's copy wins, so a Merge can
 overwrite what this device held. Every Merge join (by key, by approval, and
@@ -954,7 +1057,9 @@ arrive (`PeerProgress.settles`): every live device has read the delete, which
 needs its `appliedClocks` entry for the deleting device to reach the delete's
 stamp, and this device has applied every segment each live device had
 published, so any change made there before it read the delete is already
-here and lost. A device records this stamp per peer in `sync_peers.applied_hlc`
+here and lost. A tombstone that holds an edit stamped after the delete (§3) is
+kept until the same is true of that edit: a device that has read the delete but
+not the edit can still make the row again with a stamp between them. A device records this stamp per peer in `sync_peers.applied_hlc`
 (schema v29), which works because a device's stamps rise from segment to
 segment. A device silent for 90 days that comes back is told by the others'
 records to start from a snapshot (§12), so it does not send changes to rows
@@ -974,9 +1079,10 @@ holds, for every row, an insert op plus one update op per later field stamp
 the ops parked on this device, `covers` (the last segment of every device,
 its own included, that it has read) and `clocks` (the stamp of the last
 change in each). It is written from a transaction in which nothing local
-waits to be logged, so `covers[self]` is the last segment of this device. A
-link whose key merging duplicates moved is written under the key it was sent
-with (`AliasMoves`), so a device that holds it by that key keeps it.
+waits to be logged, so `covers[self]` is the last segment of this device. It
+carries the merged state, not what the tables show (§3): withheld values and
+rows as merged, a link under the key it was sent with, and after a delete the
+edits stamped later. The reader derives the rest.
 
 **When one is written** (`SnapshotPolicy.shouldWrite`): when segments were
 removed and no snapshot in the space covers them, or when every 50 segments
@@ -1005,7 +1111,12 @@ snapshot has read the stamp that created it (`clocks` of the creating device
 reaches the row's stamp). A row created beyond that, on this device or on
 another one the snapshot is behind on, stays with all its changes and
 unpublished ops. The rows the snapshot deletes, and the rows it lacks that it
-has read, go, and this device's unpublished ops on them are dropped. Deletes
+has read, go (with the rows that go with them by cascade), and this device's
+unpublished ops on them are dropped, except its own deletes: those harm nobody,
+and the others must read their stamps before this device can forget them. The
+state of a row the snapshot deletes is then what the snapshot and the ops this
+device still sends make it, so it holds no edit the others never hear of.
+Deletes
 win over edits (§3), also over edits made later: an edit to a row someone
 deleted cannot be told from one made by a device that never saw the delete,
 and once the delete is forgotten nothing could place it. Parked ops and peer
@@ -1102,7 +1213,11 @@ file uploads the blob again, one without it asks again at its next sync.
   v29 adds `sync_peers.applied_hlc` and the device-local
   `sync_blob_candidates` (§11, §13). Schema v36 adds the device-local
   `sync_outbox.changed_at` (§2); the triggers that fill it are reinstalled
-  on the first open after the update, as whenever their SQL changes.
+  on the first open after the update, as whenever their SQL changes. Schema
+  v38 adds the device-local `sync_away` (§9); the reinstalled triggers also
+  record while it exists. Schema v40 adds the device-local
+  `sync_rows.withheld` (§3); the upgrade fills it for links that merging tags
+  had moved.
 - A column added to a synced table syncs automatically; a new table must be
   declared synced or device-local in `SyncSchema`.
 - Older-schema migration fixtures built from a fresh database must drop the
@@ -1128,6 +1243,11 @@ file uploads the blob again, one without it asks again at its next sync.
 - **cr-sqlite or Automerge as the engine.** Native extensions or a parallel
   document model alongside Drift, with little benefit over per-field
   last-writer-wins for a task list.
+- **Sending repairs and cascades as changes of their own.** Devices would
+  agree, but on a result that depends on who synced first: a link added to an
+  Item deleted elsewhere would be deleted everywhere, or not, by whether a
+  device read the delete before the Item was made again. Every device would
+  also send the same repair.
 - **One shared database or JSON file in the folder.** Folder tools create
   conflict copies when two devices write one file; per-device logs avoid it.
 - **Repeated backup + "merge restore".** No deletions, no per-field merge, and
@@ -1141,7 +1261,11 @@ file uploads the blob again, one without it asks again at its next sync.
   in-memory transport make random edits, deletes, reorders, completions of
   repeating Items and duplicate contexts and tags, then exchange logs in
   random order and with random delays. Every device must end with identical
-  synced tables, no parked ops left, and invariants holding.
+  synced tables, no parked ops left, and invariants holding. One family has
+  the devices fight over a few rows that are deleted and made again under the
+  same ids. CI runs a few dozen seeds per family; for a change to the merge,
+  run a wide range, e.g. `SYNC_SEEDS=1-320 flutter test --total-shards 4
+  --shard-index 0 test/data/sync/sync_convergence_test.dart` for each shard.
 - Triggers skip device-local columns and are reinstalled when they differ
   from the schema; every foreign key between synced tables is declared as a
   reference with the same action.
@@ -1184,7 +1308,7 @@ file uploads the blob again, one without it asks again at its next sync.
      §7); **Replace this device's data** when joining (done, §9); a device's
      name can be changed after joining (done, §10);
    - batch the first drain after turning sync on (done, §2, §12).
-3. Local Wi-Fi with macOS, iOS, and Android hosting and mobile QR joining.
+3. Local Wi-Fi with macOS, Linux, iOS, and Android hosting and mobile QR joining.
    macOS hosts can also provide the Bluetooth fallback.
 4. WebDAV transport.
 5. Copy changes (privacy policy, listings, site), then release.

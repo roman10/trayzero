@@ -76,6 +76,8 @@ class _QueueBridge implements HomeWidgetBridge {
     todaySnapshots.add(snapshot);
   }
   @override
+  Future<void> publishNextActions(NextActionsWidgetSnapshot snapshot) async {}
+  @override
   Future<void> publishWidgetTextSize(WidgetTextSize size) async {}
 
   @override

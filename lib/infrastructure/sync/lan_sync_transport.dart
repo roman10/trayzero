@@ -1,6 +1,4 @@
-export 'lan_sync_client.dart';
-export 'lan_sync_host.dart';
-export 'lan_sync_protocol.dart'
+export 'package:paired_store/paired_store.dart'
     show
         LanAccessRevoked,
         LanHostUnavailable,
@@ -10,3 +8,6 @@ export 'lan_sync_protocol.dart'
         LanPermissionDenied,
         LanWifiProblem,
         LanWrongCode;
+
+export 'lan_sync_client.dart';
+export 'lan_sync_host.dart';

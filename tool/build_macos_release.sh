@@ -123,7 +123,8 @@ with_timestamp_retry codesign --force --sign "$identity" --options runtime \
   --timestamp --preserve-metadata=identifier,entitlements,requirements,flags "$app"
 
 tool/check_macos_identity.sh "$app" production
-for binary in "$app" "$app/Contents/Helpers/trayzero-mcp" "${sparkle_code[@]}"; do
+for binary in "$app" "$app/Contents/Helpers/trayzero-mcp" \
+  "$app/Contents/PlugIns/TrayzeroWidgets.appex" "${sparkle_code[@]}"; do
   info="$(codesign -dvv "$binary" 2>&1)"
   if ! grep -q "^TeamIdentifier=$team$" <<<"$info" || ! grep -q "flags=.*runtime" <<<"$info"; then
     echo "Not signed for distribution: $binary" >&2

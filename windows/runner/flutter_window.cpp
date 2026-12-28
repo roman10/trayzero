@@ -73,6 +73,19 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_DESTROY:
+      // Leave without taking the engine down. Since Flutter 3.50 draws with
+      // Impeller, that crashed about one quit in ten (0xC0000005); Linux
+      // leaves the same way (linux/runner/main.cc). Before it agreed to quit,
+      // Flutter closed the database and the AI assistant socket
+      // (TrayzeroBinding.beforeExit). A window that failed to open has no
+      // controller here, and still ends with an error.
+      if (flutter_controller_) {
+        AssistantHost::Get().Detach();
+        ::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS);
+      }
+      break;
+
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

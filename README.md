@@ -89,7 +89,7 @@ an explicitly empty value disables this importer. See
 
 ## Tech stack
 
-- **Flutter 3.44.0** (bundles Dart 3.12.0)
+- **Flutter 3.50.4** (bundles Dart 3.14.4)
 - **Riverpod** for state management + DI
 - **Drift** over SQLite for local persistence
 - **go_router** for navigation
@@ -98,13 +98,13 @@ an explicitly empty value disables this importer. See
 
 ## Build from source
 
-Install [Flutter 3.44.0](https://docs.flutter.dev/install/archive) and run these
+Install [Flutter 3.50.4](https://docs.flutter.dev/install/archive) and run these
 commands from the directory containing `pubspec.yaml`.
 
 ```bash
 flutter pub get --enforce-lockfile
 
-# Generate Drift and Riverpod code before the first run and after changing its inputs.
+# Generate Drift code before the first run and after changing its inputs.
 dart run build_runner build --delete-conflicting-outputs
 
 # Run on a connected device or simulator.

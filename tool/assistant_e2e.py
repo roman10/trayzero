@@ -503,6 +503,8 @@ class Suite:
         for arguments in (["--help"], ["add", "--help"], ["--version"]):
             code, out, err = self.command(*arguments)
             assert code == 0 and out and not err, (arguments, code, out, err)
+            # A command that lost its program prints the Dart runtime's help.
+            assert "trayzero" in out.lower(), (arguments, out)
         for arguments in (["nxt"], ["--hlep"], ["add"]):
             code, out, err = self.command(*arguments)
             assert code == 2 and not out and "--help" in err, (arguments, err)

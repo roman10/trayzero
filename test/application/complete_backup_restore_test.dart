@@ -10,6 +10,7 @@ import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/mappers.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
+import 'package:cleartray/data/repositories/checklist_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/tag_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
@@ -44,6 +45,7 @@ void main() {
     projects: ProjectRepository(db),
     contexts: ContextRepository(db),
     tags: TagRepository(db),
+    checklists: ChecklistRepository(db, FixedIdGenerator()),
     areas: AreaRepository(db),
     attachments: AttachmentRepository(db, clock, FixedIdGenerator([])),
     reviews: reviews ?? ReviewRepository(db),

@@ -18,7 +18,7 @@ NextActionDraft parseNextActionDraft(
     text,
     now: now,
     contexts: contexts,
-    parseDates: false,
+    dateLanguage: null,
     ignored: ignored,
   );
   var parsed = parse(const {});

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../domain/sync/sync_op.dart';
@@ -5,27 +7,12 @@ import '../db/database.dart';
 import 'synced_schema.dart';
 
 /// Where merging duplicates moved a row's key (ADR 0020 §3). A link to a
-/// merged-away tag is re-pointed at the surviving tag, so it sits under a key
-/// other than the one it was sent with, while the row's sync state, and every
-/// other device's copy of the change, keep the original.
+/// merged-away tag is shown as one to the surviving tag, so it sits under a
+/// key other than the one it was sent with, while the row's sync state, and
+/// every other device's copy of the change, keep the original.
 final class AliasMoves {
   AliasMoves(this._db);
   final AppDatabase _db;
-
-  /// The row id [rowId] of [table] has now: the same, unless a key column
-  /// refers to a row merged into another.
-  Future<String> movedRowId(SyncedTable table, String rowId) async {
-    if (!table.hasCompositeKey) return rowId;
-    final key = table.keyOf(rowId);
-    final moved = {...key};
-    for (final reference in table.references) {
-      final value = key[reference.column];
-      if (value != null) {
-        moved[reference.column] = await survivor(reference.parent, value);
-      }
-    }
-    return table.keyColumns.map((c) => moved[c]!).join(SyncOp.rowIdSeparator);
-  }
 
   /// The row [id] of [table] was merged into, if it was.
   Future<String> survivor(String table, String id) async {
@@ -82,5 +69,47 @@ final class AliasMoves {
         if (parts.join(SyncOp.rowIdSeparator) != rowId)
           parts.join(SyncOp.rowIdSeparator),
     ];
+  }
+}
+
+/// SQL for the rows of [table] no live state of their own accounts for: a
+/// link is there for one sent under another key.
+String withoutLiveState(SyncedTable table) =>
+    'NOT EXISTS (SELECT 1 FROM sync_rows s '
+    "WHERE s.table_name = '${table.name}' AND s.deleted = 0 "
+    'AND s.row_id = ${table.rowIdSql('"${table.name}"')})';
+
+/// v39 -> v40: links that merging duplicates moved before merged values were
+/// kept (`RowState.withheld`) get theirs, under the key they were sent with.
+/// Does nothing while sync is off, when there are no states.
+Future<void> withholdMovedLinks(AppDatabase db) async {
+  final states = await db
+      .customSelect('SELECT EXISTS (SELECT 1 FROM sync_rows) AS has')
+      .getSingle();
+  if (!states.read<bool>('has')) return;
+  final aliases = AliasMoves(db);
+  for (final table in syncSchemaOf(db).tables.values) {
+    if (!table.hasCompositeKey || table.references.isEmpty) continue;
+    final rows = await db
+        .customSelect(
+          'SELECT ${table.rowIdSql('"${table.name}"')} AS "__row_id", '
+          '${table.syncedColumns.map((c) => '"$c"').join(', ')} '
+          'FROM "${table.name}" WHERE ${withoutLiveState(table)}',
+        )
+        .get();
+    for (final row in rows) {
+      final id = row.read<String>('__row_id');
+      for (final from in await aliases.movedFrom(table, id)) {
+        final merged = {
+          for (final c in table.syncedColumns) c: row.data[c],
+          ...table.keyOf(from),
+        };
+        await db.customStatement(
+          'UPDATE sync_rows SET withheld = ? '
+          'WHERE table_name = ? AND row_id = ? AND deleted = 0',
+          [jsonEncode(merged), table.name, from],
+        );
+      }
+    }
   }
 }

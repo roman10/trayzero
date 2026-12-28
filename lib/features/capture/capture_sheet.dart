@@ -4,7 +4,6 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../application/current_time.dart';
 import '../../application/providers.dart';
@@ -266,8 +265,8 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   }
 
   /// Quick-capture parse of each line of the title (ADR 0007): every
-  /// non-blank line becomes one Item. Dates are English keywords, so they
-  /// are recognized only when the app language is English; `@context`,
+  /// non-blank line becomes one Item. Dates are read in the
+  /// app language, where it has date phrases ([CaptureDateLanguage]); `@context`,
   /// `#project`, and `+tag` work in every language.
   CaptureDraftParse _parse() => parseCaptureDraft(
     _title.text,
@@ -275,7 +274,9 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
     contexts: ref.read(contextsProvider).valueOrNull ?? const [],
     projects: ref.read(activeProjectsProvider).valueOrNull ?? const [],
     tags: ref.read(tagsProvider).valueOrNull ?? const [],
-    parseDates: AppLocalizations.of(context).localeName.startsWith('en'),
+    dateLanguage: CaptureDateLanguage.ofLocale(
+      AppLocalizations.of(context).localeName,
+    ),
     ignored: _ignored,
     selectedProjects: _selectedProjects,
   );
@@ -403,6 +404,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
         final prefix = _title.text;
         setState(() => _listening = true);
         final started = await dictation.start(
+          languageCode: Localizations.localeOf(context).languageCode,
           onText: (text) {
             if (!mounted ||
                 _saving ||
@@ -464,6 +466,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
             projectId: line.projectId,
             deferUntil: line.deferUntil,
             dueAt: line.dueAt,
+            hasTime: line.hasTime,
             tagNames: line.tagNames,
           ),
         );
@@ -602,7 +605,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
           )
         : const <String, String>{};
     _title.highlight(parsed.tokens, scheme.primary);
-    final englishDates = l10n.localeName.startsWith('en');
+    final readsDates = CaptureDateLanguage.ofLocale(l10n.localeName) != null;
     return PopScope(
       canPop: (!_saving || _saved) && !_hasUnsavedText,
       onPopInvokedWithResult: _onPopBlocked,
@@ -673,7 +676,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
                       ),
                     ),
                   const SizedBox(height: 4),
-                  _titleField(l10n, englishDates),
+                  _titleField(l10n, readsDates),
                   if (itemCount > 1)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
@@ -800,7 +803,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   /// The brain dump: one Item per line. Enter adds a line (it explains the
   /// empty-title error instead when nothing is typed yet); the field grows
   /// to a few lines, then scrolls.
-  Widget _titleField(AppLocalizations l10n, bool englishDates) => TextField(
+  Widget _titleField(AppLocalizations l10n, bool readsDates) => TextField(
     enabled: !_saving,
     controller: _title,
     focusNode: _titleFocus,
@@ -820,7 +823,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
           : (_emptySubmitted ? l10n.captureEmptyError : null),
       errorMaxLines: 3,
       helperText: _title.text.isEmpty
-          ? (englishDates ? l10n.captureTipDates : l10n.captureTipSigils)
+          ? (readsDates ? l10n.captureTipDates : l10n.captureTipSigils)
           : null,
       helperMaxLines: 3,
     ),
@@ -992,8 +995,8 @@ class _TokenChip extends StatelessWidget {
       CaptureTokenKind.date => (
         token.isDue ? Icons.event : Icons.schedule_send_outlined,
         token.isDue
-            ? l10n.dueOnDate(_date(l10n))
-            : l10n.startsOnDate(_date(l10n)),
+            ? l10n.dueOnDate(_date(context, l10n))
+            : l10n.startsOnDate(_date(context, l10n)),
       ),
       CaptureTokenKind.context => (
         Icons.label_outline,
@@ -1026,13 +1029,14 @@ class _TokenChip extends StatelessWidget {
     );
   }
 
-  String _date(AppLocalizations l10n) {
-    final date = token.date!;
-    return (date.year == now.year
-            ? DateFormat.MMMEd(l10n.dateLocaleName)
-            : DateFormat.yMMMEd(l10n.dateLocaleName))
-        .format(date);
-  }
+  String _date(BuildContext context, AppLocalizations l10n) =>
+      localizedDeferLabel(
+        token.date!,
+        l10n,
+        now: now,
+        alwaysShowTime: token.hasTime,
+        use24h: use24HourOf(context),
+      );
 }
 
 /// Equal buttons when both labels fit; full-width stacking keeps translations

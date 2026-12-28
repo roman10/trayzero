@@ -114,11 +114,15 @@ double _workspaceTextScale(MediaQueryData media) =>
 
 /// Choose the rail from the window dimensions. Its scrollable viewport can
 /// shrink independently when the keyboard takes up part of the window.
+///
+/// With [scaleHeight] off the height needed does not grow with the text: for
+/// navigation that scrolls.
 bool hasNavigationRailRoom(
   BuildContext context,
   BoxConstraints constraints, {
   required double railWidth,
   required double detailWidth,
+  bool scaleHeight = true,
 }) {
   final media = MediaQuery.of(context);
   final scale = _workspaceTextScale(media);
@@ -128,7 +132,7 @@ bool hasNavigationRailRoom(
     media.size.height - media.viewPadding.vertical,
   );
   return width >= (railWidth + detailWidth) * scale + 1 &&
-      height >= _workspaceMinHeight * scale;
+      height >= _workspaceMinHeight * (scaleHeight ? scale : 1);
 }
 
 /// Use content budgets to keep short windows and large text usable.

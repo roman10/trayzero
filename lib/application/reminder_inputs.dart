@@ -44,6 +44,14 @@ bool reminderInputsChanged(Item previous, Item next) {
           _repeatChanged(previous, next));
 }
 
+/// True when [next] has other dates than [previous], so a Snooze of its old
+/// ones no longer means anything. A save that only rewords the Item keeps it.
+bool reminderDatesChanged(Item previous, Item next) =>
+    previous.dueAt != next.dueAt ||
+    previous.dueIsDate != next.dueIsDate ||
+    previous.deferUntil != next.deferUntil ||
+    previous.deferIsDate != next.deferIsDate;
+
 bool _repeatChanged(Item a, Item b) =>
     a.recurrence != b.recurrence ||
     a.recurrenceInterval != b.recurrenceInterval ||

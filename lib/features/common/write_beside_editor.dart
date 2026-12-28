@@ -4,7 +4,7 @@ import '../item_edit/item_edit_controller.dart';
 
 /// Runs [write], a change to item [itemId] that starts outside any list or
 /// editor. With an editor open on the item it goes through
-/// [ItemEditController.writeBeside]: the draft is saved first and the editor
+/// [ItemEditController.withDraftHeld]: the draft is saved first and the editor
 /// then shows the change, so neither overwrites the other. Throws, without
 /// running [write], when the draft cannot be saved.
 Future<void> writeBesideEditor(
@@ -22,7 +22,7 @@ Future<void> writeBesideEditor(
     // The editor found no such item: it holds no draft.
     return write();
   }
-  return controller.writeBeside((_) => write());
+  return controller.withDraftHeld(write);
 }
 
 /// [writeBesideEditor] for one [write] that changes all of [itemIds]. Every

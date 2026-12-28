@@ -15,6 +15,8 @@ void main() {
   late List<String> calls;
   late List<SpeechToTextDictation> sessions;
   bool available = true;
+  List<String> locales = const [];
+  String? listenLocale;
   Completer<bool>? initializeGate;
 
   setUp(() {
@@ -22,9 +24,16 @@ void main() {
     calls = [];
     sessions = [];
     available = true;
+    locales = const [];
+    listenLocale = null;
     initializeGate = null;
     messenger.setMockMethodCallHandler(channel, (call) async {
+      // Looking up the recognizer's languages is not a session step.
+      if (call.method == 'locales') return locales;
       calls.add(call.method);
+      if (call.method == 'listen') {
+        listenLocale = (call.arguments as Map)['localeId'] as String?;
+      }
       return switch (call.method) {
         'initialize' =>
           initializeGate == null ? available : await initializeGate!.future,
@@ -50,11 +59,32 @@ void main() {
     SpeechToTextDictation session, {
     void Function()? stopped,
     void Function()? error,
+    String languageCode = 'en',
   }) => session.start(
+    languageCode: languageCode,
     onText: (_) {},
     onStopped: stopped ?? () {},
     onError: error ?? () {},
   );
+
+  test('listens in the app language when the device speaks another', () async {
+    // The platform lists the device's own locale first.
+    locales = ['en_US:English', 'fr_FR:Français', 'es_ES:Español'];
+    await start(session(), languageCode: 'es');
+    expect(listenLocale, 'es_ES');
+  });
+
+  test("keeps the device's own regional locale of the app language", () async {
+    locales = ['es_AR:Español', 'es_ES:Español (España)'];
+    await start(session(), languageCode: 'es');
+    expect(listenLocale, isNull);
+  });
+
+  test('uses the device locale when the app language is missing', () async {
+    locales = ['en_US:English'];
+    await start(session(), languageCode: 'pl');
+    expect(listenLocale, isNull);
+  });
 
   test('constructing a session does not access the platform', () {
     session();

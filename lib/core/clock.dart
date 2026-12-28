@@ -31,8 +31,9 @@ class FakeClock extends Clock {
   void setTo(DateTime t) {
     _now = t;
     while (true) {
-      final due = _alarms.entries.where((e) => !e.value.at.isAfter(_now)).toList()
-        ..sort((a, b) => a.value.at.compareTo(b.value.at));
+      final due =
+          _alarms.entries.where((e) => !e.value.at.isAfter(_now)).toList()
+            ..sort((a, b) => a.value.at.compareTo(b.value.at));
       if (due.isEmpty) break;
       final alarm = due.first;
       _alarms.remove(alarm.key);
@@ -48,6 +49,9 @@ class FakeClock extends Clock {
       _alarms.remove(id);
     };
   }
+
+  /// Whether something waits for a time still to come.
+  bool get hasAlarm => _alarms.isNotEmpty;
 
   @override
   DateTime now() => _now;

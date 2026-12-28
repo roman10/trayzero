@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../domain/entities/entities.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../checklist/checklist_inline.dart';
 import '../common/calendar_length_chips.dart';
 import '../common/localized_dates.dart';
 import '../common/more_details_section.dart';
@@ -131,6 +131,7 @@ class _CapturedCardState extends State<CapturedCard> {
                   ),
                 ),
               ],
+              ChecklistInline(itemId: item.id),
             ],
           ),
         ),
@@ -373,7 +374,9 @@ class StepDefer extends StatelessWidget {
     required this.onSetDefer,
     required this.onSkip,
     this.capturedStart,
+    this.capturedStartIsDate = true,
     this.capturedDue,
+    this.capturedDueIsDate = true,
     this.onUseCapturedStart,
     super.key,
   });
@@ -383,15 +386,16 @@ class StepDefer extends StatelessWidget {
 
   /// Dates the item arrived with (ADR 0007, calendar import). A start date
   /// is a one-tap answer; a due date stays the deadline of "Available now"
-  /// (issue #16) and is where the Calendar picker opens.
+  /// (issue #16). The Calendar picker opens on either.
   final DateTime? capturedStart;
+  final bool capturedStartIsDate;
   final DateTime? capturedDue;
+  final bool capturedDueIsDate;
   final VoidCallback? onUseCapturedStart;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    String date(DateTime d) => DateFormat.MMMEd(l10n.dateLocaleName).format(d);
     final start = capturedStart;
     final due = capturedDue;
     return Column(
@@ -402,7 +406,15 @@ class StepDefer extends StatelessWidget {
         if (start != null && onUseCapturedStart != null) ...[
           FilledButton.tonalIcon(
             icon: const Icon(Icons.schedule_send_outlined),
-            label: Text(l10n.deferUseStartDate(date(start))),
+            label: Text(
+              l10n.deferUseStartDate(
+                localizedCapturedDate(
+                  context,
+                  start,
+                  isDate: capturedStartIsDate,
+                ),
+              ),
+            ),
             onPressed: onUseCapturedStart,
           ),
           const SizedBox(height: 8),
@@ -418,7 +430,13 @@ class StepDefer extends StatelessWidget {
                     children: [
                       Text(l10n.deferAsap),
                       Text(
-                        l10n.dueByDate(date(due)),
+                        l10n.dueByDate(
+                          localizedCapturedDate(
+                            context,
+                            due,
+                            isDate: capturedDueIsDate,
+                          ),
+                        ),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onPrimary,
                         ),
@@ -476,6 +494,7 @@ class StepDetail extends StatelessWidget {
     this.onChangeCalendarDate,
     this.onChangeDefer,
     this.onClearDefer,
+    this.deferDateOnly,
     this.inline = false,
     this.appointment = false,
     this.calendarAllDay = false,
@@ -494,6 +513,9 @@ class StepDetail extends StatelessWidget {
   final int? timeEstimate;
   final int? capturedTimeEstimate;
   final DateTime? deferUntil;
+
+  /// Whether [deferUntil] is a day without a time; null goes by its midnight.
+  final bool? deferDateOnly;
   final ValueChanged<String?> onContext;
 
   /// An appointment's details (ADR 0016): Energy and Priority, which say
@@ -555,6 +577,7 @@ class StepDetail extends StatelessWidget {
             localizedDeferLabel(
               deferUntil!,
               l10n,
+              alwaysShowTime: deferDateOnly == false,
               use24h: use24HourOf(context),
             ),
           );

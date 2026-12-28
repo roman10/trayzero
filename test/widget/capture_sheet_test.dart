@@ -42,17 +42,20 @@ class FakeDictation implements Dictation {
   bool failCancel = false;
   Completer<bool>? startGate;
   Completer<void>? cancelGate;
+  String? languageCode;
   void Function(String)? onText;
   void Function()? onStopped;
   void Function()? onError;
 
   @override
   Future<bool> start({
+    required String languageCode,
     required void Function(String text) onText,
     required void Function() onStopped,
     required void Function() onError,
   }) async {
     starts++;
+    this.languageCode = languageCode;
     this.onText = onText;
     this.onStopped = onStopped;
     this.onError = onError;
@@ -706,6 +709,39 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Android capture actions clear navigation and follow the keyboard',
+    (tester) async {
+      final view = tester.view;
+      view.devicePixelRatio = 1;
+      view.physicalSize = const Size(390, 844);
+      view.viewPadding = const FakeViewPadding(top: 48, bottom: 48);
+      view.padding = view.viewPadding;
+      addTearDown(view.resetDevicePixelRatio);
+      addTearDown(view.resetPhysicalSize);
+      addTearDown(view.resetViewPadding);
+      addTearDown(view.resetPadding);
+      addTearDown(view.resetViewInsets);
+      await openCapture(tester, initialText: 'Idea');
+      final submit = find.byType(FilledButton);
+      final restingBottom = tester.getBottomLeft(submit).dy;
+      expect(restingBottom, lessThanOrEqualTo(844 - 48));
+
+      view.padding = const FakeViewPadding(top: 48);
+      view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(submit).dy, restingBottom + 48 - 300);
+      view.resetViewInsets();
+      view.padding = view.viewPadding;
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(submit).dy, restingBottom);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(items.attempts.single.title, 'Idea');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets('capture actions share widths and heights when labels fit', (
     tester,
   ) async {
@@ -903,6 +939,138 @@ void main() {
       expect(captured!.title, 'Bob anrufen tomorrow');
       expect(captured!.contextId, 'c-phone');
       expect(captured!.deferUntil, isNull);
+    });
+  });
+
+  group('a time beside the date', () {
+    Future<Item> save(WidgetTester tester, String button) async {
+      await tester.ensureVisible(find.text(button));
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      return (await items.getById(captured!.id))!;
+    }
+
+    testWidgets('shows on the chip and is saved as a start in the Inbox', (
+      tester,
+    ) async {
+      await openCapture(tester);
+      await tester.enterText(getTitle(), 'Call Bob Monday at 9am');
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(RegExp(r'^Starts Mon, May 18,? 9:00\sAM$')),
+        findsOneWidget,
+      );
+      final item = await save(tester, 'Add to inbox');
+      expect(item.title, 'Call Bob');
+      expect(item.status, ItemStatus.inbox);
+      expect(item.deferUntil, DateTime(2026, 5, 18, 9));
+      expect(item.dueAt, isNull);
+      expect(env.scheduler.scheduled.map((r) => r.at), [
+        DateTime(2026, 5, 18, 9),
+      ]);
+    });
+
+    testWidgets('a due time reminds then', (tester) async {
+      await openCapture(tester);
+      await tester.enterText(getTitle(), 'Pay rent due tomorrow at 6pm');
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(RegExp(r'^Due Fri, May 15,? 6:00\sPM$')),
+        findsOneWidget,
+      );
+      final item = await save(tester, 'Add to inbox');
+      expect(item.status, ItemStatus.inbox);
+      expect(item.dueAt, DateTime(2026, 5, 15, 18));
+      expect(
+        env.scheduler.scheduled.map((r) => r.at),
+        contains(DateTime(2026, 5, 15, 18)),
+      );
+    });
+
+    testWidgets('a time already past today saves without a reminder', (
+      tester,
+    ) async {
+      await openCapture(tester);
+      await tester.enterText(getTitle(), 'Call Bob today at 8am');
+      await tester.pumpAndSettle();
+      final item = await save(tester, 'Add to inbox');
+      expect(item.deferUntil, DateTime(2026, 5, 14, 8));
+      expect(item.status, ItemStatus.inbox);
+      expect(env.scheduler.scheduled, isEmpty);
+    });
+
+    testWidgets('follows the 24-hour setting, midnight included', (
+      tester,
+    ) async {
+      tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+      // MediaQuery does not listen to this value, so make it look again.
+      tester.binding.handleMetricsChanged();
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await openCapture(tester);
+      await tester.enterText(getTitle(), 'Call Bob Monday at 6pm');
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(RegExp(r'^Starts Mon, May 18,? 18:00$')),
+        findsOneWidget,
+      );
+      await tester.enterText(getTitle(), 'Call Bob Monday at 12am');
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(RegExp(r'^Starts Mon, May 18,? 00:00$')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Keep as text puts back every word', (tester) async {
+      await openCapture(tester);
+      await tester.enterText(getTitle(), 'Call Bob Monday at 9am');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Keep as text'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InputChip), findsNothing);
+      final item = await save(tester, 'Add to inbox');
+      expect(item.title, 'Call Bob Monday at 9am');
+      expect(item.deferUntil, isNull);
+      expect(item.dueAt, isNull);
+    });
+
+    testWidgets('reads Spanish, and fits at large text', (tester) async {
+      tester.view.physicalSize = const Size(320, 640) * 3;
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await openCapture(
+        tester,
+        locale: const Locale('es'),
+        textScaler: const TextScaler.linear(2),
+      );
+      await tester.enterText(
+        getTitle(),
+        'Llamar a Ana el lunes a las 9 de la noche',
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining(RegExp(r'lun, 18 may,? 21:00$')), findsOneWidget);
+    });
+
+    testWidgets('each line of a brain dump has its own', (tester) async {
+      await openCapture(tester);
+      await tester.enterText(
+        getTitle(),
+        'Call Bob Monday at 9am\nPay rent due tomorrow\nMeet Ana at 3pm Friday',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Add 3 to inbox'));
+      await tester.pumpAndSettle();
+      expect(
+        items.attempts.map((i) => (i.title, i.deferUntil, i.dueAt, i.dueIsDate)),
+        [
+          ('Call Bob', DateTime(2026, 5, 18, 9), null, false),
+          ('Pay rent', null, DateTime(2026, 5, 15), true),
+          ('Meet Ana', DateTime(2026, 5, 15, 15), null, false),
+        ],
+      );
     });
   });
 

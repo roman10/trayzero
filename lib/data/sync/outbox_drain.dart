@@ -115,6 +115,20 @@ final class OutboxDrain {
         if (whole && at <= inserted) continue;
         (byTime[at] ??= []).add(column);
       }
+      // Whoever changed the governing column saw the others as shown here.
+      final withheld = state?.withheld ?? const <String, Object?>{};
+      if (!whole && withheld.isNotEmpty) {
+        for (final columns in byTime.values) {
+          for (final column in [...columns]) {
+            for (final governed in table.governs[column] ?? const <String>[]) {
+              if (withheld.containsKey(governed) &&
+                  !change.columns.containsKey(governed)) {
+                columns.add(governed);
+              }
+            }
+          }
+        }
+      }
       // A date's instant and day go together (ADR 0032), so a reader knows
       // an instant sent alone came from an older version.
       for (final columns in byTime.values) {
@@ -163,7 +177,7 @@ final class OutboxDrain {
         SyncOpKind.update => (await _states.get(
           p.table,
           p.rowId,
-        ))!.withFields(p.fields.keys, stamp),
+        ))!.withFields(p.fields.keys, stamp).showing(p.fields.keys),
       });
     }
     await (_db.delete(
@@ -172,15 +186,15 @@ final class OutboxDrain {
     return (ops: ops, clock: stamp, consumed: entries.length);
   }
 
-  /// The merge states of what a gone row [rowId] was sent as: itself, or,
-  /// for a link that merging duplicates moved, the keys it was sent under.
+  /// The merge states of what a gone row [rowId] was sent as: itself, and,
+  /// for a link shown for ones that merging duplicates moved, the keys those
+  /// were sent under.
   Future<Map<String, RowState>> _sentStates(
     SyncedTable table,
     String rowId,
     RowState? state,
   ) async {
-    if (state != null) return {rowId: state};
-    final sent = <String, RowState>{};
+    final sent = <String, RowState>{rowId: ?state};
     for (final id in await _aliases.movedFrom(table, rowId)) {
       final moved = await _states.get(table.name, id);
       if (moved != null) sent[id] = moved;

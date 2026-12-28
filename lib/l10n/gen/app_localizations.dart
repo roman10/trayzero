@@ -86,8 +86,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -95,9 +94,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -246,6 +243,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Select'**
   String get select;
+
+  /// Phone selection bar while nothing is picked yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the items to change'**
+  String get selectItemsHint;
 
   /// No description provided for @selectAll.
   ///
@@ -1903,6 +1906,24 @@ abstract class AppLocalizations {
   /// **'System default'**
   String get languageFollowSystem;
 
+  /// Settings row, under Language: which day date pickers start their weeks on.
+  ///
+  /// In en, this message translates to:
+  /// **'First day of the week'**
+  String get firstWeekdayLabel;
+
+  /// Choice under First day of the week: let the device region decide.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get firstWeekdaySystem;
+
+  /// Under Automatic: the day it currently means, e.g. Monday, from your device's region. The day name starts the line.
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, from your device’s region'**
+  String firstWeekdaySystemDetail(String day);
+
   /// No description provided for @contextsLabel.
   ///
   /// In en, this message translates to:
@@ -2064,6 +2085,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Snooze 1 day'**
   String get notificationActionSnooze;
+
+  /// Notification action button (iPhone list) that re-posts the reminder in 10 minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Snooze 10 minutes'**
+  String get notificationActionSnooze10Minutes;
+
+  /// Notification action button (iPhone list) that re-posts the reminder in 1 hour.
+  ///
+  /// In en, this message translates to:
+  /// **'Snooze 1 hour'**
+  String get notificationActionSnooze1Hour;
+
+  /// Notification action button (iPhone list) that re-posts the reminder tomorrow at its own time.
+  ///
+  /// In en, this message translates to:
+  /// **'Snooze until tomorrow'**
+  String get notificationActionSnoozeTomorrow;
+
+  /// Android notification button that completes the task. Three buttons share one row, so keep it very short.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get notificationActionDoneShort;
+
+  /// Android notification button: remind again in 10 minutes. Three buttons share one row, so keep it very short.
+  ///
+  /// In en, this message translates to:
+  /// **'In 10 min'**
+  String get notificationActionSnooze10MinutesShort;
+
+  /// Android notification button: remind again in 1 hour. Three buttons share one row, so keep it very short.
+  ///
+  /// In en, this message translates to:
+  /// **'In 1 hour'**
+  String get notificationActionSnooze1HourShort;
+
+  /// Android notification button: remind again tomorrow. Three buttons share one row, so keep it very short.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow'**
+  String get notificationActionSnoozeTomorrowShort;
+
+  /// Label on a task whose reminder is snoozed; the date and time it returns is shown below it.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminds again'**
+  String get snoozeRemindsAgain;
+
+  /// Tooltip of the button that drops a snoozed reminder.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel snooze'**
+  String get snoozeCancel;
 
   /// Notification action button that completes the task.
   ///
@@ -3151,6 +3226,48 @@ abstract class AppLocalizations {
   /// **'Could not change the app icon. Try again while Trayzero is open.'**
   String get appIconChangeFailed;
 
+  /// Desktop: Settings > Appearance group that sets the size of text and icons.
+  ///
+  /// In en, this message translates to:
+  /// **'Text size'**
+  String get textSizeLabel;
+
+  /// Under Text size. The placeholders are shortcuts such as ⌘+ or Ctrl++.
+  ///
+  /// In en, this message translates to:
+  /// **'Makes text and icons bigger or smaller on this computer. You can also press {bigger} and {smaller}.'**
+  String textSizeDescription(String bigger, String smaller);
+
+  /// Desktop: View menu item (⌘+), command palette action and button tooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Bigger text'**
+  String get textSizeBigger;
+
+  /// Desktop: View menu item (⌘−), command palette action and button tooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Smaller text'**
+  String get textSizeSmaller;
+
+  /// Desktop: View menu item (⌘0) and command palette action that returns to 100%.
+  ///
+  /// In en, this message translates to:
+  /// **'Default text size'**
+  String get textSizeDefault;
+
+  /// Desktop: button beside the text size that returns it to 100%.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get textSizeReset;
+
+  /// Never shown. Other words someone may type in the command palette to find the text size actions, comma separated.
+  ///
+  /// In en, this message translates to:
+  /// **'zoom in, zoom out, enlarge, font size'**
+  String get textSizeSearchTerms;
+
   /// No description provided for @appColor.
   ///
   /// In en, this message translates to:
@@ -3523,6 +3640,24 @@ abstract class AppLocalizations {
   /// **'Day of month'**
   String get repeatDayOfMonth;
 
+  /// Chip: repeat monthly on this day of the month.
+  ///
+  /// In en, this message translates to:
+  /// **'On day {day}'**
+  String repeatOnDayNumber(int day);
+
+  /// Chip: repeat monthly on every month’s last day.
+  ///
+  /// In en, this message translates to:
+  /// **'Last day'**
+  String get repeatLastDay;
+
+  /// Under a monthly repeat: the first dates it falls on, already formatted and joined.
+  ///
+  /// In en, this message translates to:
+  /// **'Dates: {dates}'**
+  String repeatDatesPreview(String dates);
+
   /// No description provided for @repeatDayOfWeek.
   ///
   /// In en, this message translates to:
@@ -3726,6 +3861,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{cadence} on the {ordinal, select, first{first} second{second} third{third} fourth{fourth} fifth{fifth} other{last}} {weekday}'**
   String recurrenceOnNthWeekday(String cadence, String ordinal, String weekday);
+
+  /// Monthly repeat on every month’s last day; cadence is e.g. “Every month”.
+  ///
+  /// In en, this message translates to:
+  /// **'{cadence} on the last day'**
+  String recurrenceOnLastDay(String cadence);
 
   /// Localized recurrence or item-card label; format dates and weekday names in the selected app language.
   ///
@@ -4984,7 +5125,7 @@ abstract class AppLocalizations {
   /// Subtitle of the Google Tasks source row.
   ///
   /// In en, this message translates to:
-  /// **'Takeout · Tasks.json'**
+  /// **'Takeout · ZIP, JSON'**
   String get importSubGoogleTasks;
 
   /// Subtitle of the Todoist source row.
@@ -5164,14 +5305,44 @@ abstract class AppLocalizations {
   /// Google Tasks step 2.
   ///
   /// In en, this message translates to:
-  /// **'Export it as JSON and unzip the download.'**
+  /// **'Export it, then download the ZIP when Google emails you.'**
   String get importStepGoogleTasks2;
 
   /// Google Tasks step 3.
   ///
   /// In en, this message translates to:
-  /// **'Choose Tasks.json below.'**
+  /// **'Choose the ZIP below. No need to unzip it.'**
   String get importStepGoogleTasks3;
+
+  /// Button under an import step; opens takeout.google.com.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Google Takeout'**
+  String get importOpenTakeout;
+
+  /// Shown when the browser could not be opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t open the page. Go to {host} in your browser.'**
+  String importOpenLinkFailed(String host);
+
+  /// SplenDO row subtitle on the import list.
+  ///
+  /// In en, this message translates to:
+  /// **'Through Google Tasks'**
+  String get importSubSplendo;
+
+  /// SplenDO step 1; the Google Tasks steps follow.
+  ///
+  /// In en, this message translates to:
+  /// **'In SplenDO, turn on syncing with Google Tasks and let it finish.'**
+  String get importStepSplendo1;
+
+  /// SplenDO good-to-know note.
+  ///
+  /// In en, this message translates to:
+  /// **'Times and repeats may not come across. Check those tasks after importing. Lists stay in notes; completed tasks go to Done.'**
+  String get importNoteSplendo;
 
   /// Google Tasks good-to-know note.
   ///
@@ -8299,6 +8470,30 @@ abstract class AppLocalizations {
   /// **'Keep your Mac awake and Trayzero open. Use the same Wi-Fi, or stay nearby with Bluetooth enabled.'**
   String get syncLanRequirements;
 
+  /// No description provided for @syncLanLinuxRequirements.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep this computer awake and Trayzero open. Use the same Wi-Fi or local network. If a firewall is on, allow TCP port 43871.'**
+  String get syncLanLinuxRequirements;
+
+  /// No description provided for @syncLanLinuxHostStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep this computer awake and Trayzero open when your devices sync.'**
+  String get syncLanLinuxHostStatus;
+
+  /// No description provided for @syncLanLinuxHostUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t start Wi-Fi sync on this computer. Check its network connection, then try again.'**
+  String get syncLanLinuxHostUnavailable;
+
+  /// No description provided for @syncLanLinuxRemoveHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'This device will lose access to this computer’s Wi-Fi sync. It keeps the lists it already has.'**
+  String get syncLanLinuxRemoveHelp;
+
   /// No description provided for @syncLanPhoneSetupHint.
   ///
   /// In en, this message translates to:
@@ -8340,6 +8535,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keep the lists on both devices and sync them together. Where both have the same item, the other device\'s copy is kept. Items you created separately stay separate. A backup of this device is saved first.'**
   String get syncLanMergeHelp;
+
+  /// Added to the Merge choice help when this device left a sync space and kept the changes made since (ADR 0020 §9).
+  ///
+  /// In en, this message translates to:
+  /// **'Changes made here since this device stopped syncing are kept where they\'re newer.'**
+  String get syncMergeKeepsAwayChanges;
 
   /// No description provided for @syncLanPairAndSync.
   ///
@@ -9475,11 +9676,17 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{Deferred {count} item.} other{Deferred {count} items.}}'**
   String batchDeferredSnackbar(int count);
 
-  /// No description provided for @batchRescheduledSnackbar.
+  /// Calendar items without a time moved to a day; date is a short localized day (Tue, Dec 29), which ends in a period in some languages.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Rescheduled {count} item.} other{Rescheduled {count} items.}}'**
-  String batchRescheduledSnackbar(int count);
+  /// **'{count, plural, =1{Moved {count} item to {date}.} other{Moved {count} items to {date}.}}'**
+  String batchRescheduledSnackbar(int count, String date);
+
+  /// As batchRescheduledSnackbar, when at least one item has a time, which it kept.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Moved {count} item to {date}. Time kept.} other{Moved {count} items to {date}. Times kept.}}'**
+  String batchRescheduledTimesKeptSnackbar(int count, String date);
 
   /// No description provided for @batchActionsLabel.
   ///
@@ -10380,6 +10587,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Recently changed'**
   String get projectsSortRecent;
+
+  /// Name of the checklist inside a task (ADR 0037); heading in the editor and label of the 1/3 pill. Never call its items steps or actions: those belong to projects.
+  ///
+  /// In en, this message translates to:
+  /// **'Checklist'**
+  String get checklistTitle;
+
+  /// How many checklist items are ticked, beside the Checklist heading, e.g. 1 of 3.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total}'**
+  String checklistProgress(int done, int total);
+
+  /// Button in the item editor that starts a checklist.
+  ///
+  /// In en, this message translates to:
+  /// **'Add checklist'**
+  String get checklistAdd;
+
+  /// Button after the last checklist item.
+  ///
+  /// In en, this message translates to:
+  /// **'Add item'**
+  String get checklistAddItem;
+
+  /// Placeholder of an empty checklist item.
+  ///
+  /// In en, this message translates to:
+  /// **'New item'**
+  String get checklistNewItem;
+
+  /// Tooltip of the button that removes one checklist item.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove item'**
+  String get checklistRemoveItem;
+
+  /// Snackbar with Undo after removing one checklist item.
+  ///
+  /// In en, this message translates to:
+  /// **'Item removed.'**
+  String get checklistItemRemoved;
+
+  /// Checklist menu: clears every tick.
+  ///
+  /// In en, this message translates to:
+  /// **'Untick all'**
+  String get checklistUntickAll;
+
+  /// Checklist menu: removes the whole checklist, not the task.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete checklist'**
+  String get checklistDelete;
+
+  /// Snackbar with Undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Checklist deleted.'**
+  String get checklistDeleted;
+
+  /// Checklist menu: the task becomes a project and each open checklist item one of its actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn into project'**
+  String get checklistTurnIntoProject;
+
+  /// Snackbar with Undo after Turn into project.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Turned into a project with {count} action.} other{Turned into a project with {count} actions.}}'**
+  String checklistBecameProject(int count);
+
+  /// Button under the notes when they contain [ ] or [x] lines.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Turn {count} line into a checklist} other{Turn {count} lines into a checklist}}'**
+  String checklistFromNotes(int count);
+
+  /// Snackbar with Undo after turning lines of the notes into a checklist.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved from notes to the checklist.'**
+  String get checklistFromNotesDone;
+
+  /// Shown after the last checklist item, followed by a Mark complete button.
+  ///
+  /// In en, this message translates to:
+  /// **'All ticked.'**
+  String get checklistAllTicked;
+
+  /// Row menu: opens the checklist under the row; also the tooltip of the 1/3 pill.
+  ///
+  /// In en, this message translates to:
+  /// **'Show checklist'**
+  String get checklistShow;
+
+  /// Row menu: closes the checklist under the row.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide checklist'**
+  String get checklistHide;
 }
 
 class _AppLocalizationsDelegate

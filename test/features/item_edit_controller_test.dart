@@ -86,6 +86,129 @@ void main() {
     });
   }
 
+  group('external changes while the editor stays open', () {
+    final provider = itemEditControllerProvider('a');
+    late ProviderContainer c;
+    late ItemEditController editor;
+    late Item original;
+
+    setUp(() async {
+      c = env.container([itemRepositoryProvider.overrideWithValue(items)]);
+      final visit = c.listen(provider, (_, _) {});
+      addTearDown(visit.close);
+      original = await c.read(provider.future);
+      editor = c.read(provider.notifier);
+    });
+
+    test(
+      'a notes edit preserves a synced title and date across saves',
+      () async {
+        final due = DateTime(2027, 1, 5);
+        await items.upsert(
+          original.copyWith(title: 'Remote', dueAt: due, dueDateOnly: true),
+        );
+        editor.updateDraft((i) => i.copyWith(notes: 'Local'));
+        await editor.commit();
+        expect(c.read(provider).requireValue.title, 'Remote');
+        expect((await items.getById('a'))!.notes, 'Local');
+
+        editor.updateDraft((i) => i.copyWith(clearNotes: true));
+        await editor.commit();
+        final saved = (await items.getById('a'))!;
+        expect(saved.notes, isNull);
+        expect(saved.title, 'Remote');
+        expect(saved.dueAt, due);
+        expect(saved.dueIsDate, isTrue);
+      },
+    );
+
+    test(
+      'local title wins a conflict without reverting completion or repeat',
+      () async {
+        editor.updateDraft((i) => i.copyWith(title: 'Local'));
+        await items.upsert(
+          original.copyWith(
+            title: 'Remote',
+            status: ItemStatus.done,
+            previousStatus: ItemStatus.nextAction,
+            completedAt: env.clock.now(),
+            recurrence: Recurrence.weekly,
+            recurrenceByWeekdays: [1, 3],
+          ),
+        );
+        await editor.commit();
+        final saved = (await items.getById('a'))!;
+        expect(saved.title, 'Local');
+        expect(saved.status, ItemStatus.done);
+        expect(saved.completedAt, isNotNull);
+        expect(saved.recurrenceByWeekdays, [1, 3]);
+      },
+    );
+
+    test('a clean editor gives a list action the latest row', () async {
+      await items.upsert(original.copyWith(title: 'Remote'));
+      await editor.writeBeside(
+        (latest) => items.upsert(latest.copyWith(notes: 'Local')),
+      );
+      final saved = (await items.getById('a'))!;
+      expect(saved.title, 'Remote');
+      expect(saved.notes, 'Local');
+    });
+
+    test('a list action cannot reinsert a missing row, but Undo can', () async {
+      await items.delete('a');
+      await editor.writeBeside((latest) => items.upsert(latest));
+      expect(await items.getById('a'), isNull);
+      await editor.withDraftHeld(() => items.upsert(original));
+      editor.updateDraft((i) => i.copyWith(notes: 'After Undo'));
+      await editor.commit();
+      expect((await items.getById('a'))!.notes, 'After Undo');
+    });
+
+    test('typing beside an outside rename keeps both changes', () async {
+      await editor.writeBeside((latest) async {
+        editor.updateDraft((i) => i.copyWith(notes: 'Local'));
+        await items.upsert(latest.copyWith(title: 'Remote'));
+      });
+      final saved = (await items.getById('a'))!;
+      expect(saved.title, 'Remote');
+      expect(saved.notes, 'Local');
+    });
+
+    for (final trash in [true, false]) {
+      test('never restores a ${trash ? "trashed" : "deleted"} task', () async {
+        editor.updateDraft((i) => i.copyWith(notes: 'Keep this draft'));
+        if (trash) {
+          await items.upsert(original.copyWith(status: ItemStatus.trashed));
+        } else {
+          await items.delete('a');
+        }
+        await expectLater(editor.commit(), throwsStateError);
+        expect(editor.hasUnsavedDraft, isTrue);
+        expect(c.read(provider).requireValue.notes, 'Keep this draft');
+        expect(
+          (await items.getById('a'))?.status,
+          trash ? ItemStatus.trashed : null,
+        );
+      });
+    }
+
+    test('typing during save rebases only the later edits', () async {
+      await items.upsert(original.copyWith(title: 'Remote'));
+      editor.updateDraft((i) => i.copyWith(notes: 'First'));
+      items.entered = Completer<void>();
+      final release = items.release = Completer<void>();
+      final saving = editor.commit();
+      await items.entered!.future;
+      editor.updateDraft((i) => i.copyWith(clearNotes: true));
+      release.complete();
+      await saving;
+      final saved = (await items.getById('a'))!;
+      expect(saved.title, 'Remote');
+      expect(saved.notes, isNull);
+    });
+  });
+
   test('leaving during a save finishes every pending draft revision', () async {
     final c = env.container([itemRepositoryProvider.overrideWithValue(items)]);
     final provider = itemEditControllerProvider('a');

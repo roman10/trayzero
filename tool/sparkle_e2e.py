@@ -17,6 +17,7 @@ from pathlib import Path
 import plistlib
 import re
 import secrets
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -121,6 +122,8 @@ def smoke(work, previous):
         contents = app / "Contents"
         # Without the helper the assistant host never accesses the shared group.
         (contents / "Helpers/trayzero-mcp-qa").unlink()
+        # Its ID and app group belong to the app this copy was made from.
+        shutil.rmtree(contents / "PlugIns/TrayzeroWidgets.appex")
         sparkle = contents / "Frameworks/Sparkle.framework"
         for part in ("XPCServices/Installer.xpc", "XPCServices/Downloader.xpc", "Autoupdate", "Updater.app"):
             run(*sign, "--preserve-metadata=entitlements", sparkle / "Versions/B" / part)

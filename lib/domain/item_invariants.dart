@@ -26,6 +26,29 @@ Item changeItemStatus(Item item, ItemStatus status, {DateTime? dueAt}) {
   );
 }
 
+/// Moves a Calendar item to [day], keeping what else its date says: a timed
+/// one its local wall-clock time, also across a clock change, and a date
+/// without a time stays one (ADR 0019, ADR 0032). The repeat rule is untouched
+/// and counts from the new day, as when the date is changed in the editor.
+Item moveCalendarItemToDay(Item item, DateTime day) {
+  assert(item.status == ItemStatus.calendar);
+  final dateOnly = item.dueIsDate;
+  final time = item.dueAt;
+  return item.copyWith(
+    dueAt: dateOnly || time == null
+        ? startOfDay(day)
+        : DateTime(
+            day.year,
+            day.month,
+            day.day,
+            time.hour,
+            time.minute,
+            time.second,
+          ),
+    dueDateOnly: dateOnly,
+  );
+}
+
 /// Takes a Calendar item off the calendar (issue #18): it becomes a Next
 /// action with no date. Everything that only means something on a scheduled
 /// item goes with the date — All day, Just show up, and the repeat, which

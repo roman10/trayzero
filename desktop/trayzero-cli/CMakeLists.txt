@@ -3,17 +3,23 @@
 # Dart (bin/trayzero_cli.dart), compiled with Flutter's own SDK.
 include("${CMAKE_SOURCE_DIR}/flutter/ephemeral/generated_config.cmake")
 
-# `dart build`, because `dart compile` refuses a package that has build hooks
-# among its dependencies, though the command uses none of them.
+# One self-contained file, so that it keeps its path beside the app: assistant
+# approvals are stored by path. `dart build cli` splits the program from its
+# starter since Dart 3.14, and `dart compile exe` refuses a package that has
+# build hooks among its dependencies, though the command uses none of them.
+# Compiling through a kernel file avoids both.
 set(CLI_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/cli")
-set(TRAYZERO_CLI "${CLI_OUTPUT}/bundle/bin/trayzero_cli")
+set(CLI_KERNEL "${CLI_OUTPUT}/trayzero_cli.dill")
+set(TRAYZERO_CLI "${CLI_OUTPUT}/trayzero_cli")
 set(TRAYZERO_CLI "${TRAYZERO_CLI}" PARENT_SCOPE)
+set(CLI_DART "${FLUTTER_ROOT}/bin/cache/dart-sdk/bin/dart")
 
 # Always run: it takes seconds, and its sources are more than lib/cli.
 add_custom_target(trayzero_cli ALL
-  COMMAND "${FLUTTER_ROOT}/bin/cache/dart-sdk/bin/dart" build cli
-    --target=bin/trayzero_cli.dart "--output=${CLI_OUTPUT}"
-  BYPRODUCTS "${TRAYZERO_CLI}"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${CLI_OUTPUT}"
+  COMMAND "${CLI_DART}" compile kernel bin/trayzero_cli.dart -o "${CLI_KERNEL}"
+  COMMAND "${CLI_DART}" compile exe "${CLI_KERNEL}" -o "${TRAYZERO_CLI}"
+  BYPRODUCTS "${CLI_KERNEL}" "${TRAYZERO_CLI}"
   WORKING_DIRECTORY "${PROJECT_DIR}"
   VERBATIM
 )

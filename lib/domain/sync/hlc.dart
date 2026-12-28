@@ -74,6 +74,10 @@ final class Hlc implements Comparable<Hlc> {
   static int heldBeforeSyncMillis(int enabledAtMillis) =>
       (2 * _syncEpochMillis - enabledAtMillis).clamp(0, _syncEpochMillis);
 
+  /// Whether a change at [millis] is a row held from before sync
+  /// ([heldBeforeSyncMillis]) rather than a change made under sync.
+  static bool isHeldBeforeSync(int millis) => millis < _syncEpochMillis;
+
   /// 2026-01-01 UTC, before any build that could sync: every change made
   /// under sync is stamped later, unless its device's clock is wrong.
   static const _syncEpochMillis = 1767225600000;

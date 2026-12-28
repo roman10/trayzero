@@ -1,10 +1,12 @@
 import 'dart:convert';
 
 import 'package:cleartray/core/clock.dart';
+import 'package:cleartray/core/id_generator.dart';
 import 'package:cleartray/core/sync_location.dart';
 import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/assistant_limits_repository.dart';
+import 'package:cleartray/data/repositories/checklist_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -452,6 +454,88 @@ void main() {
       await expectConverged();
     });
 
+    group('checklists (ADR 0037)', () {
+      ChecklistRepository lists(SimDevice d) => ChecklistRepository(
+        d.db,
+        FixedIdGenerator(['${d.name}-1', '${d.name}-2', '${d.name}-3']),
+      );
+      Future<List<(String, bool)>> shown(SimDevice d, String id) async => [
+        for (final i in await lists(d).getForItem(id)) (i.title, i.done),
+      ];
+
+      test('ticks of different lines both arrive, and are found', () async {
+        final a = await space.device('a');
+        final b = await space.device('b');
+        await items(a).upsert(item('i1', 'Pack'));
+        final lines = await lists(a).add('i1', const [
+          (title: 'Passport', done: false),
+          (title: 'Tickets', done: false),
+          (title: 'Crème', done: false),
+        ]);
+        await space.settle();
+        expect((await items(b).search('creme')).single.id, 'i1');
+
+        await lists(a).setDone(lines[0].id, true);
+        await lists(b).setDone(lines[1].id, true);
+        await lists(b).rename(lines[2].id, 'Zahnbürste');
+        await space.settle();
+        for (final d in [a, b]) {
+          expect(await shown(d, 'i1'), [
+            ('Passport', true),
+            ('Tickets', true),
+            ('Zahnbürste', false),
+          ], reason: d.name);
+          expect(await items(d).search('zahnburste'), hasLength(1));
+          expect(await items(d).search('creme'), isEmpty);
+        }
+        await expectConverged();
+      });
+
+      test('a repeating item completed on two devices repeats it once', () async {
+        final a = await space.device('a');
+        final b = await space.device('b');
+        await items(a).upsert(
+          item(
+            'rec',
+            'Clean',
+          ).copyWith(recurrence: Recurrence.weekly, deferUntil: day),
+        );
+        await lists(a).add('rec', const [
+          (title: 'Kitchen', done: true),
+          (title: 'Bath', done: false),
+        ]);
+        await space.settle();
+        final next = recurrenceSuccessorId('rec');
+        for (final d in [a, b]) {
+          await items(d).completeWithSuccessor(
+            'rec',
+            d.clock.now(),
+            (c) =>
+                nextRecurrenceOf(c, completedAt: d.clock.now(), newId: next),
+          );
+        }
+        await space.settle();
+        for (final d in [a, b]) {
+          expect(await shown(d, next), [('Kitchen', false), ('Bath', false)]);
+        }
+        await expectConverged();
+      });
+
+      test('a line added while another device deletes the task goes with it', () async {
+        final a = await space.device('a');
+        final b = await space.device('b');
+        await items(a).upsert(item('i1', 'Pack'));
+        await space.settle();
+        await items(a).delete('i1');
+        await lists(b).add('i1', const [(title: 'Late', done: false)]);
+        await space.settle();
+        for (final d in [a, b]) {
+          expect(await d.db.select(d.db.checklistItems).get(), isEmpty);
+        }
+        await expectConverged();
+      });
+    });
+
     test('a repeating item\'s successor made again after Undo outlives the '
         'Undo heard of later', () async {
       final a = await space.device('a');
@@ -873,6 +957,358 @@ void main() {
         expect(await TagRepository(d.db).allItemTagIds(), isEmpty, reason: d.name);
       }
       await expectConverged();
+    });
+  });
+
+  // What the tables cannot show is kept with the merge state and shown again
+  // when it can be, so devices agree whatever order changes came in (ADR
+  // 0020 §3).
+  group('what a merge hides is not lost', () {
+    late SimDevice a;
+    late SimDevice b;
+    late SimDevice c;
+    Future<void> threeDevices() async {
+      a = await space.device('a');
+      b = await space.device('b');
+      c = await space.device('c');
+    }
+
+    void after(SimDevice d, int minutes) =>
+        d.clock.advance(Duration(minutes: minutes));
+    Future<void> tag(SimDevice d, String id, String name) => TagRepository(
+      d.db,
+    ).upsert(Tag(id: id, name: name), createdAt: day);
+    Future<void> setTags(SimDevice d, String itemId, List<String> tagIds) =>
+        TagRepository(d.db).replaceItemTags({itemId: tagIds});
+    Future<void> insertAgain(SimDevice d, Item item) async {
+      await items(d).delete(item.id);
+      await items(d).upsert(item);
+    }
+
+    Future<void> expectEverywhere(
+      Future<Object?> Function(SimDevice d) read,
+      Object? expected,
+    ) async {
+      for (final d in space.devices) {
+        expect(await read(d), expected, reason: d.name);
+      }
+      await expectConverged();
+    }
+
+    Project project(String id) => Project(
+      id: id,
+      title: id,
+      status: ProjectStatus.active,
+      createdAt: day,
+      updatedAt: day,
+    );
+
+    test('a link added to an item deleted elsewhere is there on every device '
+        'when a third made the item again', () async {
+      await threeDevices();
+      await items(a).upsert(item('i1', 'Water plants'));
+      await tag(a, 't1', 'Garden');
+      await space.settle();
+
+      after(a, 1);
+      await setTags(a, 'i1', ['t1']);
+      after(c, 5);
+      await items(c).delete('i1');
+      after(b, 6);
+      await insertAgain(b, item('i1', 'Water plants'));
+      // c deletes the item, then hears of the link, then of the new insert.
+      await a.sync();
+      await c.sync();
+      expect(await TagRepository(c.db).allItemTagIds(), isEmpty);
+      // a holds the link when it hears of the delete.
+      await a.sync();
+      expect(await items(a).getById('i1'), isNull);
+      await b.sync();
+      await space.settle();
+
+      await expectEverywhere((d) => TagRepository(d.db).tagIdsFor('i1'), [
+        't1',
+      ]);
+    });
+
+    test('so is a checklist line', () async {
+      await threeDevices();
+      await items(a).upsert(item('i1', 'Pack'));
+      await space.settle();
+      ChecklistRepository lists(SimDevice d) =>
+          ChecklistRepository(d.db, FixedIdGenerator(['line']));
+
+      after(a, 1);
+      await lists(a).add('i1', const [(title: 'Crème', done: false)]);
+      after(c, 5);
+      await items(c).delete('i1');
+      after(b, 6);
+      await insertAgain(b, item('i1', 'Pack'));
+      await a.sync();
+      await c.sync();
+      await a.sync();
+      expect(await lists(a).getForItem('i1'), isEmpty);
+      await b.sync();
+      await space.settle();
+
+      await expectEverywhere(
+        (d) async => [for (final l in await lists(d).getForItem('i1')) l.title],
+        ['Crème'],
+      );
+      for (final d in space.devices) {
+        expect(await items(d).search('creme'), hasLength(1), reason: d.name);
+      }
+    });
+
+    test('a link hidden with its item returns when this device makes the item '
+        'again', () async {
+      await threeDevices();
+      await items(a).upsert(item('i1', 'Water plants'));
+      await tag(a, 't1', 'Garden');
+      await space.settle();
+
+      await setTags(a, 'i1', ['t1']);
+      after(c, 5);
+      await items(c).delete('i1');
+      await a.sync();
+      await c.sync();
+      after(c, 1);
+      await items(c).upsert(item('i1', 'Water plants'));
+      await space.settle();
+
+      await expectEverywhere((d) => TagRepository(d.db).tagIdsFor('i1'), [
+        't1',
+      ]);
+    });
+
+    test('a device starting from a snapshot learns what is hidden', () async {
+      space.snapshotEvery = 1;
+      await threeDevices();
+      await items(a).upsert(item('i1', 'Water plants'));
+      await tag(a, 't1', 'Garden');
+      await space.settle();
+      await setTags(a, 'i1', ['t1']);
+      after(c, 5);
+      await items(c).delete('i1');
+      await space.settle();
+      await space.settle();
+
+      final late = await space.device('late');
+      await late.sync();
+      expect(await items(late).getById('i1'), isNull);
+      after(b, 10);
+      await items(b).upsert(item('i1', 'Water plants'));
+      await space.settle();
+
+      await expectEverywhere((d) => TagRepository(d.db).tagIdsFor('i1'), [
+        't1',
+      ]);
+    });
+
+    test('a row deleted on two devices, one of which then starts from a '
+        'snapshot, is forgotten everywhere', () async {
+      space.snapshotEvery = 2;
+      await threeDevices();
+      await items(a).upsert(item('i1', 'Water plants'));
+      await space.settle();
+
+      // b deletes the item offline, after c did. By the time b syncs, it
+      // starts from a snapshot that has c's delete.
+      after(c, 1);
+      await items(c).delete('i1');
+      await c.sync();
+      after(b, 2);
+      await items(b).delete('i1');
+      for (var i = 0; i < 6; i++) {
+        await items(a).upsert(item('more$i', 'More'));
+        await a.sync();
+        await c.sync();
+      }
+      await b.sync();
+      for (var i = 0; i < 3; i++) {
+        await space.settle();
+      }
+
+      await expectEverywhere(
+        (d) async => [
+          for (final row in await d.db.select(d.db.syncRows).get())
+            if (row.deleted) row.rowId,
+        ],
+        isEmpty,
+      );
+    });
+
+    test('an edit later than both a delete and the insert after it survives '
+        'when the insert comes last', () async {
+      await threeDevices();
+      await items(a).upsert(item('i1', 'Water plants'));
+      await space.settle();
+
+      after(c, 5);
+      await items(c).delete('i1');
+      after(b, 6);
+      await insertAgain(b, item('i1', 'Water plants'));
+      after(a, 7);
+      await items(a).upsert(
+        (await items(a).getById('i1'))!.copyWith(title: 'Water the garden'),
+      );
+      await a.sync();
+      await c.sync(); // the edit, on a deleted row
+      await b.sync(); // the edit, on the row made again
+      await a.sync();
+      await space.settle();
+
+      await expectEverywhere(
+        (d) async => (await items(d).getById('i1'))?.title,
+        'Water the garden',
+      );
+    });
+
+    test('a deleted row with a later edit is not forgotten while a device '
+        'that has not read the edit can make the row again', () async {
+      await threeDevices();
+      await items(a).upsert(item('i1', 'Water plants'));
+      await space.settle();
+
+      after(c, 5);
+      await items(c).delete('i1');
+      after(a, 60);
+      await items(a).upsert(
+        (await items(a).getById('i1'))!.copyWith(title: 'Water the garden'),
+      );
+      await c.sync();
+      await b.sync(); // reads the delete; the edit is not there yet
+      await a.sync();
+      await c.sync(); // now everyone has read the delete
+      after(b, 6);
+      await items(b).upsert(item('i1', 'Water plants'));
+      await space.settle();
+
+      await expectEverywhere(
+        (d) async => (await items(d).getById('i1'))?.title,
+        'Water the garden',
+      );
+    });
+
+    test('Today focus is back on every device when the status that hid it '
+        'gives way', () async {
+      await threeDevices();
+      await items(a).upsert(item('i1', 'Call the bank'));
+      await space.settle();
+
+      await items(a).setFocusedAt({'i1': a.clock.now()});
+      after(b, 1);
+      await items(b).upsert(
+        (await items(b).getById('i1'))!.copyWith(status: ItemStatus.someday),
+      );
+      await b.sync();
+      // a merges Someday, which cannot hold its focus.
+      await a.sync();
+      expect((await items(a).getById('i1'))!.focusedAt, isNull);
+      // c edits the status without knowing of either, later by the clocks.
+      after(c, 2);
+      await items(c).markCompleted('i1', c.clock.now());
+      await space.settle();
+
+      final focused = (await items(c).getById('i1'))!.focusedAt;
+      expect(focused, isNotNull);
+      await expectEverywhere(
+        (d) async => (await items(d).getById('i1'))!.focusedAt,
+        focused,
+      );
+    });
+
+    test('a status changed by someone who saw no focus leaves none', () async {
+      await threeDevices();
+      await items(a).upsert(item('i1', 'Call the bank'));
+      await space.settle();
+      await items(a).setFocusedAt({'i1': a.clock.now()});
+      after(b, 1);
+      await items(b).upsert(
+        (await items(b).getById('i1'))!.copyWith(status: ItemStatus.someday),
+      );
+      await space.settle();
+
+      after(c, 5);
+      await items(c).upsert(
+        (await items(c).getById('i1'))!.copyWith(status: ItemStatus.nextAction),
+      );
+      await space.settle();
+
+      await expectEverywhere(
+        (d) async => (await items(d).getById('i1'))!.focusedAt,
+        null,
+      );
+    });
+
+    test('an item filed in a project deleted elsewhere is in it again when '
+        'the project is brought back', () async {
+      await threeDevices();
+      await ProjectRepository(a.db).upsert(project('p1'));
+      await ProjectSectionRepository(a.db).create('p1', 'Packing', id: 's1');
+      await items(a).upsert(item('i1', 'Buy boxes'));
+      await space.settle();
+
+      await items(a).saveEdit(
+        (await items(a).getById('i1'))!.copyWith(projectId: 'p1'),
+      );
+      await ProjectSectionRepository(a.db).create('p1', 'Moving', id: 's2');
+      after(b, 1);
+      await ProjectRepository(b.db).delete('p1');
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      for (final d in [a, b]) {
+        expect((await items(d).getById('i1'))!.projectId, isNull);
+        expect(await d.db.select(d.db.projectSections).get(), isEmpty);
+      }
+      after(b, 1);
+      await ProjectRepository(b.db).upsert(project('p1')); // from a backup
+      await space.settle();
+
+      await expectEverywhere(
+        (d) async => (await items(d).getById('i1'))!.projectId,
+        'p1',
+      );
+      // b deleted the section it knew; the one a added since is back.
+      await expectEverywhere(
+        (d) async => [
+          for (final s in await d.db.select(d.db.projectSections).get()) s.id,
+        ],
+        ['s2'],
+      );
+    });
+
+    test('a link to a tag stays while one of two merged into it is there, '
+        'whether its delete comes before or after the merge', () async {
+      await threeDevices();
+      await items(a).upsert(item('y', 'Post office'));
+      await tag(a, 't-b', 'Errands');
+      await setTags(a, 'y', ['t-b']);
+      await space.settle();
+
+      // Offline, b makes the tag again under its own id, and links it; c
+      // takes the old link off.
+      await b.db.customStatement(
+        'INSERT INTO tags (id, name, created_at) '
+        "SELECT 't-a', 'errands', created_at FROM tags WHERE id = 't-b'",
+      );
+      await b.db.customStatement(
+        "INSERT INTO item_tags (item_id, tag_id) VALUES ('y', 't-a')",
+      );
+      after(c, 5);
+      await setTags(c, 'y', []);
+      await b.sync();
+      await a.sync(); // merges t-b into t-a, then hears of the delete
+      expect(await TagRepository(a.db).allItemTagIds(), {
+        'y': ['t-a'],
+      });
+      await c.sync(); // deleted before it merges
+      await space.settle();
+
+      await expectEverywhere((d) => TagRepository(d.db).allItemTagIds(), {
+        'y': ['t-a'],
+      });
     });
   });
 

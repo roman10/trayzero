@@ -15,8 +15,7 @@ import 'package:cleartray/data/sync/attachment_sync_store.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/domain/sync/lan_pairing_code.dart';
 import 'package:cleartray/domain/sync/sync_key.dart';
-import 'package:cleartray/infrastructure/sync/lan_probe.dart';
-import 'package:cleartray/infrastructure/sync/lan_routes.dart';
+import 'package:paired_store/transport.dart' hide LanDiscovery;
 import 'package:cleartray/infrastructure/sync/lan_sync_locations.dart';
 import 'package:cleartray/infrastructure/sync/lan_sync_transport.dart';
 import 'package:flutter/services.dart';
@@ -233,7 +232,7 @@ void main() {
   });
 
   group('a sync that brings no changes', () {
-    const channel = MethodChannel('app.cleartray/lan_discovery');
+    const channel = MethodChannel('paired_store');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     late SimDevice mac, phone;

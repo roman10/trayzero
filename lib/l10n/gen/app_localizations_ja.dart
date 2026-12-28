@@ -75,6 +75,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get select => '選択';
 
   @override
+  String get selectItemsHint => '変更する項目をタップ';
+
+  @override
   String get selectAll => 'すべて選択';
 
   @override
@@ -1060,6 +1063,17 @@ class AppLocalizationsJa extends AppLocalizations {
   String get languageFollowSystem => 'システムのデフォルト';
 
   @override
+  String get firstWeekdayLabel => '週の始まり';
+
+  @override
+  String get firstWeekdaySystem => '自動';
+
+  @override
+  String firstWeekdaySystemDetail(String day) {
+    return '$day（デバイスの地域に基づく）';
+  }
+
+  @override
   String get contextsLabel => '状況';
 
   @override
@@ -1150,6 +1164,33 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get notificationActionSnooze => '1日スヌーズ';
+
+  @override
+  String get notificationActionSnooze10Minutes => '10分スヌーズ';
+
+  @override
+  String get notificationActionSnooze1Hour => '1時間スヌーズ';
+
+  @override
+  String get notificationActionSnoozeTomorrow => '明日までスヌーズ';
+
+  @override
+  String get notificationActionDoneShort => '完了';
+
+  @override
+  String get notificationActionSnooze10MinutesShort => '10分後';
+
+  @override
+  String get notificationActionSnooze1HourShort => '1時間後';
+
+  @override
+  String get notificationActionSnoozeTomorrowShort => '明日';
+
+  @override
+  String get snoozeRemindsAgain => '再通知';
+
+  @override
+  String get snoozeCancel => 'スヌーズを解除';
 
   @override
   String get notificationActionDone => '完了にする';
@@ -1775,6 +1816,29 @@ class AppLocalizationsJa extends AppLocalizations {
       'アイコンを変更できませんでした。Trayzeroを開いた状態でもう一度お試しください。';
 
   @override
+  String get textSizeLabel => '文字サイズ';
+
+  @override
+  String textSizeDescription(String bigger, String smaller) {
+    return 'このコンピュータで文字とアイコンを拡大・縮小します。$bigger と $smaller キーでも変更できます。';
+  }
+
+  @override
+  String get textSizeBigger => '文字を大きく';
+
+  @override
+  String get textSizeSmaller => '文字を小さく';
+
+  @override
+  String get textSizeDefault => '標準の文字サイズ';
+
+  @override
+  String get textSizeReset => 'リセット';
+
+  @override
+  String get textSizeSearchTerms => 'ズーム, zoom, 拡大, 縮小, フォント';
+
+  @override
   String get appColor => 'アプリの色';
 
   @override
@@ -1973,6 +2037,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get repeatDayOfMonth => '日付で指定';
 
   @override
+  String repeatOnDayNumber(int day) {
+    return '$day日';
+  }
+
+  @override
+  String get repeatLastDay => '月末';
+
+  @override
+  String repeatDatesPreview(String dates) {
+    return '日付: $dates';
+  }
+
+  @override
   String get repeatDayOfWeek => '曜日で指定';
 
   @override
@@ -2112,6 +2189,11 @@ class AppLocalizationsJa extends AppLocalizations {
       'other': '最終',
     });
     return '$cadenceの$_temp0$weekday';
+  }
+
+  @override
+  String recurrenceOnLastDay(String cadence) {
+    return '$cadenceの末日';
   }
 
   @override
@@ -3049,7 +3131,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get importGroupOther => 'その他';
 
   @override
-  String get importSubGoogleTasks => 'Takeout · Tasks.json';
+  String get importSubGoogleTasks => 'Takeout · ZIP, JSON';
 
   @override
   String get importSubTodoist => 'CSVテンプレートまたはバックアップZIP';
@@ -3158,10 +3240,28 @@ class AppLocalizationsJa extends AppLocalizations {
   String get importStepGoogleTasks1 => 'Google Takeoutを開き、Tasksだけを選択します。';
 
   @override
-  String get importStepGoogleTasks2 => 'JSON形式でエクスポートし、ダウンロードしたファイルを展開します。';
+  String get importStepGoogleTasks2 => 'エクスポートし、Googleからメールが届いたらZIPをダウンロードします。';
 
   @override
-  String get importStepGoogleTasks3 => '下でTasks.jsonを選択します。';
+  String get importStepGoogleTasks3 => '下でZIPを選択します。展開は不要です。';
+
+  @override
+  String get importOpenTakeout => 'Google Takeoutを開く';
+
+  @override
+  String importOpenLinkFailed(String host) {
+    return 'ページを開けませんでした。ブラウザで $host を開いてください。';
+  }
+
+  @override
+  String get importSubSplendo => 'Google Tasks経由';
+
+  @override
+  String get importStepSplendo1 => 'SplenDOでGoogle Tasksとの同期をオンにし、完了するまで待ちます。';
+
+  @override
+  String get importNoteSplendo =>
+      '時刻と繰り返しは引き継がれない場合があります。インポート後に確認してください。リストはメモに残り、完了したタスクは「完了」に入ります。';
 
   @override
   String get importNoteGoogleTasks => 'リストはメモに残り、完了したタスクは「完了」に入ります。';
@@ -5159,6 +5259,22 @@ class AppLocalizationsJa extends AppLocalizations {
       'Mac をスリープさせず、Trayzero を開いたままにしてください。同じ Wi-Fi を使うか、Bluetooth をオンにして近くにいてください。';
 
   @override
+  String get syncLanLinuxRequirements =>
+      'このコンピュータをスリープさせず、Trayzero を開いたままにしてください。同じ Wi-Fi またはローカルネットワークを使ってください。ファイアウォールが有効な場合は、TCP ポート 43871 を許可してください。';
+
+  @override
+  String get syncLanLinuxHostStatus =>
+      'デバイスを同期するときは、このコンピュータをスリープさせず、Trayzero を開いたままにしてください。';
+
+  @override
+  String get syncLanLinuxHostUnavailable =>
+      'このコンピュータで Wi-Fi 同期を開始できませんでした。ネットワーク接続を確認して、もう一度お試しください。';
+
+  @override
+  String get syncLanLinuxRemoveHelp =>
+      'このデバイスはこのコンピュータと Wi-Fi で同期できなくなります。既存のリストは残ります。';
+
+  @override
   String get syncLanPhoneSetupHint =>
       'Mac で Trayzero → 設定 → データ → デバイス同期 を開き、「モバイルデバイスをペアリング」または「デバイスを追加」を選んでください。';
 
@@ -5181,6 +5297,10 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get syncLanMergeHelp =>
       '両方のデバイスのリストを残して一緒に同期します。同じ項目が両方にある場合は、もう一方のデバイスの内容が残ります。別々に作った項目は別々のままです。先にこのデバイスのバックアップが保存されます。';
+
+  @override
+  String get syncMergeKeepsAwayChanges =>
+      'このデバイスの同期が止まってからここで行った変更は、より新しい場合に残ります。';
 
   @override
   String get syncLanPairAndSync => 'ペアリングして同期';
@@ -5932,11 +6052,21 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String batchRescheduledSnackbar(int count) {
+  String batchRescheduledSnackbar(int count, String date) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count 件の予定を変更しました。',
+      other: '$count 件を$dateに移動しました。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String batchRescheduledTimesKeptSnackbar(int count, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 件を$dateに移動しました。時刻はそのままです。',
     );
     return '$_temp0';
   }
@@ -6591,4 +6721,71 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get projectsSortRecent => '最近の変更';
+
+  @override
+  String get checklistTitle => 'チェックリスト';
+
+  @override
+  String checklistProgress(int done, int total) {
+    return '$done/$total';
+  }
+
+  @override
+  String get checklistAdd => 'チェックリストを追加';
+
+  @override
+  String get checklistAddItem => '項目を追加';
+
+  @override
+  String get checklistNewItem => '新しい項目';
+
+  @override
+  String get checklistRemoveItem => '項目を削除';
+
+  @override
+  String get checklistItemRemoved => '項目を削除しました。';
+
+  @override
+  String get checklistUntickAll => 'すべてのチェックを外す';
+
+  @override
+  String get checklistDelete => 'チェックリストを削除';
+
+  @override
+  String get checklistDeleted => 'チェックリストを削除しました。';
+
+  @override
+  String get checklistTurnIntoProject => 'プロジェクトに変換';
+
+  @override
+  String checklistBecameProject(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count件のアクションがあるプロジェクトに変換しました。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String checklistFromNotes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count行をチェックリストに変換',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get checklistFromNotesDone => 'メモからチェックリストに移しました。';
+
+  @override
+  String get checklistAllTicked => 'すべてチェック済みです。';
+
+  @override
+  String get checklistShow => 'チェックリストを表示';
+
+  @override
+  String get checklistHide => 'チェックリストを隠す';
 }

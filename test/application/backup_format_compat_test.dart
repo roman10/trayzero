@@ -12,6 +12,7 @@ import 'package:cleartray/data/db/database.dart';
 import 'package:cleartray/data/mappers.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
+import 'package:cleartray/data/repositories/checklist_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -26,17 +27,18 @@ import '../support/backup_files_fake.dart';
 
 /// Backups written before export and restore moved their encoding off the UI
 /// isolate. The new path must write them byte for byte and still read them.
-const _golden = 'test/fixtures/backup/v16_with_attachments.json';
-const _folderGolden = 'test/fixtures/backup/v16_with_attachments.folder.json';
+const _golden = 'test/fixtures/backup/v17_with_attachments.json';
+const _folderGolden = 'test/fixtures/backup/v17_with_attachments.folder.json';
 
 /// The same content written by format 12, before Someday sections, and 13,
-/// before Projects had a default context, 14, before phases, and 15, before
-/// dates were written as days.
+/// before Projects had a default context, 14, before phases, 15, before dates
+/// were written as days, and 16, before checklists.
 const _oldGoldens = [
   'test/fixtures/backup/v12_with_attachments.json',
   'test/fixtures/backup/v13_with_attachments.json',
   'test/fixtures/backup/v14_with_attachments.json',
   'test/fixtures/backup/v15_with_attachments.json',
+  'test/fixtures/backup/v16_with_attachments.json',
 ];
 
 void main() {
@@ -51,6 +53,7 @@ void main() {
         projects: ProjectRepository(db),
         contexts: ContextRepository(db),
         tags: TagRepository(db),
+        checklists: ChecklistRepository(db, FixedIdGenerator()),
         areas: AreaRepository(db),
         attachments: AttachmentRepository(db, clock, FixedIdGenerator([])),
         reviews: ReviewRepository(db),
@@ -96,6 +99,10 @@ void main() {
     await TagRepository(db).replaceItemTags({
       'a': ['ana'],
     });
+    await ChecklistRepository(db, FixedIdGenerator(['line-1', 'line-2'])).add(
+      'b',
+      const [(title: 'Passport ✈️', done: true), (title: 'Socks', done: false)],
+    );
     await ReferenceSectionRepository(db).create('Receipts');
     await SomedaySectionRepository(db).create('Travel');
     var n = 0;
@@ -170,6 +177,7 @@ void main() {
       projects: ProjectRepository(db),
       contexts: ContextRepository(db),
       tags: TagRepository(db),
+      checklists: ChecklistRepository(db, FixedIdGenerator()),
       areas: AreaRepository(db),
       attachments: AttachmentRepository(db, clock, FixedIdGenerator([])),
       reviews: ReviewRepository(db),

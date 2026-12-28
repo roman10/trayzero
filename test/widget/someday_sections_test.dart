@@ -158,7 +158,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('someday-move-to-section')));
+    final move = find.text('Move to section…');
+    await tester.ensureVisible(move);
+    await tester.pumpAndSettle();
+    await tester.tap(move);
     await tester.pumpAndSettle();
     expect(find.text('Move to section'), findsOneWidget);
     expect(find.text('No section'), findsOneWidget);
@@ -249,10 +252,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Travel').last);
     await tester.pumpAndSettle();
-    expect(
-      (await tester.runAsync(() => sections.watchFilings().first)),
-      {'japan': 'travel'},
-    );
+    expect((await tester.runAsync(() => sections.watchFilings().first)), {
+      'japan': 'travel',
+    });
     expect(
       find.descendant(of: field, matching: find.text('Travel')),
       findsOneWidget,

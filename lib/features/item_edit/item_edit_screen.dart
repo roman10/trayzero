@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../review/someday_sections.dart';
 import '../../application/complete_item.dart' show WrittenCompletion;
+import '../../application/convert_to_project.dart';
 import '../../application/providers.dart';
 import '../../application/settle_reminders.dart';
 import '../../core/clock.dart';
+import '../../core/id_generator.dart';
 import '../../core/notification_scheduler.dart';
 import '../../core/platform_capabilities.dart';
 import '../../domain/calendar_slot.dart';
@@ -33,12 +35,16 @@ import '../common/localized_recurrence.dart';
 import '../common/more_details_section.dart';
 import '../common/play_haptic.dart';
 import '../common/undo_snack_bar.dart';
+import '../common/write_beside_editor.dart';
+import '../checklist/checklist_draft.dart';
+import '../checklist/checklist_section.dart';
 import '../common/tag_picker.dart';
 import 'attachments_section.dart';
 import 'item_edit_controller.dart';
 import 'item_field_edits.dart';
 import 'item_inspector.dart';
 import 'sections.dart';
+import 'snoozed_reminder_row.dart';
 import '../settings/settings_controller.dart';
 import '../shell/desktop_toolbar.dart' show ShellAppBar;
 
@@ -102,6 +108,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
   late final TextEditingController _title;
   late final TextEditingController _notes;
   late final TextEditingController _waitingOn;
+  late final ChecklistDraft _checklist;
   late final FocusNode _titleFocus;
   late final FocusNode _notesFocus;
   late final FocusNode _waitingFocus;
@@ -132,6 +139,16 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
       ..addListener(_onFocusChange);
     _notesFocus = FocusNode()..addListener(_onFocusChange);
     _waitingFocus = FocusNode()..addListener(_onFocusChange);
+    final repository = ref.read(checklistRepositoryProvider);
+    final stored = ref.read(checklistsProvider).valueOrNull;
+    _checklist = ChecklistDraft(
+      itemId: widget.itemId,
+      repository: repository,
+      newId: ref.read(idGeneratorProvider).newId,
+      onError: _showSaveError,
+      initial: stored?[widget.itemId],
+    )..addListener(_onChecklistChanged);
+    if (stored == null) unawaited(_checklist.refresh());
     ItemEditScreen._open.add(this);
   }
 
@@ -139,6 +156,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
   void dispose() {
     ItemEditScreen._open.remove(this);
     _debounce?.cancel();
+    _checklist.dispose();
     _title.dispose();
     _notes.dispose();
     _waitingOn.dispose();
@@ -146,6 +164,122 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     _notesFocus.dispose();
     _waitingFocus.dispose();
     super.dispose();
+  }
+
+  void _showSaveError() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).saveError)),
+      );
+  }
+
+  /// The inspector's foot shows whether the checklist is saved too.
+  void _onChecklistChanged() {
+    if (mounted && widget.inspector) setState(() {});
+  }
+
+  /// [undoSnackBar] for a checklist change. Its Undo can outlive the editor,
+  /// so [undo] must not use this widget.
+  void _offerUndo(String message, Future<void> Function() undo) {
+    final messenger = ScaffoldMessenger.of(context);
+    final error = AppLocalizations.of(context).saveError;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        undoSnackBar(
+          context,
+          message: message,
+          onUndo: () async {
+            try {
+              await undo();
+            } on Object {
+              if (messenger.mounted) {
+                messenger.showSnackBar(SnackBar(content: Text(error)));
+              }
+            }
+          },
+        ),
+      );
+  }
+
+  void _onChecklistRemoved(List<ChecklistItem> removed, String message) {
+    if (removed.isEmpty) return;
+    final repository = ref.read(checklistRepositoryProvider);
+    _offerUndo(message, () => repository.restore(removed));
+  }
+
+  Future<void> _checklistFromNotes() async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final convert = ref.read(checklistFromNotesProvider);
+    final id = widget.itemId;
+    final message = AppLocalizations.of(context).checklistFromNotesDone;
+    try {
+      final done = await ref
+          .read(itemEditControllerProvider(id).notifier)
+          .withDraftHeld(() => convert(id));
+      if (done == null || !mounted) return;
+      _offerUndo(
+        message,
+        () => writeBesideEditor(container, id, () => convert.undo(done)),
+      );
+    } on Object {
+      _showSaveError();
+    }
+  }
+
+  /// The task becomes a Project, so its editor closes as it does when the
+  /// task is completed; Undo brings the task back.
+  Future<void> _checklistToProject() async {
+    if (_managingItem) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final convert = ref.read(convertToProjectProvider);
+    final id = widget.itemId;
+    final l10n = AppLocalizations.of(context);
+    setState(() => _managingItem = true);
+    FocusManager.instance.primaryFocus?.unfocus();
+    try {
+      final done = await ref
+          .read(itemEditControllerProvider(id).notifier)
+          .withDraftHeld(() => convert.convertChecklist(id));
+      if (done == null || !mounted) return;
+      _offerUndo(
+        l10n.checklistBecameProject(done.actionIds.length),
+        () =>
+            writeBesideEditor(container, id, () => convert.undoChecklist(done)),
+      );
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        if (widget.onLeave case final leave?) {
+          leave();
+        } else {
+          Navigator.of(context).pop();
+        }
+      }
+    } on Object {
+      _showSaveError();
+    } finally {
+      if (mounted) setState(() => _managingItem = false);
+    }
+  }
+
+  Widget _checklistSection(Item item, {required bool addButton}) {
+    final l10n = AppLocalizations.of(context);
+    final completable =
+        item.status != ItemStatus.done && item.status != ItemStatus.project;
+    return ChecklistSection(
+      draft: _checklist,
+      notes: _notes,
+      addButton: addButton,
+      onFromNotes: _checklistFromNotes,
+      onRemoved: (line) =>
+          _onChecklistRemoved([line], l10n.checklistItemRemoved),
+      onDeleted: (lines) => _onChecklistRemoved(lines, l10n.checklistDeleted),
+      onTurnIntoProject: ConvertToProject.canBecomeProject(item)
+          ? _checklistToProject
+          : null,
+      onComplete: completable ? _onComplete : null,
+    );
   }
 
   void _onTitleFocusChange() {
@@ -565,6 +699,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     final pending =
         (_debounce?.isActive ?? false) ||
         controller.hasUnsavedDraft ||
+        _checklist.hasUnsaved ||
         controller.isSaving;
     return pending ? ItemSaveState.saving : ItemSaveState.saved;
   }
@@ -599,6 +734,9 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(itemEditControllerProvider(widget.itemId));
+    ref.listen(checklistOfProvider(widget.itemId), (_, _) {
+      unawaited(_checklist.refresh());
+    });
     ref.listen(itemEditControllerProvider(widget.itemId), (_, next) {
       if (next.valueOrNull case final item?) _showOutsideEdits(item);
     });
@@ -625,6 +763,8 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
         ),
         data: (item) {
           _seedControllers(item);
+          ref.read(itemEditControllerProvider(widget.itemId).notifier)
+              .saveBeside = _checklist.flush;
           final onRemoveFromProject =
               widget.projectId != null &&
                   item.projectId == widget.projectId &&
@@ -658,6 +798,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
               onRemoveFromProject: onRemoveFromProject,
               onComplete: _onComplete,
               onReopen: _onReopen,
+              checklist: _checklistSection(item, addButton: true),
               footer: widget.footerBuilder?.call(item),
             );
             return AbsorbPointer(absorbing: _managingItem, child: editor);
@@ -683,6 +824,8 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
             onRemoveFromProject: onRemoveFromProject,
             onComplete: _onComplete,
             onReopen: _onReopen,
+            checklist: _checklistSection(item, addButton: false),
+            addChecklist: AddChecklistButton(draft: _checklist),
             footer: widget.footerBuilder?.call(item),
           );
           return AbsorbPointer(absorbing: _managingItem, child: editor);
@@ -714,6 +857,8 @@ class _ItemEditView extends ConsumerWidget {
     required this.onRemoveFromProject,
     required this.onComplete,
     required this.onReopen,
+    required this.checklist,
+    required this.addChecklist,
     this.footer,
   });
 
@@ -739,6 +884,8 @@ class _ItemEditView extends ConsumerWidget {
   final VoidCallback? onRemoveFromProject;
   final VoidCallback onComplete;
   final VoidCallback onReopen;
+  final Widget checklist;
+  final Widget addChecklist;
   final Widget? footer;
 
   @override
@@ -1028,7 +1175,8 @@ class _ItemEditView extends ConsumerWidget {
                 },
               ),
               const SizedBox(height: 8),
-              AttachmentsSection(itemId: item.id),
+              checklist,
+              AttachmentsSection(itemId: item.id, extraButton: addChecklist),
               if (item.addedBy case final app?)
                 Padding(
                   padding: const EdgeInsets.only(top: 4, bottom: 4),
@@ -1121,6 +1269,7 @@ class _ItemEditView extends ConsumerWidget {
                 },
                 onClear: () => edits.setDue(context, null),
               ),
+              SnoozedReminderRow(item: item),
               if (isCalendarItem)
                 AllDaySwitch(
                   key: const Key('edit-all-day-switch'),

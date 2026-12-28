@@ -1,5 +1,6 @@
 import 'package:cleartray/domain/sync/lan_pairing_code.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:paired_store/paired_store.dart' as paired;
 
 final _pin = 'ab' * 32;
 final _token = 'T' * 43;
@@ -95,7 +96,7 @@ void main() {
     test('lists at most what a code can carry', () {
       expect(
         pairingEndpoints([for (var i = 1; i <= 6; i++) _at('10.0.0.$i')]),
-        hasLength(1 + LanPairingCode.maxAlternates),
+        hasLength(1 + paired.LanPairingCode.maxAlternates),
       );
     });
   });
@@ -123,7 +124,7 @@ void main() {
     final decoded = LanPairingCode.parse(
       _v1('&alt=10.0.0.1,10.0.0.2,10.0.0.3,10.0.0.4'),
     );
-    expect(decoded.alternates, hasLength(LanPairingCode.maxAlternates));
+    expect(decoded.alternates, hasLength(paired.LanPairingCode.maxAlternates));
   });
 
   test('ignores extra addresses without a main one', () {

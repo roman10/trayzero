@@ -41,10 +41,6 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         applicationId = "app.cleartray"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -116,17 +112,25 @@ android {
     // no matching filter here, so they keep the plain versionCode untouched.
     // Uses the legacy variant API: the modern androidComponents.onVariants hook
     // runs before Flutter's split versionCode composition and loses to it.
+    // Starts from the configured versionCode, not variant.versionCode: since
+    // Flutter 3.50 that already has Flutter's own ABI offset (1080 for 80).
+    val baseVersionCode = requireNotNull(defaultConfig.versionCode)
     applicationVariants.configureEach {
-        val variant = this
         outputs.forEach { output ->
             val abiCode = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 3)[
                 output.filters.find { it.filterType == "ABI" }?.identifier
             ]
             if (abiCode != null) {
                 (output as com.android.build.gradle.internal.api.ApkVariantOutputImpl)
-                    .versionCodeOverride = variant.versionCode * 10 + abiCode
+                    .versionCodeOverride = baseVersionCode * 10 + abiCode
             }
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 

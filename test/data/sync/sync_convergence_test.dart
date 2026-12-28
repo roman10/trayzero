@@ -1,6 +1,9 @@
+import 'dart:io';
 import 'dart:math';
 
+import 'package:cleartray/core/id_generator.dart';
 import 'package:cleartray/data/repositories/area_repository.dart';
+import 'package:cleartray/data/repositories/checklist_repository.dart';
 import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
@@ -19,8 +22,12 @@ import '../../support/sync_sim.dart';
 /// Devices edit the same data offline in random ways, sync in random order
 /// with skewed clocks, and must end with identical synced data that keeps
 /// every invariant (ADR 0020).
+///
+/// `SYNC_SEEDS=1-320` in the environment runs every family over that range
+/// of seeds instead, for a wider search; `--total-shards` and `--shard-index`
+/// spread it over several processes.
 void main() {
-  for (var seed = 1; seed <= 40; seed++) {
+  for (final seed in _seeds(40)) {
     test('random edits on three devices converge (seed $seed)', () async {
       final space = SimSpace();
       addTearDown(space.close);
@@ -34,7 +41,7 @@ void main() {
 
   // Snapshots every few segments, so segments are pruned and devices start
   // from snapshots all through the run.
-  for (var seed = 1; seed <= 30; seed++) {
+  for (final seed in _seeds(30)) {
     test('with snapshots and pruning (seed $seed)', () async {
       final space = SimSpace()..snapshotEvery = 3;
       addTearDown(space.close);
@@ -48,7 +55,7 @@ void main() {
 
   // One device edits offline for months while the others go on and prune
   // what it needs, then returns.
-  for (var seed = 1; seed <= 30; seed++) {
+  for (final seed in _seeds(30)) {
     test('a device away for months returns (seed $seed)', () async {
       final space = SimSpace()..snapshotEvery = 3;
       addTearDown(space.close);
@@ -60,10 +67,37 @@ void main() {
       await sim.expectConvergedAndWhole();
     });
   }
+
+  // A handful of rows deleted, made again under the same ids and edited all
+  // the time, so changes to one row keep crossing.
+  for (final seed in _seeds(30)) {
+    test('few rows fought over converge (seed $seed)', () async {
+      final space = SimSpace();
+      if (seed.isEven) space.snapshotEvery = 3;
+      addTearDown(space.close);
+      final sim = _Simulation(Random(seed), space, contested: true);
+      await sim.run(steps: 150);
+      await space.settle();
+      await sim.expectConvergedAndWhole();
+      await sim.expectDeletesForgotten();
+    });
+  }
+}
+
+/// Seeds 1 to [last], or the range in `SYNC_SEEDS`.
+Iterable<int> _seeds(int last) {
+  final range = Platform.environment['SYNC_SEEDS'];
+  final [from, to] = range == null
+      ? [1, last]
+      : range.split('-').map(int.parse).toList();
+  return [for (var seed = from; seed <= to; seed++) seed];
 }
 
 final class _Simulation {
-  _Simulation(this.random, this.space);
+  _Simulation(this.random, this.space, {this.contested = false});
+
+  /// Whether devices fight over a few rows ([_contest]) half the time.
+  final bool contested;
 
   final Random random;
   final SimSpace space;
@@ -110,6 +144,8 @@ final class _Simulation {
       device.clock.advance(Duration(milliseconds: random.nextInt(5000)));
       if (random.nextInt(5) == 0) {
         await _syncUnlessAway(device);
+      } else if (contested && random.nextBool()) {
+        await _contest(device);
       } else {
         await _edit(device);
       }
@@ -141,6 +177,83 @@ final class _Simulation {
     await expectConvergedAndWhole();
   }
 
+  /// One change to one of a few rows with fixed ids: made, made again,
+  /// deleted, or edited where another device may have deleted it.
+  Future<void> _contest(SimDevice d) async {
+    final items = ItemRepository(d.db, d.clock);
+    final projects = ProjectRepository(d.db);
+    final sections = ProjectSectionRepository(d.db);
+    final tags = TagRepository(d.db);
+    final now = d.clock.now();
+    final id = 'item-x${random.nextInt(2)}';
+    final projectId = 'proj-x${random.nextInt(2)}';
+    final sectionId = 'sect-x${random.nextInt(2)}';
+    final item = await items.getById(id);
+    final project = await projects.getById(projectId);
+    final section = await (d.db.select(
+      d.db.projectSections,
+    )..where((s) => s.id.equals(sectionId))).getSingleOrNull();
+    if (item == null) {
+      return items.upsert(
+        Item(
+          id: id,
+          title: 'Again ${random.nextInt(1000)}',
+          status: ItemStatus.nextAction,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
+    switch (random.nextInt(11)) {
+      case 0:
+        await items.delete(id);
+      case 1:
+        await items.delete(id);
+        await items.upsert(item);
+      case 2:
+        await items.upsert(item.copyWith(title: 'Edited ${random.nextInt(9)}'));
+      case 3:
+        await items.upsert(item.copyWith(status: _pick(_statuses)));
+      case 4 when canHoldFocus(item.status):
+        await items.setFocusedAt({id: now});
+      case 5:
+        if (project == null) {
+          await projects.upsert(
+            Project(
+              id: projectId,
+              title: 'Project',
+              status: ProjectStatus.active,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+        } else if (random.nextInt(3) == 0) {
+          await projects.delete(projectId);
+        } else if (section == null) {
+          await sections.create(projectId, 'Section', id: sectionId);
+        }
+      case 6 when section != null:
+        await items.saveEdit(
+          item.copyWith(projectId: section.projectId, sectionId: section.id),
+        );
+      case 9 || 10:
+        await _editChecklist(d, id);
+      case 7 when project != null:
+        await items.saveEdit(item.copyWith(projectId: projectId));
+      default:
+        final name = _pick(_tagNames);
+        final allTags = await tags.all();
+        final existing = findTagByName(allTags, name);
+        if (existing == null) {
+          await tags.upsert(Tag(id: _id('tag'), name: name), createdAt: now);
+        } else {
+          await tags.replaceItemTags({
+            id: random.nextInt(3) == 0 ? <String>[] : [existing.id],
+          });
+        }
+    }
+  }
+
   Future<void> _edit(SimDevice d) async {
     final items = ItemRepository(d.db, d.clock);
     final contexts = ContextRepository(d.db);
@@ -157,7 +270,7 @@ final class _Simulation {
 
     final areas = AreaRepository(d.db);
     final allAreas = await areas.watchAll().first;
-    switch (random.nextInt(13)) {
+    switch (random.nextInt(15)) {
       case 0 || 1:
         await items.upsert(
           Item(
@@ -276,8 +389,43 @@ final class _Simulation {
         } else {
           await areas.delete(_pick(allAreas).id);
         }
+      case 13 || 14 when allItems.isNotEmpty:
+        await _editChecklist(d, _pick(allItems).id);
       default:
         await _syncUnlessAway(d);
+    }
+  }
+
+  Future<void> _editChecklist(SimDevice d, String itemId) async {
+    final lists = ChecklistRepository(
+      d.db,
+      FixedIdGenerator([for (var i = 0; i < 3; i++) _id('line')]),
+    );
+    final lines = await lists.getForItem(itemId);
+    if (lines.isEmpty) {
+      await lists.add(itemId, [
+        for (var i = 0; i < 3; i++) (title: 'Line $i', done: false),
+      ]);
+      return;
+    }
+    final line = _pick(lines);
+    switch (random.nextInt(6)) {
+      case 0:
+        await lists.setDone(line.id, !line.done);
+      case 1:
+        await lists.rename(line.id, 'Line ${random.nextInt(100)}');
+      case 2:
+        await lists.remove([line.id]);
+      case 3:
+        await lists.reorder(itemId, [
+          for (final l in [...lines]..shuffle(random)) l.id,
+        ]);
+      case 4:
+        await lists.clearDone(itemId);
+      default:
+        await lists.add(itemId, [
+          (title: 'New', done: false),
+        ], afterId: line.id);
     }
   }
 
@@ -302,6 +450,8 @@ final class _Simulation {
           'AND section_id NOT IN (SELECT id FROM project_sections)',
       'SELECT item_id FROM item_tags WHERE tag_id NOT IN (SELECT id FROM tags) '
           'OR item_id NOT IN (SELECT id FROM items)',
+      'SELECT id FROM checklist_items '
+          'WHERE item_id NOT IN (SELECT id FROM items)',
       'SELECT id FROM project_sections '
           'WHERE project_id NOT IN (SELECT id FROM projects)',
       'SELECT id FROM items WHERE section_id IS NOT NULL AND NOT EXISTS '

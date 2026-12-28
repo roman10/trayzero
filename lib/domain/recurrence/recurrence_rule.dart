@@ -157,6 +157,13 @@ class RecurrenceRule {
     return date.day == _lastDayOf(date.year, date.month) ? anchor : date.day;
   }
 
+  /// Whether a monthly series on [date] repeats on every month's last day.
+  /// Day 31 is that day: a shorter month shortens it to its own last one.
+  bool isOnLastDay(DateTime date) =>
+      frequency == Recurrence.monthly &&
+      _keepsMonthDay &&
+      intendedDay(date) == 31;
+
   /// The [monthDay] for the occurrence after one on [dates] (its due date,
   /// then its start date): a day a later month could shorten, or null.
   int? monthDayAfter(List<DateTime?> dates) {
@@ -256,6 +263,9 @@ DateTime _nthWeekdayOf(
         })();
   return DateTime(year, month, day, hour, minute);
 }
+
+/// [date] moved to its month's last day, keeping its time.
+DateTime lastDayOfMonth(DateTime date) => shiftMonths(date, 0, day: 31);
 
 /// Advance [base] by [months] calendar months, clamping the day-of-month so
 /// it never overflows into the following month.

@@ -3,16 +3,15 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
-
-import 'lan_sync_protocol.dart';
+import 'package:paired_store/paired_store.dart';
 
 enum LanBluetoothState { unsupported, permission, off, ready }
 
-final class LanBluetoothPermission implements Exception {
+final class LanBluetoothPermission implements LanRelayProblem {
   const LanBluetoothPermission();
 }
 
-final class LanBluetoothOff implements Exception {
+final class LanBluetoothOff implements LanRelayProblem {
   const LanBluetoothOff();
 }
 
