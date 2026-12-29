@@ -6,7 +6,7 @@ import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/features/inbox/inbox_screen.dart';
 import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

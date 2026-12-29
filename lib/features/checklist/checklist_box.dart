@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The square a checklist item is ticked with. Tasks have a round one
 /// ([CompleteCircle]), so the two never read as the same thing.

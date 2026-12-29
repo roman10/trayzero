@@ -6,6 +6,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "app_identity.h"
+
 namespace {
 
 std::string Env(const char* name) {
@@ -49,9 +51,12 @@ std::string TrayzeroDataDir() {
     }
     base = home + "/.local/share";
   }
-  const std::string current = base + "/app.cleartray";
+  const std::string current = base + "/" TRAYZERO_APP_ID;
+#ifdef TRAYZERO_IDENTITY_PRODUCTION
   const std::string legacy = base + "/trayzero";
-  return !Exists(current) && Exists(legacy) ? legacy : current;
+  if (!Exists(current) && Exists(legacy)) return legacy;
+#endif
+  return current;
 }
 
 bool MakePrivateDirs(const std::string& path) {
@@ -71,7 +76,7 @@ std::string TrayzeroSocketDir() {
       Env("XDG_RUNTIME_DIR"), "/run/user/" + std::to_string(geteuid())};
   for (const std::string& runtime : candidates) {
     if (!IsAbsolute(runtime) || !IsPrivateDir(runtime)) continue;
-    const std::string dir = PrivateSubdir(runtime, "trayzero");
+    const std::string dir = PrivateSubdir(runtime, TRAYZERO_RUNTIME_DIR);
     if (!dir.empty()) return dir;
   }
   const std::string data = TrayzeroDataDir();

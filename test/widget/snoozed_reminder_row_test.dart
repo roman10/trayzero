@@ -4,7 +4,7 @@ import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/features/item_edit/snoozed_reminder_row.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -61,9 +61,9 @@ void main() {
       find.descendant(of: row, matching: find.textContaining('3:12')),
       findsOneWidget,
     );
-    await tester.ensureVisible(find.byTooltip('Cancel snooze'));
+    await tester.ensureVisible(find.tooltip('Cancel snooze'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Cancel snooze'));
+    await tester.tap(find.tooltip('Cancel snooze'));
     await tester.pumpAndSettle();
     expect(env.scheduler.cancelled, [id]);
     expect(row, findsNothing);
@@ -81,7 +81,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     // hitTestable: a button kept invisible for hover would not be found.
-    await tester.tap(find.byTooltip('Cancel snooze').hitTestable());
+    await tester.tap(find.tooltip('Cancel snooze').hitTestable());
     await tester.pumpAndSettle();
     expect(env.scheduler.cancelled, [id]);
     expect(find.byKey(const Key('inspector-row-snoozed')), findsNothing);

@@ -9,6 +9,7 @@
 // Generated from the TEXTINCLUDE 2 resource.
 //
 #include "winres.h"
+#include "app_identity.h"
 
 /////////////////////////////////////////////////////////////////////////////
 #undef APSTUDIO_READONLY_SYMBOLS
@@ -52,7 +53,11 @@ END
 
 // Icon with lowest ID value placed first to ensure application icon
 // remains consistent on all systems.
+#ifdef TRAYZERO_IDENTITY_PRODUCTION
 IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
+#else
+IDI_APP_ICON            ICON                    "resources\\app_icon_dev.ico"
+#endif
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -90,12 +95,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Trayzero" "\0"
-            VALUE "FileDescription", "Trayzero" "\0"
+            VALUE "FileDescription", TRAYZERO_APP_NAME "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "Trayzero" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Liu Feipeng. All rights reserved." "\0"
             VALUE "OriginalFilename", "Trayzero.exe" "\0"
-            VALUE "ProductName", "Trayzero" "\0"
+            VALUE "ProductName", TRAYZERO_APP_NAME "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

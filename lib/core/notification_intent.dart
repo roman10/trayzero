@@ -232,9 +232,9 @@ enum NotificationAction {
 /// item-lifecycle paths ([CompleteItem], [DeleteItem],
 /// [reconcileItemReminders]).
 ///
-/// Order matters: Android has room for three buttons and shows the first
-/// three, so a Due reminder with a time offers minutes and an hour there, and
-/// tomorrow too on iOS. One for a [wholeDay] skips the minutes (ADR 0034).
+/// A Due reminder for a [wholeDay] skips the 10 minutes. Android has room for
+/// three buttons, so the scheduler leaves them out there for every Due
+/// reminder; a tap on one from an older build still works (ADR 0034).
 List<NotificationAction> actionsForKind(
   NotificationKind kind, {
   bool wholeDay = false,

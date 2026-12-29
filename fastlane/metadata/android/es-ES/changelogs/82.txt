@@ -1,0 +1,6 @@
+• Añade una lista de comprobación a cualquier tarea y marca sus puntos desde tus listas.
+• Escribe la fecha y la hora al capturar, como «el lunes a las 9».
+• Selecciona varias tareas a la vez en el móvil. Las citas reprogramadas conservan su hora.
+• Pospón un recordatorio 1 hora o hasta mañana.
+• Repite el último día del mes.
+• Con la sincronización activada, lo que capturas se envía al salir de la app.

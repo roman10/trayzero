@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -242,6 +242,8 @@ class _ItemWorkspaceState extends ConsumerState<ItemWorkspace> {
                   ? const _DesktopEditorLeading()
                   : null,
               onLeave: inspector ? _onEditorLeave : null,
+              // Not the next row: typing would go on as shortcuts there.
+              onDeleted: inspector ? _close : null,
               inspector: inspector,
               footerBuilder: inspector
                   ? (item) =>

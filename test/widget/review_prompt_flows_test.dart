@@ -7,7 +7,7 @@ import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/features/engage/today_controller.dart';
 import 'package:cleartray/features/process/process_inbox_controller.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';

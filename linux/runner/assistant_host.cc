@@ -13,6 +13,7 @@
 #include <string>
 
 #include "app_contract.h"
+#include "app_identity.h"
 #include "linux_paths.h"
 #include "tray_item.h"
 
@@ -51,7 +52,7 @@ std::string own_folder() {
 }
 
 std::string helper_path() {
-  const std::string path = own_folder() + "/trayzero-mcp";
+  const std::string path = own_folder() + "/" TRAYZERO_HELPER_NAME;
   return g_file_test(path.c_str(), G_FILE_TEST_IS_EXECUTABLE) ? path : "";
 }
 
@@ -222,7 +223,7 @@ void update_tray() {
     tray_item_hide();
     return;
   }
-  std::string title = "Trayzero";
+  std::string title = TRAYZERO_APP_NAME;
   if (!host.clients.empty()) {
     title = host.in_use_label;
     const std::string placeholder = "{clients}";

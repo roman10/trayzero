@@ -32,6 +32,22 @@ The feature controller derives review lists and owns persisted navigation.
 Show load/write failures, keep the current step on failed navigation, and retain
 next-action dialog text on failed creation so users can retry.
 
+## Amendment, 29 December 2026: paused Projects
+
+From [issue 25](https://github.com/roman10/trayzero/issues/25). Do hides the
+actions of a Project that is not active, but the review still listed them and
+asked "Still next?". Now:
+
+- The Actions step leaves out Items of Projects that are not active.
+- The Projects step lists, and counts, active Projects only.
+- The Someday step lists Someday and On hold Projects after the Someday Items,
+  each with its open action count, *Make active* and *Open project*. A paused
+  Project therefore still comes up once in every review.
+- Waiting for and Calendar are unchanged: a reply or a date can matter while
+  its Project is paused.
+- Putting a Project on hold from the review offers Undo, as Done does, because
+  it now leaves the list.
+
 ## Validation
 
 Cover real schema migration and reopening, backup round trips and old backups,

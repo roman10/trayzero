@@ -4,7 +4,7 @@ import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/delete_with_undo.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -128,7 +128,7 @@ void main() {
 
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Close'));
+    await tester.tap(find.tooltip('Close'));
     await tester.pumpAndSettle();
 
     expect(find.byType(SnackBar), findsNothing);

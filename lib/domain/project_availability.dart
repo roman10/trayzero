@@ -4,8 +4,9 @@ import 'entities/entities.dart';
 /// hold, someday, done or dropped means "not now". A read-time rule that never
 /// changes Item statuses; re-activating the Project brings its actions back.
 ///
-/// Project detail, Search, the Weekly Review and Project card counts keep
-/// showing these Items; every "what can I do now" surface filters them.
+/// Project detail, Search, Project card counts and the Weekly Review's Waiting
+/// for and Calendar steps keep showing these Items; every "what can I do now"
+/// surface and the Weekly Review's Actions step filter them.
 
 /// Ids of the Projects in [projects] that are not [ProjectStatus.active].
 Set<String> inactiveProjectIds(Iterable<Project> projects) => {

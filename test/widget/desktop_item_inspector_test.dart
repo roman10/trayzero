@@ -13,7 +13,7 @@ import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/features/item_edit/item_inspector.dart';
 import 'package:cleartray/features/shell/desktop_sidebar.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -282,7 +282,7 @@ void main() {
       await open(tester, 'Sweep porch');
       expect(inProperty('due', find.textContaining('12:00')), findsOneWidget);
       await tapAndSettle(tester, property('due'));
-      await tapAndSettle(tester, find.byTooltip('Remove time'));
+      await tapAndSettle(tester, find.tooltip('Remove time'));
       await tapAndSettle(tester, find.byKey(const Key('date-picker-time')));
       await tapAndSettle(tester, find.text('OK').last);
       await tapAndSettle(tester, find.text('OK'));
@@ -305,7 +305,7 @@ void main() {
       await tester.pumpAndSettle();
       await tapAndSettle(
         tester,
-        inProperty('due', find.byTooltip('Clear date')),
+        inProperty('due', find.tooltip('Clear date')),
       );
       expect((await stored('sweep')).dueAt, isNull);
       expect(inProperty('due', find.text('None')), findsOneWidget);

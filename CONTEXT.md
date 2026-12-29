@@ -64,7 +64,9 @@ Use these terms exactly; they match the code.
   `actions`, `waiting`, `projects`, `calendar`, `someday`). Leaving preserves
   the incomplete session; only Finish sets `completedAt`. Review includes
   deferred Next Actions, and Projects with waiting or scheduled work count
-  as moving; only active Projects without movement need repair.
+  as moving; only active Projects without movement need repair. Projects on
+  hold or someday wait for the `someday` step, and their Next Actions are left
+  out of `actions`, as in Do.
 - **Attachment** — a file/link attached to an Item.
 - **AI assistant** — an app such as Claude Code that reads lists, captures
   to the Inbox and, where allowed, asks to change Items through the Mac app

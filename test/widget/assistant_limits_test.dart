@@ -12,7 +12,7 @@ import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/assistant/assistant_activity_screen.dart';
 import 'package:cleartray/features/assistant/assistant_approval.dart';
 import 'package:cleartray/features/assistant/press_guard.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -377,7 +377,7 @@ void main() {
     expect(find.textContaining('Undone'), findsOneWidget);
     expect(find.text('Undo'), findsNothing);
 
-    await tester.tap(find.byTooltip('Clear activity'));
+    await tester.tap(find.tooltip('Clear activity'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Clear activity'));
     await tester.pumpAndSettle();

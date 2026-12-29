@@ -4,9 +4,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 app="${1:?Expected path to Trayzero.app}"
 case "${2:?Expected dev, qa or production}" in
-  dev|qa) id="app.cleartray.mac.$2"; group="368WCFCZ65.$id"; name=trayzero-mcp-qa ;;
-  production) id=app.cleartray.mac; group=368WCFCZ65.app.cleartray.assistants; name=trayzero-mcp ;;
+  dev|qa) id="app.cleartray.mac.$2"; group="368WCFCZ65.$id"; name=trayzero-mcp-qa; icon=AppIcon-Dev ;;
+  production) id=app.cleartray.mac; group=368WCFCZ65.app.cleartray.assistants; name=trayzero-mcp; icon=AppIcon ;;
   *) exit 64 ;;
+esac
+case "$2" in
+  dev) title="Trayzero Dev" ;;
+  qa) title="Trayzero QA" ;;
+  production) title=Trayzero ;;
 esac
 helper="$app/Contents/Helpers/$name"
 widgets="$app/Contents/PlugIns/TrayzeroWidgets.appex"
@@ -19,6 +24,10 @@ codesign --verify --deep --strict "$app"
 test -x "$helper"
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = "$id"
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$widgets/Contents/Info.plist")" = "$id.widgets"
+for key in CFBundleName CFBundleDisplayName; do
+  test "$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/Info.plist")" = "$title"
+done
+test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$app/Contents/Info.plist")" = "$icon"
 # macOS ignores an extension whose version differs from its app's.
 for key in CFBundleShortVersionString CFBundleVersion; do
   test "$(/usr/libexec/PlistBuddy -c "Print :$key" "$widgets/Contents/Info.plist")" = \
@@ -40,4 +49,15 @@ if ent.get('com.apple.security.app-sandbox') is not True or ent.get('com.apple.s
     sys.exit("Unexpected Trayzero sandbox or MCP group")
 PY
 done
-echo "Verified $id, its helper and its widgets in $group"
+# The `trayzero` command (ADR 0028) runs outside the sandbox, to start the helper.
+for file in trayzero trayzero-cli; do
+  test -x "$app/Contents/Helpers/$file"
+  info="$(codesign -dv "$app/Contents/Helpers/$file" 2>&1)"
+  grep -Fxq "Identifier=$id.$file" <<<"$info"
+  if codesign -d --entitlements - "$app/Contents/Helpers/$file" 2>/dev/null | grep -q app-sandbox; then
+    echo "Unexpected sandbox on $file" >&2
+    exit 1
+  fi
+done
+"$app/Contents/Helpers/trayzero" add --help | grep -Fq 'trayzero add'
+echo "Verified $id, its helper, its command and its widgets in $group"

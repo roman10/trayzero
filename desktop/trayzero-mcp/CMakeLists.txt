@@ -6,6 +6,16 @@ add_executable(trayzero-mcp main.cc json_rpc.cc)
 target_compile_features(trayzero-mcp PRIVATE cxx_std_17)
 find_package(Threads REQUIRED)
 target_link_libraries(trayzero-mcp PRIVATE Threads::Threads)
+trayzero_use_identity(trayzero-mcp)
+# Test builds name it as macOS does, so that AI apps list it separately and
+# packaging, which looks for trayzero-mcp, refuses them.
+foreach(config Debug Profile Release)
+  if(NOT TRAYZERO_IDENTITY_${config} STREQUAL production)
+    string(TOUPPER ${config} suffix)
+    set_target_properties(trayzero-mcp PROPERTIES
+      OUTPUT_NAME_${suffix} trayzero-mcp-qa)
+  endif()
+endforeach()
 
 if(WIN32)
   target_sources(trayzero-mcp PRIVATE platform_windows.cc windows_paths.cc)

@@ -224,9 +224,11 @@
         <!-- flutter_local_notifications: REQUIRED for zonedSchedule() to
              deliver. ScheduledNotificationReceiver catches the AlarmManager
              alarm and posts the notification; without it scheduled reminders
-             never appear. ScheduledNotificationBootReceiver re-arms pending
+             never appear. ReminderBootReceiver is the plugin's
+             ScheduledNotificationBootReceiver, which re-arms pending
              reminders after a reboot / app update (needs the
-             RECEIVE_BOOT_COMPLETED permission declared above).
+             RECEIVE_BOOT_COMPLETED permission declared above); ours first
+             drops the early ones whose time is already over.
              ActionBroadcastReceiver catches taps on headless action buttons
              (showsUserInterface: false — Done / Snooze / Move-to-Next-Actions);
              without it the PendingIntent the OS dispatches has no receiver,
@@ -239,7 +241,7 @@
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver
             android:exported="false"
-            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            android:name=".ReminderBootReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>

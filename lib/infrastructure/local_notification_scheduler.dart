@@ -322,7 +322,8 @@ String _iosCategoryId(NotificationKind kind, {bool wholeDay = false}) =>
 /// Android shows at most three action buttons.
 const _androidActionLimit = 3;
 
-/// The buttons for [payload] on Android, in a row side by side.
+/// The buttons for [payload] on Android, in a row side by side. The 10-minute
+/// Snooze gives way to tomorrow, since both don't fit (ADR 0034).
 ///
 /// Until the updated app first runs, a headless Snooze has only the labels
 /// the previous build saved. It then keeps that build's one-day Snooze, in
@@ -331,10 +332,10 @@ List<NotificationAction> _androidActions(
   NotificationPayload payload,
   NotificationLabels labels,
 ) {
-  final actions = actionsForKind(
-    payload.kind,
-    wholeDay: payload.wholeDay,
-  ).take(_androidActionLimit).toList();
+  final actions = actionsForKind(payload.kind, wholeDay: payload.wholeDay)
+      .where((a) => a != NotificationAction.snooze10Minutes)
+      .take(_androidActionLimit)
+      .toList();
   final known = labels.actions.containsKey;
   return known(NotificationAction.snooze) && !actions.every(known)
       ? [actions.first, NotificationAction.snooze]

@@ -5,7 +5,9 @@ import Foundation
 /// (ADR 0009). Widget snapshots and launch links use App Group preferences.
 /// Pending actions use files in the same App Group.
 enum TrayzeroShared {
-    static let appGroupId = "group.app.cleartray"
+    /// Dev and QA builds have their own App Group (Flutter/Identity.xcconfig).
+    static let appGroupId =
+        Bundle.main.object(forInfoDictionaryKey: "AppGroupId") as? String ?? "group.app.cleartray"
 
     static let todaySnapshotKey = "today_snapshot"
     static let todayCompletionsKey = "today_completions"

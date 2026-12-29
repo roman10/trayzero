@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/features/capture/share_intent_listener.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';

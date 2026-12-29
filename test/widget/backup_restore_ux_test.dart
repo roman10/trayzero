@@ -12,7 +12,7 @@ import 'package:cleartray/features/onboarding/onboarding_screen.dart';
 import 'package:cleartray/features/settings/restore_from_folder_screen.dart';
 import 'package:cleartray/features/settings/settings_screen.dart';
 import 'package:cleartray/infrastructure/shared_preferences_folder_backup.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';

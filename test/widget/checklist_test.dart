@@ -8,7 +8,7 @@ import 'package:cleartray/features/common/complete_circle.dart';
 import 'package:cleartray/features/common/item_list_tile.dart';
 import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/features/item_edit/item_inspector.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

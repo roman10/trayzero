@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:cleartray/features/common/desktop_menu.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Desktop menus and settings tiles are compact; phones keep Material sizes.

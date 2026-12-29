@@ -54,6 +54,16 @@ endfunction()
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/../desktop/app_identity.cmake")
+# Credential Manager is shared by all apps; flutter_secure_storage_windows
+# prefixes its entries with this. Production keeps the default, BINARY_NAME.
+set(STORAGE_PREFIX "${BINARY_NAME}")
+foreach(config Debug Profile Release)
+  if(NOT TRAYZERO_IDENTITY_${config} STREQUAL production)
+    string(APPEND STORAGE_PREFIX "$<$<CONFIG:${config}>:_${TRAYZERO_IDENTITY_${config}}>")
+  endif()
+endforeach()
+
 # The helper AI assistants start to reach the app (ADR 0023).
 set(TRAYZERO_MCP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../desktop/trayzero-mcp")
 add_subdirectory("${TRAYZERO_MCP_DIR}" trayzero-mcp)

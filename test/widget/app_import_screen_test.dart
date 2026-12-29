@@ -8,7 +8,7 @@ import 'package:cleartray/core/microsoft_todo_gateway.dart';
 import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/features/app_import/app_import_controller.dart';
 import 'package:cleartray/features/settings/settings_controller.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';

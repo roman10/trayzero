@@ -3,7 +3,7 @@ import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/time_sensitive_items_refresher.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

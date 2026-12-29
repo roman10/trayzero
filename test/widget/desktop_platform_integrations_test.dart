@@ -1,5 +1,6 @@
 import 'package:cleartray/application/providers.dart'
     show attachmentRepositoryProvider;
+import 'package:cleartray/core/home_widget_bridge.dart';
 import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/data/repositories/attachment_repository.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
@@ -9,7 +10,7 @@ import 'package:cleartray/features/item_edit/attachments_section.dart';
 import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/features/settings/settings_screen.dart';
 import 'package:cleartray/infrastructure/providers.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,23 @@ class _VoiceMemoRepository extends AttachmentRepository {
 }
 
 void main() {
+  // The Mac app reads it before showing anything (`_startMacWidgets`).
+  testWidgets(
+    'platforms with widgets have a bridge to them',
+    (tester) async {
+      final services = ProviderContainer(
+        overrides: defaultInfrastructureOverrides(),
+      );
+      addTearDown(services.dispose);
+      expect(services.read(homeWidgetBridgeProvider), isNotNull);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    }),
+  );
+
   testWidgets(
     'desktop Settings hides unsupported integrations',
     (tester) async {

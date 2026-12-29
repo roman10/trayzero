@@ -33,9 +33,7 @@ jobs:
           cache: true
       - run: flutter pub get --enforce-lockfile
       - run: dart run build_runner build --delete-conflicting-outputs
-      # Infos don't fail: Flutter 3.50 deprecates its own material library in
-      # favor of package:material_ui, which every screen would have to import.
-      - run: flutter analyze --no-fatal-infos
+      - run: flutter analyze
       - name: Test a change of time zone
         run: bash tool/test_time_zone_travel.sh
 

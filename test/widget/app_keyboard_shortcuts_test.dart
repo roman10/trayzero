@@ -25,7 +25,7 @@ import 'package:cleartray/features/shell/desktop_sidebar.dart';
 import 'package:cleartray/features/shell/desktop_toolbar.dart';
 import 'package:cleartray/infrastructure/updates/method_channel_native_updater.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -124,7 +124,7 @@ void main() {
           .descendant(of: capture, matching: find.byType(TextField))
           .first;
       expect(tester.widget<TextField>(title).focusNode!.hasFocus, isTrue);
-      await tester.tap(find.byTooltip('Cancel'));
+      await tester.tap(find.tooltip('Cancel'));
       await tester.pumpAndSettle();
       expect(capture, findsNothing);
       expect(find.text('Follow up'), findsOneWidget);
@@ -294,7 +294,7 @@ void main() {
       find.ancestor(of: capture, matching: find.byType(Dialog)),
       findsOneWidget,
     );
-    expect(find.byTooltip('Dictate'), findsNothing);
+    expect(find.tooltip('Dictate'), findsNothing);
     final title = find
         .descendant(of: capture, matching: find.byType(TextField))
         .first;
@@ -354,7 +354,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(find.byType(ReviewScreen), findsOneWidget);
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(find.tooltip('Settings'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -782,7 +782,7 @@ void main() {
       await bar.select('Inbox');
       await tester.pumpAndSettle();
       expect(find.byType(CaptureSheet), findsOneWidget);
-      await tester.tap(find.byTooltip('Cancel'));
+      await tester.tap(find.tooltip('Cancel'));
       await tester.pumpAndSettle();
       expectEnabled(commandsOn: true, back: false);
       unawaited(container.read(routerProvider).push('/settings/about'));
@@ -1370,7 +1370,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Discard'), findsNothing);
-        await tester.tap(find.byTooltip('Cancel'));
+        await tester.tap(find.tooltip('Cancel'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Discard'));
         await tester.pumpAndSettle();

@@ -6,7 +6,7 @@ import 'package:cleartray/features/common/adaptive_workspace.dart';
 import 'package:cleartray/features/common/item_row.dart';
 import 'package:cleartray/features/shell/desktop_sidebar.dart';
 import 'package:cleartray/features/shell/desktop_toolbar.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

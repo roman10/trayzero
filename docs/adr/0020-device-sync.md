@@ -686,7 +686,8 @@ debounce checks for changes not yet in the space (`hasLocalChanges`).
 
 Leaving the app does not wait for the debounce: edits still settling go out at
 once, over Wi-Fi or to the folder but not over Bluetooth, and iOS is asked for
-time to finish (`finishInBackground`). This is best effort. A sync that fails
+time to finish (`finishInBackground`). That also holds for a sync that follows
+one already running when the app leaves. This is best effort. A sync that fails
 or is cut short then is not reported, and the next resume sends the edits. A
 phone host skips it, because it stops listening when it leaves the front. No
 background service; a best-effort background refresh can be added later per

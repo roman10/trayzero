@@ -6,7 +6,7 @@ import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/capture/menu_bar_capture.dart';
 import 'package:cleartray/features/settings/menu_bar_capture_settings.dart';
 import 'package:cleartray/l10n/gen/app_localizations_en.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

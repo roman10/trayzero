@@ -1,6 +1,6 @@
 import 'package:cleartray/core/notification_scheduler.dart';
 import 'package:cleartray/features/common/exact_alarm_permission_recovery.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

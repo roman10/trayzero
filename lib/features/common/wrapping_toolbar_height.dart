@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Material's `AppBar` clamps its title to this text scale (a private constant
 /// in the framework), so the title never grows past it.

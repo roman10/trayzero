@@ -3,16 +3,26 @@ import 'dart:async';
 import 'package:cleartray/infrastructure/home_widget_bridge_impl.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  PackageInfo.setMockInitialValues(
+    appName: 'Trayzero Dev',
+    packageName: 'app.cleartray.dev',
+    version: '1.0.0',
+    buildNumber: '1',
+    buildSignature: '',
+  );
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+  Object? appGroup;
   setUp(() {
     messenger.setMockMethodCallHandler(const MethodChannel('home_widget'), (
       call,
     ) async {
+      if (call.method == 'setAppGroupId') appGroup = call.arguments;
       if (call.method == 'initiallyLaunchedFromHomeWidget') {
         return 'cleartray://capture';
       }
@@ -32,6 +42,11 @@ void main() {
       const MethodChannel('home_widget/updates'),
       null,
     );
+  });
+
+  test('uses the App Group of the installed app', () async {
+    await HomeWidgetBridgeImpl().init();
+    expect(appGroup, {'groupId': 'group.app.cleartray.dev'});
   });
 
   for (final subscribeBeforeInit in [false, true]) {

@@ -26,26 +26,15 @@ String weeklyReviewStepBody(AppLocalizations l, WeeklyReviewStep step) =>
     };
 
 /// What the Projects step says about one project, and whether it is the
-/// stalled one (an active project with no next action).
+/// stalled one (no next action).
 ({String text, bool stalled}) weeklyReviewProjectState(
   AppLocalizations l,
   ReviewProject entry,
 ) {
-  final p = entry.project;
-  final stalled =
-      p.status == ProjectStatus.active &&
-      entry.movement == ProjectMovement.stalled;
-  final text = switch (p.status) {
-    ProjectStatus.active =>
-      stalled
-          ? l.projectMissingNextAction
-          : entry.movement == ProjectMovement.awaiting
-          ? l.weeklyReviewProjectAwaiting
-          : l.weeklyReviewProjectMoving,
-    ProjectStatus.onHold => l.projectSectionOnHold,
-    ProjectStatus.someday => l.somedayMaybe,
-    ProjectStatus.done => l.done,
-    ProjectStatus.dropped => l.projectStatusDropped,
+  final text = switch (entry.movement) {
+    ProjectMovement.stalled => l.projectMissingNextAction,
+    ProjectMovement.awaiting => l.weeklyReviewProjectAwaiting,
+    ProjectMovement.healthy => l.weeklyReviewProjectMoving,
   };
-  return (text: text, stalled: stalled);
+  return (text: text, stalled: entry.movement == ProjectMovement.stalled);
 }

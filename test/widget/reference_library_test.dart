@@ -5,7 +5,7 @@ import 'package:cleartray/app/router.dart';
 import 'package:cleartray/app/theme.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -73,7 +73,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.widgetWithText(ListTile, 'Teardrop'),
-        matching: find.byTooltip('Choose section'),
+        matching: find.tooltip('Choose section'),
       ),
     );
     await tester.pumpAndSettle();
@@ -142,19 +142,19 @@ void main() {
     await tester.tap(find.text('Ways of Seeing'));
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
-    await tester.tap(find.byTooltip('Choose section'));
+    await tester.tap(find.tooltip('Choose section'));
     await tester.pumpAndSettle();
     Navigator.of(tester.element(find.text('Favorites').last)).pop();
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
-    await tester.tap(find.byTooltip('Choose section'));
+    await tester.tap(find.tooltip('Choose section'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New section').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
-    await tester.tap(find.byTooltip('Choose section'));
+    await tester.tap(find.tooltip('Choose section'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New section').last);
     await tester.pumpAndSettle();
@@ -185,7 +185,7 @@ void main() {
     await tester.tap(find.text('Teardrop'));
     await tester.tap(find.text('Ways of Seeing'));
     await tester.pump();
-    await tester.tap(find.byTooltip('Choose section'));
+    await tester.tap(find.tooltip('Choose section'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Typo').last);
     await tester.pumpAndSettle();
@@ -196,7 +196,7 @@ void main() {
     expect(find.text('Teardrop'), findsOneWidget);
     expect(find.text('Ways of Seeing'), findsOneWidget);
     expect(find.text('Field recordings'), findsNothing);
-    await tester.tap(find.byTooltip('Show menu'));
+    await tester.tap(find.tooltip('Show menu'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rename section'));
     await tester.pumpAndSettle();
@@ -212,7 +212,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Music'), findsWidgets);
     expect(find.text('Teardrop'), findsOneWidget);
-    await tester.tap(find.byTooltip('Show menu'));
+    await tester.tap(find.tooltip('Show menu'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remove section'));
     await tester.pumpAndSettle();

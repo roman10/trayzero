@@ -7,7 +7,7 @@ import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/projects/project_picker.dart';
 import 'package:cleartray/features/projects/projects_controller.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

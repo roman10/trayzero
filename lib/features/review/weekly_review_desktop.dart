@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -122,6 +122,13 @@ int? _stepCount(WidgetRef ref, WeeklyReviewStep step) => switch (step) {
   WeeklyReviewStep.capture => null,
   WeeklyReviewStep.projects =>
     ref.watch(weeklyReviewProjectsProvider).valueOrNull?.length,
+  WeeklyReviewStep.someday => switch ((
+    ref.watch(weeklyReviewItemsProvider(step)).valueOrNull,
+    ref.watch(weeklyReviewPausedProjectsProvider).valueOrNull,
+  )) {
+    (final items?, final projects?) => items.length + projects.length,
+    _ => null,
+  },
   _ => ref.watch(weeklyReviewItemsProvider(step)).valueOrNull?.length,
 };
 
@@ -633,8 +640,6 @@ class _ProjectRowState extends ConsumerState<_ProjectRow> {
     final state = weeklyReviewProjectState(l, entry);
     final dot = state.stalled
         ? scheme.error
-        : p.status != ProjectStatus.active
-        ? scheme.onSurfaceVariant
         : entry.inactive
         ? context.gtd.inbox
         : entry.movement == ProjectMovement.awaiting

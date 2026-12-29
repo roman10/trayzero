@@ -3,7 +3,7 @@ import 'package:cleartray/features/common/item_row_labels.dart';
 import 'package:cleartray/features/common/localized_dates.dart';
 import 'package:cleartray/features/common/localized_due_label.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart' show Locale;
+import 'package:material_ui/material_ui.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 

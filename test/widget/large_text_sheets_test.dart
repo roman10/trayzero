@@ -15,7 +15,7 @@ import 'package:cleartray/features/projects/next_step_prompt_sheet.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
 import 'package:cleartray/features/projects/project_picker.dart';
 import 'package:cleartray/features/search/project_filter_sheet.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -172,7 +172,7 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      final add = find.byTooltip('Add action to “Paint”');
+      final add = find.tooltip('Add action to “Paint”');
       await tester.scrollUntilVisible(
         add,
         200,

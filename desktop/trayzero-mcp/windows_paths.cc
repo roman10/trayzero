@@ -7,6 +7,8 @@
 
 #include <vector>
 
+#include "app_identity.h"
+
 namespace {
 
 // This user's security identifier as text, or "".
@@ -42,7 +44,7 @@ std::wstring TrayzeroSocketDir() {
   }
   CoTaskMemFree(local);
   if (folder.empty()) return L"";
-  folder += L"\\Trayzero";
+  folder += L"\\" TRAYZERO_WIDEN(TRAYZERO_APP_NAME);
   if (!CreateDirectoryW(folder.c_str(), nullptr) &&
       GetLastError() != ERROR_ALREADY_EXISTS) {
     return L"";

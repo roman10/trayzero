@@ -6,9 +6,10 @@ import 'package:flutter/foundation.dart';
 // What each AI app needs to start the `trayzero-mcp` helper (ADR 0023 §2),
 // built from the helper's path in the running app.
 
-/// The signed macOS QA helper is installed alongside the everyday server.
+/// Dev and QA builds name their helper apart, so that connecting one does not
+/// replace the everyday server.
 String _serverName(String helper) =>
-    helper.endsWith('/Contents/Helpers/trayzero-mcp-qa')
+    RegExp(r'[/\\]trayzero-mcp-qa(\.exe)?$').hasMatch(helper)
     ? 'trayzero_qa'
     : 'trayzero';
 

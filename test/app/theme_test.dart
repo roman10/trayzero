@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:cleartray/app/theme.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Dark mode is "proper" only if the GTD semantic colours adapt to

@@ -6,7 +6,7 @@ import 'package:cleartray/features/app_import/app_import_controller.dart';
 import 'package:cleartray/features/app_import/app_import_source_screen.dart';
 import 'package:cleartray/features/inbox/inbox_screen.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -94,7 +94,7 @@ void main() {
     expect(await itemCount(tester), before, reason: 'preview writes nothing');
 
     // Closing the preview leaves a real page beneath.
-    await tester.tap(find.byTooltip('Cancel'));
+    await tester.tap(find.tooltip('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Review import'), findsNothing);
   });

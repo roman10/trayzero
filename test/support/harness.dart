@@ -35,7 +35,7 @@ import 'package:cleartray/features/settings/settings_controller.dart'
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -54,6 +54,7 @@ export 'fakes.dart'
         FakeCalendarGateway,
         FakeSystemSettings,
         FakeTextShare;
+export 'finders.dart';
 
 /// A fully wired, in-memory test environment. Create one per test in
 /// `setUp`, [dispose] it in `tearDown`.

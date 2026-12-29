@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:cleartray/core/apple_reminders_gateway.dart';
 import 'package:cleartray/domain/import/import_plan.dart';
 import 'package:cleartray/features/app_import/app_import_controller.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/apple_reminders_fake.dart';

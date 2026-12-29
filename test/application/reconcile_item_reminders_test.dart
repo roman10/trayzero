@@ -313,6 +313,28 @@ void main() {
     expect(scheduler.cancelled, [notificationIdFor('i1', 1)]);
   });
 
+  test('a reminder showing from an earlier date is cleared when it is set '
+      'again', () async {
+    scheduler.pending.clear();
+    final ids = [for (final salt in [1, 2, 3]) notificationIdFor('i1', salt)];
+    scheduler.active = [for (final id in ids) (id: id, payload: null)];
+    await reconcile(
+      item(dueAt: DateTime(2026, 5, 20, 9), deferUntil: DateTime(2026, 5, 18)),
+      leadTimeMinutes: 60,
+    );
+    expect(scheduler.cancelled, unorderedEquals(ids));
+    // Cleared first: a cancel after it would drop the new request.
+    expect(scheduler.pending.keys, unorderedEquals(ids));
+  });
+
+  test('setting a reminder that is not showing cancels nothing', () async {
+    await reconcile(
+      item(dueAt: DateTime(2026, 5, 20, 9), deferUntil: DateTime(2026, 5, 18)),
+      leadTimeMinutes: 60,
+    );
+    expect(scheduler.cancelled, isEmpty);
+  });
+
   test('cancels everything when the schedule cannot be read', () async {
     final failing = _UnreadableScheduler();
     await reconcileItemReminders(

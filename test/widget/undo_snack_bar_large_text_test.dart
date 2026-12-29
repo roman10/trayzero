@@ -5,7 +5,7 @@ import 'package:cleartray/features/common/undo_snack_bar.dart';
 import 'package:cleartray/features/engage/engage_screen.dart';
 import 'package:cleartray/features/shell/app_shell.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -25,7 +25,7 @@ void main() {
   Finder inSnackBar(Finder matching) =>
       find.descendant(of: snackBar, matching: matching);
 
-  Finder closeButton(WidgetTester tester) => find.byTooltip(
+  Finder closeButton(WidgetTester tester) => find.tooltip(
     MaterialLocalizations.of(tester.element(snackBar)).closeButtonTooltip,
   );
 

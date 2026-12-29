@@ -14,7 +14,7 @@ import 'package:cleartray/features/process/edit_captured_sheet.dart';
 import 'package:cleartray/features/process/process_inbox_screen.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -459,7 +459,7 @@ void main() {
     await _tapStep(tester, find.text('OK'));
     await _tapStep(tester, find.text('OK'));
     await _tapStep(tester, find.text("Doesn't repeat"));
-    await _tapStep(tester, find.byTooltip('Previous step'));
+    await _tapStep(tester, find.tooltip('Previous step'));
 
     expect(find.text('Is this actionable?'), findsOneWidget);
     expect(find.text('Step 1 of 6'), findsOneWidget);
@@ -557,7 +557,7 @@ void main() {
       findsOneWidget,
     );
 
-    await _tapStep(tester, find.byTooltip('Clear date'));
+    await _tapStep(tester, find.tooltip('Clear date'));
     expect(tester.widget<ListTile>(repeat).enabled, isFalse);
     await _tapStep(tester, find.text('File as next action'));
     final filed = (await items.getById('a'))!;
@@ -991,7 +991,7 @@ void main() {
     await _reachTimingStep(tester);
     await _keepDateOnCalendar(tester);
     expect(find.text("Doesn't repeat"), findsOneWidget);
-    await _tapStep(tester, find.byTooltip('Previous step'));
+    await _tapStep(tester, find.tooltip('Previous step'));
     await _tapStep(tester, find.textContaining('Start on'));
 
     expect(find.text('File to calendar'), findsNothing);
@@ -1292,7 +1292,7 @@ void main() {
       await _tapStep(tester, find.widgetWithText(FilledButton, 'Add'));
       expect(find.text('Venue'), findsOneWidget);
 
-      await _tapStep(tester, find.byTooltip('Add action to “Venue”'));
+      await _tapStep(tester, find.tooltip('Add action to “Venue”'));
       await tester.enterText(find.byType(TextField).last, 'Call the venue');
       await _tapStep(tester, find.widgetWithText(FilledButton, 'Add'));
 
@@ -1480,7 +1480,7 @@ void main() {
       await pumpApp(tester, const ProcessInboxScreen(), env: env);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Edit title and notes'));
+      await tester.tap(find.tooltip('Edit title and notes'));
       await tester.pumpAndSettle();
       await tester.enterText(sheetField(0), '  ');
       await tester.pump();
@@ -1590,7 +1590,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Edit title and notes'));
+      await tester.tap(find.tooltip('Edit title and notes'));
       await tester.pumpAndSettle();
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
@@ -1627,7 +1627,7 @@ void main() {
           await pumpApp(tester, const ProcessInboxScreen(), env: env);
           await tester.pumpAndSettle();
 
-          await tester.tap(find.byTooltip('Edit title and notes'));
+          await tester.tap(find.tooltip('Edit title and notes'));
           await tester.pumpAndSettle();
 
           final rect = tester.getRect(
@@ -1661,7 +1661,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Edit title and notes'));
+      await tester.tap(find.tooltip('Edit title and notes'));
       await tester.pumpAndSettle();
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();

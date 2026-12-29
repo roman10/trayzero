@@ -6,7 +6,9 @@
 #include <string>
 
 #include "app_contract.h"
+#include "app_identity.h"
 #include "assistant_host.h"
+#include "linux_paths.h"
 #include "my_application.h"
 
 // `trayzero add …`, `trayzero --help`: the command beside the app (ADR 0028)
@@ -31,6 +33,14 @@ static int run_command(char** argv) {
 
 int main(int argc, char** argv) {
   if (is_command(argc, argv)) return run_command(argv);
+#ifndef TRAYZERO_IDENTITY_PRODUCTION
+  // Without its own folder, path_provider_linux would open the everyday app's
+  // old one, named after the executable.
+  if (!MakePrivateDirs(TrayzeroDataDir())) {
+    fprintf(stderr, "%s: cannot make its data folder.\n", TRAYZERO_APP_NAME);
+    return 1;
+  }
+#endif
   assistant_host_prepare(&argc, argv);
   g_autoptr(MyApplication) app = my_application_new();
   const int status = g_application_run(G_APPLICATION(app), argc, argv);

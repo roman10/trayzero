@@ -14,7 +14,7 @@ import 'package:cleartray/features/process/clarify_one_screen.dart';
 import 'package:cleartray/features/shell/desktop_sidebar.dart';
 import 'package:cleartray/features/shell/desktop_toolbar.dart';
 import 'package:flutter/gestures.dart' show kSecondaryButton;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -130,8 +130,8 @@ void main() {
       expect(_inBar(find.text('Inbox')), findsOneWidget);
       expect(_inBar(find.text('Process inbox')), findsNothing);
       expect(_inBar(find.byType(BackButton)), findsNothing);
-      expect(_inBar(find.byTooltip('Select')), findsOneWidget);
-      expect(_inBar(find.byTooltip('How GTD works')), findsOneWidget);
+      expect(_inBar(find.tooltip('Select')), findsOneWidget);
+      expect(_inBar(find.tooltip('How GTD works')), findsOneWidget);
       // Dense rows, newest first, the first being clarified; the status bar
       // counts them. The bar's field captures, so no floating button.
       final rows = find.descendant(
@@ -294,7 +294,7 @@ void main() {
       tester,
     ) async {
       final (c, items) = await _boot(tester);
-      await tester.tap(_inBar(find.byTooltip('Select')));
+      await tester.tap(_inBar(find.tooltip('Select')));
       await tester.pumpAndSettle();
       expect(find.byType(InboxBulkActionsPanel), findsOneWidget);
       expect(find.text('Keep as reference'), findsNothing);
@@ -338,7 +338,7 @@ void main() {
               sortOrder: 0,
             ),
           );
-      await tester.tap(_inBar(find.byTooltip('Select')));
+      await tester.tap(_inBar(find.tooltip('Select')));
       await tester.pumpAndSettle();
       await tester.tap(_row('Alpha'));
       await tester.tap(_row('Charlie'));
@@ -382,7 +382,7 @@ void main() {
       expect(find.byType(InboxBulkActionsPanel), findsNothing);
       expect(find.text('Keep as reference'), findsOneWidget);
 
-      await tester.tap(_inBar(find.byTooltip('Select')));
+      await tester.tap(_inBar(find.tooltip('Select')));
       await tester.pumpAndSettle();
       await tester.tap(_inBar(find.text('All')));
       await tester.pumpAndSettle();
@@ -399,7 +399,7 @@ void main() {
       tester,
     ) async {
       await _boot(tester);
-      await tester.tap(_inBar(find.byTooltip('Select')));
+      await tester.tap(_inBar(find.tooltip('Select')));
       await tester.pumpAndSettle();
       await tester.tap(_row('Bravo'));
       await tester.pumpAndSettle();
@@ -425,7 +425,7 @@ void main() {
       // No celebration, Back or Select; Capture goes to the bar's field.
       expect(find.byIcon(Icons.celebration_outlined), findsNothing);
       expect(_inBar(find.byType(BackButton)), findsNothing);
-      expect(_inBar(find.byTooltip('Select')), findsNothing);
+      expect(_inBar(find.tooltip('Select')), findsNothing);
       await tester.tap(find.text('Capture something'));
       await tester.pumpAndSettle();
       final field = tester.widget<TextField>(

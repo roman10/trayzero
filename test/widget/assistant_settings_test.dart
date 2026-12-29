@@ -9,7 +9,7 @@ import 'package:cleartray/domain/assistant/assistant_client.dart';
 import 'package:cleartray/features/assistant/assistant_approval.dart';
 import 'package:cleartray/features/assistant/assistant_settings_screen.dart';
 import 'package:cleartray/features/assistant/press_guard.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

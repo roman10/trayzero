@@ -14,7 +14,7 @@ import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/features/settings/settings_controller.dart';
 import 'package:cleartray/features/shell/desktop_toolbar.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,7 +123,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: copy, matching: find.byTooltip('High energy')),
+        find.descendant(of: copy, matching: find.tooltip('High energy')),
         findsOneWidget,
       );
       // Soon is emphasised, late is in the error colour, later is quiet.
@@ -141,7 +141,7 @@ void main() {
         scheme.onSurfaceVariant,
       );
       // The full due label is a tooltip away.
-      expect(find.byTooltip('Due by May 15'), findsOneWidget);
+      expect(find.tooltip('Due by May 15'), findsOneWidget);
       // About 34 px a row at 1x text.
       expect(tester.getSize(copy).height, lessThanOrEqualTo(36));
     }, variant: desktop);
@@ -232,13 +232,13 @@ void main() {
           ),
         ],
       );
-      expect(find.byTooltip('Use the green can'), findsOneWidget);
-      expect(find.byTooltip('2 min'), findsOneWidget);
-      expect(find.byTooltip('Priority: High'), findsOneWidget);
-      expect(find.byTooltip('Waiting on Ana'), findsOneWidget);
-      expect(find.byTooltip('Garden, Home'), findsOneWidget);
-      expect(find.byTooltip('2 photos'), findsOneWidget);
-      expect(find.byTooltip('Next'), findsOneWidget);
+      expect(find.tooltip('Use the green can'), findsOneWidget);
+      expect(find.tooltip('2 min'), findsOneWidget);
+      expect(find.tooltip('Priority: High'), findsOneWidget);
+      expect(find.tooltip('Waiting on Ana'), findsOneWidget);
+      expect(find.tooltip('Garden, Home'), findsOneWidget);
+      expect(find.tooltip('2 photos'), findsOneWidget);
+      expect(find.tooltip('Next'), findsOneWidget);
       expect(find.byIcon(Icons.repeat), findsOneWidget);
       expect(find.byIcon(Icons.schedule_send_outlined), findsOneWidget);
     }, variant: mac);
@@ -306,8 +306,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(menuShown(), isTrue);
       // Hover also offers the Today star.
-      expect(find.byTooltip('Add to Today'), findsOneWidget);
-      await tester.tap(find.byTooltip('Add to Today'));
+      expect(find.tooltip('Add to Today'), findsOneWidget);
+      await tester.tap(find.tooltip('Add to Today'));
       expect(calls, ['move', 'star']);
 
       // ⌘↩ completes and ⌘⌫ trashes while the row has focus.
@@ -438,7 +438,7 @@ void main() {
             reason: column,
           );
         }
-        expect(find.byTooltip('Low energy'), findsNothing);
+        expect(find.tooltip('Low energy'), findsNothing);
         expect(tester.takeException(), isNull);
       }, variant: mac);
     }

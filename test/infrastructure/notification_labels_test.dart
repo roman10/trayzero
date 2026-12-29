@@ -94,8 +94,8 @@ void main() {
       final scheduled = argsOf('zonedSchedule').single;
       expect(androidActionTitles(scheduled), [
         'Erledigt',
-        'In 10 Min.',
         'In 1 Std.',
+        'Morgen',
       ]);
       expect(
         (scheduled['platformSpecifics'] as Map)['channelName'],
@@ -141,8 +141,8 @@ void main() {
       expect(scheduled['title'], 'Fällig: Steuer');
       expect(androidActionTitles(scheduled), [
         'Erledigt',
-        'In 10 Min.',
         'In 1 Std.',
+        'Morgen',
       ]);
       expect(
         (scheduled['platformSpecifics'] as Map)['channelName'],
@@ -165,8 +165,8 @@ void main() {
       await posted!.future.timeout(const Duration(seconds: 5));
       expect(androidActionTitles(argsOf('zonedSchedule').single), [
         'Done',
-        'In 10 min',
         'In 1 hour',
+        'Tomorrow',
       ]);
     });
 
@@ -214,6 +214,27 @@ void main() {
         'In 1 hour',
         'Tomorrow',
       ]);
+    });
+
+    test('a 10-minute button from an older build still works', () async {
+      posted = Completer<void>();
+      final before = DateTime.now();
+      notificationTapBackground(
+        NotificationResponse(
+          notificationResponseType:
+              NotificationResponseType.selectedNotificationAction,
+          id: 42,
+          actionId: NotificationAction.snooze10Minutes.id,
+          payload: payload,
+        ),
+      );
+      await posted!.future.timeout(const Duration(seconds: 5));
+      final scheduled = argsOf('zonedSchedule').single;
+      final until = NotificationPayload.tryDecode(
+        scheduled['payload'] as String,
+      )!.snoozedUntil!;
+      expect(until.difference(before).inMinutes, inInclusiveRange(9, 10));
+      expect(androidActionTitles(scheduled), ['Done', 'In 1 hour', 'Tomorrow']);
     });
 
     test('a headless Snooze is late rather than lost without exact alarms',

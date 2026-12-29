@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1176,9 +1177,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationActionDoneShort => '完成';
 
   @override
-  String get notificationActionSnooze10MinutesShort => '10 分钟后';
-
-  @override
   String get notificationActionSnooze1HourShort => '1 小时后';
 
   @override
@@ -1256,6 +1254,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get saveError => '无法保存更改，请重试。';
+
+  @override
+  String get itemDeletedWhileEditing => '该事项已被删除，最近的更改未保存。';
 
   @override
   String get savedIndicator => '已保存';
@@ -7863,9 +7864,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get notificationActionDoneShort => '完成';
 
   @override
-  String get notificationActionSnooze10MinutesShort => '10 分鐘後';
-
-  @override
   String get notificationActionSnooze1HourShort => '1 小時後';
 
   @override
@@ -7943,6 +7941,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get saveError => '無法儲存變更，請重試。';
+
+  @override
+  String get itemDeletedWhileEditing => '該事項已被刪除，最近的變更未儲存。';
 
   @override
   String get savedIndicator => '已儲存';

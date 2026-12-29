@@ -6,7 +6,7 @@ import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/complete_circle.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
 import 'package:cleartray/features/projects/project_slivers.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
@@ -346,7 +346,7 @@ void main() {
         (await items.getById(id))!.sectionId;
 
     Future<void> openSectionMenu(WidgetTester tester, int index) async {
-      await tester.tap(find.byTooltip('Section options').at(index));
+      await tester.tap(find.tooltip('Section options').at(index));
       await tester.pumpAndSettle();
     }
 
@@ -356,7 +356,7 @@ void main() {
       await pumpApp(tester, const ProjectDetailScreen(projectId: 'p1'),
           env: env);
       await _settle(tester);
-      expect(find.byTooltip('Section options'), findsNothing);
+      expect(find.tooltip('Section options'), findsNothing);
 
       await tester.tap(find.byKey(const Key('project-menu')));
       await tester.pumpAndSettle();
@@ -403,12 +403,12 @@ void main() {
       await _settle(tester);
       expect(find.text('Phase 1 of 2'), findsOneWidget);
       expect(find.text('Measure wall'), findsNothing);
-      await tester.ensureVisible(find.byTooltip('Shelves'));
+      await tester.ensureVisible(find.tooltip('Shelves'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Shelves'));
+      await tester.tap(find.tooltip('Shelves'));
       await _settle(tester);
       expect(find.text('Measure wall'), findsOneWidget);
-      await tester.ensureVisible(find.byTooltip('Section options').first);
+      await tester.ensureVisible(find.tooltip('Section options').first);
       await tester.pumpAndSettle();
       await openSectionMenu(tester, 0);
       await tester.tap(find.widgetWithText(CheckedPopupMenuItem<ProjectSectionAction>, 'One at a time'));
@@ -474,7 +474,7 @@ void main() {
       await _settle(tester);
 
       // The Paint header sits clear of the floating Add action button.
-      await tester.tap(find.byTooltip('Add action to “Paint”'));
+      await tester.tap(find.tooltip('Add action to “Paint”'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'Buy rollers');
       await tester.tap(find.text('Add'));

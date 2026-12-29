@@ -18,6 +18,10 @@ import 'notification_canceller.dart';
 /// restored backup / Google Tasks import and any OEM-wiped alarm would stay
 /// silent.
 ///
+/// A reminder still showing from an earlier date is cleared when its id is
+/// scheduled again, so the tray never holds a "Due" for a time the item no
+/// longer has.
+///
 /// [now] anchors the lead-window check.
 /// [strings] is the app-language copy written into each request.
 Future<void> reconcileItemReminders(
@@ -71,6 +75,7 @@ Future<void> reconcileItemReminders(
     if (dueReminderAt != null && dueReminderAt.isAfter(now)) {
       final title = strings.dueTitle(item.title);
       final body = item.notes ?? '';
+      await cancels.clearShowing(dueId);
       await scheduler.schedule(
         id: dueId,
         at: dueReminderAt,
@@ -99,14 +104,17 @@ Future<void> reconcileItemReminders(
   if (soonAt != null && soonAt.isAfter(now)) {
     final title = strings.soonTitle(item.title);
     final body = item.notes ?? '';
+    await cancels.clearShowing(soonId);
     await scheduler.schedule(
       id: soonId,
       at: soonAt,
       title: title,
       body: body,
       // Android: auto-dismiss Soon when Due fires so the tray doesn't hold a
-      // stale "upcoming" banner once Due itself fires. iOS ignores this
-      // (no equivalent OS property) — the foreground sweep covers iOS.
+      // stale "upcoming" banner once Due itself fires. The OS counts this
+      // from when Soon posts, so ReminderBootReceiver.kt shortens it for one
+      // a restart held back. iOS ignores this (no equivalent OS property) —
+      // the foreground sweep covers iOS.
       timeoutAfter: dueTimes!.due.difference(soonAt),
       payload: NotificationPayload(
         kind: NotificationKind.soon,
@@ -141,6 +149,7 @@ Future<void> reconcileItemReminders(
           (dueReminderAt != null && dueReminderAt.isAfter(readyAt))
           ? dueReminderAt.difference(readyAt)
           : null;
+      await cancels.clearShowing(deferId);
       await scheduler.schedule(
         id: deferId,
         at: readyAt,

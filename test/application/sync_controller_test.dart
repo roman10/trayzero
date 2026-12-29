@@ -145,7 +145,7 @@ void main() {
     expect(attempts, 1);
     await advance(device, const Duration(seconds: 1));
     expect(attempts, 2);
-    controller.pause();
+    unawaited(controller.pause());
     await advance(device, const Duration(minutes: 5));
     expect(attempts, 2);
   });
@@ -187,7 +187,7 @@ void main() {
     connected = false;
     await controller.resume();
     expect(controller.state.issue, SyncIssue.lanNoWifi);
-    controller.pause();
+    unawaited(controller.pause());
     await advance(device, const Duration(minutes: 1));
     expect(checks, 3);
   });
@@ -258,7 +258,7 @@ void main() {
       host.failure = (_) => const LanHostUnavailable();
       expect(await nextLooks(d, host, 2), [(300, full), (15, quick)]);
 
-      c.pause();
+      unawaited(c.pause());
       expect(await nextLooks(d, host, 1), isEmpty);
     });
 
@@ -504,7 +504,7 @@ void main() {
         await tick(d);
         await tick(d);
         expect(network.reads, reads + 1);
-        c.pause();
+        unawaited(c.pause());
         network.address = 'B';
         gate.complete();
         network.gate = null;
@@ -622,6 +622,44 @@ void main() {
         expect(c.state.running, isFalse);
       },
     );
+
+    for (final settled in [false, true]) {
+      test('during a sync, sends the edit after it on Wi-Fi only '
+          '(${settled ? 'settled' : 'not settled'})', () async {
+        final (d, host) = await paired();
+        final c = controllerOf(d);
+        await c.resume();
+        host.opened.clear();
+        final gate = host.gate = Completer<void>();
+        final running = c.syncNow();
+        await pumpEventQueue();
+        await addArea(d, 'Home');
+        // Asks for its sync while the app is still in front.
+        if (settled) await advance(d, const Duration(seconds: 5));
+        final left = c.pause()!;
+        await pumpEventQueue();
+        gate.complete();
+        await Future.wait([running, left]);
+        expect(host.opened, [false, true]);
+      });
+    }
+
+    test('back in front during a sync, looks everywhere again', () async {
+      final (d, host) = await paired();
+      final c = controllerOf(d);
+      await c.resume();
+      host.opened.clear();
+      final gate = host.gate = Completer<void>();
+      final running = c.syncNow();
+      await pumpEventQueue();
+      await addArea(d, 'Home');
+      final left = c.pause()!;
+      await pumpEventQueue();
+      final back = c.resume();
+      gate.complete();
+      await Future.wait([running, left, back]);
+      expect(host.opened, [false, false]);
+    });
 
     test('looks on Wi-Fi only and keeps a failure to itself', () async {
       final (d, host) = await paired();
@@ -773,7 +811,7 @@ void main() {
     await addArea(a, 'Home');
     await a.sync();
 
-    cb.pause();
+    unawaited(cb.pause());
     await advance(b, const Duration(minutes: 10));
     expect(await areaNames(b), isEmpty);
 

@@ -10,7 +10,7 @@ import 'package:cleartray/features/inbox/inbox_screen.dart';
 import 'package:cleartray/features/review/weekly_review_screen.dart';
 import 'package:cleartray/features/review/review_screen.dart';
 import 'package:cleartray/features/shell/app_shell.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -176,7 +176,7 @@ void main() {
       expect(find.byType(InboxScreen), findsOneWidget);
       expect(find.text('Brain dump'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Cancel'));
+      await tester.tap(find.tooltip('Cancel'));
       await tester.pumpAndSettle();
 
       expect(find.text('Brain dump'), findsNothing);
@@ -206,8 +206,8 @@ void main() {
 
       await tester.enterText(find.byType(TextField).first, 'Unsaved draft');
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byTooltip('Done'));
-      await tester.tap(find.byTooltip('Done'));
+      await tester.ensureVisible(find.tooltip('Done'));
+      await tester.tap(find.tooltip('Done'));
       await tester.pumpAndSettle();
       // Unsaved text asks before it is thrown away.
       expect(find.text('Discard this capture?'), findsOneWidget);

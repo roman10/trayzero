@@ -7,7 +7,7 @@ import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/features/inbox/inbox_screen.dart';
 import 'package:cleartray/features/settings/backup_screen.dart';
 import 'package:cleartray/infrastructure/desktop_backup_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';

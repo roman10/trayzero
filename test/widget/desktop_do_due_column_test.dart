@@ -4,7 +4,7 @@ import 'package:cleartray/application/providers.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/item_row.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

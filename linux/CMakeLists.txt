@@ -7,6 +7,7 @@ project(runner LANGUAGES CXX)
 set(BINARY_NAME "trayzero")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
+# Dev and QA builds add a suffix below.
 set(APPLICATION_ID "app.cleartray")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
@@ -32,6 +33,11 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     STRING "Flutter build mode" FORCE)
   set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS
     "Debug" "Profile" "Release")
+endif()
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/../desktop/app_identity.cmake")
+if(NOT TRAYZERO_IDENTITY_${CMAKE_BUILD_TYPE} STREQUAL production)
+  string(APPEND APPLICATION_ID ".${TRAYZERO_IDENTITY_${CMAKE_BUILD_TYPE}}")
 endif()
 
 # Compilation settings that should be applied to most targets.

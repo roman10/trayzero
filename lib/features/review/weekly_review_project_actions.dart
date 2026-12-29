@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
@@ -13,9 +13,8 @@ bool projectReviewedInSession(Project project, DateTime? startedAt) =>
     project.lastReviewedAt != null &&
     !project.lastReviewedAt!.isBefore(startedAt);
 
-/// Changes a project's status from the Projects step. Closing a project is
-/// hard to spot as a mistake right beside "On hold", so it offers Undo. The
-/// project leaves the list once the status changes, so the snackbar and its
+/// Changes a project's status from the review and offers Undo. The project
+/// leaves the list once the status changes, so the snackbar and its
 /// callback must not depend on the caller's widget staying alive.
 Future<void> changeReviewProjectStatus(
   BuildContext context,
@@ -24,18 +23,17 @@ Future<void> changeReviewProjectStatus(
   ProjectStatus status,
 ) async {
   final change = ref.read(changeProjectStatusProvider);
-  final snackBar = status == ProjectStatus.done
-      ? undoSnackBar(
-          context,
-          message: AppLocalizations.of(context).completed,
-          onUndo: () => change(project.id, project.status),
-        )
-      : null;
+  final l = AppLocalizations.of(context);
+  final snackBar = undoSnackBar(
+    context,
+    message: status == ProjectStatus.done
+        ? l.completed
+        : l.projectStatusChanged(status.name),
+    onUndo: () => change(project.id, project.status),
+  );
   final messenger = ScaffoldMessenger.of(context);
   await change(project.id, status);
-  if (snackBar != null) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(snackBar);
-  }
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(snackBar);
 }

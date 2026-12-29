@@ -10,12 +10,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../support/harness.dart';
 
 /// The Mac's widgets (ADR 0036), from the database to the native channel.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  PackageInfo.setMockInitialValues(
+    appName: 'Trayzero Dev',
+    packageName: 'app.cleartray.dev',
+    version: '1.0.0',
+    buildNumber: '1',
+    buildSignature: '',
+  );
   const channel = MethodChannel('app.cleartray/launch_link');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

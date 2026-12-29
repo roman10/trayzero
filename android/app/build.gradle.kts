@@ -20,6 +20,22 @@ val keystoreProperties = Properties().apply {
 
 val fossBuild = providers.gradleProperty("fdroid").isPresent
 
+// Which app a build installs as, so test builds never replace the store app:
+// debug is Dev, profile is QA and release is production. To choose another:
+//   ORG_GRADLE_PROJECT_buildIdentity=qa flutter build apk --release
+// Google Play does not know the Dev and QA IDs, so purchases are unavailable
+// there. buildIdentity=production gives a debug build the store ID.
+fun com.android.build.api.dsl.ApplicationBuildType.installAs(defaultIdentity: String) {
+    val identity = providers.gradleProperty("buildIdentity").getOrElse(defaultIdentity)
+    require(identity in listOf("dev", "qa", "production")) { "Unknown buildIdentity: $identity" }
+    if (identity == "production") return
+    applicationIdSuffix = if (identity == "dev") ".debug" else ".qa"
+    manifestPlaceholders["appLabel"] = if (identity == "qa") "Trayzero QA" else "Trayzero Dev"
+    // The same launcher icon with a TEST badge.
+    manifestPlaceholders["appAuthRedirectScheme"] = "app.cleartray.microsoft.debug"
+    android.sourceSets.getByName(name).res.srcDir("src/nonproduction/res")
+}
+
 android {
     namespace = "app.cleartray"
     compileSdk = flutter.compileSdkVersion
@@ -71,16 +87,18 @@ android {
     }
 
     buildTypes {
+        // Separate packages, so these builds coexist with the store app on one
+        // device, each with its own data and independent uninstall.
         debug {
-            // Distinct package so the debug build coexists with the
-            // internal-testing release (app.cleartray) on one device, with a
-            // fully separate data sandbox and independent uninstall.
-            applicationIdSuffix = ".debug"
-            manifestPlaceholders["appAuthRedirectScheme"] = "app.cleartray.microsoft.debug"
+            installAs("dev")
             versionNameSuffix = "-debug"
-            manifestPlaceholders["appLabel"] = "Trayzero Debug"
+        }
+        getByName("profile") {
+            installAs("qa")
+            versionNameSuffix = "-qa"
         }
         release {
+            installAs("production")
             if (providers.gradleProperty("nativeTestBuildType").orNull == "release") {
                 proguardFiles("native-test-proguard-rules.pro")
             }

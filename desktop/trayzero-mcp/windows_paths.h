@@ -5,7 +5,7 @@
 
 #include <string>
 
-// `Trayzero\mcp` in this user's local app data, made if needed. Its access
+// `Trayzero\mcp` (test builds: their own name) in this user's local app data, made if needed. Its access
 // list names this user only, and the socket inherits it: connecting to a Unix
 // socket on Windows takes write access to its file. Unlike a named pipe it
 // cannot be reached over the network. Returns "" if there is none.

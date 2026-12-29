@@ -67,8 +67,10 @@ class RunnerTests: XCTestCase {
   func testSharingURLIsRegisteredAndDeliveredOnColdAndWarmLaunch() throws {
     let schemes = (Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as! [[String: Any]])
       .flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
-    XCTAssertTrue(schemes.contains("ShareMedia-app.cleartray"))
-    let defaults = UserDefaults(suiteName: "group.app.cleartray")!
+    let bundleID = try XCTUnwrap(Bundle.main.bundleIdentifier)
+    XCTAssertEqual(TrayzeroShared.appGroupId, "group.\(bundleID)")
+    XCTAssertTrue(schemes.contains("ShareMedia-\(bundleID)"))
+    let defaults = UserDefaults(suiteName: TrayzeroShared.appGroupId)!
     let old = defaults.object(forKey: "ShareKey")
     let plugin = SwiftReceiveSharingIntentPlugin.instance
     defer {
@@ -76,7 +78,7 @@ class RunnerTests: XCTestCase {
       _ = plugin.onCancel(withArguments: nil)
       plugin.handle(FlutterMethodCall(methodName: "reset", arguments: nil)) { _ in }
     }
-    let url = URL(string: "ShareMedia-app.cleartray://dataUrl=ShareKey")!
+    let url = URL(string: "ShareMedia-\(bundleID)://dataUrl=ShareKey")!
     defaults.set(try JSONSerialization.data(withJSONObject: [["path": "cold-share", "type": "text"]]),
                  forKey: "ShareKey")
     XCTAssertTrue(SceneDelegate.handleShareURL(url, initial: true))

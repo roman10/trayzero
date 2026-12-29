@@ -6,7 +6,7 @@ import 'package:cleartray/application/providers.dart'
 import 'package:cleartray/data/repositories/attachment_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/item_edit/attachments_section.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 // The recorder's platform seam; not direct dependencies of the app.

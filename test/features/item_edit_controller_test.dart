@@ -165,6 +165,48 @@ void main() {
       expect((await items.getById('a'))!.notes, 'After Undo');
     });
 
+    for (final trashed in [true, false]) {
+      final gone = trashed ? 'trashed' : 'deleted';
+      Future<void> remove() => trashed
+          ? items.upsert(original.copyWith(status: ItemStatus.trashed))
+          : items.delete('a');
+
+      test(
+        'never restores a $gone row: drops the draft, says so once',
+        () async {
+          var told = 0;
+          editor.onDeleted = () => told++;
+          await remove();
+          editor.updateDraft((i) => i.copyWith(notes: 'Too late'));
+          expect(await editor.commit(), isFalse);
+          expect((editor.isDeleted, editor.hasUnsavedDraft), (true, false));
+          // Still on screen until the editor closes.
+          expect(c.read(provider).requireValue.notes, 'Too late');
+          editor.updateDraft((i) => i.copyWith(notes: 'Later still'));
+          expect(await editor.commit(), isFalse);
+          expect(told, 1);
+
+          // Nothing done from the editor brings it back either.
+          expect(await editor.complete(), isNull);
+          await editor.reopen();
+          await editor.delete();
+          final stored = await items.getById('a');
+          expect(stored?.status, trashed ? ItemStatus.trashed : null);
+          expect(stored?.notes, original.notes);
+        },
+      );
+
+      test('Undo still restores a row $gone while it was edited', () async {
+        await remove();
+        editor.updateDraft((i) => i.copyWith(notes: 'Too late'));
+        await editor.withDraftHeld(() => items.upsert(original));
+        expect(editor.isDeleted, isFalse);
+        editor.updateDraft((i) => i.copyWith(notes: 'After Undo'));
+        await editor.commit();
+        expect((await items.getById('a'))!.notes, 'After Undo');
+      });
+    }
+
     test('typing beside an outside rename keeps both changes', () async {
       await editor.writeBeside((latest) async {
         editor.updateDraft((i) => i.copyWith(notes: 'Local'));
@@ -174,24 +216,6 @@ void main() {
       expect(saved.title, 'Remote');
       expect(saved.notes, 'Local');
     });
-
-    for (final trash in [true, false]) {
-      test('never restores a ${trash ? "trashed" : "deleted"} task', () async {
-        editor.updateDraft((i) => i.copyWith(notes: 'Keep this draft'));
-        if (trash) {
-          await items.upsert(original.copyWith(status: ItemStatus.trashed));
-        } else {
-          await items.delete('a');
-        }
-        await expectLater(editor.commit(), throwsStateError);
-        expect(editor.hasUnsavedDraft, isTrue);
-        expect(c.read(provider).requireValue.notes, 'Keep this draft');
-        expect(
-          (await items.getById('a'))?.status,
-          trash ? ItemStatus.trashed : null,
-        );
-      });
-    }
 
     test('typing during save rebases only the later edits', () async {
       await items.upsert(original.copyWith(title: 'Remote'));

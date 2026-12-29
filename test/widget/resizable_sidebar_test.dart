@@ -14,7 +14,7 @@ import 'package:cleartray/features/shell/shell_destinations.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -513,12 +513,12 @@ void main() {
     final semantics = tester.ensureSemantics();
     await boot(tester);
     final name = find.descendant(of: sidebar, matching: find.text(longName));
-    expect(find.byTooltip(longName), findsOneWidget);
+    expect(find.tooltip(longName), findsOneWidget);
     expect(
-      find.byTooltip('Calls to make from the office before noon'),
+      find.tooltip('Calls to make from the office before noon'),
       findsOneWidget,
     );
-    expect(find.byTooltip('Taxes'), findsNothing);
+    expect(find.tooltip('Taxes'), findsNothing);
     expect(
       tester.renderObject<RenderParagraph>(name).didExceedMaxLines,
       isTrue,
@@ -536,7 +536,7 @@ void main() {
     expect(find.text(longName), findsNWidgets(2));
 
     // The marker keeps its own tooltip, alone.
-    final marker = find.byTooltip('No next action defined').first;
+    final marker = find.tooltip('No next action defined').first;
     await mouse.moveTo(tester.getCenter(marker));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -548,7 +548,7 @@ void main() {
     await tester.pumpAndSettle();
     await drag(tester, 168);
     expect(
-      find.byTooltip(longName).evaluate().isNotEmpty,
+      find.tooltip(longName).evaluate().isNotEmpty,
       tester.renderObject<RenderParagraph>(name).didExceedMaxLines,
     );
     semantics.dispose();

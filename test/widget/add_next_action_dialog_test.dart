@@ -8,7 +8,7 @@ import 'package:cleartray/data/repositories/project_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/projects/add_next_action_dialog.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
@@ -121,7 +121,7 @@ void main() {
     expect(tester.widget<TextField>(_field).focusNode!.hasFocus, isTrue);
 
     // × files this one under no context; the next starts from the default.
-    await tap(tester, find.byTooltip('No context'));
+    await tap(tester, find.tooltip('No context'));
     expect(chipLabel(tester).data, 'Set context…');
     await type(tester, 'Sand the walls');
     await tap(tester, _continue);
@@ -160,7 +160,7 @@ void main() {
     await type(tester, 'Call the decorator @phone');
     await tester.pumpAndSettle();
     expect(chipLabel(tester).data, '@phone');
-    expect(find.byTooltip('No context'), findsNothing);
+    expect(find.tooltip('No context'), findsNothing);
     await type(tester, 'Call the decorator');
     expect(chipLabel(tester).data, '@errands');
 
@@ -268,7 +268,7 @@ void main() {
     await seed(defaultContextId: 'errands');
     await ProjectSectionRepository(env.db).create('p1', 'Shopping', id: 's1');
     await pumpScreen(tester);
-    final add = find.byTooltip('Add action to “Shopping”');
+    final add = find.tooltip('Add action to “Shopping”');
     await tester.ensureVisible(add);
     await tap(tester, add);
     await type(tester, 'Buy masking tape');

@@ -5,7 +5,7 @@ import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/projects/projects_controller.dart';
 import 'package:cleartray/features/projects/projects_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -101,7 +101,7 @@ void main() {
         'Éaves cleaning',
         'paint the fence',
       ]);
-      expect(find.byTooltip('Sort projects'), findsOneWidget);
+      expect(find.tooltip('Sort projects'), findsOneWidget);
 
       await tester.tap(sortButton);
       await tester.pumpAndSettle();

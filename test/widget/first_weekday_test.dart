@@ -2,7 +2,7 @@ import 'package:cleartray/core/first_weekday.dart';
 import 'package:cleartray/features/common/calendar_aware_date_picker.dart';
 import 'package:cleartray/features/settings/settings_controller.dart';
 import 'package:cleartray/features/settings/settings_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';

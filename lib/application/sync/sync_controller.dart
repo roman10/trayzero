@@ -226,6 +226,9 @@ class SyncController extends StateNotifier<SyncStatus> {
   bool _active = false;
   Future<void>? _current;
   bool _again = false;
+
+  /// Whether a request for the sync after the running one was not `quick`.
+  bool _againFull = false;
   bool _leaving = false;
 
   /// Whether the person asked for a sync since the running ones began.
@@ -325,6 +328,7 @@ class SyncController extends StateNotifier<SyncStatus> {
     final current = _current;
     if (current != null) {
       _again = true;
+      if (!quick) _againFull = true;
       return current;
     }
     return _current = _loop(quick);
@@ -353,7 +357,9 @@ class SyncController extends StateNotifier<SyncStatus> {
     try {
       await _once(quick: quick);
       while (_again && mounted && !_leaving) {
-        await _once();
+        // The app may have left the front since the request, and Bluetooth
+        // takes too long there (see [_syncIfLocalChanges]).
+        await _once(quick: !_againFull || !_active);
       }
     } finally {
       _requested = false;
@@ -393,6 +399,7 @@ class SyncController extends StateNotifier<SyncStatus> {
 
   Future<void> _once({bool quick = false}) async {
     _again = false;
+    _againFull = false;
     _cancelSettle?.call();
     _cancelSettle = null;
     _firstUnsettled = null;

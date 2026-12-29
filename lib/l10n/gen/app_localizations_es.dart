@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1217,9 +1218,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get notificationActionDoneShort => 'Hecho';
 
   @override
-  String get notificationActionSnooze10MinutesShort => 'En 10 min';
-
-  @override
   String get notificationActionSnooze1HourShort => 'En 1 hora';
 
   @override
@@ -1301,6 +1299,10 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get saveError =>
       'No se pudieron guardar los cambios. Inténtalo de nuevo.';
+
+  @override
+  String get itemDeletedWhileEditing =>
+      'Este elemento se eliminó, así que tus últimos cambios no se guardaron.';
 
   @override
   String get savedIndicator => 'Guardado';

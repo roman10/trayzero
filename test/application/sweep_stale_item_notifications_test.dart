@@ -10,8 +10,8 @@ import '../support/harness.dart';
 /// The foreground counterpart of Android's `timeoutAfter`-based
 /// auto-dismiss: cancels every "Soon:" / "Ready:" notification whose
 /// underlying item has moved on (Due already fired, item completed, or
-/// item deleted). This is iOS's only path — Android also runs it as a
-/// belt-and-braces safety net.
+/// item deleted). This is iOS's only path — Android also needs it, for a
+/// "Soon:" that posted late.
 void main() {
   late TestEnv env;
 
@@ -190,5 +190,77 @@ void main() {
     await (await build()).call();
 
     expect(env.scheduler.cancelled, isEmpty);
+  });
+
+  // Android returns showing notifications without their payload.
+  group('without payloads, as on Android', () {
+    ActiveNotification bare(String itemId, int salt) =>
+        (id: notificationIdFor(itemId, salt), payload: null);
+
+    test('cancels only the "Soon" whose dueAt is now in the past', () async {
+      await upsert(anItem(id: 'past', dueAt: DateTime(2026, 5, 20, 11)));
+      await upsert(anItem(id: 'next', dueAt: DateTime(2026, 5, 20, 14)));
+      env.scheduler.active = [
+        bare('past', 1),
+        bare('past', 3),
+        bare('next', 3),
+      ];
+
+      await (await build()).call();
+
+      expect(env.scheduler.cancelled, [notificationIdFor('past', 3)]);
+    });
+
+    test('cancels a "Ready" once Due has fired, and keeps one without', () async {
+      final defer = DateTime(2026, 5, 17, 9);
+      await upsert(
+        anItem(id: 'a', deferUntil: defer, dueAt: DateTime(2026, 5, 20, 9)),
+      );
+      await upsert(anItem(id: 'b', deferUntil: defer));
+      env.scheduler.active = [bare('a', 2), bare('b', 2)];
+
+      await (await build()).call();
+
+      expect(env.scheduler.cancelled, [notificationIdFor('a', 2)]);
+    });
+
+    test('cancels a "Soon" of a deleted or completed item', () async {
+      await upsert(
+        anItem(
+          id: 'done',
+          dueAt: DateTime(2026, 5, 20, 14),
+          completedAt: DateTime(2026, 5, 20, 11),
+        ),
+      );
+      env.scheduler.active = [bare('done', 3), bare('ghost', 3)];
+
+      await (await build()).call();
+
+      expect(env.scheduler.cancelled, [
+        notificationIdFor('done', 3),
+        notificationIdFor('ghost', 3),
+      ]);
+    });
+
+    test('keeps a "Soon" the user set on an imported event', () async {
+      await upsert(anItem(id: 'cal-1', dueAt: DateTime(2026, 5, 20, 14)));
+      env.scheduler.active = [bare('cal-1', 3)];
+
+      await (await build()).call();
+
+      expect(env.scheduler.cancelled, isEmpty);
+    });
+
+    test('leaves Due and standing reminders alone', () async {
+      env.scheduler.active = [
+        bare('ghost', 1),
+        (id: weeklyReviewSnoozeId, payload: null),
+        (id: backupSnoozeId, payload: null),
+      ];
+
+      await (await build()).call();
+
+      expect(env.scheduler.cancelled, isEmpty);
+    });
   });
 }

@@ -11,7 +11,7 @@ import 'package:cleartray/features/common/complete_circle.dart';
 import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -278,7 +278,7 @@ void main() {
           .first;
       await tester.tap(item);
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Resume weekly review'), findsOneWidget);
+      expect(find.tooltip('Resume weekly review'), findsOneWidget);
       expect(find.byType(BackButton), findsNothing);
       expect(find.byKey(const ValueKey('review-step-actions')), findsOneWidget);
       final editor = tester.state(find.byType(ItemEditScreen));
@@ -304,7 +304,7 @@ void main() {
         expect(title.controller!.text, 'Edited during review');
         expect(editorScroll.position.pixels, editorOffset);
       }
-      await tester.tap(find.byTooltip('Resume weekly review'));
+      await tester.tap(find.tooltip('Resume weekly review'));
       await tester.pumpAndSettle();
       expect(find.byType(ItemEditScreen), findsNothing);
       expect(reviewScroll.position.pixels, offset);
@@ -374,12 +374,12 @@ void main() {
     await tester.tap(find.text('Edit me'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Keep this draft');
-    await tester.tap(find.byTooltip('Resume weekly review'));
+    await tester.tap(find.tooltip('Resume weekly review'));
     await tester.pumpAndSettle();
     expect(find.byType(ItemEditScreen), findsOneWidget);
     expect(find.text('Keep this draft'), findsOneWidget);
     items.fail = false;
-    await tester.tap(find.byTooltip('Resume weekly review'));
+    await tester.tap(find.tooltip('Resume weekly review'));
     await tester.pumpAndSettle();
     expect(find.byType(ItemEditScreen), findsNothing);
     expect((await items.getById('a'))!.title, 'Keep this draft');
@@ -452,7 +452,7 @@ void main() {
       await tester.tap(find.text('Draft plan'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Send plan');
-      await tester.tap(find.byTooltip('Resume weekly review'));
+      await tester.tap(find.tooltip('Resume weekly review'));
       await tester.pumpAndSettle();
       expect(find.text('Step 3 of 7'), findsOneWidget);
       expect(find.text('Send plan'), findsOneWidget);
@@ -702,6 +702,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect((await repo.getById('Pause'))!.status, ProjectStatus.onHold);
+      // It leaves the list, so it offers Undo.
+      expect(find.text('Pause'), findsNothing);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect((await repo.getById('Pause'))!.status, ProjectStatus.active);
+      expect(find.text('Pause'), findsOneWidget);
+      await repo.changeStatus('Pause', ProjectStatus.onHold, env.clock.now());
+      await tester.pumpAndSettle();
       await tester.ensureVisible(
         find.descendant(of: card('Finished'), matching: find.text('Done')),
       );
@@ -721,6 +729,99 @@ void main() {
       await tester.pump(const Duration(seconds: 6));
     },
   );
+
+  Future<void> seedPaused() async {
+    c = env.container();
+    final now = env.clock.now();
+    for (final (id, status) in [
+      ('Launch', ProjectStatus.active),
+      ('Kitchen', ProjectStatus.onHold),
+      ('Sail', ProjectStatus.someday),
+    ]) {
+      await c
+          .read(projectRepositoryProvider)
+          .upsert(
+            Project(
+              id: id,
+              title: id,
+              status: status,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await c
+          .read(itemRepositoryProvider)
+          .upsert(
+            anItem(
+              id: 'a-$id',
+              title: '$id action',
+              projectId: id,
+              status: ItemStatus.nextAction,
+            ),
+          );
+    }
+    c.dispose();
+  }
+
+  testWidgets('paused projects wait for the Someday step (issue 25)', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 1200);
+    addTearDown(tester.view.reset);
+    await seedPaused();
+    await openReview(tester, step: WeeklyReviewStep.actions);
+    expect(find.text('Launch action'), findsOneWidget);
+    expect(find.text('Kitchen action'), findsNothing);
+    expect(find.text('Sail action'), findsNothing);
+    await next(tester);
+    await next(tester);
+    expect(find.text('Reviewed 0 of 1'), findsOneWidget);
+    expect(find.text('Kitchen'), findsNothing);
+    await next(tester);
+    await next(tester);
+    // No Someday items, but the step is not empty.
+    expect(find.text('Nothing to review here.'), findsNothing);
+    expect(find.text('Projects · Someday / Maybe'), findsOneWidget);
+    expect(find.text('Projects · On hold'), findsOneWidget);
+    expect(find.text('1 open action'), findsNWidgets(2));
+    expect(find.text('Launch'), findsNothing);
+
+    final repo = c.read(projectRepositoryProvider);
+    final kitchen = find.byKey(const ValueKey('review-paused-Kitchen'));
+    await tester.tap(
+      find.descendant(of: kitchen, matching: find.text('Make active')),
+    );
+    await tester.pumpAndSettle();
+    expect((await repo.getById('Kitchen'))!.status, ProjectStatus.active);
+    expect(kitchen, findsNothing);
+    expect(find.text('Projects · On hold'), findsNothing);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect((await repo.getById('Kitchen'))!.status, ProjectStatus.onHold);
+    expect(kitchen, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: kitchen, matching: find.text('Open project')),
+    );
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/project/Kitchen');
+  });
+
+  testWidgets('paused projects fit a narrow phone at large text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 1600);
+    addTearDown(tester.view.reset);
+    await seedPaused();
+    await openReview(
+      tester,
+      step: WeeklyReviewStep.someday,
+      textScale: 2,
+    );
+    expect(find.text('Make active'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('review actions identify the Area of same-named projects', (
     tester,

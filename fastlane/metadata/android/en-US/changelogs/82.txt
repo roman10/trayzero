@@ -1,0 +1,6 @@
+• Add a checklist to any task and tick its lines from your lists.
+• Type a time with a date when you capture, like “Monday at 9am”.
+• Select several tasks at once on your phone. Rescheduled appointments keep their own times.
+• Snooze a reminder for an hour or until tomorrow, and see it on the task.
+• Repeat on the last day of the month.
+• With sync on, quick captures go out as you leave the app.

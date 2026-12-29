@@ -23,6 +23,22 @@ const _awkward = [
 ];
 
 void main() {
+  test('Windows and Linux test builds register separately', () {
+    for (final helper in [
+      '/home/jo/bundle/trayzero-mcp-qa',
+      r'C:\src\Debug\trayzero-mcp-qa.exe',
+    ]) {
+      expect(jsonDecode(mcpServersJson(helper))['mcpServers'].keys, [
+        'trayzero_qa',
+      ], reason: helper);
+    }
+    for (final helper in ['/opt/trayzero/trayzero-mcp', _windows]) {
+      expect(jsonDecode(mcpServersJson(helper))['mcpServers'].keys, [
+        'trayzero',
+      ], reason: helper);
+    }
+  });
+
   test('macOS QA setup keeps the everyday server registration intact', () {
     const qa = '/tmp/Trayzero.app/Contents/Helpers/trayzero-mcp-qa';
     expect(
@@ -45,19 +61,15 @@ void main() {
   });
 
   group('quoting', () {
-    test(
-      'a POSIX shell reads each path back as one argument',
-      () {
-        for (final path in _awkward) {
-          final out = Process.runSync('/bin/sh', [
-            '-c',
-            'printf "%s|" ${SetupShell.posix.quote(path)}',
-          ], stdoutEncoding: utf8);
-          expect(out.stdout, '$path|');
-        }
-      },
-      skip: Platform.isWindows,
-    );
+    test('a POSIX shell reads each path back as one argument', () {
+      for (final path in _awkward) {
+        final out = Process.runSync('/bin/sh', [
+          '-c',
+          'printf "%s|" ${SetupShell.posix.quote(path)}',
+        ], stdoutEncoding: utf8);
+        expect(out.stdout, '$path|');
+      }
+    }, skip: Platform.isWindows);
 
     test('each platform offers its own shells', () {
       expect(SetupShell.of(TargetPlatform.macOS), [SetupShell.posix]);

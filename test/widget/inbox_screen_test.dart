@@ -5,7 +5,7 @@ import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/inbox/inbox_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -72,7 +72,7 @@ void main() {
         findsOneWidget,
       );
     }
-    await tester.tap(find.byTooltip('Select'));
+    await tester.tap(find.tooltip('Select'));
     await tester.pumpAndSettle();
     for (final name in ['Home', 'School']) {
       expect(
@@ -209,7 +209,7 @@ void main() {
 
       expect(inBar(find.text('Done')), findsOneWidget);
       expect(inBar(find.text('Delete')), findsNothing);
-      expect(find.byTooltip('Delete'), findsOneWidget);
+      expect(find.tooltip('Delete'), findsOneWidget);
 
       // Deselecting the only item disables the bulk actions, trash included.
       await tester.tap(find.text('One'));
@@ -286,7 +286,7 @@ void main() {
     testWidgets('trash icon deletes the selection, with Undo', (tester) async {
       await selectItems(tester, [plain('One'), plain('Two')]);
 
-      await tester.tap(find.byTooltip('Delete'));
+      await tester.tap(find.tooltip('Delete'));
       await tester.pumpAndSettle();
 
       // Soft-deleted: hidden from the inbox and awaiting the Undo window.
@@ -566,7 +566,7 @@ void main() {
         (tester) async {
       await selectItems(tester, [plain('One'), plain('Two')]);
 
-      await tester.tap(find.byTooltip('Delete'));
+      await tester.tap(find.tooltip('Delete'));
       await tester.pumpAndSettle();
       await drainSnackBar(tester);
 

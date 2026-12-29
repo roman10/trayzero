@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../application/sync/merge_join_reports.dart';
 import '../../application/sync/safety_backup.dart';

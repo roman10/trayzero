@@ -3,7 +3,7 @@ import 'package:cleartray/features/common/calendar_aware_date_picker.dart';
 import 'package:cleartray/features/common/localized_recurrence.dart';
 import 'package:cleartray/features/item_edit/recurrence_section.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -87,8 +87,8 @@ void main() {
         await tester.enterText(field, '2');
         await tester.pumpAndSettle();
         expect(find.text(l10n.repeatNumberRangeError(1)), findsNothing);
-        await tester.ensureVisible(find.byTooltip(l10n.increaseRepeatInterval));
-        await tester.tap(find.byTooltip(l10n.increaseRepeatInterval));
+        await tester.ensureVisible(find.tooltip(l10n.increaseRepeatInterval));
+        await tester.tap(find.tooltip(l10n.increaseRepeatInterval));
         await tester.pumpAndSettle();
         expect(interval, 3);
         expect(
@@ -133,8 +133,8 @@ void main() {
         expect(count, 10);
         await tester.enterText(countField, '10');
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.byTooltip(l10n.increaseRepeatCount));
-        await tester.tap(find.byTooltip(l10n.increaseRepeatCount));
+        await tester.ensureVisible(find.tooltip(l10n.increaseRepeatCount));
+        await tester.tap(find.tooltip(l10n.increaseRepeatCount));
         await tester.pumpAndSettle();
         expect(count, 11);
         expect(

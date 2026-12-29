@@ -14,7 +14,7 @@ import 'package:cleartray/features/shell/desktop_sidebar.dart';
 import 'package:cleartray/features/shell/desktop_sidebar_controller.dart';
 import 'package:cleartray/features/sync/missing_changes_note.dart';
 import 'package:cleartray/features/sync/sync_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

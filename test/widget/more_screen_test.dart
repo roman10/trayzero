@@ -12,7 +12,7 @@ import 'package:cleartray/features/settings/settings_controller.dart';
 import 'package:cleartray/features/settings/settings_screen.dart';
 import 'package:cleartray/infrastructure/shared_preferences_folder_backup.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -368,7 +368,7 @@ void main() {
     expect(find.text('Is this a single physical action?'), findsOneWidget);
     expect(find.text('Step 3 of 5'), findsOneWidget);
 
-    final previous = find.byTooltip('Previous step');
+    final previous = find.tooltip('Previous step');
     await tester.tap(previous);
     await tester.pumpAndSettle();
     expect(find.text('Will it take less than 2 minutes?'), findsOneWidget);

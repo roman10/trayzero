@@ -1,7 +1,7 @@
 # ADR 0028 — The `trayzero` command
 
-- Status: Accepted (Linux; macOS to follow)
-- Date: 2026-12-19
+- Status: Accepted (Linux and macOS)
+- Date: 2026-12-19; macOS 2026-12-28
 - Builds on: ADR 0023 (AI assistants connect through the desktop app).
 - Request: https://github.com/roman10/trayzero/issues/21
 
@@ -57,6 +57,38 @@ helper's `--assistant-background`, the app's `main` replaces itself with
 `trayzero-cli` before GTK starts. Package links, the desktop entry and
 `trayzero` alone are unchanged.
 
+### macOS
+
+The command is in `Trayzero.app/Contents/Helpers`, next to `trayzero-mcp`:
+
+- `trayzero`, a small C program and the one people run. Alone it opens the
+  app. Given arguments it replaces itself with the command, always from the
+  app's own folder, so a link to it shares one approval.
+- `trayzero-cli`, Dart's runtime for compiled code, for both kinds of Mac.
+- `trayzero-cli-arm64.aot` and `trayzero-cli-x86_64.aot`, the command.
+
+One file, as on Linux, does not work here. Dart appends the compiled code to
+the program, and hardened runtime, which notarization requires, then stops it
+unless it has the entitlement to run unsigned code. A program joined for both
+kinds of Mac loses the appended code. In parts, every file is signed, none
+needs an entitlement, and the runtime loads only code signed by the team.
+
+Like other terminal programs, these run outside the sandbox; only the helper
+they start has the sandbox and App Group.
+
+Dart compiles for the kind of Mac it runs on, so the release build downloads
+the matching Dart SDK for the other kind and needs Rosetta. Other builds make
+the command for their own kind only, and Debug builds leave it out.
+
+A sandboxed app cannot put a command on the `PATH`. People add a link once:
+
+```
+sudo mkdir -p /usr/local/bin
+sudo ln -s /Applications/Trayzero.app/Contents/Helpers/trayzero /usr/local/bin/
+```
+
+The link keeps working after updates.
+
 ### Access
 
 The command is one client, `trayzero-cli`, approved once like any assistant.
@@ -69,12 +101,14 @@ For the same reason it needs the AI assistants setting to be on.
 
 ## Consequences
 
-- The Linux bundle grows by about 6 MB.
+- The Linux bundle grows by about 6 MB, the Mac app by about 13 MB.
+- On a Mac the command needs macOS 14, as Dart's runtime does. The app itself
+  runs on 12.
 - A command that finds the app closed waits for it to start. The app quits
   10 s after the last one.
 - It needs a desktop session: not a server without a display.
 - The setting is called AI assistants, which a person who only wants the
   command may not expect. The help and the error name it. Renaming it is left
   until the command is used.
-- Not built: completing and editing, other lists, shell completion, macOS and
+- Not built: completing and editing, other lists, shell completion, and
   Windows packaging.

@@ -12,7 +12,7 @@ import 'package:cleartray/data/repositories/project_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/features/item_edit/recurrence_section.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -934,7 +934,7 @@ void main() {
 
     await tester.enterText(field, '998');
     await tester.pump();
-    await tester.tap(find.byTooltip('Increase repeat interval'));
+    await tester.tap(find.tooltip('Increase repeat interval'));
     await tester.pumpAndSettle();
     expect((await items.getById('a'))!.recurrenceInterval, 999);
     expect(find.text('Enter a number from 1 to 999.'), findsNothing);
@@ -942,7 +942,7 @@ void main() {
       find.widgetWithIcon(IconButton, Icons.add_circle_outline),
     );
     expect(plus.onPressed, isNull);
-    await tester.tap(find.byTooltip('Decrease repeat interval'));
+    await tester.tap(find.tooltip('Decrease repeat interval'));
     await tester.pumpAndSettle();
     expect((await items.getById('a'))!.recurrenceInterval, 998);
     await tester.pump(const Duration(seconds: 3));
@@ -964,7 +964,7 @@ void main() {
     expect((await items.getById('a'))!.recurrenceInterval, 1200);
 
     await openRepeat(tester);
-    final minus = find.byTooltip('Decrease repeat interval');
+    final minus = find.tooltip('Decrease repeat interval');
     await tester.scrollUntilVisible(
       minus,
       300,
@@ -1064,7 +1064,7 @@ void main() {
     }
     await tester.enterText(field, '998');
     await tester.pump();
-    await tester.tap(find.byTooltip('Increase repeat count'));
+    await tester.tap(find.tooltip('Increase repeat count'));
     await tester.pumpAndSettle();
     expect((await items.getById('a'))!.recurrenceCount, 999);
 
@@ -1114,7 +1114,7 @@ void main() {
       expect(find.text('Enter a number from 2 to 999.'), findsNothing);
       expect((await items.getById('a'))!.recurrenceCount, importedCount);
       await tester.tap(
-        find.byTooltip(
+        find.tooltip(
           importedCount == 1
               ? 'Increase repeat count'
               : 'Decrease repeat count',
@@ -1238,7 +1238,7 @@ void main() {
     await tester.pumpAndSettle();
     await revealDates(tester);
 
-    final unschedule = find.byTooltip('Unschedule');
+    final unschedule = find.tooltip('Unschedule');
     await tester.ensureVisible(unschedule);
     await tester.tap(unschedule);
     await tester.pumpAndSettle();
@@ -1291,7 +1291,7 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     await revealDates(tester);
-    final unschedule = find.byTooltip('Unschedule');
+    final unschedule = find.tooltip('Unschedule');
     await tester.ensureVisible(unschedule);
     await tester.tap(unschedule);
     await tester.pump();
@@ -1324,8 +1324,8 @@ void main() {
     await tester.pumpAndSettle();
     await revealDates(tester);
 
-    expect(find.byTooltip('Unschedule'), findsNothing);
-    final clear = find.byTooltip('Clear date');
+    expect(find.tooltip('Unschedule'), findsNothing);
+    final clear = find.tooltip('Clear date');
     await tester.ensureVisible(clear.first);
     await tester.tap(clear.first);
     await tester.pumpAndSettle();
@@ -1439,7 +1439,7 @@ void main() {
       expect(saved.dueAt, due);
 
       await revealDates(tester);
-      final clear = find.byTooltip('Clear date');
+      final clear = find.tooltip('Clear date');
       await tester.ensureVisible(clear);
       await tester.tap(clear);
       await tester.pumpAndSettle();

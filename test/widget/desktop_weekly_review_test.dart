@@ -11,7 +11,7 @@ import 'package:cleartray/features/review/weekly_review_desktop.dart';
 import 'package:cleartray/features/review/weekly_review_screen.dart';
 import 'package:cleartray/features/shell/desktop_sidebar.dart';
 import 'package:cleartray/features/shell/desktop_toolbar.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -227,6 +227,36 @@ void main() {
     expect(inBar(find.text('Step 7 of 7')), findsOneWidget);
     expect(find.text('Learn to sail'), findsOneWidget);
   }, variant: mac);
+
+  testWidgets('paused projects move to the Someday step and its count', (
+    tester,
+  ) async {
+    final c = await boot(tester, step: WeeklyReviewStep.actions);
+    final repo = c.read(projectRepositoryProvider);
+    expect(find.text('Write copy'), findsOneWidget);
+    await repo.changeStatus('site', ProjectStatus.onHold, now);
+    await repo.changeStatus('garden', ProjectStatus.someday, now);
+    await tester.pumpAndSettle();
+    expect(find.text('Write copy'), findsNothing);
+    expect(count(tester, WeeklyReviewStep.projects), '1');
+    expect(count(tester, WeeklyReviewStep.someday), '3');
+
+    await tester.tap(step(WeeklyReviewStep.someday));
+    await tester.pumpAndSettle();
+    final site = find.byKey(const ValueKey('review-paused-site'));
+    expect(
+      find.descendant(of: site, matching: find.text('1 open action')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: site, matching: find.text('Make active')),
+    );
+    await tester.pumpAndSettle();
+    expect((await repo.getById('site'))!.status, ProjectStatus.active);
+    expect(site, findsNothing);
+    expect(count(tester, WeeklyReviewStep.someday), '2');
+    expect(tester.takeException(), isNull);
+  }, variant: desktop);
 
   testWidgets('Next names the following step; the last one finishes', (
     tester,

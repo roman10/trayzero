@@ -2,7 +2,7 @@ import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/calendar_aware_date_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -300,7 +300,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Thu, May 14'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Next month'));
+    await tester.tap(find.tooltip('Next month'));
     await tester.pumpAndSettle();
     expect(find.text('June 2026'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('date-picker-day-3')));
@@ -329,7 +329,7 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Switch to input'));
+    await tester.tap(find.tooltip('Switch to input'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '07/04/2026');
     await tester.tap(find.text('OK'));
@@ -378,7 +378,7 @@ void main() {
     await openPicker(tester);
     // September is the longest English month name.
     for (var i = 0; i < 4; i++) {
-      await tester.tap(find.byTooltip('Next month'));
+      await tester.tap(find.tooltip('Next month'));
       await tester.pumpAndSettle();
     }
     final label = tester.renderObject<RenderParagraph>(

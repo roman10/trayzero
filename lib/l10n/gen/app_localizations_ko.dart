@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1179,9 +1180,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get notificationActionDoneShort => '완료';
 
   @override
-  String get notificationActionSnooze10MinutesShort => '10분 후';
-
-  @override
   String get notificationActionSnooze1HourShort => '1시간 후';
 
   @override
@@ -1259,6 +1257,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get saveError => '변경 사항을 저장하지 못했습니다. 다시 시도해 주세요.';
+
+  @override
+  String get itemDeletedWhileEditing => '이 항목이 삭제되어 최근 변경 사항을 저장하지 못했습니다.';
 
   @override
   String get savedIndicator => '저장됨';

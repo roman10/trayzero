@@ -24,7 +24,7 @@ import 'package:cleartray/features/shell/desktop_toolbar.dart';
 import 'package:cleartray/features/shell/shell_destinations.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1625,7 +1625,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(DesktopToolbar),
-        matching: find.byTooltip('Skip'),
+        matching: find.tooltip('Skip'),
       ),
       findsOneWidget,
     );

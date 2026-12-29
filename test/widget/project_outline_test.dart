@@ -9,7 +9,7 @@ import 'package:cleartray/features/common/complete_circle.dart';
 import 'package:cleartray/features/common/item_row.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
 import 'package:cleartray/features/projects/project_slivers.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -165,7 +165,7 @@ void main() {
       expect(find.text('1 of 3 done'), findsOneWidget);
       expect(find.text('Add action'), findsOneWidget);
       expect(find.text('Add section'), findsOneWidget);
-      expect(find.byTooltip('Share a copy…'), findsOneWidget);
+      expect(find.tooltip('Share a copy…'), findsOneWidget);
       // The card layout's controls and floating button are gone.
       expect(find.byKey(const Key('project-sequence-mode')), findsNothing);
       expect(find.byType(FloatingActionButton), findsNothing);
@@ -212,7 +212,7 @@ void main() {
       // The inactive notice stays.
       expect(find.byKey(const Key('project-status-banner')), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Clear date'));
+      await tester.tap(find.tooltip('Clear date'));
       await _settle(tester);
       expect((await projects.getById('p1'))!.dueAt, isNull);
     },
@@ -367,7 +367,7 @@ void main() {
         expect((await projects.getById('p1'))!.phased, isTrue);
         expect(find.text('Phase 1 of 2'), findsOneWidget);
         expect(find.text('Queued'), findsOneWidget);
-        await tester.tap(find.byTooltip('Section options').first);
+        await tester.tap(find.tooltip('Section options').first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('One at a time'));
         await _settle(tester);
@@ -425,7 +425,7 @@ void main() {
         await seed();
         await pump(tester);
 
-        final trigger = find.byTooltip('Add action to “Paint”');
+        final trigger = find.tooltip('Add action to “Paint”');
         await tester.tap(trigger);
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsNothing);
@@ -471,7 +471,7 @@ void main() {
       _window(tester, _wide);
       await seed();
       await pump(tester);
-      await tester.tap(find.byTooltip('Add action to “Paint”'));
+      await tester.tap(find.tooltip('Add action to “Paint”'));
       await tester.pumpAndSettle();
       await tester.enterText(_actionTitle, 'Unfinished draft');
 
@@ -568,7 +568,7 @@ void main() {
       _window(tester, _wide);
       await seed();
       await pump(tester);
-      await tester.tap(find.byTooltip('Add action to “Paint”'));
+      await tester.tap(find.tooltip('Add action to “Paint”'));
       await tester.pumpAndSettle();
       await tester.enterText(_actionTitle, 'Buy rollers');
 
@@ -597,11 +597,11 @@ void main() {
       _window(tester, _wide);
       await seed();
       await pump(tester);
-      await tester.tap(find.byTooltip('Add action to “Paint”'));
+      await tester.tap(find.tooltip('Add action to “Paint”'));
       await tester.pumpAndSettle();
       await tester.enterText(_actionTitle, 'Buy rollers');
       await tester.pump();
-      await tester.tap(find.byTooltip('Add action to “Shelves”'));
+      await tester.tap(find.tooltip('Add action to “Shelves”'));
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await _settle(tester);
@@ -619,7 +619,7 @@ void main() {
         await seed();
         await pump(tester);
 
-        await tester.tap(find.byTooltip('Section options').first);
+        await tester.tap(find.tooltip('Section options').first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Rename'));
         await tester.pumpAndSettle();
@@ -631,7 +631,7 @@ void main() {
           ['Painting', 'Shelves'],
         );
 
-        await tester.tap(find.byTooltip('Section options').first);
+        await tester.tap(find.tooltip('Section options').first);
         await tester.pumpAndSettle();
         expect(find.text('Move down'), findsOneWidget);
         expect(find.text('Move up'), findsNothing);
@@ -642,7 +642,7 @@ void main() {
           ['Shelves', 'Painting'],
         );
 
-        await tester.tap(find.byTooltip('Section options').first);
+        await tester.tap(find.tooltip('Section options').first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Delete section'));
         await _settle(tester);
@@ -840,7 +840,7 @@ void main() {
         await tester.tap(find.byKey(const Key('project-first-action-add')));
         await _settle(tester);
 
-        await tester.tap(find.byTooltip('Add action to “Shopping”'));
+        await tester.tap(find.tooltip('Add action to “Shopping”'));
         await _settle(tester);
         await tester.enterText(_actionTitle, 'Buy masking tape');
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);

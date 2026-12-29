@@ -4,7 +4,7 @@ import 'package:cleartray/features/app_import/app_import_screen.dart';
 import 'package:cleartray/features/app_import/app_import_source_screen.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:cleartray/features/settings/reminders_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';

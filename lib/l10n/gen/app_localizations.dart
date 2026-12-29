@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_de.dart';
@@ -2110,12 +2110,6 @@ abstract class AppLocalizations {
   /// **'Done'**
   String get notificationActionDoneShort;
 
-  /// Android notification button: remind again in 10 minutes. Three buttons share one row, so keep it very short.
-  ///
-  /// In en, this message translates to:
-  /// **'In 10 min'**
-  String get notificationActionSnooze10MinutesShort;
-
   /// Android notification button: remind again in 1 hour. Three buttons share one row, so keep it very short.
   ///
   /// In en, this message translates to:
@@ -2265,6 +2259,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t save your changes. Please try again.'**
   String get saveError;
+
+  /// Snackbar as the item editor closes: the item was deleted elsewhere, usually on another device, while it was being edited here.
+  ///
+  /// In en, this message translates to:
+  /// **'This item was deleted, so your latest changes weren\'t saved.'**
+  String get itemDeletedWhileEditing;
 
   /// No description provided for @savedIndicator.
   ///

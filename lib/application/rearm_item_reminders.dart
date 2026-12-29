@@ -141,10 +141,12 @@ final class RearmItemReminders {
     final pending = await _scheduler.getPendingNotifications();
     final pendingByOwner = pendingSnoozesByOwner(pending);
     // One snapshot for the pass: most candidates need no cancel at all.
-    final cancels = NotificationCanceller.withSnapshot(_scheduler, {
-      for (final n in pending) n.id,
-      for (final n in await _scheduler.getActiveNotifications()) n.id,
-    });
+    final cancels = NotificationCanceller.withSnapshot(_scheduler, (
+      scheduled: {for (final n in pending) n.id},
+      showing: {
+        for (final n in await _scheduler.getActiveNotifications()) n.id,
+      },
+    ));
     for (final id in candidateIds) {
       // Re-read current truth before acting (this overlaps the first
       // seconds of use): a concurrent edit / complete wins over the

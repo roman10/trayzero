@@ -24,7 +24,7 @@ import 'package:cleartray/features/sync/sync_screen.dart';
 import 'package:cleartray/infrastructure/sync/lan_bluetooth.dart';
 import 'package:cleartray/infrastructure/sync/lan_sync_locations.dart';
 import 'package:cleartray/infrastructure/uuid_id_generator.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -259,7 +259,7 @@ void main() {
             endpoint: null,
           ),
         );
-        expect(find.text("Can’t find $name"), findsOneWidget);
+        expect(find.text('Can’t find $name'), findsOneWidget);
       });
     }
 

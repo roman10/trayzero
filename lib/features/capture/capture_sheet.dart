@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -60,6 +60,7 @@ Route<Item> _captureRoute(
       context: context,
       settings: page,
       themes: capturedThemes,
+      barrierColor: DialogTheme.of(context).barrierColor ?? Colors.black54,
       builder: (_) => Dialog(
         constraints: const BoxConstraints(maxWidth: 540),
         insetPadding: const EdgeInsets.all(24),
@@ -71,7 +72,8 @@ Route<Item> _captureRoute(
     settings: page,
     capturedThemes: capturedThemes,
     isScrollControlled: true,
-    // Drag dismissal bypasses PopScope, which protects drafts and pending saves.
+    // PopScope would stop a drag too, to protect a draft or a pending save,
+    // but the sheet scrolls and has no handle to drag it by.
     enableDrag: false,
     showDragHandle: false,
     barrierLabel: localizations.scrimLabel,

@@ -8,14 +8,17 @@ import '../domain/due_reminder_times.dart';
 /// their meaning — the early-warning banner sitting next to (or instead of)
 /// the live "Due:" one for the same item.
 ///
-/// Android already retires these declaratively via
+/// Android mostly retires these itself, through
 /// `AndroidNotificationDetails.timeoutAfter` (set in
-/// [reconcileItemReminders] when Soon / Ready is scheduled), so this sweep
-/// is the iOS path: iOS has no `timeoutAfter` equivalent and `UNUser-
-/// NotificationCenter` won't auto-clear a delivered notification at a later
-/// time. On Android the sweep is harmless overlap that also catches edges
-/// the OS timeout can't (e.g. the user edited `dueAt` out from under a
-/// notification that's still in the tray).
+/// [reconcileItemReminders] when Soon / Ready is scheduled). The sweep covers
+/// what that can't: a Soon that posted late, since the timeout counts from
+/// then, or a `dueAt` that changed while it was in the tray. On iOS the sweep
+/// is the only path: it has no `timeoutAfter` equivalent and `UNUser-
+/// NotificationCenter` won't auto-clear a delivered notification later.
+///
+/// iOS returns the payload of a showing notification; Android does not. There
+/// the item and kind are found from the id, which [notificationIdFor] derives
+/// from both.
 ///
 /// Runs on app launch and on every `AppLifecycleListener.onResume` —
 /// foreground is when the user is about to look at the tray anyway, so
@@ -53,18 +56,33 @@ final class SweepStaleItemNotifications {
     final active = await _scheduler.getActiveNotifications();
     if (active.isEmpty) return;
     final now = _clock.now();
+    Map<int, String>? owners;
     for (final n in active) {
+      final NotificationKind kind;
+      final String? itemId;
       final payload = NotificationPayload.tryDecode(n.payload);
-      if (payload == null) continue;
+      if (payload != null) {
+        kind = payload.kind;
+        itemId = payload.itemId;
+        if (itemId == null) continue;
+      } else {
+        final fromId = switch (itemReminderSaltOf(n.id)) {
+          2 => NotificationKind.ready,
+          3 => NotificationKind.soon,
+          _ => null,
+        };
+        if (fromId == null) continue;
+        kind = fromId;
+        // Null when no open item has this id: it was finished or deleted.
+        itemId = (owners ??= await _openItemsByReminderId())[n.id];
+      }
       // Only item-scoped early-warning kinds are candidates. Due is
       // never stale (it IS the surviving banner). Standing kinds have
       // no item to consult.
-      final isCandidate = payload.kind == NotificationKind.soon ||
-          payload.kind == NotificationKind.ready;
-      if (!isCandidate) continue;
-      final itemId = payload.itemId;
-      if (itemId == null) continue;
-      final item = await _items.getById(itemId);
+      if (kind != NotificationKind.soon && kind != NotificationKind.ready) {
+        continue;
+      }
+      final item = itemId == null ? null : await _items.getById(itemId);
       if (item == null || item.completedAt != null) {
         await _scheduler.cancel(n.id);
         continue;
@@ -75,7 +93,7 @@ final class SweepStaleItemNotifications {
         leadTimeMinutes: 0,
         morningMinutes: _deferSurfaceMinutes,
       )?.due;
-      final isStale = switch (payload.kind) {
+      final isStale = switch (kind) {
         NotificationKind.soon =>
           dueFiresAt == null || !dueFiresAt.isAfter(now),
         NotificationKind.ready =>
@@ -85,4 +103,10 @@ final class SweepStaleItemNotifications {
       if (isStale) await _scheduler.cancel(n.id);
     }
   }
+
+  /// The Ready and Soon ids of every open item.
+  Future<Map<int, String>> _openItemsByReminderId() async => {
+    for (final id in await _items.openItemIds())
+      for (final salt in const [2, 3]) notificationIdFor(id, salt): id,
+  };
 }

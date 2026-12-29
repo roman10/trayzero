@@ -23,6 +23,14 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
   Future<bool>? _pendingCommit;
   int _holds = 0;
   bool _gone = false;
+
+  /// Whether the item was found deleted, so its draft can't be saved. It was
+  /// dropped, and [commit] does nothing: leaving the editor must stay possible.
+  bool get isDeleted => _gone;
+
+  /// Told when [commit] finds the item deleted and drops the draft.
+  void Function()? onDeleted;
+
   bool get hasUnsavedDraft => _dirty;
 
   /// Saves what the editor holds beside the Item itself: its checklist's
@@ -88,7 +96,15 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
       final cur = state.valueOrNull;
       if (cur == null) break;
       final revision = _revision;
-      final saved = await ref.read(saveItemProvider).saveDraft(_base, cur);
+      final Item saved;
+      try {
+        saved = await ref.read(saveItemProvider).saveDraft(_base, cur);
+      } on ItemDeletedException {
+        _gone = true;
+        _dirty = false;
+        onDeleted?.call();
+        break;
+      }
       _base = saved;
       wrote = true;
       // Edits made during the await remain dirty and are saved next. Never
@@ -192,6 +208,7 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
     final keepAlive = ref.keepAlive();
     try {
       await commit();
+      if (_gone) return null;
       final removal = await ref
           .read(itemRepositoryProvider)
           .detachReference(arg, projectId);
@@ -215,7 +232,7 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
   Future<void> delete() async {
     await commit();
     final cur = state.valueOrNull;
-    if (cur == null) return;
+    if (cur == null || _gone) return;
     await ref.read(deleteItemProvider).call(cur.id);
   }
 
@@ -225,14 +242,14 @@ class ItemEditController extends AutoDisposeFamilyAsyncNotifier<Item, String> {
   Future<WrittenCompletion?> complete() async {
     await commit();
     final cur = state.valueOrNull;
-    if (cur == null) return null;
+    if (cur == null || _gone) return null;
     return ref.read(completeItemProvider).write(cur.id);
   }
 
   Future<void> reopen() async {
     await commit();
     final cur = state.valueOrNull;
-    if (cur == null) return;
+    if (cur == null || _gone) return;
     await ref.read(reopenItemProvider).call(cur.id);
   }
 }

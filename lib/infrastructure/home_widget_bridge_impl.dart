@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../core/home_widget_bridge.dart';
 import '../core/platform_capabilities.dart';
@@ -28,7 +29,6 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   }) : _launchChannel = launchChannel,
        _hasWidgets = hasWidgets ?? (Platform.isAndroid || Platform.isIOS);
 
-  static const _appGroupId = 'group.app.cleartray';
   static const _iOSInboxWidget = 'CleartrayInboxWidget';
   static const _androidTodayProvider = 'app.cleartray.TodayWidgetProvider';
   static const _iOSTodayWidget = 'TrayzeroTodayWidget';
@@ -93,7 +93,9 @@ class HomeWidgetBridgeImpl implements HomeWidgetBridge {
   Future<void> _initOnce() async {
     _launchChannel.setMethodCallHandler(_onNativeCall);
     try {
-      await HomeWidget.setAppGroupId(_appGroupId);
+      // Dev and QA builds have their own App Group (ios/Flutter/Identity.xcconfig).
+      final app = await PackageInfo.fromPlatform();
+      await HomeWidget.setAppGroupId('group.${app.packageName}');
 
       final initialUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
       if (initialUri != null) _emitLink(initialUri);

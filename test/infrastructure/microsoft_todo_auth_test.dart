@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 class FakeAppAuth extends FlutterAppAuth {
   AuthorizationTokenRequest? request;
@@ -31,6 +32,31 @@ class FakeAppAuth extends FlutterAppAuth {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  void installAs(String packageName) => PackageInfo.setMockInitialValues(
+    appName: 'Trayzero',
+    packageName: packageName,
+    version: '1.0.0',
+    buildNumber: '1',
+    buildSignature: '',
+  );
+  setUp(() => installAs('app.cleartray'));
+
+  test('test builds sign in with their own callback', () async {
+    for (final id in [
+      'app.cleartray.debug',
+      'app.cleartray.dev',
+      'app.cleartray.qa',
+    ]) {
+      installAs(id);
+      final native = FakeAppAuth();
+      await MicrosoftTodoAuth(clientId: 'c', appAuth: native).authorize();
+      expect(
+        native.request!.redirectUrl,
+        'app.cleartray.microsoft.debug://oauth/callback',
+        reason: id,
+      );
+    }
+  });
 
   test('build configuration controls the real importer availability', () async {
     final container = ProviderContainer(
@@ -69,10 +95,7 @@ void main() {
       expect(await auth.authorize(), 'short-lived-token');
       final request = native.request!;
       expect(request.clientId, 'public-client');
-      expect(
-        request.redirectUrl,
-        'app.cleartray.microsoft.debug://oauth/callback',
-      );
+      expect(request.redirectUrl, 'app.cleartray.microsoft://oauth/callback');
       expect(request.scopes, ['https://graph.microsoft.com/Tasks.Read']);
       expect(request.clientSecret, isNull);
       expect(request.promptValues, ['select_account']);

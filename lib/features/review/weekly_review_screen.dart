@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -26,6 +26,7 @@ import 'open_weekly_review.dart';
 import 'weekly_review_controller.dart';
 import 'weekly_review_desktop.dart';
 import 'weekly_review_labels.dart';
+import 'weekly_review_paused_projects.dart';
 import 'weekly_review_project_actions.dart';
 
 /// The Weekly Review. On desktop, beside the sidebar with room for its step
@@ -152,6 +153,8 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
       ],
     ),
     if (step != WeeklyReviewStep.projects) _ItemsPanel(step: step),
+    if (step == WeeklyReviewStep.someday)
+      WeeklyReviewPausedProjects(compact: compact),
   ];
 
   @override
@@ -458,7 +461,7 @@ class _ItemsPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final items = ref.watch(weeklyReviewItemsProvider(step));
-    // The review covers every next action; queued steps say they wait.
+    // Queued steps are listed too, and say they wait.
     final queued = step == WeeklyReviewStep.actions
         ? ref.watch(queuedStepIdsProvider).valueOrNull ?? const <String>{}
         : const <String>{};
@@ -471,10 +474,22 @@ class _ItemsPanel extends ConsumerWidget {
         child: ErrorView(
           error: e,
           stackTrace: st,
-          onRetry: () => ref.invalidate(reviewItemsProvider),
+          onRetry: () {
+            ref.invalidate(projectsProvider);
+            ref.invalidate(reviewItemsProvider);
+          },
         ),
       ),
       data: (list) {
+        // Paused projects follow the Someday items, so an empty list of
+        // items is not an empty step.
+        if (list.isEmpty &&
+            step == WeeklyReviewStep.someday &&
+            (ref.watch(weeklyReviewPausedProjectsProvider).valueOrNull ??
+                    const [])
+                .isNotEmpty) {
+          return const SliverToBoxAdapter();
+        }
         final qualifiers = taskAreaQualifiers(
           list,
           ref.watch(projectsProvider).valueOrNull,

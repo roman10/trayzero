@@ -55,12 +55,17 @@ defines=()
 [ -n "${SENTRY_DSN:-}" ] && defines+=("--dart-define=SENTRY_DSN=$SENTRY_DSN")
 flutter build macos --release --config-only ${defines[@]+"${defines[@]}"}
 
+# The `trayzero` command for the other kind of Mac (ADR 0028).
+other_dart_sdk="$(tool/fetch_other_dart_sdk.sh)"
+
 # Without CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO Xcode adds get-task-allow,
 # which notarization rejects.
 build() {
   xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner \
     -configuration Release -derivedDataPath "$out" \
     TRAYZERO_BUNDLE_ID=app.cleartray.mac TRAYZERO_MCP_GROUP="$team.app.cleartray.assistants" \
+    TRAYZERO_DISPLAY_NAME=Trayzero TRAYZERO_APP_ICON=AppIcon \
+    TRAYZERO_OTHER_DART_SDK="$other_dart_sdk" \
     CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM="$team" \
     CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="" \
     OTHER_CODE_SIGN_FLAGS="--timestamp" \
@@ -123,7 +128,16 @@ with_timestamp_retry codesign --force --sign "$identity" --options runtime \
   --timestamp --preserve-metadata=identifier,entitlements,requirements,flags "$app"
 
 tool/check_macos_identity.sh "$app" production
-for binary in "$app" "$app/Contents/Helpers/trayzero-mcp" \
+command=("$app/Contents/Helpers/trayzero" "$app/Contents/Helpers/trayzero-cli")
+for arch in arm64 x86_64; do
+  command+=("$app/Contents/Helpers/trayzero-cli-$arch.aot")
+  for binary in "${command[@]:0:2}"; do
+    lipo "$binary" -verify_arch "$arch" || { echo "No $arch in $binary" >&2; exit 1; }
+  done
+  # Signed and hardened, each half must still start.
+  arch "-$arch" "$app/Contents/Helpers/trayzero" add --help >/dev/null
+done
+for binary in "$app" "$app/Contents/Helpers/trayzero-mcp" "${command[@]}" \
   "$app/Contents/PlugIns/TrayzeroWidgets.appex" "${sparkle_code[@]}"; do
   info="$(codesign -dvv "$binary" 2>&1)"
   if ! grep -q "^TeamIdentifier=$team$" <<<"$info" || ! grep -q "flags=.*runtime" <<<"$info"; then

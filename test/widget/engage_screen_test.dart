@@ -9,7 +9,7 @@ import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/domain/import/import_plan.dart';
 import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/features/engage/engage_screen.dart';
-import 'package:flutter/material.dart'
+import 'package:material_ui/material_ui.dart'
     show FilterChip, Icons, Key, PageStorageKey, Scrollable, Size, Text;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
@@ -541,7 +541,7 @@ void main() {
     );
 
     // The chip's tooltip keeps the full name (a tap opens the project).
-    expect(find.byTooltip('$longTitle › Shelves'), findsOneWidget);
+    expect(find.tooltip('$longTitle › Shelves'), findsOneWidget);
   });
 
   testWidgets('time filter narrows the list to matching estimates', (

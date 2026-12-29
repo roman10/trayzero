@@ -39,7 +39,6 @@ class NotificationLabels {
     },
     compactActions: {
       NotificationAction.done: 'Done',
-      NotificationAction.snooze10Minutes: 'In 10 min',
       NotificationAction.snooze1Hour: 'In 1 hour',
       NotificationAction.snoozeTomorrow: 'Tomorrow',
     },

@@ -48,7 +48,7 @@ void main() {
     expect((await items.getById('a'))!.dueAt, isNotNull);
 
     await tester.tap(
-      find.descendant(of: dueTile, matching: find.byTooltip('Unschedule')),
+      find.descendant(of: dueTile, matching: find.tooltip('Unschedule')),
     );
     await tester.pumpAndSettle();
     final item = (await items.getById('a'))!;

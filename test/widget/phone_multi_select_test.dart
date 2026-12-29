@@ -8,7 +8,7 @@ import 'package:cleartray/features/search/search_controller.dart'
     show searchTypingPause;
 import 'package:cleartray/features/search/search_screen.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -67,7 +67,7 @@ void main() {
       tester,
     ) async {
       await pump(tester);
-      await tester.tap(find.byTooltip('Select'));
+      await tester.tap(find.tooltip('Select'));
       await tester.pumpAndSettle();
       expect(find.text('0 selected'), findsOneWidget);
       expect(find.text('Tap the items to change'), findsOneWidget);
@@ -103,14 +103,14 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsNothing);
-      expect(find.byTooltip('Select'), findsOneWidget);
+      expect(find.tooltip('Select'), findsOneWidget);
     });
 
     testWidgets('Delete asks first, and Cancel keeps the picks', (
       tester,
     ) async {
       await pump(tester);
-      await tester.tap(find.byTooltip('Select'));
+      await tester.tap(find.tooltip('Select'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('All'));
       await tester.pumpAndSettle();
@@ -147,10 +147,10 @@ void main() {
           textScaler: const TextScaler.linear(3),
         );
         final l = AppLocalizations.of(tester.element(find.byType(Scaffold)));
-        await tester.tap(find.byTooltip(l.select));
+        await tester.tap(find.tooltip(l.select));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        await tester.tap(find.byTooltip(l.selectAll));
+        await tester.tap(find.tooltip(l.selectAll));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         // The last action can be reached.
@@ -170,7 +170,7 @@ void main() {
     }
     await pumpApp(tester, const SearchScreen(), env: env);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Select'), findsNothing);
+    expect(find.tooltip('Select'), findsNothing);
     await tester.enterText(find.byType(TextField), 'quote');
     await tester.pump(searchTypingPause);
     await tester.pumpAndSettle();

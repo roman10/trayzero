@@ -53,3 +53,7 @@
 -keep class app.cleartray.WidgetTapQueue { *; }
 -keep class app.cleartray.WidgetTapQueue$* { *; }
 -keep class app.cleartray.WidgetTapQueueTest { *; }
+
+# The late reminder test calls these directly in the minified APK.
+-keep class app.cleartray.LateReminders { *; }
+-keep class app.cleartray.LateRemindersTest { *; }

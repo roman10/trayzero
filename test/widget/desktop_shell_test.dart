@@ -34,7 +34,7 @@ import 'package:cleartray/features/shell/desktop_sidebar.dart';
 import 'package:cleartray/features/shell/desktop_sidebar_controller.dart';
 import 'package:cleartray/features/shell/desktop_toolbar.dart';
 import 'package:cleartray/features/sync/sync_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -254,7 +254,7 @@ void main() {
     expect(row(tester, 'File taxes'), ['File taxes']);
     final hollow = find.descendant(
       of: sidebar,
-      matching: find.byTooltip('No next action defined'),
+      matching: find.tooltip('No next action defined'),
     );
     expect(hollow, findsOneWidget);
     BoxDecoration marker(Finder within) =>
@@ -314,7 +314,7 @@ void main() {
     expect(inSidebar('Weekly review'), findsOneWidget);
     expect(settingsButton, findsOneWidget);
     expect(
-      find.descendant(of: sidebar, matching: find.byTooltip('Settings (⌘,)')),
+      find.descendant(of: sidebar, matching: find.tooltip('Settings (⌘,)')),
       findsOneWidget,
     );
     expect(find.bySemanticsLabel('Settings'), findsWidgets);
@@ -873,12 +873,12 @@ void main() {
         expect(inBar(find.text(count)), findsOneWidget, reason: title);
       }
       for (final tip in tips) {
-        expect(inBar(find.byTooltip(tip)), findsOneWidget, reason: tip);
+        expect(inBar(find.tooltip(tip)), findsOneWidget, reason: tip);
       }
       if (captureButton) {
         expect(captureField(), findsNothing, reason: title);
         expect(
-          inBar(find.byTooltip('Capture to Inbox (⌘N)')),
+          inBar(find.tooltip('Capture to Inbox (⌘N)')),
           findsOneWidget,
           reason: title,
         );
@@ -1035,11 +1035,11 @@ void main() {
 
   testWidgets('selection mode takes over the bar', (tester) async {
     await boot(tester, seed: seedSystem);
-    await tester.tap(inBar(find.byTooltip('Select')));
+    await tester.tap(inBar(find.tooltip('Select')));
     await tester.pumpAndSettle();
     expect(inBar(find.text('0 selected')), findsOneWidget);
-    expect(inBar(find.byTooltip('Cancel')), findsOneWidget);
-    expect(inBar(find.byTooltip('Delete')), findsOneWidget);
+    expect(inBar(find.tooltip('Cancel')), findsOneWidget);
+    expect(inBar(find.tooltip('Delete')), findsOneWidget);
     expect(inBar(find.text('All')), findsOneWidget);
     // The section's title and count give way to the selection.
     expect(inBar(find.text('2 items to clarify')), findsNothing);
@@ -1050,7 +1050,7 @@ void main() {
     expect(inBar(find.text('2 selected')), findsOneWidget);
     expect(inBar(find.text('None')), findsOneWidget);
 
-    await tester.tap(inBar(find.byTooltip('Cancel')));
+    await tester.tap(inBar(find.tooltip('Cancel')));
     await tester.pumpAndSettle();
     expect(inBar(find.text('Inbox')), findsOneWidget);
     expect(inBar(find.text('2 items to clarify')), findsOneWidget);
@@ -1197,11 +1197,11 @@ void main() {
     testWidgets('is hidden while sync is off', (tester) async {
       final container = await bootSync(tester, const SyncStatus(loaded: true));
       expect(dot(tester), isNull);
-      expect(find.byTooltip('Sync now'), findsNothing);
+      expect(find.tooltip('Sync now'), findsNothing);
       container.read(status.notifier).state = null;
       await tester.pumpAndSettle();
       expect(dot(tester), isNull);
-      expect(find.byTooltip('Sync now'), findsNothing);
+      expect(find.tooltip('Sync now'), findsNothing);
       expect(settingsButton, findsOneWidget);
     }, variant: mac);
 
@@ -1225,7 +1225,7 @@ void main() {
       await container.read(syncControllerProvider.notifier).refresh();
       await tester.pumpAndSettle();
       expect(inSidebar('Not synced yet'), findsOneWidget);
-      await tester.tap(find.byTooltip('Sync now'));
+      await tester.tap(find.tooltip('Sync now'));
       await tester.pumpAndSettle();
       // With no key in the test keyring, the real sync reports the problem.
       expect(

@@ -4,7 +4,7 @@ import 'package:cleartray/features/common/complete_circle.dart';
 import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -112,7 +112,7 @@ void main() {
       expect(find.text('Holiday'), findsOneWidget);
       expect(find.bySemanticsLabel('Mark Review budget done'), findsOneWidget);
       // The full name stays available where a long title is truncated.
-      expect(find.byTooltip('Renovation · Home'), findsOneWidget);
+      expect(find.tooltip('Renovation · Home'), findsOneWidget);
       await tester.tap(
         find.bySemanticsLabel('Mark Review budget · Renovation · School done'),
       );
@@ -266,7 +266,7 @@ void main() {
 
     testWidgets('opens the project without opening the item', (tester) async {
       await pumpRoutedCard(tester);
-      expect(find.byTooltip('Renovate the study'), findsOneWidget);
+      expect(find.tooltip('Renovate the study'), findsOneWidget);
 
       await tester.tap(find.text('Renovate the study'));
       await tester.pumpAndSettle();
@@ -281,7 +281,7 @@ void main() {
       await pumpRoutedCard(tester);
 
       expect(
-        tester.getSemantics(find.byTooltip('Renovate the study')),
+        tester.getSemantics(find.tooltip('Renovate the study')),
         matchesSemantics(
           isButton: true,
           hasTapAction: true,

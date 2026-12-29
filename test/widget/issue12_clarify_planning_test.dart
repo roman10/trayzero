@@ -7,7 +7,7 @@ import 'package:cleartray/data/repositories/project_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/process/process_inbox_screen.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -146,7 +146,7 @@ void main() {
       find.byKey(const Key('new-project-name')),
       'Offsite',
     );
-    await _tap(tester, find.byTooltip('Clear date'));
+    await _tap(tester, find.tooltip('Clear date'));
     await _tap(tester, find.text('Create and continue'));
 
     final capture = (await items.getById('a'))!;
@@ -206,7 +206,7 @@ void main() {
 
     await _tap(
       tester,
-      find.descendant(of: tile, matching: find.byTooltip('Clear date')),
+      find.descendant(of: tile, matching: find.tooltip('Clear date')),
     );
     expect((await projects.getById('p1'))!.dueAt, isNull);
   });

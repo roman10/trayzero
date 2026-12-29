@@ -4,7 +4,7 @@ import 'package:cleartray/features/common/calendar_aware_date_picker.dart';
 import 'package:cleartray/features/common/pick_due_date.dart';
 import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/features/process/process_inbox_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -103,7 +103,7 @@ void main() {
     await tapDay(tester, 21);
     expect(inRow('8:00 AM'), findsOneWidget);
 
-    await tap(tester, find.byTooltip('Remove time'));
+    await tap(tester, find.tooltip('Remove time'));
     expect(inRow('Add a time'), findsOneWidget);
     await tap(tester, find.text('OK'));
     expect(picked, (at: DateTime(2026, 5, 21), dateOnly: true));
@@ -152,7 +152,7 @@ void main() {
       initialTime: const TimeOfDay(hour: 15, minute: 30),
     );
     expect(inRow('15:30'), findsOneWidget);
-    await tap(tester, find.byTooltip('Remove time'));
+    await tap(tester, find.tooltip('Remove time'));
     expect(inRow("Without one, you're reminded at 14:15"), findsOneWidget);
   });
 
@@ -280,7 +280,7 @@ void main() {
       );
       await edit(tester);
       await tap(tester, find.textContaining('3:30'));
-      await tap(tester, find.byTooltip('Remove time'));
+      await tap(tester, find.tooltip('Remove time'));
       await tap(tester, find.text('OK'));
       expect(find.text('Thu, May 21'), findsOneWidget);
       expect((await items.getById('a'))!.dueIsDate, isTrue);
@@ -379,7 +379,7 @@ void main() {
     }
     // It arrived with a time of 12:00 AM.
     await tap(tester, find.textContaining('12:00'));
-    await tap(tester, find.byTooltip('Remove time'));
+    await tap(tester, find.tooltip('Remove time'));
     await tap(tester, find.text('OK'));
     expect(find.text('Thu, May 21'), findsOneWidget);
     await tap(tester, find.text('File as next action'));

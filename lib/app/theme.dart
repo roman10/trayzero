@@ -1,11 +1,11 @@
 import 'dart:async' show scheduleMicrotask;
 
-// `CupertinoPageTransitionsBuilder` moved out of material/ into cupertino/
-// in Flutter 3.44 (framework PR flutter/flutter#179776). Import the cupertino
-// library with `show` so we pick up just that one symbol and avoid pulling
-// the full cupertino widget set into this material-themed file.
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
-import 'package:flutter/material.dart';
+// `CupertinoPageTransitionsBuilder` is in cupertino_ui, not material_ui.
+// Import that one symbol with `show`, to keep the Cupertino widgets out of this
+// Material-themed file.
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoPageTransitionsBuilder;
+import 'package:material_ui/material_ui.dart';
 
 import '../core/appearance_preferences.dart';
 import '../core/platform_capabilities.dart';
@@ -337,6 +337,7 @@ class AppTheme {
     );
     final desktop = isDesktop ? _desktopColors(seeded, palette.seed) : null;
     final scheme = desktop?.scheme ?? seeded;
+    final barrier = scheme.scrim.withValues(alpha: 0.32);
     final base = ThemeData(
       colorScheme: scheme,
       useMaterial3: true,
@@ -377,6 +378,9 @@ class AppTheme {
           letterSpacing: -0.2,
         ),
       ),
+      // Material's own default, set here for the routes that are built without
+      // showDialog or showModalBottomSheet: those would use a darker one.
+      dialogTheme: DialogThemeData(barrierColor: barrier),
       cardTheme: CardThemeData(
         elevation: 0,
         color: scheme.surfaceContainerLow,
@@ -502,6 +506,7 @@ class AppTheme {
         thickness: isDesktop ? 1 : 0.5,
       ),
       bottomSheetTheme: BottomSheetThemeData(
+        modalBarrierColor: barrier,
         backgroundColor: scheme.surface,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(

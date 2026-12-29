@@ -81,8 +81,6 @@ NotificationStrings notificationStringsFor(AppLocalizations l10n) =>
         },
         compactActions: {
           NotificationAction.done: l10n.notificationActionDoneShort,
-          NotificationAction.snooze10Minutes:
-              l10n.notificationActionSnooze10MinutesShort,
           NotificationAction.snooze1Hour:
               l10n.notificationActionSnooze1HourShort,
           NotificationAction.snoozeTomorrow:

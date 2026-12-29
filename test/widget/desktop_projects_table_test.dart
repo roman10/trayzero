@@ -12,7 +12,7 @@ import 'package:cleartray/features/common/leave_guard.dart';
 import 'package:cleartray/features/projects/projects_screen.dart';
 import 'package:cleartray/features/projects/projects_table_state.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -403,7 +403,7 @@ void main() {
     await pumpTable(tester);
     // Do lists the newest of equally ordered actions first.
     expect(find.text('Second step'), findsOneWidget);
-    await tester.tap(find.byTooltip('Complete'));
+    await tester.tap(find.tooltip('Complete'));
     await tester.pumpAndSettle();
     // Completed with Undo, and the next one is named.
     expect(find.text('Undo'), findsOneWidget);
@@ -427,7 +427,7 @@ void main() {
       );
       await pumpTable(tester);
       final l10n = l10nOf(tester);
-      await tester.tap(find.byTooltip('Complete'));
+      await tester.tap(find.tooltip('Complete'));
       await tester.pumpAndSettle();
 
       expect(field, findsOneWidget);
@@ -720,7 +720,7 @@ void main() {
       );
       expect(find.bySemanticsLabel('Filter projects'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Alpha trip')), findsWidgets);
-      expect(find.byTooltip('Show menu · Alpha trip'), findsOneWidget);
+      expect(find.tooltip('Show menu · Alpha trip'), findsOneWidget);
       // Tab reaches the row, then the blank, then its menu button.
       final order = <String>[];
       for (var i = 0; i < 12; i++) {
@@ -901,7 +901,7 @@ void main() {
     await seedBlanks();
     await pumpTable(tester);
     final l10n = l10nOf(tester);
-    await tester.tap(find.byTooltip('Show menu · Charlie taxes'));
+    await tester.tap(find.tooltip('Show menu · Charlie taxes'));
     await tester.pumpAndSettle();
     for (final label in [
       l10n.addNextActionTitle,
@@ -938,7 +938,7 @@ void main() {
       await project('a', 'Active one');
       await pumpTable(tester);
       final l10n = l10nOf(tester);
-      expect(find.byTooltip('Show menu · Parked'), findsNothing);
+      expect(find.tooltip('Show menu · Parked'), findsNothing);
       // No project has a date: no Due column.
       expect(find.text(l10n.dueDate), findsNothing);
       await project('late', 'Overdue one', dueAt: DateTime(2026, 5, 1));

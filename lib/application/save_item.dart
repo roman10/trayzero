@@ -15,6 +15,17 @@ import 'reconcile_item_reminders.dart';
 import 'reminder_inputs.dart';
 import 'settle_reminders.dart';
 
+/// The item a draft belongs to is deleted or in the Trash, for example by
+/// another device while it was being edited. Saving again cannot succeed.
+class ItemDeletedException implements Exception {
+  const ItemDeletedException(this.itemId);
+
+  final String itemId;
+
+  @override
+  String toString() => 'Item $itemId was deleted';
+}
+
 /// Persists an edited item and reconciles its due/defer reminders.
 ///
 /// Schedules a notification when `dueAt` / `deferUntil` is set, cancels the
@@ -63,13 +74,14 @@ final class SaveItem {
     return _afterWrite(previous, stamped);
   }
 
-  /// Existing rows only. Sync cannot land between the read and the write.
+  /// Existing rows only: throws [ItemDeletedException] for one deleted or
+  /// trashed meanwhile. Sync cannot land between the read and the write.
   /// Keep device notification work outside the transaction.
   Future<Item> saveDraft(Item base, Item draft) async {
     final (previous, saved) = await _items.inTransaction(() async {
       final current = await _items.getById(base.id);
       if (current == null || current.status == ItemStatus.trashed) {
-        throw StateError('Item ${base.id} was deleted');
+        throw ItemDeletedException(base.id);
       }
       final merged = rebaseItemDraft(base, draft, current);
       return (current, await write(merged));

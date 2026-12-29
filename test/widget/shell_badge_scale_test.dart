@@ -1,6 +1,6 @@
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/features/shell/app_shell.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';

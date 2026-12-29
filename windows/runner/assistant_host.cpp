@@ -6,6 +6,7 @@
 #include <variant>
 
 #include "app_contract.h"
+#include "app_identity.h"
 #include "resource.h"
 #include "windows_paths.h"
 
@@ -26,13 +27,15 @@ constexpr UINT kOpenCommand = 1;
 constexpr UINT kQuitCommand = 2;
 
 // Removed by the uninstaller (installer.iss).
-constexpr wchar_t kRegistryKey[] = L"Software\\Trayzero\\Assistants";
+constexpr wchar_t kRegistryKey[] =
+    L"Software\\" TRAYZERO_WIDEN(TRAYZERO_APP_NAME) L"\\Assistants";
 constexpr wchar_t kEnabledValue[] = L"Enabled";
 
 // Sent by a second start to the running copy. A named message, since window
 // classes of other Flutter apps have the same name.
 UINT ShowMessage() {
-  static const UINT message = RegisterWindowMessageW(L"app.cleartray.Show");
+  static const UINT message = RegisterWindowMessageW(
+      TRAYZERO_WIDEN(TRAYZERO_APP_ID) L".Show");
   return message;
 }
 
@@ -52,7 +55,7 @@ bool SetEnabled(bool enabled) {
 }
 
 std::string HelperPath() {
-  const std::wstring path = OwnFolder() + L"trayzero-mcp.exe";
+  const std::wstring path = OwnFolder() + TRAYZERO_WIDEN(TRAYZERO_HELPER_NAME) L".exe";
   return GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES
              ? std::string()
              : ToUtf8(path);
@@ -295,7 +298,7 @@ void AssistantHost::RequestQuit() {
 }
 
 std::wstring AssistantHost::Title() const {
-  if (clients_.empty()) return L"Trayzero";
+  if (clients_.empty()) return TRAYZERO_WIDEN(TRAYZERO_APP_NAME);
   const std::wstring placeholder = L"{clients}";
   std::wstring title = in_use_label_;
   const size_t at = title.find(placeholder);

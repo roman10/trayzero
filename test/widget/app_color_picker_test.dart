@@ -11,7 +11,7 @@ import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/features/common/image_viewer.dart';
 import 'package:cleartray/features/settings/appearance_screen.dart';
 import 'package:cleartray/features/settings/settings_controller.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -219,7 +219,7 @@ void main() {
 
       await tester.tap(darkThemeOption);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Back'));
+      await tester.tap(find.tooltip('Back'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(route.animation!.isAnimating, isTrue);

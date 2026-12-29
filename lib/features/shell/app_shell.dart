@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -480,6 +480,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             bottomNavigationBar: !bottomBar
                 ? null
                 : NavigationBar(
+                    height: _bottomBarHeight(context),
                     selectedIndex: index < 0 ? 0 : index,
                     onDestinationSelected: select,
                     destinations: [
@@ -526,6 +527,18 @@ class _RailIcon extends StatelessWidget {
         ? child
         : Tooltip(message: label, excludeFromSemantics: true, child: child);
   }
+}
+
+/// The theme's height, plus what the icons outgrow at a large desktop text
+/// size (ADR 0035): the labels below them would be cut off. Labels stop
+/// growing at 1.3x, and on phones the icons do not grow.
+double? _bottomBarHeight(BuildContext context) {
+  final base = NavigationBarTheme.of(context).height;
+  if (!isDesktop || base == null) return null;
+  const iconSize = 24.0;
+  const indicatorHeight = 32.0;
+  final icon = MediaQuery.textScalerOf(context).scale(iconSize);
+  return base + math.max(0, icon - indicatorHeight);
 }
 
 /// Upper bound for the nav badge count's text scale.

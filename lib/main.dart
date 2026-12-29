@@ -8,9 +8,9 @@ import 'application/calendar_connection_controller.dart';
 import 'application/sync/sync_controller.dart';
 import 'application/sync/lan_sync_host.dart';
 
-import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActivityIndicator;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -462,9 +462,9 @@ Future<void> _startMobileIntegrations(
   // + N completions on a slow disk.
   unawaited(drainPendingIntents());
   // Cancel any "Soon:" / "Ready:" notification that's been outlived by
-  // its item — the iOS counterpart of Android's `timeoutAfter`-based
-  // auto-dismiss (see [SweepStaleItemNotifications]). Best-effort and
-  // unawaited; a stale banner is annoying but never blocks UI.
+  // its item: what Android's `timeoutAfter`-based auto-dismiss misses, and
+  // the only such cleanup on iOS (see [SweepStaleItemNotifications]).
+  // Best-effort and unawaited; a stale banner is annoying but never blocks UI.
   Future<void> sweepStaleNotifications() async {
     try {
       await container.read(sweepStaleItemNotificationsProvider).call();

@@ -14,7 +14,7 @@ import 'package:cleartray/features/search/search_controller.dart'
     show searchTypingPause;
 import 'package:cleartray/features/search/search_screen.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,7 +138,7 @@ void main() {
 
     expect(tester.widget<FilterChip>(noContext).selected, isTrue);
     expect(tester.widget<FilterChip>(allContexts).selected, isFalse);
-    expect(find.byTooltip('Clear filters'), findsOneWidget);
+    expect(find.tooltip('Clear filters'), findsOneWidget);
     expect(find.text('Report unassigned'), findsOneWidget);
     expect(find.text('Buy milk'), findsOneWidget);
     expect(find.text('Report at home'), findsNothing);
@@ -156,7 +156,7 @@ void main() {
     expect(find.text('Report unassigned'), findsNothing);
     expect(find.text('Report at home'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Clear search'));
+    await tester.tap(find.tooltip('Clear search'));
     await tester.pumpAndSettle();
     expect(find.text('Report at home'), findsOneWidget);
     expect(find.text('Report unassigned'), findsNothing);
@@ -171,7 +171,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Report unassigned'), findsNothing);
 
-    await tester.tap(find.byTooltip('Clear filters'));
+    await tester.tap(find.tooltip('Clear filters'));
     await tester.pumpAndSettle();
     expect(tester.widget<FilterChip>(allContexts).selected, isTrue);
     expect(find.text('Type at least two characters'), findsOneWidget);
@@ -251,7 +251,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Report beta'), findsNothing);
 
-    await tester.tap(find.byTooltip('Clear filters'));
+    await tester.tap(find.tooltip('Clear filters'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -381,7 +381,7 @@ void main() {
           .selected,
       isTrue,
     );
-    expect(find.byTooltip('Clear filters'), findsNothing);
+    expect(find.tooltip('Clear filters'), findsNothing);
   });
 
   testWidgets('a deleted selected project self-heals to all projects', (

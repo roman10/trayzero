@@ -1265,6 +1265,19 @@ class ItemRepository {
     return query.map((row) => row.read(items.id)!).get();
   }
 
+  /// Ids of every item that is neither finished nor trashed, imported
+  /// calendar events included.
+  Future<List<String>> openItemIds() {
+    final items = _db.items;
+    final query = _db.selectOnly(items)
+      ..addColumns([items.id])
+      ..where(
+        items.status.isNotIn([ItemStatus.done.name, ItemStatus.trashed.name]) &
+            items.completedAt.isNull(),
+      );
+    return query.map((row) => row.read(items.id)!).get();
+  }
+
   /// Rows that should survive an export/import round trip. Completed items
   /// are user history, so they belong in backups; trashed items remain
   /// excluded because every user-facing surface treats trash as discarded.

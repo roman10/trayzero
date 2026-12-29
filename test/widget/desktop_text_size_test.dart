@@ -7,7 +7,7 @@ import 'package:cleartray/features/capture/capture_sheet.dart';
 import 'package:cleartray/features/search/command_palette.dart';
 import 'package:cleartray/features/settings/text_size_settings.dart';
 import 'package:cleartray/features/shell/desktop_sidebar.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -125,6 +125,38 @@ void main() {
     tester.element(find.byType(Scaffold).first),
   ).scale(10);
 
+  for (final percent in [100, 150, 200]) {
+    testWidgets(
+      'the bottom bar shows whole labels at $percent%',
+      (tester) async {
+        final c = await boot(
+          tester,
+          // At 100% a wider window has the rail instead.
+          size: Size(percent == 100 ? 466 : 700, 766),
+          prefs: {'text_size_percent': percent},
+        );
+        expect(size(c), percent);
+        final bar = tester.getRect(find.byType(NavigationBar));
+        expect(bar.bottom, 766);
+        if (percent == 100) expect(bar.height, 64);
+        for (final label in ['Inbox', 'Do', 'Projects', 'Review', 'Settings']) {
+          final text = tester.getRect(
+            find.descendant(
+              of: find.byType(NavigationBar),
+              matching: find.text(label),
+            ),
+          );
+          expect(text.bottom, lessThanOrEqualTo(bar.bottom), reason: label);
+          expect(text.top, greaterThan(bar.top), reason: label);
+        }
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.macOS,
+        TargetPlatform.linux,
+      }),
+    );
+  }
+
   testWidgets('⌘+, ⌘− and ⌘0 change text and icons', (tester) async {
     final c = await boot(tester);
     final icon = find
@@ -232,7 +264,7 @@ void main() {
     await tester.pumpAndSettle();
     final group = find.byType(TextSizeSettings);
     expect(find.textContaining('press ⌘+ and ⌘−'), findsOneWidget);
-    await tester.tap(find.byTooltip('Bigger text'));
+    await tester.tap(find.tooltip('Bigger text'));
     await tester.pumpAndSettle();
     expect(size(c), 110);
     expect(find.text('110%'), findsOneWidget);

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A six-digit pairing code, large, read out digit by digit: it is the
 /// only thing the person compares between the two devices.

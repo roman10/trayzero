@@ -5,7 +5,7 @@ import 'package:cleartray/features/common/delete_with_undo.dart';
 import 'package:cleartray/features/inbox/inbox_screen.dart';
 import 'package:cleartray/features/shell/app_shell.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -61,7 +61,7 @@ void main() {
       expect(tester.takeException(), isNull);
       final context = tester.element(find.byType(SnackBar));
       final undo = find.text(AppLocalizations.of(context).undo);
-      final close = find.byTooltip(
+      final close = find.tooltip(
         MaterialLocalizations.of(context).closeButtonTooltip,
       );
       expect(tester.getRect(undo).overlaps(tester.getRect(close)), isFalse);
@@ -105,7 +105,7 @@ void main() {
       expect(find.byType(CaptureSheet), findsOneWidget);
       // Opening Capture must not prematurely close the deletion Undo window.
       expect(await items.getById('a'), isNotNull);
-      await tester.tap(find.byTooltip('Cancel'));
+      await tester.tap(find.tooltip('Cancel'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
@@ -182,7 +182,7 @@ void main() {
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
     expect(find.byType(CaptureSheet), findsOneWidget);
-    await tester.tap(find.byTooltip('Cancel'));
+    await tester.tap(find.tooltip('Cancel'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();

@@ -2,6 +2,10 @@
   #error Pass the version from pubspec.yaml with /DAppVersion
 #endif
 
+#if FileExists(AddBackslash(SourcePath) + "..\build\windows\x64\runner\Release\trayzero-mcp-qa.exe")
+  #error The Release folder holds a Dev or QA build. Run flutter clean and build again.
+#endif
+
 [Setup]
 AppId=app.cleartray
 AppName=Trayzero

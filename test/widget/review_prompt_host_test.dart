@@ -5,7 +5,7 @@ import 'package:cleartray/application/review_prompt_scheduler.dart';
 import 'package:cleartray/core/app_review.dart';
 import 'package:cleartray/core/clock.dart';
 import 'package:cleartray/features/common/review_prompt_host.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

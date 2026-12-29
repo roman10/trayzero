@@ -179,6 +179,12 @@ int notificationIdFor(String itemId, int salt) {
       1;
 }
 
+/// The salt [id] was made with ([notificationIdFor]), or null for the id of a
+/// standing reminder.
+int? itemReminderSaltOf(int id) => id < itemNotificationIdBase
+    ? null
+    : (id - itemNotificationIdBase) % _itemReminderSlots + 1;
+
 /// The previous Item reminder id scheme (29-bit hash + salt). Only the
 /// background isolates use it, so a Done from a closed app after an upgrade,
 /// before the first launch re-arm moved the requests, still cancels them.

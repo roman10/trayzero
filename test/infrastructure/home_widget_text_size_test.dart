@@ -2,9 +2,17 @@ import 'package:cleartray/core/home_widget_bridge.dart';
 import 'package:cleartray/infrastructure/home_widget_bridge_impl.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  PackageInfo.setMockInitialValues(
+    appName: 'Trayzero Dev',
+    packageName: 'app.cleartray.dev',
+    version: '1.0.0',
+    buildNumber: '1',
+    buildSignature: '',
+  );
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late Map<String, Object?> stored;

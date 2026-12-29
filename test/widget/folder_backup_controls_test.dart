@@ -4,7 +4,7 @@ import 'package:cleartray/features/settings/backup_status_card.dart';
 import 'package:cleartray/features/settings/folder_backup_controls.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
 import 'package:cleartray/infrastructure/shared_preferences_folder_backup.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

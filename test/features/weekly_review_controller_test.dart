@@ -16,13 +16,14 @@ void main() {
   );
 
   test(
-    'stalled active Projects lead; waiting/scheduled actions count; closed Projects are excluded',
+    'stalled active Projects lead; waiting/scheduled actions count; only active Projects are listed',
     () {
       final projects = [
         project('healthy', ProjectStatus.active),
         project('stalled', ProjectStatus.active),
         project('waiting', ProjectStatus.active),
         project('held', ProjectStatus.onHold),
+        project('someday', ProjectStatus.someday),
         project('done', ProjectStatus.done),
         project('dropped', ProjectStatus.dropped),
       ];
@@ -41,7 +42,6 @@ void main() {
         'stalled',
         'healthy',
         'waiting',
-        'held',
       ]);
       expect(result[0].movement, ProjectMovement.stalled);
       expect(result[1].movement, ProjectMovement.healthy);
@@ -114,6 +114,57 @@ void main() {
     },
   );
 
+  test('paused Projects: Someday then On hold, counting open actions', () {
+    final paused = pausedReviewProjects(
+      [
+        project('b-held', ProjectStatus.onHold),
+        project('a-held', ProjectStatus.onHold),
+        project('sail', ProjectStatus.someday),
+        project('active', ProjectStatus.active),
+        project('done', ProjectStatus.done),
+        project('dropped', ProjectStatus.dropped),
+      ],
+      [
+        anItem(projectId: 'a-held', status: ItemStatus.nextAction),
+        anItem(projectId: 'a-held', status: ItemStatus.waiting),
+        anItem(projectId: 'a-held', status: ItemStatus.reference),
+        anItem(projectId: 'a-held', status: ItemStatus.done, completedAt: now),
+        anItem(projectId: 'active', status: ItemStatus.nextAction),
+      ],
+    );
+    expect(paused.map((p) => (p.project.id, p.openActions)), [
+      ('sail', 0),
+      ('a-held', 2),
+      ('b-held', 0),
+    ]);
+  });
+
+  test('only the Actions step leaves out Items of inactive Projects', () {
+    List<String> ids(WeeklyReviewStep step) => reviewStepItems(
+      [
+        for (final p in ['held', 'active', null]) ...[
+          anItem(
+            id: 'next-$p',
+            projectId: p,
+            status: ItemStatus.nextAction,
+            dueAt: now,
+          ),
+          anItem(id: 'wait-$p', projectId: p, status: ItemStatus.waiting),
+        ],
+      ],
+      step,
+      now,
+      inactiveProjects: {'held'},
+    ).map((i) => i.id).toList();
+    expect(ids(WeeklyReviewStep.actions), ['next-active', 'next-null']);
+    expect(ids(WeeklyReviewStep.waiting), [
+      'wait-held',
+      'wait-active',
+      'wait-null',
+    ]);
+    expect(ids(WeeklyReviewStep.calendar), contains('next-held'));
+  });
+
   group('inactive projects (ADR 0007)', () {
     final now = DateTime(2026, 10, 26, 9);
     Project project(String id, {DateTime? created, ProjectStatus? status}) =>
@@ -165,7 +216,7 @@ void main() {
         now: now,
       );
       expect(result.map((r) => r.project.id),
-          ['c-stalled', 'b-quiet', 'a-moving', 'd-held']);
+          ['c-stalled', 'b-quiet', 'a-moving']);
       expect(result[0].movement, ProjectMovement.stalled);
       expect(result[1].inactive, isTrue);
       expect(result[2].inactive, isFalse);

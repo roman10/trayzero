@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// An icon and label that can wrap within a card's available width.
 class ItemMetadataLabel extends StatelessWidget {

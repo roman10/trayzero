@@ -4,7 +4,7 @@ import 'package:cleartray/data/repositories/context_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/gtd_workflow_diagram.dart';
 import 'package:cleartray/features/common/item_card.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';

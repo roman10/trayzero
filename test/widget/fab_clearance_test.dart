@@ -4,7 +4,7 @@ import 'package:cleartray/data/repositories/project_section_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/common/fab_clearance.dart';
 import 'package:cleartray/features/projects/project_detail_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -95,7 +95,7 @@ void main() {
       }
 
       final fabTop = tester.getRect(find.byType(FloatingActionButton)).top;
-      final add = find.byTooltip('Add action to “Shelves”');
+      final add = find.tooltip('Add action to “Shelves”');
       expect(tester.getRect(add).bottom, lessThanOrEqualTo(fabTop));
     });
   }

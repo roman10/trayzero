@@ -104,11 +104,12 @@ List<Override> defaultInfrastructureOverrides() => [
     else
       updateFeedProvider.overrideWithValue(AppcastUpdateFeed()),
   ],
+  if (!isDesktop || hasMacWidgets)
+    homeWidgetBridgeProvider.overrideWithValue(HomeWidgetBridgeImpl()),
   if (!isDesktop) ...[
     folderBackupFilesProvider.overrideWithValue(const DeviceFolderBackup()),
     appReviewPrompterProvider.overrideWithValue(const InAppReviewPrompter()),
     dictationFactoryProvider.overrideWithValue(SpeechToTextDictation.new),
-    homeWidgetBridgeProvider.overrideWithValue(HomeWidgetBridgeImpl()),
     calendarGatewayProvider.overrideWithValue(DeviceCalendarGateway()),
     systemSettingsProvider.overrideWithValue(
       const PermissionHandlerSystemSettings(),

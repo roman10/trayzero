@@ -9,7 +9,7 @@ import 'package:cleartray/data/repositories/tag_repository.dart';
 import 'package:cleartray/domain/entities/entities.dart';
 import 'package:cleartray/features/capture/capture_sheet.dart';
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -140,7 +140,7 @@ void main() {
     await tester.enterText(getNotes(), 'Extra detail');
     expect(sessionsCreated, 0);
     expect(dictation.starts, 0);
-    expect(find.byTooltip('Dictate'), findsOneWidget);
+    expect(find.tooltip('Dictate'), findsOneWidget);
     await tester.tap(find.text('Add to inbox'));
     await tester.pumpAndSettle();
     expect(captured!.title, 'Shared idea');
@@ -332,7 +332,7 @@ void main() {
     tester,
   ) async {
     await openCapture(tester);
-    await tester.tap(find.byTooltip('Dictate'));
+    await tester.tap(find.tooltip('Dictate'));
     await tester.pumpAndSettle();
     expect(dictation.starts, 1);
     expect(sessionsCreated, 1);
@@ -342,13 +342,13 @@ void main() {
       tester.widget<TextField>(getTitle()).controller!.text,
       'Call the dentist',
     );
-    expect(find.byTooltip('Stop dictation'), findsOneWidget);
+    expect(find.tooltip('Stop dictation'), findsOneWidget);
     dictation.onStopped!();
     await tester.pump();
-    expect(find.byTooltip('Dictate'), findsOneWidget);
-    await tester.tap(find.byTooltip('Dictate'));
+    expect(find.tooltip('Dictate'), findsOneWidget);
+    await tester.tap(find.tooltip('Dictate'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Stop dictation'));
+    await tester.tap(find.tooltip('Stop dictation'));
     await tester.pumpAndSettle();
     expect(dictation.stops, 1);
     expect(dictation.starts, 2);
@@ -362,7 +362,7 @@ void main() {
       dictation.available = false;
       dictation.failStart = throws;
       await openCapture(tester, initialText: 'Typed draft');
-      await tester.tap(find.byTooltip('Dictate'));
+      await tester.tap(find.tooltip('Dictate'));
       await tester.pumpAndSettle();
       expect(
         find.text('Dictation is unavailable. You can still type your capture.'),
@@ -395,7 +395,7 @@ void main() {
     );
     dictation.startGate!.complete(true);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Stop dictation'), findsOneWidget);
+    expect(find.tooltip('Stop dictation'), findsOneWidget);
   });
 
   testWidgets(
@@ -403,9 +403,9 @@ void main() {
     (tester) async {
       dictation.startGate = Completer<bool>();
       await openCapture(tester);
-      await tester.tap(find.byTooltip('Dictate'));
+      await tester.tap(find.tooltip('Dictate'));
       await tester.pump();
-      await tester.tap(find.byTooltip('Cancel'));
+      await tester.tap(find.tooltip('Cancel'));
       await tester.pumpAndSettle();
       dictation.onText!('Late result');
       dictation.onStopped!();
@@ -427,7 +427,7 @@ void main() {
       items.gate = Completer<void>();
       dictation.failCancel = true;
       await openCapture(tester);
-      await tester.tap(find.byTooltip('Dictate'));
+      await tester.tap(find.tooltip('Dictate'));
       await tester.pumpAndSettle();
       dictation.onText!('Original speech');
       await tester.pump();
@@ -556,7 +556,7 @@ void main() {
       expect(tester.widget<TextField>(getTitle()).controller!.text, isEmpty);
       expect(find.text('1 item added to inbox'), findsOneWidget);
       expect(find.byType(CaptureSheet), findsOneWidget);
-      await tester.tap(find.byTooltip('Done'));
+      await tester.tap(find.tooltip('Done'));
       await tester.pumpAndSettle();
       expect(captured!.id, items.attempts.single.id);
     },
@@ -597,7 +597,7 @@ void main() {
       );
       expect(tester.widget<TextField>(getTitle()).controller!.text, isEmpty);
       expect(await items.allActive(), hasLength(2));
-      await tester.tap(find.byTooltip('Done'));
+      await tester.tap(find.tooltip('Done'));
       await tester.pumpAndSettle();
     },
   );
@@ -612,7 +612,7 @@ void main() {
         await tester.enterText(getTitle(), 'Unsaved draft');
         switch (dismissal) {
           case 'close':
-            await tester.tap(find.byTooltip('Done'));
+            await tester.tap(find.tooltip('Done'));
           case 'back':
             await tester.binding.handlePopRoute();
           case 'barrier':
@@ -646,7 +646,7 @@ void main() {
       'Note without a title',
     );
     expect(find.text('Enter something to capture'), findsOneWidget);
-    await tester.tap(find.byTooltip('Cancel'));
+    await tester.tap(find.tooltip('Cancel'));
     await tester.pumpAndSettle();
     // The typed notes are not thrown away without confirmation.
     expect(find.text('Discard this capture?'), findsOneWidget);
@@ -660,7 +660,7 @@ void main() {
     (tester) async {
       dictation.cancelGate = Completer<void>();
       await openCapture(tester);
-      await tester.tap(find.byTooltip('Dictate'));
+      await tester.tap(find.tooltip('Dictate'));
       await tester.pumpAndSettle();
       final oldText = dictation.onText!;
       final oldStopped = dictation.onStopped!;
@@ -681,7 +681,7 @@ void main() {
         find.text('Dictation is unavailable. You can still type your capture.'),
         findsNothing,
       );
-      await tester.tap(find.byTooltip('Dictate'));
+      await tester.tap(find.tooltip('Dictate'));
       await tester.pump();
       expect(dictation.starts, 1);
       expect(sessionsCreated, 1);
@@ -693,7 +693,7 @@ void main() {
       oldError();
       oldText('Still stale');
       await tester.pump();
-      expect(find.byTooltip('Stop dictation'), findsOneWidget);
+      expect(find.tooltip('Stop dictation'), findsOneWidget);
       expect(
         tester.widget<TextField>(getTitle()).controller!.text,
         'Next typed draft',
@@ -815,7 +815,7 @@ void main() {
     items.fail = true;
     dictation.available = false;
     await openCapture(tester, initialText: 'Keep the draft');
-    await tester.tap(find.byTooltip('Dictate'));
+    await tester.tap(find.tooltip('Dictate'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Add to inbox'));
     await tester.tap(find.text('Add to inbox'));
@@ -891,7 +891,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Starts Fri, May 15'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Keep as text'));
+      await tester.tap(find.tooltip('Keep as text'));
       await tester.pumpAndSettle();
       expect(find.text('Starts Fri, May 15'), findsNothing);
 
@@ -1025,7 +1025,7 @@ void main() {
       await openCapture(tester);
       await tester.enterText(getTitle(), 'Call Bob Monday at 9am');
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Keep as text'));
+      await tester.tap(find.tooltip('Keep as text'));
       await tester.pumpAndSettle();
       expect(find.byType(InputChip), findsNothing);
       final item = await save(tester, 'Add to inbox');
@@ -1098,7 +1098,7 @@ void main() {
       'an empty sheet closes at once from the close button and barrier',
       (tester) async {
         await openCapture(tester);
-        await tester.tap(find.byTooltip('Cancel'));
+        await tester.tap(find.tooltip('Cancel'));
         await tester.pumpAndSettle();
         expect(sheetTitle(), findsNothing);
         expect(find.text('Discard this capture?'), findsNothing);
@@ -1119,7 +1119,7 @@ void main() {
         await tester.enterText(getTitle(), 'Precious idea');
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byTooltip('Cancel'));
+        await tester.tap(find.tooltip('Cancel'));
         await tester.pumpAndSettle();
         expect(find.text('Discard this capture?'), findsOneWidget);
 
@@ -1298,7 +1298,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(await items.allActive(), isEmpty);
         expect(find.text('2 items added to inbox'), findsNothing);
-        expect(find.byTooltip('Cancel'), findsOneWidget);
+        expect(find.tooltip('Cancel'), findsOneWidget);
 
         await tester.enterText(getTitle(), 'Third');
         await tester.pump();
@@ -1307,7 +1307,7 @@ void main() {
         // A single Item is not offered an inline Undo.
         expect(find.text('1 item added to inbox'), findsOneWidget);
         expect(find.text('Undo'), findsNothing);
-        await tester.tap(find.byTooltip('Done'));
+        await tester.tap(find.tooltip('Done'));
         await tester.pumpAndSettle();
         expect((await items.allActive()).single.title, 'Third');
         expect(captured!.title, 'Third');
@@ -1426,7 +1426,7 @@ void main() {
   ) async {
     await openCapture(tester);
     await tester.enterText(getTitle(), 'Call');
-    await tester.tap(find.byTooltip('Dictate'));
+    await tester.tap(find.tooltip('Dictate'));
     await tester.pumpAndSettle();
 
     dictation.onText!('the dentist');

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -94,6 +94,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         observers: [
           if (hasMacMenu) ...[_macShellRoutes, shellTitleBarDialogs],
         ],
+        // The root's observers tell what is over the whole window. Told of
+        // the shell's pages too, they would take those for it.
+        notifyRootObserver: false,
         // The shell reads what it shows (the selected sidebar row, the open
         // project) from the location, so one shell serves every page. Its
         // page keeps one key, so a router made again (when onboarding

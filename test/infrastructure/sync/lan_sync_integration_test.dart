@@ -26,7 +26,7 @@ import 'package:cleartray/infrastructure/sync/lan_bluetooth.dart';
 import 'package:cleartray/infrastructure/sync/lan_discovery.dart';
 import 'package:cleartray/infrastructure/sync/lan_sync_locations.dart';
 import 'package:paired_store/transport.dart' hide LanDiscovery;
-import 'package:flutter/material.dart' show FilledButton;
+import 'package:material_ui/material_ui.dart' show FilledButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

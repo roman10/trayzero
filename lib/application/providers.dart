@@ -665,9 +665,9 @@ final relocalizeRemindersProvider = Provider<RelocalizeReminders>(
 );
 
 /// Foreground sweep of stale "Soon:" / "Ready:" notifications (see
-/// [SweepStaleItemNotifications]). The iOS counterpart of Android's
-/// `timeoutAfter`-based auto-dismiss. Read from `main()` and from the
-/// app's resume hook; not watched by the UI.
+/// [SweepStaleItemNotifications]). It clears what Android's
+/// `timeoutAfter`-based auto-dismiss misses, and is iOS's only cleanup.
+/// Read from `main()` and from the app's resume hook; not watched by the UI.
 final sweepStaleItemNotificationsProvider =
     Provider<SweepStaleItemNotifications>(
   (ref) => SweepStaleItemNotifications(

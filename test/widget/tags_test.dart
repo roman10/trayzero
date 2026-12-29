@@ -8,7 +8,7 @@ import 'package:cleartray/features/engage/engage_screen.dart';
 import 'package:cleartray/features/review/review_screen.dart';
 import 'package:cleartray/features/tags/agenda_screen.dart';
 import 'package:cleartray/features/tags/tags_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -126,7 +126,7 @@ void main() {
 
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Remove Kitchen'));
+    await tester.tap(find.tooltip('Remove Kitchen'));
     await tester.pumpAndSettle();
     expect(await tags.tagIdsFor('a'), [bob.id]);
   });

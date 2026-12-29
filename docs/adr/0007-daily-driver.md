@@ -240,7 +240,8 @@ of the Weekly Review flags two conditions:
   is the latest `updatedAt` across the Project's Items, or the Project's
   creation date if it has no Items.
 
-Flagged Projects sort first: stalled, then inactive, then the rest. The sort
+Only active Projects are listed; those on hold or someday come up in the
+Someday step (ADR 0004, amended). Flagged Projects sort first: stalled, then inactive, then the rest. The sort
 does not depend on review state, so cards do not jump when the user marks one.
 Each card shows "Last reviewed <date>" or "Not reviewed yet" and a *Mark
 reviewed* button. After the user taps the button, the card shows "Reviewed"

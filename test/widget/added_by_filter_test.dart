@@ -10,7 +10,7 @@ import 'package:cleartray/features/process/clarify_one_screen.dart';
 import 'package:cleartray/features/process/process_inbox_controller.dart';
 import 'package:cleartray/features/projects/projects_screen.dart';
 import 'package:cleartray/features/projects/projects_table_state.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -393,14 +393,14 @@ void main() {
       tester,
     ) async {
       final c = await _boot(tester, '/inbox', size: _narrow, items: _inbox());
-      await tester.tap(find.byTooltip('Select'));
+      await tester.tap(find.tooltip('Select'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('All'));
       await tester.pumpAndSettle();
       expect(find.text('5 selected'), findsOneWidget);
       await _pick(tester, 'assistants');
       expect(find.text('3 selected'), findsOneWidget);
-      await tester.tap(find.byTooltip('Delete'));
+      await tester.tap(find.tooltip('Delete'));
       await tester.pumpAndSettle();
       expect(await _inInbox(c), ['a', 'c']);
       await _finish(tester);

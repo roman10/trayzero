@@ -2,7 +2,7 @@ import 'package:cleartray/features/common/more_details_section.dart';
 import 'package:cleartray/features/common/calendar_aware_date_picker.dart'
     show nextFullHour;
 import 'package:cleartray/l10n/gen/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _host(List<DetailField> fields, {Key? key}) => MaterialApp(

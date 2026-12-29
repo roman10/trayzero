@@ -1,5 +1,5 @@
 import 'package:flutter_appauth/flutter_appauth.dart';
-import 'package:flutter/foundation.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../core/microsoft_todo_gateway.dart';
 
@@ -18,11 +18,14 @@ class MicrosoftTodoAuth {
 
   final String clientId;
   final FlutterAppAuth _appAuth;
-  // Android debug and release builds coexist (different application IDs).
-  // Distinct schemes prevent one install from intercepting the other's login.
-  static const redirectUri = kDebugMode
-      ? 'app.cleartray.microsoft.debug://oauth/callback'
-      : 'app.cleartray.microsoft://oauth/callback';
+
+  /// Dev and QA builds coexist with the store app under their own IDs. A
+  /// distinct scheme keeps one install from intercepting the other's login;
+  /// it matches `appAuthRedirectScheme` in android/app/build.gradle.kts.
+  static String redirectUriFor(String packageName) =>
+      packageName == 'app.cleartray'
+      ? 'app.cleartray.microsoft://oauth/callback'
+      : 'app.cleartray.microsoft.debug://oauth/callback';
   static const scope = 'https://graph.microsoft.com/Tasks.Read';
 
   Future<String?> authorize() async {
@@ -30,10 +33,11 @@ class MicrosoftTodoAuth {
       throw const MicrosoftTodoException(MicrosoftTodoFailure.unavailable);
     }
     try {
+      final app = await PackageInfo.fromPlatform();
       final response = await _appAuth.authorizeAndExchangeCode(
         AuthorizationTokenRequest(
           clientId,
-          redirectUri,
+          redirectUriFor(app.packageName),
           serviceConfiguration: const AuthorizationServiceConfiguration(
             authorizationEndpoint:
                 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',

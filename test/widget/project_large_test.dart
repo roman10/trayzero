@@ -9,7 +9,7 @@ import 'package:cleartray/features/projects/project_outline_rows.dart';
 import 'package:cleartray/features/projects/project_slivers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -302,7 +302,7 @@ void main() {
     await seed(section: (i) => i < 150 ? 'long' : 'last');
     await open(tester);
 
-    final trigger = find.byTooltip('Add action to “Long”');
+    final trigger = find.tooltip('Add action to “Long”');
     await tester.tap(trigger);
     await settle(tester);
     expect(_composer.hitTestable(), findsOneWidget);

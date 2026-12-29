@@ -3,13 +3,14 @@
 #include <windows.h>
 
 #include "app_contract.h"
+#include "app_identity.h"
 #include "assistant_host.h"
 #include "flutter_window.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
-  constexpr wchar_t kTitle[] = L"Trayzero";
+  constexpr wchar_t kTitle[] = TRAYZERO_WIDEN(TRAYZERO_APP_NAME);
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
   // A background start for an AI assistant (ADR 0023) ends here if it may not
@@ -23,7 +24,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   HANDLE app_instance = nullptr;
   for (int attempt = 0;; attempt++) {
-    app_instance = CreateMutexW(nullptr, FALSE, L"Local\\app.cleartray");
+    app_instance = CreateMutexW(
+        nullptr, FALSE, L"Local\\" TRAYZERO_WIDEN(TRAYZERO_APP_ID));
     if (app_instance == nullptr) {
       return EXIT_FAILURE;
     }

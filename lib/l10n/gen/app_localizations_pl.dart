@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1238,9 +1239,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String get notificationActionDoneShort => 'Done';
 
   @override
-  String get notificationActionSnooze10MinutesShort => 'In 10 min';
-
-  @override
   String get notificationActionSnooze1HourShort => 'In 1 hour';
 
   @override
@@ -1322,6 +1320,10 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get saveError => 'Nie udało się zapisać zmian. Spróbuj ponownie.';
+
+  @override
+  String get itemDeletedWhileEditing =>
+      'This item was deleted, so your latest changes weren\'t saved.';
 
   @override
   String get savedIndicator => 'Zapisano';

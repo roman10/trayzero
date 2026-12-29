@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:cleartray/domain/sync/sync_key.dart';
 import 'package:cleartray/features/sync/sync_key_qr.dart';
 import 'package:cleartray/features/sync/sync_key_scan_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_code_dart_scan/qr_code_dart_scan.dart';

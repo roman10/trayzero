@@ -1,0 +1,25 @@
+// Which app a build installs as, so test builds never replace the store app.
+// Debug is Dev, Profile is QA and Release is production. To choose another:
+//   FLUTTER_XCODE_BUILD_IDENTITY=qa flutter build ios --release
+// Use production with a debug or profile build to test sandbox purchases;
+// App Store Connect does not know the other IDs. That build replaces an
+// installed store copy.
+BUILD_IDENTITY_Debug = dev
+BUILD_IDENTITY_Profile = qa
+BUILD_IDENTITY_Release = production
+BUILD_IDENTITY = $(BUILD_IDENTITY_$(CONFIGURATION))
+
+APP_ID_SUFFIX_dev = .dev
+APP_ID_SUFFIX_qa = .qa
+APP_ID_SUFFIX_production =
+APP_ID_SUFFIX = $(APP_ID_SUFFIX_$(BUILD_IDENTITY))
+
+APP_DISPLAY_NAME_dev = Trayzero Dev
+APP_DISPLAY_NAME_qa = Trayzero QA
+APP_DISPLAY_NAME_production = Trayzero
+APP_DISPLAY_NAME = $(APP_DISPLAY_NAME_$(BUILD_IDENTITY))
+
+APP_ICON_dev = AppIcon-Dev
+APP_ICON_qa = AppIcon-Dev
+APP_ICON_production = AppIcon
+APP_ICON = $(APP_ICON_$(BUILD_IDENTITY))

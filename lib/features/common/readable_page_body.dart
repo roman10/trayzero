@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Keeps single-column page content readable on wide windows. The child keeps
 /// the full safe viewport height for scrolling and pinned actions.

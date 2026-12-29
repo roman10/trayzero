@@ -5,7 +5,7 @@ import 'package:cleartray/core/sync_location.dart';
 import 'package:cleartray/data/repositories/item_repository.dart';
 import 'package:cleartray/data/sync/sync_store.dart';
 import 'package:cleartray/features/settings/backup_io.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

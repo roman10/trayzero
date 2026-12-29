@@ -25,7 +25,7 @@ xcrun simctl bootstatus "$device" -b
 flutter build ios --simulator --debug \
   --target integration_test/native_release_test.dart --dart-define=CI_NATIVE_TEST=true
 xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
-xcrun simctl privacy "$device" grant calendar app.cleartray
+xcrun simctl privacy "$device" grant calendar app.cleartray.dev
 flutter test integration_test/native_release_test.dart -d "$device" \
   --dart-define=CI_NATIVE_TEST=true --reporter expanded
 flutter test integration_test/ios_reminder_limit_test.dart -d "$device" \

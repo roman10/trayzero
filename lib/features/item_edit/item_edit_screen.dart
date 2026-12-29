@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../review/someday_sections.dart';
@@ -54,6 +54,7 @@ class ItemEditScreen extends ConsumerStatefulWidget {
     this.leading,
     this.projectId,
     this.onLeave,
+    this.onDeleted,
     this.footerBuilder,
     this.inspector = false,
     super.key,
@@ -70,6 +71,10 @@ class ItemEditScreen extends ConsumerStatefulWidget {
   /// Replaces popping the route once the item is completed, reopened or
   /// deleted. The desktop inspector moves on to the next row instead.
   final VoidCallback? onLeave;
+
+  /// Replaces popping the route once the item turns out to be deleted
+  /// elsewhere, for example by another device.
+  final VoidCallback? onDeleted;
 
   /// Extra content below the fields, built from the current item (the
   /// desktop inspector's project context).
@@ -174,6 +179,31 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
         SnackBar(content: Text(AppLocalizations.of(context).saveError)),
       );
   }
+
+  /// The item was deleted elsewhere, so typed text can't be saved: says so
+  /// and closes the editor.
+  void _onDeletedElsewhere() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).itemDeletedWhileEditing),
+        ),
+      );
+    _closeDeleted();
+  }
+
+  /// After the frame: what found the item deleted may be leaving already,
+  /// for another row or page.
+  void _closeDeleted() => WidgetsBinding.instance
+    ..addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (widget.onDeleted case final close?) return close();
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) navigator.pop();
+    })
+    ..scheduleFrame();
 
   /// The inspector's foot shows whether the checklist is saved too.
   void _onChecklistChanged() {
@@ -351,11 +381,11 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
   }
 
   Future<void> _commit({bool propagateError = false}) async {
+    final ItemEditController controller;
     final bool wrote;
     try {
-      wrote = await ref
-          .read(itemEditControllerProvider(widget.itemId).notifier)
-          .commit();
+      controller = ref.read(itemEditControllerProvider(widget.itemId).notifier);
+      wrote = await controller.commit();
     } catch (_) {
       if (mounted) setState(() => _saveFailed = true);
       if (propagateError) rethrow;
@@ -379,6 +409,8 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
       return;
     }
     if (_saveFailed && mounted) setState(() => _saveFailed = false);
+    // A dialog was in the way of closing when it was found deleted.
+    if (controller.isDeleted) _closeDeleted();
     if (!mounted || !wrote) return;
     setState(() => _justSaved = true);
     Future<void>.delayed(const Duration(seconds: 2), () {
@@ -764,7 +796,8 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
         data: (item) {
           _seedControllers(item);
           ref.read(itemEditControllerProvider(widget.itemId).notifier)
-              .saveBeside = _checklist.flush;
+            ..saveBeside = _checklist.flush
+            ..onDeleted = _onDeletedElsewhere;
           final onRemoveFromProject =
               widget.projectId != null &&
                   item.projectId == widget.projectId &&

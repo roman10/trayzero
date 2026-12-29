@@ -13,7 +13,7 @@ import 'package:cleartray/features/shell/desktop_toolbar.dart';
 import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -306,7 +306,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final close = find.byTooltip('Close');
+    final close = find.tooltip('Close');
     expect(tester.getTopLeft(close).dx, greaterThan(buttonsEnd));
     expect(tester.getCenter(close).dy, lessThan(titleBarHeight));
     await dragFrom(tester, const Offset(700, 20));
@@ -342,6 +342,27 @@ void main() {
     expect(find.byKey(const Key('tall')), findsNothing);
     await tester.tap(find.byKey(desktopCaptureFieldKey));
     await tester.pumpAndSettle();
+    expect(calls, ['startDrag']);
+  }, variant: mac);
+
+  testWidgets('a page changing under a dialog leaves the dialog in front', (
+    tester,
+  ) async {
+    final c = await boot(tester);
+    expect(macMenuPageContext(), isNotNull);
+    unawaited(
+      showDialog<void>(
+        context: tester.element(find.byType(DesktopToolbar)),
+        builder: (_) => const Dialog(child: SizedBox(key: Key('dialog'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(macMenuPageContext(), isNull);
+
+    await open(tester, c, '/settings/appearance');
+    expect(find.byKey(const Key('dialog')), findsOneWidget);
+    expect(macMenuPageContext(), isNull);
+    await dragFrom(tester, const Offset(600, 20));
     expect(calls, ['startDrag']);
   }, variant: mac);
 

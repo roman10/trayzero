@@ -7,7 +7,7 @@ import 'package:cleartray/application/assistant/assistant_setup.dart';
 import 'package:cleartray/features/assistant/assistant_connect_app.dart';
 import 'package:cleartray/infrastructure/assistant_setup_launcher.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';

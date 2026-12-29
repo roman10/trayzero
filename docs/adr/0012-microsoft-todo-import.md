@@ -57,8 +57,8 @@ disables this importer. For another distribution, register a Microsoft Entra
 supporting **Accounts in any organizational directory and personal Microsoft
 accounts**. Register the redirect `app.cleartray.microsoft://oauth/callback` and
 Graph delegated `Tasks.Read`. Also register
-`app.cleartray.microsoft.debug://oauth/callback` for debug builds; Android debug
-and release installs use separate schemes so they can coexist. Do not create a
+`app.cleartray.microsoft.debug://oauth/callback` for debug and profile
+builds; test and release installs use separate schemes so they can coexist. Do not create a
 client secret. Build with:
 
 ```

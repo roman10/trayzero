@@ -19,7 +19,7 @@ import 'package:cleartray/features/item_edit/item_edit_screen.dart';
 import 'package:cleartray/features/projects/inspector_project_context.dart';
 import 'package:cleartray/features/shell/desktop_sidebar.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +29,10 @@ import '../support/harness.dart';
 
 void main() {
   const mac = TargetPlatformVariant({TargetPlatform.macOS});
+  const desktop = TargetPlatformVariant({
+    TargetPlatform.macOS,
+    TargetPlatform.linux,
+  });
   final now = DateTime(2026, 5, 14, 9);
 
   Future<ProviderContainer> boot(
@@ -331,6 +335,96 @@ void main() {
     expect((await stored(c, 'call'))!.title, 'Call Sam before quitting');
     await finish(tester);
   }, variant: mac);
+
+  group('another device deletes the task being edited', () {
+    const message =
+        "This item was deleted, so your latest changes weren't saved.";
+
+    Future<ProviderContainer> typeIntoDeleted(WidgetTester tester) async {
+      final c = await boot(tester);
+      await open(tester, 'Call Sam');
+      final item = (await stored(c, 'call'))!;
+      // As a sync writes it: not through the list or the editor.
+      await c
+          .read(itemRepositoryProvider)
+          .upsert(item.copyWith(status: ItemStatus.trashed));
+      await tester.pumpAndSettle();
+      expect(editor(), findsOneWidget);
+      await tester.enterText(titleField(), 'Call Sam on Friday');
+      return c;
+    }
+
+    Future<void> expectStillDeleted(ProviderContainer c) async {
+      final item = (await stored(c, 'call'))!;
+      expect(item.status, ItemStatus.trashed);
+      expect(item.title, 'Call Sam');
+    }
+
+    testWidgets('the inspector says so and closes', (tester) async {
+      final c = await typeIntoDeleted(tester);
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(editor(), findsNothing);
+      expect(location(c), '/do');
+      await expectStillDeleted(c);
+      await finish(tester);
+    }, variant: desktop);
+
+    testWidgets('another row opens at once', (tester) async {
+      final c = await typeIntoDeleted(tester);
+      await open(tester, 'Sweep porch');
+      expect(location(c), '/item/sweep?workspace=do');
+      expect(editor(), findsOneWidget);
+      expect(find.text(message), findsOneWidget);
+      await expectStillDeleted(c);
+      await finish(tester);
+    }, variant: desktop);
+
+    testWidgets('the sidebar opens another page at once', (tester) async {
+      final c = await typeIntoDeleted(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DesktopSidebar),
+          matching: find.text('Waiting for'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(location(c), '/waiting');
+      expect(editor(), findsNothing);
+      await expectStillDeleted(c);
+      await finish(tester);
+    }, variant: desktop);
+
+    testWidgets('quitting is not held up', (tester) async {
+      final c = await typeIntoDeleted(tester);
+      expect(await tester.binding.handleRequestAppExit(), AppExitResponse.exit);
+      await expectStillDeleted(c);
+      await finish(tester);
+    }, variant: desktop);
+
+    testWidgets(
+      'a phone goes back to the list',
+      (tester) async {
+        final c = await boot(tester, size: const Size(390, 844));
+        unawaited(c.read(routerProvider).push('/item/call'));
+        await tester.pumpAndSettle();
+        await c.read(itemRepositoryProvider).delete('call');
+        await tester.enterText(titleField(), 'Call Sam on Friday');
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pumpAndSettle();
+        expect(find.text(message), findsOneWidget);
+        expect(editor(), findsNothing);
+        expect(find.byType(EngageScreen), findsOneWidget);
+        expect(await stored(c, 'call'), isNull);
+        await finish(tester);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
+  });
 
   testWidgets('an item link opens in the inspector, and closing it shows the '
       'list', (tester) async {

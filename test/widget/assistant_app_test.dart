@@ -11,7 +11,7 @@ import 'package:cleartray/features/assistant/assistant_approval.dart';
 import 'package:cleartray/features/assistant/press_guard.dart';
 import 'package:cleartray/features/common/item_card.dart';
 import 'package:cleartray/features/common/item_row.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
@@ -142,7 +142,7 @@ void main() {
           label,
         );
         if (name == 'row') {
-          expect(find.byTooltip('Added by Claude Code'), label);
+          expect(find.tooltip('Added by Claude Code'), label);
         }
         // Let released providers dispose before the test ends.
         await tester.pumpWidget(const SizedBox());
@@ -198,7 +198,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Claude Code'), findsNothing);
-    expect(find.byTooltip('Added by Claude Code'), findsOneWidget);
+    expect(find.tooltip('Added by Claude Code'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 1));
   });

@@ -23,7 +23,7 @@ import 'package:cleartray/features/review/review_screen.dart';
 import 'package:cleartray/features/review/weekly_review_screen.dart';
 import 'package:cleartray/features/settings/backup_screen.dart';
 import 'package:cleartray/features/search/search_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
