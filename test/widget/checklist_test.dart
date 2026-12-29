@@ -380,6 +380,34 @@ void main() {
       await settle(tester);
     }, variant: mac);
 
+    testWidgets('Tab goes on through the items and out of the list', (
+      tester,
+    ) async {
+      await put(lines);
+      await boot(tester);
+      await tester.tap(field('Tickets'));
+      await tester.pumpAndSettle();
+      bool inField(String text) =>
+          tester.widget<TextField>(field(text)).focusNode!.hasFocus;
+      Future<void> tabTo(String text) async {
+        for (var i = 0; i < 5 && !inField(text); i++) {
+          await key(tester, LogicalKeyboardKey.tab);
+        }
+        expect(inField(text), isTrue, reason: text);
+      }
+
+      await key(tester, LogicalKeyboardKey.tab);
+      expect(inField('Tickets'), isFalse);
+      await tabTo('Adapter');
+      for (var i = 0; i < 5; i++) {
+        await key(tester, LogicalKeyboardKey.tab);
+        for (final text in ['Passport', 'Tickets', 'Adapter']) {
+          expect(inField(text), isFalse, reason: text);
+        }
+      }
+      await settle(tester);
+    }, variant: mac);
+
     testWidgets('the grip moves an item with the arrow keys', (tester) async {
       await put(lines);
       await boot(tester);

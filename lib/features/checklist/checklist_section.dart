@@ -478,6 +478,9 @@ class _LineEditorState extends State<_LineEditor> {
             maintainSize: true,
             maintainAnimation: true,
             maintainState: true,
+            // Tab reaches the button only while its line has focus, so hiding
+            // it as the text field loses focus must not drop the focus.
+            maintainFocusability: true,
             child: IconButton(
               key: Key('checklist-remove-${_line.id}'),
               tooltip: l10n.checklistRemoveItem,

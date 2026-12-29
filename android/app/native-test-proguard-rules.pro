@@ -56,4 +56,7 @@
 
 # The late reminder test calls these directly in the minified APK.
 -keep class app.cleartray.LateReminders { *; }
+-keep class app.cleartray.ReminderAlarmReceiver { *; }
+-keep class app.cleartray.ReminderAlarmReceiver$* { *; }
+-keep class app.cleartray.AppComponentFactory { *; }
 -keep class app.cleartray.LateRemindersTest { *; }

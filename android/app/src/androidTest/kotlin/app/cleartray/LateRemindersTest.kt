@@ -1,11 +1,17 @@
 package app.cleartray
 
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.test.platform.app.InstrumentationRegistry
 import java.time.Instant
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /** What a restart does to reminders whose time passed meanwhile. */
@@ -50,6 +56,52 @@ class LateRemindersTest {
         // A second pass moments later keeps the same end.
         val again = JSONArray(LateReminders.settle(settled.toString(), now.plusSeconds(3))!!)
         assertEquals(1_880_000L, again.getJSONObject(1).getLong("timeoutAfter"))
+    }
+
+    @Test
+    fun oneThatALateAlarmPostsEndsWhenDueFires() {
+        val soon = reminder(3, "2026-12-29T07:00:00", hour).toString()
+        val settled = JSONObject(LateReminders.settleOne(soon, now)!!)
+        assertEquals("Run", settled.getString("title"))
+        assertEquals(1_883_000L, settled.getLong("timeoutAfter"))
+        val over = reminder(3, "2026-12-29T06:00:00", hour).toString()
+        assertNull(LateReminders.settleOne(over, now))
+        // "Due" and a reminder without a timeout stay as they are.
+        val due = reminder(1, "2026-12-29T06:00:00").toString()
+        assertEquals(due, LateReminders.settleOne(due, now))
+    }
+
+    @Test
+    fun theAlarmUsesOurReceiverAndDropsAReminderThatIsOver() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val plugin = "com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+        val receiver = AppComponentFactory()
+            .instantiateReceiver(context.classLoader, plugin, null)
+        assertTrue(receiver is ReminderAlarmReceiver)
+        assertEquals(
+            AppComponentFactory::class.java.name,
+            context.applicationInfo.appComponentFactory,
+        )
+
+        val prefs = context.getSharedPreferences(LateReminders.STORE, Context.MODE_PRIVATE)
+        val before = prefs.getString(LateReminders.STORE, null)
+        try {
+            val over = reminder(3, "2020-01-01T06:00:00", hour)
+            val other = reminder(1, "2099-01-01T07:00:00")
+            prefs.edit()
+                .putString(LateReminders.STORE, JSONArray(listOf(over, other)).toString())
+                .commit()
+            receiver.onReceive(
+                context,
+                Intent().putExtra(ReminderAlarmReceiver.DETAILS, over.toString()),
+            )
+            val left = JSONArray(prefs.getString(LateReminders.STORE, null))
+            assertEquals(1, left.length())
+            assertEquals(1, left.getJSONObject(0).getInt("id"))
+        } finally {
+            prefs.edit().putString(LateReminders.STORE, before).commit()
+        }
     }
 
     @Test

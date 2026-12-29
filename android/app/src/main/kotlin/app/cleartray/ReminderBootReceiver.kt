@@ -63,14 +63,43 @@ internal object LateReminders {
             if (end != null) {
                 changed = true
                 if (!end.isAfter(now)) continue
-                // Both, so that a second pass finds the same end.
-                val zone = ZoneId.of(reminder.getString("timeZoneName"))
-                reminder.put("scheduledDateTime", LocalDateTime.ofInstant(now, zone).toString())
-                reminder.put("timeoutAfter", end.toEpochMilli() - now.toEpochMilli())
+                shorten(reminder, now, end)
             }
             kept.put(reminder)
         }
         return if (changed) kept.toString() else null
+    }
+
+    /**
+     * The one reminder [saved], about to post at [now], ending when it would
+     * have if on time; null if it should be gone by now.
+     */
+    fun settleOne(saved: String, now: Instant): String? {
+        val reminder = JSONObject(saved)
+        val end = endOfLate(reminder, now) ?: return saved
+        if (!end.isAfter(now)) return null
+        shorten(reminder, now, end)
+        return reminder.toString()
+    }
+
+    /** Takes the reminder [saved] out of the schedule, as posting it does. */
+    fun forget(context: Context, saved: String) {
+        val id = JSONObject(saved).getInt("id")
+        val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        val all = JSONArray(prefs.getString(STORE, null) ?: return)
+        val kept = JSONArray()
+        for (i in 0 until all.length()) {
+            val reminder = all.getJSONObject(i)
+            if (reminder.getInt("id") != id) kept.put(reminder)
+        }
+        prefs.edit().putString(STORE, kept.toString()).apply()
+    }
+
+    private fun shorten(reminder: JSONObject, now: Instant, end: Instant) {
+        // Both, so that a second pass finds the same end.
+        val zone = ZoneId.of(reminder.getString("timeZoneName"))
+        reminder.put("scheduledDateTime", LocalDateTime.ofInstant(now, zone).toString())
+        reminder.put("timeoutAfter", end.toEpochMilli() - now.toEpochMilli())
     }
 
     /** When [reminder] should go away, if its time to post is past; else null. */

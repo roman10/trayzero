@@ -112,8 +112,9 @@ Future<void> reconcileItemReminders(
       body: body,
       // Android: auto-dismiss Soon when Due fires so the tray doesn't hold a
       // stale "upcoming" banner once Due itself fires. The OS counts this
-      // from when Soon posts, so ReminderBootReceiver.kt shortens it for one
-      // a restart held back. iOS ignores this (no equivalent OS property) —
+      // from when Soon posts, so ReminderAlarmReceiver.kt shortens it for a
+      // late alarm, and ReminderBootReceiver.kt for one a restart held back.
+      // iOS ignores this (no equivalent OS property) —
       // the foreground sweep covers iOS.
       timeoutAfter: dueTimes!.due.difference(soonAt),
       payload: NotificationPayload(
