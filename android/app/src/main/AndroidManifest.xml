@@ -53,9 +53,10 @@
     <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
 
     <!-- AppComponentFactory extends the AndroidX one it replaces; it only
-         swaps in ReminderAlarmReceiver, below. -->
+         swaps in ReminderAlarmReceiver, below. Android resolves a relative name
+         here against the application ID, which test builds change. -->
     <application
-        android:appComponentFactory=".AppComponentFactory"
+        android:appComponentFactory="app.cleartray.AppComponentFactory"
         tools:replace="android:appComponentFactory"
         android:label="${appLabel}"
         android:name="${applicationName}"
